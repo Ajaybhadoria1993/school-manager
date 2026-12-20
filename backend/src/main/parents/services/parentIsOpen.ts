@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { Guardian } from "../../students/models/Guardian";
-import { Student } from "../../students/models/Student";
+import { primaryChildOf, Student } from "../../students/models/Student";
 
 /**
  * This signed-in parent still has a child studying at this school (2026-12-01, the owner: a child who is made inactive, the parent cannot
@@ -12,5 +12,5 @@ export async function parentIsOpen(tenantId: Types.ObjectId | string | null | un
   const guardian = await Guardian.findOne({ tenantId: school, userId: new Types.ObjectId(userId) })
     .select("_id")
     .lean();
-  return !!guardian && !!(await Student.exists({ tenantId: school, status: "active", "guardians.guardianId": guardian._id }));
+  return !!guardian && !!(await Student.exists({ tenantId: school, status: "active", ...primaryChildOf(guardian._id) }));
 }

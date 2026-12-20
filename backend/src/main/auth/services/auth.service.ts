@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { numberedTitle } from "../../staff/services/leaderPosts";
 import { worksOn } from "../../staff/services/worksOn";
 import { sidesOfSchool } from "../../tenants/services/schoolSides";
 import { env } from "../../../config/env";
@@ -61,8 +62,10 @@ async function sessionUser(user: SessionUser, side?: string): Promise<PublicUser
   const open = side && base.tenantId && side !== base.tenantId && Types.ObjectId.isValid(side) && (await sidesOfSchool(base.tenantId)).some((s) => s.id.toString() === side) && (await worksOn(side, base.id)) ? side : null;
   const access = await PermissionService.accessOf({ userId: base.id, role: base.role, tenantId: open ?? base.tenantId, ...(open ? { homeTenantId: base.tenantId! } : {}) });
   // A post held on the first side is not one here.
-  const decidesRequests = await ChangeRequestService.mayDecide(open ?? base.tenantId, base.role);
-  return { ...base, holdsClass: undefined, ...access, ...(decidesRequests ? { decidesRequests } : {}) };
+  const decidesRequests = await ChangeRequestService.mayDecide(open ?? base.tenantId, { userId: base.id, role: base.role });
+  // "Director 2 of 3" when the school has more than one of this person's post.
+  const title = base.tenantId && !["parent", "student"].includes(base.role) ? await numberedTitle(base.tenantId, base.id) : null;
+  return { ...base, ...(title ? { roleLabel: title } : {}), holdsClass: undefined, ...access, ...(decidesRequests ? { decidesRequests } : {}) };
 }
 
 export async function buildSession(user: SessionUser, meta: SessionMeta): Promise<SessionPayload> {

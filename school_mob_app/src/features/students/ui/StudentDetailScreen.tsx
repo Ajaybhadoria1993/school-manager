@@ -190,7 +190,7 @@ function Record({ student }: { student: StudentDetail }) {
         title="Brothers and sisters"
         facts={student.siblings.map(s => [
           s.name,
-          classLabel(s.className, s.sectionName, s.sectionCount),
+          [s.familyRelation, classLabel(s.className, s.sectionName, s.sectionCount)].filter(Boolean).join(' · '),
         ])}
       />
     </>

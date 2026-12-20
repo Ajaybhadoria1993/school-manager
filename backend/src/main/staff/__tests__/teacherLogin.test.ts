@@ -600,15 +600,14 @@ describe("Reset login (2026-12-01): the way out when the password is set and the
     expect((await userOf())?.email).toBe("meena@school.example");
   });
 
-  it("is the school administrator's alone, and only for their own school's teachers", async () => {
+  it("needs logins.reset, and is only for their own school's teachers", async () => {
     const a = await createSchool("Sunrise Public School");
     const b = await createSchool("Moonrise Public School");
     const id = await meenaSignedUp(a.token);
     const teacher = (await signIn("meena@school.example", PASSWORD)).body.data.accessToken as string;
-    const principal = await addColleague(a.tenantId, "principal");
     const reception = await addColleague(a.tenantId, "receptionist");
     await request(app).put("/api/v1/permissions/receptionist").set(auth(a.token)).send({ permissions: ["teachers.view", "teachers.edit"] });
-    for (const who of [teacher, principal, reception]) expect((await reset(who, id)).status).toBe(403);
+    for (const who of [teacher, reception]) expect((await reset(who, id)).status).toBe(403);
     expect((await reset(b.token, id)).status).toBe(404);
     expect((await reset(b.token, id, {})).status).toBe(404);
     expect((await userOf())?.email).toBe("meena@school.example");

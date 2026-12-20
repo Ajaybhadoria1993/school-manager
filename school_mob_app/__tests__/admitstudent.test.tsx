@@ -202,6 +202,21 @@ describe('the rules', () => {
   });
 });
 
+describe('a number another student already has', () => {
+  const match = { id: 'g1', name: 'Ravi Verma', mobile: '9876500011', alternateMobile: null, email: null, occupation: null, children: [{ name: 'Aman Verma' }] };
+
+  it('is taken only for a relative, with the relation said', () => {
+    const rules = effectiveRules(settings.fields as never, 'Class 5');
+    const empty = emptyValues(rules);
+    const said = (sibling?: boolean, familyRelation?: string) =>
+      check({ ...empty, guardians: [{ ...empty.guardians[0], mobile: '9876500011', match, sibling, familyRelation }] }, { rules, custom: [], hasSections: true });
+    expect(said()['guardians.0.mobile']).toBe('Say whether the two children are related');
+    expect(said(false)['guardians.0.mobile']).toBe("This number is already Ravi Verma's, parent of Aman Verma. If they are not related, enter another number for the parent login");
+    expect(said(true)['guardians.0.familyRelation']).toBe('Choose the relation');
+    expect(said(true, 'Sister')['guardians.0.familyRelation']).toBeUndefined();
+  });
+});
+
 describe('AdmitStudentScreen', () => {
   it('goes through the steps and sends one admission', async () => {
     await open();

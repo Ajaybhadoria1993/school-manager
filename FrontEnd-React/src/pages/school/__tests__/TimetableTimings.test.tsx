@@ -740,6 +740,17 @@ describe("School timings: special days", () => {
     expect(posted(calls)[0]).toEqual({ date: tomorrow, endDate: tomorrow, title: "Annual day", classIds: [], slots: [], activity: null, note: null });
   });
 
+  it("its window is like a department's (2026-12-19, owner): wide, three small cards, no Periods card", async () => {
+    const { user } = openPage([REGULAR], { "GET /timetable/special-days": () => ({ items: [] }) });
+    await screen.findByLabelText("Usual day: school starts");
+    fireEvent.click(screen.getByRole("tab", { name: "Special Day Timings" }));
+    await user.click(await screen.findByRole("button", { name: "Add special day" }));
+    const window = await screen.findByRole("dialog");
+    for (const name of ["School time", "Class time", "Lunch"]) expect(within(window).getAllByText(name).length).toBeGreaterThan(0);
+    expect(within(window).queryByText("Periods")).not.toBeInTheDocument();
+    expect(window.className).toContain("52rem");
+  });
+
   it("the list of days has the usual ones; Other opens a box to type another name", async () => {
     const { calls, user } = openWith();
     await screen.findByLabelText("Usual day: school starts");

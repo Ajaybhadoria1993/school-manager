@@ -7,6 +7,7 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { RUNNER_ROLES } from "../../classroom/services/access";
 import { Notify, shortDay } from "../../notifications/services/events";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
+import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
 import { Allotment } from "../../subjects/models/Allotment";
 import { ArrangementService } from "../../timetable/services/arrangement.service";
@@ -17,6 +18,7 @@ import { TeacherAttendance, type ITeacherAttendance } from "../models/TeacherAtt
 import type { MarkPresentInput, MonthQuery, MyDayQuery, RangeQuery, SetTeacherDayInput, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { schoolDays, workingCount, type SchoolDay } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
+import { loginsFromStaff } from "./staffDays";
 import { mirrorDay, unmirrorDay } from "./sharedPerson";
 import { earlyLeaving, halfDayUpdate, leftUpdate, mayTakeHalfDay, secondScan, type LeftEarly, type ScanMark } from "./leaving";
 import { assertAtSchool } from "./atSchool";
@@ -197,9 +199,13 @@ const monthLast = (month: string) => {
 /** Teachers' own attendance (2026-11-06): mark myself present, my day and month, the school's sheet of every teacher, and the school's own marks. */
 export class TeacherAttendanceService {
   private static async teacherOf(tenantId: string, userId: string) {
-    const teacher = await Teacher.findOne({ tenantId: asId(tenantId), userId: asId(userId), isActive: true }).lean();
-    if (!teacher) throw ApiError.forbidden("This login is not a teacher's", "FORBIDDEN");
-    return teacher;
+    const own = await Teacher.findOne({ tenantId: asId(tenantId), userId: asId(userId), isActive: true }).lean();
+    if (own) return own;
+    // One who runs the school and teaches keeps their own login: their teacher record is reached through the Staff list.
+    const member = await StaffMember.findOne({ tenantId: asId(tenantId), userId: asId(userId), status: "active", teacherId: { $ne: null } }).select("teacherId").lean();
+    const linked = member ? await Teacher.findOne({ tenantId: asId(tenantId), _id: member.teacherId, isActive: true }).lean() : null;
+    if (!linked) throw ApiError.forbidden("This login is not a teacher's", "FORBIDDEN");
+    return { ...linked, userId: asId(userId) };
   }
 
   private static recordOf(tenantId: string, teacherId: Types.ObjectId, date: string) {
@@ -474,7 +480,9 @@ export class TeacherAttendanceService {
     // The days of the whole range asked, read once: the sheet shows the ones up to today, and counts them all as the school's working days.
     const all = query.from > query.to ? [] : await schoolDays(tenantId, query.from, query.to);
     const days = all.filter((d) => d.date <= to);
-    const teachers = (await Teacher.find({ tenantId: asId(tenantId), isActive: true }).lean()).filter((t) => !ofClass || ofClass.has(t._id.toString()));
+    const found = (await Teacher.find({ tenantId: asId(tenantId), isActive: true }).lean()).filter((t) => !ofClass || ofClass.has(t._id.toString()));
+    const logins = await loginsFromStaff(tenantId, found.filter((t) => !t.userId).map((t) => t._id));
+    const teachers = found.map((t) => ({ ...t, userId: t.userId ?? logins.get(t._id.toString()) }));
     const byKey = days.length === 0 ? new Map<string, ITeacherAttendance>() : await TeacherAttendanceService.recordsBetween(tenantId, query.from, to);
     const leaves = await StaffLeaveService.leaveDays(tenantId, "teacher", teachers.map((t) => t._id), query.from, to);
     const rows = teachers.sort((a, b) => a.name.localeCompare(b.name)).map((t) => rowFor(t, days, byKey, now, leaves));

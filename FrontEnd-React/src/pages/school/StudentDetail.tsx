@@ -9,7 +9,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { formatDay } from "../../utils/academicYear";
 import { formatMoment, placeLabel } from "../../utils/students";
 import type { CustomFieldDef } from "../../constants/studentFields";
-import type { StudentDetail } from "../../types";
+import type { StudentDetail, RelationNeed } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeedbackCard } from "../../components/students/detail/StudentFeedbackCard";
@@ -26,6 +26,8 @@ import { WithTip } from "../../components/ui/Hint";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import { PlacementDialog } from "../../components/students/status/PlacementDialog";
+import { RelationDialog } from "../../components/students/status/RelationDialog";
+import { relationNeeds } from "../../components/students/status/relationNeeds";
 import { TransferDialog } from "../../components/students/detail/TransferDialog";
 import { DeactivateDialog } from "../../components/students/status/DeactivateDialog";
 import type { SiblingOf } from "./StudentAdmit";
@@ -145,6 +147,7 @@ function StudentView({
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [reactivate] = useReactivateStudentsMutation();
+  const [relating, setRelating] = useState<RelationNeed[] | null>(null);
   const { push } = useToast();
   // A year that is over is only looked at: no Edit, Transfer, Make inactive or Add a sibling (the server refuses them too).
   const readOnly = useReadOnlyYear();
@@ -169,7 +172,9 @@ function StudentView({
       const res = await reactivate({ ids: [student.id] }).unwrap();
       push("success", res.message ?? "Active again");
     } catch (err) {
-      setProblem(getApiError(err)?.message ?? "Could not make the student active. Please try again.");
+      const needs = relationNeeds(err);
+      if (needs) setRelating(needs);
+      else setProblem(getApiError(err)?.message ?? "Could not make the student active. Please try again.");
     } finally {
       setWorking(false);
     }
@@ -303,6 +308,7 @@ function StudentView({
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}
       {placing && <PlacementDialog students={[student]} onClose={() => setPlacing(false)} />}
+      {relating && <RelationDialog ids={[student.id]} needs={relating} onClose={() => setRelating(null)} />}
     </div>
   );
 }

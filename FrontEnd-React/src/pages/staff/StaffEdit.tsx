@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Power, RotateCcw, Save } from "lucide-react";
+import { Power, RotateCcw, Save, UserMinus } from "lucide-react";
 import { useGetLeaderOptionsQuery, useGetStaffMemberQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
 import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
@@ -22,6 +22,11 @@ import { useResultModal } from "../../components/ui/ResultModal";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { RoleAboveModal } from "../../components/staff/RoleAboveModal";
+import { useRoleAbove } from "../../hooks/useRoleAbove";
+import { useAuth } from "../../hooks/useAuth";
+import { LEADER_ROLES } from "../../constants/staffMembers";
+import { canOnSchool } from "../../utils/permissions";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -29,8 +34,8 @@ const outlineLink =
 /**
  * Staff > a person > Change (`/staff/:id/edit`): the boxes of Add staff on one page with one Save, without the Login (the username and the
  * password are changed from the Staff list). The email is only a contact: it can be changed or emptied. A new role applies at the
- * person's next sign-in (their sessions end now). *Also a teacher* can be switched on (they become a teacher at once); a person who
- * teaches here already has it locked on (they stop as a teacher on the Teacher page). Making them inactive or active, a new password,
+ * person's next sign-in (their sessions end now). *Also a teacher* can be switched on (they become a teacher at once); switching it off
+ * for a person who teaches here is the main admin's alone and is asked first (2026-12-20), for others it is locked on. Making them inactive or active, a new password,
  * a new username are on the Staff list; Make inactive / Make active are on this page (2026-12-09, owner: a person is never removed, so there is no Remove).
  */
 export default function StaffEditPage() {
@@ -74,7 +79,7 @@ function EditForm({ member }: { member: StaffMember }) {
   const [update, { isLoading: saving }] = useUpdateStaffMemberMutation();
   const leaders = useGetLeaderOptionsQuery().data?.data;
   const result = useResultModal();
-  const [asking, setAsking] = useState<"off" | "on" | null>(null);
+  const [asking, setAsking] = useState<"off" | "on" | "stop" | null>(null);
   const initial = useMemo(() => formFromStaff(member), [member]);
   const [values, setValues] = useState<StaffFormValues>(initial);
   const [revealed, setRevealed] = useState<ReadonlySet<StaffFormKey>>(new Set());
@@ -85,6 +90,12 @@ function EditForm({ member }: { member: StaffMember }) {
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
   const bus = usePersonBus("staff", member.id);
   const [busShown, setBusShown] = useState(false);
+  // Making inactive or active, and teaching on or off: the main admin and whoever was given the box (2026-12-20). The people who run the
+  // school are switched off and on by the admin alone.
+  const { user } = useAuth();
+  const maySwitch = user?.role === "school_admin" || (!LEADER_ROLES.includes(member.role) && canOnSchool(user, "staff.status"));
+  const mayTeach = canOnSchool(user, "staff.teaching");
+  const roleAbove = useRoleAbove(leaders, values.role === member.role ? "" : values.role);
   const formChanged = JSON.stringify(values) !== JSON.stringify(initial);
   const changed = formChanged || bus.changed;
 
@@ -105,7 +116,7 @@ function EditForm({ member }: { member: StaffMember }) {
     }
   }
 
-  async function save(e: React.FormEvent) {
+  function save(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
     setFormError(null);
@@ -121,9 +132,22 @@ function EditForm({ member }: { member: StaffMember }) {
       setFormError("Choose the school bus route, or switch the bus off.");
       return;
     }
+    if (member.isTeacher && !values.alsoTeacher) return setAsking("stop");
+    proceed();
+  }
+
+  /** After the questions about the teaching: the question about a post above the admin's own, then the save. */
+  function proceed() {
+    if (roleAbove.above) return roleAbove.setOpen(true);
+    void send();
+  }
+
+  async function send(reason?: string) {
+    roleAbove.setOpen(false);
     try {
       if (formChanged) await update({ id: member.id, ...toStaffInput(values, { editing: true }), ...accessToSend(values, leaders, member) }).unwrap();
       await bus.save(member.id);
+      await roleAbove.sendRequest(reason);
       push("success", `${values.name.trim()} is saved`);
       navigate("/staff");
     } catch (err) {
@@ -148,12 +172,13 @@ function EditForm({ member }: { member: StaffMember }) {
     <form onSubmit={save} noValidate className="space-y-6">
       <StudentFormHeader
         title="Change staff"
-        subtitle={member.name}
+        subtitle={member.postNumber ? `${member.name} · ${member.roleLabel} ${member.postNumber.n} of ${member.postNumber.of}` : member.name}
         crumbs={[{ label: "Staff", to: "/staff" }]}
         actions={
           <>
             {member.status === "inactive" && <Badge tone="neutral">Inactive</Badge>}
             {!readOnly &&
+              maySwitch &&
               (member.status === "inactive" ? (
                 <Button type="button" variant="outline" aria-label={`Make ${member.name} active`} onClick={() => setAsking("on")}>
                   <RotateCcw className="size-4" aria-hidden />
@@ -175,7 +200,7 @@ function EditForm({ member }: { member: StaffMember }) {
         onChange={change}
         onReveal={(key) => setRevealed((now) => new Set([...now, key]))}
         editing
-        teachingLocked={member.isTeacher}
+        teachingLocked={!mayTeach && (member.isTeacher || !member.alsoTeacher)}
         saved={member}
         lockedEmail={emailLocked(member.login) && !!member.email}
         photo={<PersonPhotoField kind="staff" id={member.id} name={member.name} canChange label="Photo" />}
@@ -220,6 +245,23 @@ function EditForm({ member }: { member: StaffMember }) {
         >
           <p>{member.login ? "Their login is closed at once: they cannot sign in until you make them active again. Nothing they did is lost." : "They stay on the list as inactive. Nothing they did is lost."}</p>
         </ConfirmModal>
+      )}
+      {asking === "stop" && (
+        <ConfirmModal
+          title={`Stop ${member.name} teaching?`}
+          confirmLabel="Stop teaching"
+          icon={UserMinus}
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            setAsking(null);
+            proceed();
+          }}
+        >
+          <p>Their classes and timetable periods are left without a teacher. They stay on the staff list.</p>
+        </ConfirmModal>
+      )}
+      {roleAbove.open && roleAbove.above && (
+        <RoleAboveModal editing adminPost={roleAbove.adminPost} role={roleAbove.above.label} waiting={roleAbove.waiting} onAdd={(reason) => void send(reason)} onClose={() => roleAbove.setOpen(false)} />
       )}
       {result.modal}
     </>

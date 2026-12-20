@@ -12,9 +12,9 @@ const school = (req: Request): string => {
 };
 const callerOf = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role });
 
-/** Only the school admin, or the principal when the admin allows it. */
+/** The school admin, the principal when the admin allows it, and whoever was given *requests.decide*. */
 export const deciders = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
-  if (!(await ChangeRequestService.mayDecide(school(req), req.user!.role))) throw ApiError.forbidden("Only the school admin answers requests", "FORBIDDEN");
+  if (!(await ChangeRequestService.mayDecide(school(req), req.user!))) throw ApiError.forbidden("Only the school admin answers requests", "FORBIDDEN");
   next();
 });
 

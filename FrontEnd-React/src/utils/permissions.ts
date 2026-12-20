@@ -84,6 +84,11 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
   "inquiries.manage": "inquiries.view",
+  "promotion.approve": "promotion.manage",
+  "payroll.undo": "payroll.manage",
+  "staff.status": "staff.edit",
+  "staff.teaching": "staff.edit",
+  "fees.backdate": "fees.collect",
   "expenses.manage": "expenses.view",
   "payroll.manage": "payroll.view",
   "events.collect": "events.view",
@@ -95,11 +100,15 @@ export function toggled(list: readonly string[], key: string, on: boolean): stri
   const next = new Set(list);
   if (on) {
     next.add(key);
-    const needed = IMPLIES[key];
-    if (needed) next.add(needed);
+    // A key added here is visited too, so what it needs comes with it.
+    for (const wanted of next) if (IMPLIES[wanted]) next.add(IMPLIES[wanted]);
   } else {
     next.delete(key);
-    for (const [dependent, needed] of Object.entries(IMPLIES)) if (needed === key) next.delete(dependent);
+    // And what stood on one of those cleared goes with it.
+    for (let gone = true; gone; ) {
+      gone = false;
+      for (const [dependent, needed] of Object.entries(IMPLIES)) if (next.has(dependent) && !next.has(needed)) gone = next.delete(dependent);
+    }
   }
   return [...next];
 }

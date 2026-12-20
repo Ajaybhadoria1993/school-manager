@@ -181,7 +181,8 @@ export function useStudentForm(
       const looksUp = mode === "admit" && !g.id && isIndianMobile(mobile) && mobile !== g.lookedUp && !others.includes(mobile);
       // The number is asked again if it comes back: it found a parent, and a number not asked would be shown as new.
       const forgetMatch = g.match ? { match: null, ...(g.typed ?? EMPTY_GUARDIAN_BOXES), typed: undefined, choice: "use" as const, lookedUp: null } : {};
-      setGuardian(index, { mobile, ...forgetMatch, ...(looksUp ? { lookedUp: mobile } : {}) });
+      // The answer about the relation was about the parent of the old number.
+      setGuardian(index, { mobile, sibling: undefined, familyRelation: undefined, ...forgetMatch, ...(looksUp ? { lookedUp: mobile } : {}) });
       if (looksUp) void lookUp(g.key, mobile);
     },
     [mode, setGuardian, lookUp]

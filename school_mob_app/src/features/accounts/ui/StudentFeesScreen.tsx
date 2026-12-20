@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSession } from '@/core/session/sessionStore';
 import { colors, tones } from '@/core/theme/theme';
-import { canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
+import { canOnSchool } from '@/core/utils/permissions';
 import { dot, fullDay, rupees, sentence } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -186,7 +186,7 @@ export function StudentFeesScreen({
   const user = useSession(s => s.user);
   const collects = !!user && canOnSchool(user, 'fees.collect');
   const manages = !!user && canOnSchool(user, 'fees.manage');
-  const anyDay = !!user && FULL_ACCESS_ROLES.includes(user.role);
+  const anyDay = !!user && canOnSchool(user, 'fees.backdate');
   const [yearId, setYearId] = useState<string | undefined>();
   const [changing, setChanging] = useState(false);
   const [bill, setBill] = useState(false);

@@ -77,7 +77,7 @@ export class MarksService {
       // The marks written on this sheet, and the marks of its children wherever they were written: a child who changed section keeps what they got.
       ExamMark.find({ tenantId: school, paperId: paper._id, $or: [place, { studentId: { $in: children.map((c) => asId(c.id)) } }] }).lean(),
       ExamMarkSheet.findOne({ tenantId: school, paperId: paper._id, ...place }).lean(),
-      ChangeRequestService.mayDecide(tenantId, caller.role),
+      ChangeRequestService.mayDecide(tenantId, caller),
     ]);
     const rows = written.filter((r) => r.classId.equals(place.classId) && String(r.sectionId ?? "") === String(place.sectionId ?? ""));
     const limited = !decides;
@@ -143,7 +143,7 @@ export class MarksService {
     if (savesBefore > 0 && changesNothing(input.marks, sheetRows, outOf === outOfBefore)) {
       return MarksService.sheet(tenantId, caller, paperId, { classId: input.classId, sectionId: input.sectionId ?? "none" });
     }
-    const limited = !(await ChangeRequestService.mayDecide(tenantId, caller.role));
+    const limited = !(await ChangeRequestService.mayDecide(tenantId, caller));
     if (limited && sheetRows.length > 0 && outOf !== outOfBefore) throw OUT_OF_LOCKED();
     if (outOf === null) throw ApiError.conflict("Write what this paper is out of, then enter the marks.", "NO_MAX_MARKS");
     if (toDay(paper.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the paper is held.", "PAPER_NOT_HELD");

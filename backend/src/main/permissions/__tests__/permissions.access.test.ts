@@ -251,14 +251,12 @@ describe("a teacher's classes", () => {
 });
 
 describe("what stays with the people who run the school, whatever a kind is given", () => {
-  it("whatever a kind of staff is given, four things stay with the school admin: the permissions, switching a year on, approving a promotion, a teacher's other mediums", async () => {
+  it("whatever a kind of staff is given, three things stay with the school admin: the permissions, switching a year on, a teacher's other mediums", async () => {
     await tell(school.token, "management", [...permissionsFor("staff")]);
     for (const [method, path] of [
       ["get", "/permissions"],
       ["put", "/permissions/librarian"],
       ["post", `/academics/academic-years/${ANY_ID}/activate`],
-      ["post", `/students/promotions/${ANY_ID}/approve`],
-      ["post", `/students/promotions/${ANY_ID}/reject`],
       ["get", `/staff/teachers/${ANY_ID}/mediums`],
       ["post", `/staff/teachers/${ANY_ID}/mediums`],
     ] as const) {
@@ -382,9 +380,9 @@ describe("the school's own work, given key by key (Teachers, Staff, the set-up, 
     expect(await status("post", "/exams", school.tokens.meena, {})).toBe(403);
   });
 
-  it("a teacher is never given the school's pages by these keys: they are for the staff only", async () => {
-    expect((await tell(school.token, "teacher", ["teachers.add"])).status).toBe(400);
-    expect((await tell(school.token, "teacher", ["classes.manage"])).status).toBe(400);
+  it("a teacher can be given the school's pages too (2026-12-20); a parent never", async () => {
+    expect((await tell(school.token, "teacher", ["teachers.add"])).status).toBe(200);
+    expect((await tell(school.token, "teacher", ["classes.manage"])).status).toBe(200);
     expect((await tell(school.token, "parent", ["exams.manage"])).status).toBe(400);
   });
 });

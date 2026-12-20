@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
@@ -148,5 +148,22 @@ describe("a class's timetable by week", () => {
     expect(subjectsOf(await get(teacher, r.a, 2))).toEqual([`1-1-${r.english}`]);
     expect(subjectsOf(await get(teacher, r.a, 1))).toEqual([`1-1-${r.maths}`]);
     expect(await Timetable.countDocuments({ tenantId: r.tenantId, week: 2 })).toBe(1);
+  });
+});
+
+/** 2026-12-19: the admin's page says "periods this week", so it must be the week the date is in, not always Week 1. */
+describe("a teacher's week as the admin sees it", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("is the timetable of the week today is in", async () => {
+    // Wednesday 16 December 2026: its Monday is the 14th, so Week 2.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-16T10:00:00+05:30"));
+    const r = await ready();
+    await put(r.token, r.a, [cell(1, 1, r.maths)]);
+    await put(r.token, r.a, [cell(1, 1, r.maths), cell(1, 2, r.maths)], 2);
+    const res = await request(app).get(`/api/v1/timetable/teachers/${r.meena}`).set(auth(r.token));
+    expect(res.status).toBe(200);
+    expect((res.body.data.lessons as { period: number }[]).map((l) => l.period)).toEqual([1, 2]);
   });
 });

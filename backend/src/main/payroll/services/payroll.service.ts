@@ -3,10 +3,11 @@ import { ApiError } from "../../../utils/ApiError";
 import { rupees } from "../../fees/services/accountCalc";
 import { dayDate, dayText, runningYearOf, type MoneyYear } from "../../accounts/services/yearOf";
 import { eachDay, schoolDays, type SchoolDay } from "../../attendance/services/schoolDays";
-import { dayStatus } from "../../attendance/services/teacher.service";
-import { StaffAttendance } from "../../attendance/models/StaffAttendance";
+import { dayStatus, type DayRecord, type TeacherLike } from "../../attendance/services/teacher.service";
+import { staffDaysOf } from "../../attendance/services/staffDays";
 import { StaffLeave } from "../../attendance/models/StaffLeave";
 import { TeacherAttendance } from "../../attendance/models/TeacherAttendance";
+import { formerTeacherIds } from "../../staff/services/formerTeachers";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { staffRoleLabel } from "../../staff/constants";
 import { StaffMember } from "../../staff/models/StaffMember";
@@ -43,8 +44,9 @@ export interface PayPerson {
 
 /** Everyone who works or worked here, once each: a staff member who also teaches is the staff member only. */
 export async function peopleOf(school: Types.ObjectId): Promise<PayPerson[]> {
+  const former = await formerTeacherIds(school);
   const [teachers, staff] = await Promise.all([
-    Teacher.find({ tenantId: school }).select("name designation employeeCode joiningDate isActive userId createdAt offDays").lean(),
+    Teacher.find({ tenantId: school, _id: { $nin: former } }).select("name designation employeeCode joiningDate isActive userId createdAt offDays").lean(),
     StaffMember.find({ tenantId: school }).select("name role roleOther designation employeeCode joiningDate status userId teacherId createdAt").lean(),
   ]);
   const onStaff = new Set(staff.flatMap((s) => (s.teacherId ? [s.teacherId.toString()] : [])));
@@ -196,14 +198,26 @@ export class PayrollService {
   private static async attendance(school: Types.ObjectId, p: PayPerson, month: string, days: SchoolDay[]) {
     const from = dayDate(`${month}-01`);
     const to = dayDate(`${month}-${String(daysIn(month)).padStart(2, "0")}`);
-    const [records, leaves] = await Promise.all([
-      p.type === "teacher" ? TeacherAttendance.find({ tenantId: school, teacherId: p.id, date: { $gte: from, $lte: to } }).select("date mark lateByMinutes").lean() : StaffAttendance.find({ tenantId: school, staffMemberId: p.id, date: { $gte: from, $lte: to } }).select("date mark lateByMinutes").lean(),
-      StaffLeave.find({ tenantId: school, status: "approved", ...(p.type === "teacher" ? { teacherId: p.id } : { staffMemberId: p.id }), fromDate: { $lte: dayText(to) }, toDate: { $gte: dayText(from) } }).select("fromDate toDate").lean(),
-    ]);
-    const recordOf = new Map(records.map((r) => [dayText(r.date), r]));
-    const onLeave = new Set(leaves.flatMap((l) => eachDay(l.fromDate, l.toDate)));
+    let recordOf: Map<string, DayRecord>;
+    let onLeave: Set<string>;
+    let teacher: TeacherLike = { _id: p.id, offDays: p.offDays, joiningDate: p.joiningDate ? dayDate(p.joiningDate) : null, createdAt: p.createdAt, userId: p.userId };
+    if (p.type === "teacher") {
+      const [records, leaves] = await Promise.all([
+        TeacherAttendance.find({ tenantId: school, teacherId: p.id, date: { $gte: from, $lte: to } }).select("date mark lateByMinutes halfDay").lean(),
+        StaffLeave.find({ tenantId: school, status: "approved", teacherId: p.id, fromDate: { $lte: dayText(to) }, toDate: { $gte: dayText(from) } }).select("fromDate toDate").lean(),
+      ]);
+      recordOf = new Map(records.map((r) => [dayText(r.date), r as unknown as DayRecord]));
+      onLeave = new Set(leaves.flatMap((l) => eachDay(l.fromDate, l.toDate)));
+    } else {
+      // One of the Staff list: the same days the staff's sheet shows (one who teaches marks as a teacher).
+      const member = await StaffMember.findOne({ tenantId: school, _id: p.id }).select("userId teacherId formerTeacherId joiningDate createdAt").lean();
+      const all = await staffDaysOf(String(school), member ? [member] : [], dayText(from), dayText(to));
+      const id = p.id.toString();
+      recordOf = new Map([...all.records].map(([key, record]) => [key.slice(id.length + 1), record]));
+      onLeave = all.leaves.get(id) ?? new Set();
+      teacher = all.people.get(id) ?? teacher;
+    }
     const today = todayInIndia();
-    const teacher = { _id: p.id, offDays: p.offDays, joiningDate: p.joiningDate ? dayDate(p.joiningDate) : null, createdAt: p.createdAt, userId: p.userId };
     // The school's own rule for a day (the attendance pages use it too); today and days to come are not counted yet.
     return tallyMonth(days.filter((d) => d.date < today).map((d) => dayStatus({ date: d.date, today, nowMinutes: 0, school: d, teacher, record: recordOf.get(d.date) ?? null, onLeave: onLeave.has(d.date) })));
   }

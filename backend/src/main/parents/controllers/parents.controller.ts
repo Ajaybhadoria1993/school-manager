@@ -13,12 +13,18 @@ import { RiderService } from "../../transport/services/rider.service";
 import { DocumentsService } from "../../documents/services/documents.service";
 import { StudentFeesService } from "../../fees/services/studentFees.service";
 import { ParentService } from "../services/parent.service";
+import { ParentAuthService } from "../services/parentAuth.service";
 
 function who(req: Request): { tenantId: string; userId: string } {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
   return { tenantId: req.user.tenantId, userId: req.user.userId };
 }
 const idOf = (req: Request) => String(req.params.id);
+
+export const listSchools = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await ParentAuthService.mySchools(tenantId, userId));
+});
 
 export const listChildren = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);

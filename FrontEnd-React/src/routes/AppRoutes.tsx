@@ -81,7 +81,8 @@ const routes: RouteObject[] = [
           { path: "class-tests", ...lazyRoute(() => import("../pages/exams/ClassTestsPage")) },
           { path: "class-tests/:testId", ...lazyRoute(() => import("../pages/exams/ClassTestPage")) },
           { path: "modules/:slug", ...lazyRoute(() => import("../pages/modules/ModulePreview")) },
-          { path: "school", ...lazyRoute(() => import("../pages/school/School")) },
+          // The school's details are a section of Settings (2026-12-20).
+          { path: "school", element: <Navigate to="/settings?tab=school" replace /> },
           // The pages of the school's work. The school admin and the principal open them all; anyone else opens the ones the school
           // allowed their kind of person (Permissions, docs/permissions.md): each group below is one or more keys. The API checks too.
           // School-wide setup pages and the legacy teacher-management address, which now redirects into the single Teacher section.
@@ -92,10 +93,6 @@ const routes: RouteObject[] = [
               { path: "permissions", ...lazyRoute(() => import("../pages/permissions/Permissions")) },
               // Keep old bookmarks working while the teacher directory and management now share one page.
               { path: "school/teachers", element: <Navigate to="/teachers" replace /> },
-              // Who of the teachers and staff signed in and for how long: the school admin and the principal.
-              { path: "login-activity", ...lazyRoute(() => import("../pages/loginActivity/LoginActivity")) },
-              // What the teachers wrote about children: the school admin and the principal read it all (docs/feedback.md).
-              { path: "feedback-inbox", ...lazyRoute(() => import("../pages/feedback/FeedbackInbox")) },
               { path: "school/teachers/export", ...lazyRoute(() => import("../pages/school/TeacherExport")) },
               { path: "school/teachers/:id", ...lazyRoute(() => import("../pages/school/TeacherDetail")) },
               {
@@ -187,10 +184,18 @@ const routes: RouteObject[] = [
               // An exam has no page of its own (2026-12-09): an old link (a notification) lands on its timetable.
               { path: "school/exams/:id", loader: ({ params }) => redirect(`/school/exam-timetable?exam=${encodeURIComponent(params.id ?? "")}`) },
               { path: "school/results", ...lazyRoute(() => import("../pages/school/Results")) },
+            ],
+          },
+          // What the admin had alone, given with a box (2026-12-20): every class's class tests, who signed in, what teachers wrote about children.
+          {
+            element: <PermissionRoute keys={["classtests.view"]} schoolWide />,
+            children: [
               { path: "school/class-tests", ...lazyRoute(() => import("../pages/exams/ClassTestsPage")) },
               { path: "school/class-tests/:testId", ...lazyRoute(() => import("../pages/exams/ClassTestPage")) },
             ],
           },
+          { element: <PermissionRoute keys={["loginactivity.view"]} schoolWide />, children: [{ path: "login-activity", ...lazyRoute(() => import("../pages/loginActivity/LoginActivity")) }] },
+          { element: <PermissionRoute keys={["feedback.view"]} schoolWide />, children: [{ path: "feedback-inbox", ...lazyRoute(() => import("../pages/feedback/FeedbackInbox")) }] },
           // Teachers: one directory for active and inactive teachers, their school-wide management actions, and teacher details/forms.
           {
             element: <PermissionRoute keys={["teachers.view"]} />,
@@ -382,6 +387,7 @@ const routes: RouteObject[] = [
               { path: "schools", ...lazyRoute(() => import("../pages/superAdmin/Schools")) },
               { path: "schools/:id", ...lazyRoute(() => import("../pages/superAdmin/SchoolReview")) },
               { path: "plans", ...lazyRoute(() => import("../pages/superAdmin/Plans")) },
+              { path: "role-changes", ...lazyRoute(() => import("../pages/superAdmin/RoleChanges")) },
             ],
           },
         ],

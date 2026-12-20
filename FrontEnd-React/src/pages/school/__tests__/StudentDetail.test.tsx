@@ -178,6 +178,48 @@ describe("what a student still lacks (an upload brings students with only a name
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
   });
 
+  it("a parent added with another student's number: asked how the children are related; with the relation they are added", async () => {
+    let tries = 0;
+    const message = "This number is already Meena Devi's, parent of Aman Verma. Try another number";
+    const { calls, user } = openPage({
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => ({ ...SETTINGS, fields: { ...SETTINGS.fields, secondParent: "optional" as const } }),
+      "POST /students/s1/guardians": () => (++tries === 1 ? new Response(JSON.stringify({ success: false, message: `${message}.`, code: "GUARDIAN_EXISTS", details: [{ path: "mobile", message, parent: "Meena Devi", children: ["Aman Verma"] }] }), { status: 409, headers: { "Content-Type": "application/json" } }) : BARE),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    await user.type(await screen.findByRole("textbox", { name: /Full name/ }), "Meena Devi");
+    await user.type(screen.getByRole("textbox", { name: /Mobile number/ }), "9876543299");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    const ask = await screen.findByRole("dialog", { name: "Are the children related?" });
+    expect(ask).toHaveTextContent("This number is Meena Devi's, parent of Aman Verma.");
+    expect(within(ask).getByRole("button", { name: "Yes, save" })).toBeDisabled();
+    await user.click(document.getElementById("family-relation")!);
+    await user.click(await screen.findByRole("option", { name: "Cousin sister" }));
+    await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "POST")[1].body).toMatchObject({ mobile: "9876543299", familyRelation: "Cousin sister" });
+  });
+
+  it("Edit can make another parent the primary contact, in one request", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    const SITA = { ...RAVI, id: "g2", name: "Sita Verma", relation: "Mother" as const, isPrimary: false, mobile: "9876543211" };
+    const BOTH: StudentDetail = { ...ASHA, guardians: [RAVI, SITA] };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => BOTH,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "PATCH /students/s1/primary-guardian": () => ({ ...BOTH, guardians: [{ ...SITA, isPrimary: true }, { ...RAVI, isPrimary: false }] }),
+    });
+    await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    await user.click(await screen.findByRole("button", { name: "Make primary" }));
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/students/s1/primary-guardian", body: { guardianId: "g2" } });
+  });
+
   it("Save works with one detail filled: the gender, birthday and parents that were never given do not have to be", async () => {
     const { calls, user } = openPage({
       "GET /students/s1": () => BARE,

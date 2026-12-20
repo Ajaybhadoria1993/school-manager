@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import { Types } from "mongoose";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
@@ -7,7 +8,9 @@ import { postStaff } from "../../../test/logins";
 import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
+import { everyoneAddedToTheApp } from "../../../test/teachers";
 import { Inquiry } from "../../inquiries/models/Inquiry";
+import { StaffMember } from "../../staff/models/StaffMember";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
@@ -26,6 +29,8 @@ let reception: string;
 beforeEach(async () => {
   await seedSuperAdmin();
   s = await classroomSchool();
+  // On a weekend the day looked at is before today: the teachers must have been here then.
+  await everyoneAddedToTheApp(s.tenantId);
   reception = await addColleague(s.tenantId, "receptionist");
   await request(app)
     .put("/api/v1/classroom/attendance")
@@ -62,6 +67,7 @@ describe("the children of the day", () => {
 describe("the teachers and the staff of the day", () => {
   it("says where each one is: in (with the time), absent, or not in yet", async () => {
     await postStaff(s.token, { name: "Ramesh Kumar", role: "peon" });
+    await StaffMember.collection.updateMany({ tenantId: new Types.ObjectId(s.tenantId) }, { $set: { createdAt: new Date("2026-04-01T00:00:00.000Z") } });
     const data = (await desk(reception)).body.data;
     const meena = data.teachers.people.find((p: { name: string }) => p.name === "Meena Singh");
     expect(meena).toMatchObject({ status: "present", time: "00:00" });
@@ -113,6 +119,7 @@ describe("who sees what", () => {
 
   it("another school sees only its own day", async () => {
     const other = await classroomSchool("Other Public School", "oth.");
+    await everyoneAddedToTheApp(other.tenantId);
     const otherDesk = await addColleague(other.tenantId, "receptionist");
     const data = (await desk(otherDesk)).body.data;
     expect(data.students).toMatchObject({ taken: 0, absent: [] });

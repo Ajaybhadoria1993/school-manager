@@ -1,5 +1,5 @@
 /** The day at a glance: was my child in school, what is owed, what is coming, and the way to everything else. */
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSession } from '@/core/session/sessionStore';
 import { may } from '@/core/session/types';
@@ -39,6 +39,7 @@ import {
 import { ChildChips, useChild, useRefreshAll } from '../child/ChildPage';
 import type { ChildSummary } from '../child/types';
 import { busState } from '../bus/model';
+import { SwitchSchoolSheet, useMySchools } from '../school/SwitchSchool';
 
 /** The tests and exam papers from today on, the soonest first. */
 function ComingUp({ child }: { child: ChildSummary }) {
@@ -240,6 +241,8 @@ export function HomeScreen() {
   const { query, items, child } = useChild();
   const unread = useNotifications().data?.unread ?? 0;
   const refresh = useRefreshAll();
+  const { canSwitch } = useMySchools();
+  const [switching, setSwitching] = useState(false);
 
   return (
     <HomeFrame
@@ -248,8 +251,12 @@ export function HomeScreen() {
       unread={unread}
       onProfile={() => navigation.navigate('Profile')}
       onNotifications={() => navigation.navigate('Notifications')}
+      onSchool={canSwitch ? () => setSwitching(true) : undefined}
       {...refresh}
     >
+      {switching ? (
+        <SwitchSchoolSheet onClose={() => setSwitching(false)} />
+      ) : null}
       {query.isPending ? (
         <>
           <Skeleton height={90} />

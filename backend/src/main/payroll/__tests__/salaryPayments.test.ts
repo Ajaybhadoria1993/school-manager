@@ -209,6 +209,17 @@ describe("undoing a payment", () => {
     expect((await dayBook()).totals.salary).toBe(0);
   });
 
+  it("can be undone after 24 hours by an accountant the school gave that box", async () => {
+    await pay(accountant, { people: teacherOf(meena) });
+    const id = (await row("Meena Singh")).paid.id;
+    const given = await request(app).put("/api/v1/permissions/accountant").set(auth(school.token)).send({ permissions: ["payroll.undo"] });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    const now = Date.now();
+    vi.spyOn(clock, "now").mockReturnValue(new Date(now + 25 * HOUR));
+    expect((await row("Meena Singh")).paid).toMatchObject({ canUndo: true });
+    expect((await post(accountant, `/payments/${id}/undo`)).status).toBe(200);
+  });
+
   it("a whole Pay all is undone at once, leaving those paid one by one", async () => {
     await pay(accountant, { people: teacherOf(meena) });
     await pay(accountant);

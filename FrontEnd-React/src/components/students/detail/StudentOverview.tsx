@@ -192,7 +192,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
                   <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
                   <span className="min-w-0">
                     <span className="block font-semibold text-foreground group-hover:text-primary-deep">{s.name}</span>
-                    <span className="block text-xs text-foreground-muted">{placeLabel(s.className ? { className: s.className, sectionName: s.sectionName, sectionCount: s.sectionCount } : null)}</span>
+                    <span className="block text-xs text-foreground-muted">{[s.familyRelation, placeLabel(s.className ? { className: s.className, sectionName: s.sectionName, sectionCount: s.sectionCount } : null)].filter(Boolean).join(" · ")}</span>
                   </span>
                 </Link>
               </li>

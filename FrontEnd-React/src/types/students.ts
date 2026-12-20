@@ -93,6 +93,8 @@ export interface StudentGuardian {
 
 /** Another child of one of the student's guardians. */
 export interface Sibling {
+  /** What they are to the student looked at ("Sister", "Cousin brother"...). */
+  familyRelation?: string | null;
   id: string;
   name: string;
   admissionNumber: string;
@@ -187,7 +189,7 @@ export interface GuardianMatch {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  children: (Sibling & { relation: Relation })[];
+  children: (Sibling & { relation: Relation; inactive?: boolean })[];
 }
 
 export type StudentSort = "class" | "name" | "admissionNumber" | "admissionDate";
@@ -281,6 +283,8 @@ export type CustomAnswers = Record<string, string | number | boolean>;
 export type RecordsInput = { [K in RecordTextKey]?: string | null } & { rteSeat?: boolean; bpl?: boolean };
 
 export interface AdmitStudentInput extends RecordsInput {
+  /** How the child is related to the children their (already known) parent has here. */
+  familyRelation?: string;
   /** The school bus the child takes: the route and the stop they board at. */
   busRouteId?: string;
   busStop?: string;
@@ -504,7 +508,27 @@ export interface ImportMatch {
 }
 
 /** A parent added to a student who has none (POST /students/:id/guardians): the first one is the primary contact. */
+/** A student whose parent's number another student has: how they are related, or a number of their own (Make active). */
+export interface ReactivateRelation {
+  studentId: string;
+  familyRelation?: string;
+  mobile?: string;
+  /** Who else is on the number was read. */
+  seen?: boolean;
+}
+/** What the server says it needs that for (409 RELATION_NEEDED). */
+export interface RelationNeed {
+  studentId: string;
+  name: string;
+  parent: string;
+  others: string[];
+  /** The relation is already recorded (in `others`): only to be told. */
+  known?: boolean;
+}
+
 export interface AddGuardianInput {
+  /** How this child is related to the children the number's parent already has here. */
+  familyRelation?: string;
   name: string;
   relation: Relation;
   mobile?: string;

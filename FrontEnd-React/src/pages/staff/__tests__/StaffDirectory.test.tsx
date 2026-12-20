@@ -235,6 +235,11 @@ describe("Staff", () => {
     expect(screen.queryByRole("button", { name: /Reset login/ })).not.toBeInTheDocument();
   });
 
+  it("gives Reset login to whoever the school gave that box (2026-12-20)", async () => {
+    openPage([ASHA], {}, { role: "receptionist", permissions: ["staff.view", "logins.reset"] });
+    expect(await screen.findByRole("button", { name: "Reset login: Asha Rao" })).toBeInTheDocument();
+  });
+
   it("Send password link keeps the email of a login whose password is set (2026-11-30): the box is off and says why", async () => {
     const { calls, user } = openPage([ASHA], {
       "POST /staff/members/asha/login": () => ({ ...ASHA, invite: { email: "asha@school.example", inviteExpiresAt: "2026-11-29T10:00:00.000Z", emailSent: true } }),

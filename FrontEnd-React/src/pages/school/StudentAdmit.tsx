@@ -80,7 +80,8 @@ function initialValues(family: SiblingOf | undefined, rules: FieldRules, place: 
   if (!family) return empty;
   const guardians = family.guardians
     .filter((g) => isIndianMobile(g.mobile))
-    .map((g) => ({ ...emptyGuardian(g.isPrimary, g.relation), mobile: g.mobile }));
+    // "Admit a brother or sister": that they are related is already said (how is still asked, once).
+    .map((g, i) => ({ ...emptyGuardian(g.isPrimary, g.relation), mobile: g.mobile, ...(i === 0 ? { sibling: true } : {}) }));
   if (guardians.length > 0 && !guardians.some((g) => g.isPrimary)) guardians[0].isPrimary = true;
   return {
     ...empty,
@@ -339,7 +340,7 @@ function AdmitForm({
       } else if (error?.code === "GUARDIAN_EXISTS" && first?.guardian) {
         const index = Number(/^guardians\.(\d+)\./.exec(String(first.path))?.[1] ?? 0);
         form.showMatch(index, first.guardian as GuardianMatch);
-        setFormError(`${(first.guardian as GuardianMatch).name} is already in your school with this mobile number. They are shown below: choose Use as is or Update details, then press Admit again.`);
+        setFormError(`${(first.guardian as GuardianMatch).name} is already in your school with this mobile number. They are shown below: say whether this child is related to theirs, then press Admit again.`);
         showStepOf(["guardians"]);
       } else if (!form.showServerErrors(error?.details)) {
         setFormError(error?.message ?? "Could not admit the student. Please try again.");

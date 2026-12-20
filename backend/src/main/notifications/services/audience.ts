@@ -27,17 +27,17 @@ export interface UnitRef {
  * school, so a parent whose children have all left, or a teacher who left, is not told.
  */
 export class Audience {
-  /** The logins of each child's parents (the children who are active), by child id. */
+  /** The login of each child's primary contact, who alone uses the parent app (the children who are active), by child id. */
   static async parentsOf(tenantId: string, studentIds: string[]): Promise<Map<string, string[]>> {
     const school = new Types.ObjectId(tenantId);
     const ids = studentIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
     if (ids.length === 0) return new Map();
-    const students = await Student.find({ tenantId: school, _id: { $in: ids }, status: "active" }).select("guardians.guardianId").lean();
+    const students = await Student.find({ tenantId: school, _id: { $in: ids }, status: "active" }).select("guardians.guardianId guardians.isPrimary").lean();
     const guardians = await Guardian.find({ tenantId: school, _id: { $in: students.flatMap((s) => s.guardians.map((g) => g.guardianId)) }, userId: { $type: "objectId" } })
       .select("userId")
       .lean();
     const loginOf = new Map(guardians.map((g) => [g._id.toString(), g.userId!.toString()]));
-    return new Map(students.map((s) => [s._id.toString(), s.guardians.flatMap((g) => loginOf.get(g.guardianId.toString()) ?? [])]));
+    return new Map(students.map((s) => [s._id.toString(), s.guardians.filter((g) => g.isPrimary).flatMap((g) => loginOf.get(g.guardianId.toString()) ?? [])]));
   }
 
   /** The active children of a class or section this year, each with their parents' logins. */

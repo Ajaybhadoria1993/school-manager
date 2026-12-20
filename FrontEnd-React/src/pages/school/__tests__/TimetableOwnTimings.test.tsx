@@ -796,6 +796,16 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     expect(weeks(calls)).toHaveLength(0);
   });
 
+  // 2026-12-19 (found on a new school): "3:50 PM → 3:50 PM" was offered for a class whose rows the change would not touch.
+  it("a class whose rows would stay as they are is not offered", async () => {
+    const SAME: Schedule = { ...CLASS_OWN, days: [1, 2, 3, 4, 5], slots: SIX.slots, periods: periodsOf(SIX.slots) };
+    openPage([SIX, SAME]);
+    await screen.findByLabelText("Usual day: school starts");
+    await userEvent.click(pill("Saturday"));
+    expect(await screen.findByRole("button", { name: "Discard" })).toBeInTheDocument();
+    expect(offered()).not.toBeInTheDocument();
+  });
+
   // A department's days are the school's usual days: when those change, its timing is given them in the same save (2026-12-19: one request, so a
   // refusal leaves nothing half saved).
   it("a ticked department's days move with the school's usual days, at the school's times, in one save", async () => {

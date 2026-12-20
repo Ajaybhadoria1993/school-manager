@@ -9,7 +9,7 @@ import { StyleSheet, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/core/session/sessionStore';
 import { colors } from '@/core/theme/theme';
-import { FULL_ACCESS_ROLES } from '@/core/utils/permissions';
+import { canOnSchool } from '@/core/utils/permissions';
 import { refusalOf } from '@/features/students/admit/api';
 import { fullDay, rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -143,7 +143,7 @@ function PaymentForm({
 }) {
   const client = useQueryClient();
   const user = useSession(s => s.user);
-  const anyDay = !!user && FULL_ACCESS_ROLES.includes(user.role);
+  const anyDay = !!user && canOnSchool(user, 'fees.backdate');
   const today = account.today;
   const start = asked ?? (account.totals.dueNow || dueNow);
   const [amount, setAmount] = useState(start > 0 ? String(start) : '');

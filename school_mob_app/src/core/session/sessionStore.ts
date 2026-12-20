@@ -43,8 +43,11 @@ interface SessionState {
   /** Said on the sign-in page after the app signed the person out. */
   notice: string | null;
   restore: () => Promise<void>;
-  /** Reads the school's feature switches again; nothing changes when they are the same. */
-  refreshFeatures: () => Promise<void>;
+  /**
+   * Reads who is signed in again (what they may do, their name and role, the school's name and feature switches); nothing changes when it
+   * is all the same.
+   */
+  readAgain: () => Promise<void>;
   signIn: (identifier: string, password: string) => Promise<void>;
   /** "Continue with Google": `credential` is the ID token Google gave the phone. */
   signInWithGoogle: (credential: string) => Promise<void>;
@@ -134,15 +137,14 @@ export const useSession = create<SessionState>((set, get) => {
       }
     },
 
-    async refreshFeatures() {
+    async readAgain() {
       const me = await authApi.me().catch(() => null);
-      const now = get().tenant;
-      if (!me?.tenant || !now || get().status !== 'signedIn') {
+      const { status, user, tenant } = get();
+      if (!me?.user || !me.tenant || status !== 'signedIn') {
         return;
       }
-      const next = me.tenant.disabledFeatures ?? [];
-      if (next.join() !== (now.disabledFeatures ?? []).join()) {
-        set({ tenant: { ...now, disabledFeatures: next } });
+      if (JSON.stringify([me.user, me.tenant]) !== JSON.stringify([user, tenant])) {
+        set({ user: me.user, tenant: me.tenant });
       }
     },
 

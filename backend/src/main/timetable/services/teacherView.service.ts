@@ -8,9 +8,10 @@ import { Allotment } from "../../subjects/models/Allotment";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { Timetable } from "../models/Timetable";
 import type { ReplaceTeacherBody } from "../schemas/timetable.schemas";
-import { minutesToClock } from "../time";
+import { weekOfDate, minutesToClock } from "../time";
 import { analyse, type AllotmentInfo, type CellIn } from "./checker";
 import { busyFrom, labelOf, loadWorld, unitDays, type StoredTimetable, type World } from "./world";
+import { indiaNow } from "../../../utils/clock";
 
 export interface TeacherWeek {
   teacher: { id: string; name: string; isActive: boolean; offDays: number[]; maxPerDay: number | null; maxPerWeek: number | null };
@@ -43,7 +44,8 @@ export class TeacherTimetableService {
     const dto: TeacherWeek["teacher"] = { id: teacherId, name: teacher.name, isActive: teacher.isActive, offDays: [...(teacher.offDays ?? [])].sort((a, b) => a - b), maxPerDay: teacher.maxPeriodsPerDay ?? null, maxPerWeek: teacher.maxPeriodsPerWeek ?? null };
     if (!year) return { teacher: dto, lessons: [], teaches: [], perDay: {}, week: 0 };
 
-    const world = await loadWorld(tenantId, year._id);
+    // The page says "this week" (2026-12-19): the timetables of the week today is in. A year that is over is shown as its Week 1.
+    const world = await loadWorld(tenantId, year._id, { week: year.status === "active" ? weekOfDate(indiaNow().date) : 1 });
     const lessons: TeacherWeek["lessons"] = [];
     for (const [key, timetable] of world.timetables) {
       if (!drafts && timetable.status !== "published") continue;

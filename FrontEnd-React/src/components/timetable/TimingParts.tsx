@@ -163,7 +163,7 @@ export function MiniBar({ slots }: { slots: readonly Slot[] }) {
 /**
  * The figures of a day, from its rows (2026-11-22): **School time** (first row to last, how long), **Class time** (first period to the end, and what
  * comes before it: "After arrival 5 min + assembly 15 min"), **Periods** ("6 × 40 min", or "6 periods" with "35–40 min each") and the **Lunch** (from when to when,
- * how long). Four on the School timings page; two in a row when the box they are in is narrow. `compact` is for a department's window
+ * how long). Four on the School timings page; two in a row when the box they are in is narrow. `compact` is for a department's and a special day's window
  * (2026-12-19, owner: the cards were too tall there): three small cards in one line, without Periods (the window lists every period).
  */
 export function DayFigures({ slots, compact = false }: { slots: readonly Slot[]; compact?: boolean }) {

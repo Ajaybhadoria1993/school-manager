@@ -175,7 +175,7 @@ export interface StaffSheetQuery extends DateRange {
   search?: string;
 }
 
-/** Every staff member who does not teach (or one department's), each day of the range; `departments` is the filter's list, the counts are of the department asked for. */
+/** Every staff member, those who also teach too (or one department's), each day of the range; `departments` is the filter's list, the counts are of the department asked for. */
 export interface StaffSheet {
   from: string;
   to: string;

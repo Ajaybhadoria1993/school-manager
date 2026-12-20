@@ -140,6 +140,8 @@ interface StaffItem {
   id: string;
   name: string;
   roleLabel: string;
+  /** Their number when more than one holds their post. */
+  postNumber?: { n: number; of: number } | null;
   mobile: string | null;
   email: string | null;
   designation: string | null;
@@ -198,7 +200,10 @@ export const staff: PageDef = {
                       ask: () => askPersonBus('staff', s.id, s.name),
                     },
                   ],
-            sub: dot(s.roleLabel, s.mobile),
+            sub: dot(
+              s.postNumber ? `${s.roleLabel} ${s.postNumber.n} of ${s.postNumber.of}` : s.roleLabel,
+              s.mobile,
+            ),
             tag:
               s.status === 'active'
                 ? 'Active'

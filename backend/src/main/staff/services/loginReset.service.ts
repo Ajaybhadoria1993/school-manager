@@ -1,6 +1,9 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
+import { PermissionService } from "../../permissions/services/permission.service";
+import { User } from "../../users/models/User";
+import { Leaders, type Actor } from "./leaders.service";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher } from "../models/Teacher";
@@ -16,28 +19,46 @@ const STAFF_EMAIL_IN_USE = () => {
 };
 
 /**
- * Reset login (2026-12-01, the school's administrator only): the way out when a login's password is set but its email is wrong (somebody else
+ * Reset login (2026-12-01; since 2026-12-20 also whoever was given *logins.reset*): the way out when a login's password is set but its email is wrong (somebody else
  * opened the invitation) or can no longer be opened. The email of such a login is never edited (TeacherLogin.assertEmailCanChange); instead the
  * same login starts again on the email given: no password, signed out everywhere, an invitation to the new email, Pending until a password is
  * chosen. The login and the person's records stay the same ones, so nothing kept about them is lost.
  */
 export class LoginResetService {
-  static async teacher(tenantId: string, id: string, { email }: ResetLoginInput): Promise<TeacherDto & { invite: LoginInviteDelivery }> {
+  static async teacher(tenantId: string, id: string, { email }: ResetLoginInput, actor?: Actor): Promise<TeacherDto & { invite: LoginInviteDelivery }> {
     const teacher = await Teacher.findOne({ _id: id, tenantId }).lean();
     if (!teacher) throw ApiError.notFound("Teacher not found", "TEACHER_NOT_FOUND");
     if (!teacher.isActive) throw ApiError.conflict(`${teacher.name} has left. Bring them back first.`, "TEACHER_HAS_LEFT");
     if (!teacher.userId) throw ApiError.conflict(`${teacher.name} has no login to reset.`, "TEACHER_HAS_NO_LOGIN");
+    await LoginResetService.assertNotMore(actor, teacher.userId, teacher.name);
     const invite = await LoginResetService.startAgain(tenantId, teacher.userId, email);
     return { ...(await TeacherService.get(tenantId, id)), invite };
   }
 
-  static async staff(tenantId: string, id: string, { email }: ResetLoginInput): Promise<StaffMemberDto & { invite: LoginInviteDelivery }> {
+  static async staff(tenantId: string, id: string, { email }: ResetLoginInput, actor?: Actor): Promise<StaffMemberDto & { invite: LoginInviteDelivery }> {
     const member = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!member) throw ApiError.notFound("Staff member not found", "STAFF_NOT_FOUND");
+    await Leaders.assertMayManage(actor, member);
     if (member.status === "inactive") throw ApiError.conflict(`${member.name} is inactive. Make them active first.`, "INVALID_STATE");
     if (!member.userId) throw ApiError.conflict(`${member.name} has no login to reset.`, "INVALID_STATE");
+    await LoginResetService.assertNotMore(actor, member.userId, member.name);
     const invite = await LoginResetService.startAgain(tenantId, member.userId, email);
     return { ...(await StaffMemberService.get(tenantId, id)), invite };
+  }
+
+  /**
+   * A new email is a way into the account, so nobody but the admin resets the login of someone who can do more than they can (nor the admin's).
+   */
+  private static async assertNotMore(actor: Actor | undefined, userId: Types.ObjectId, name: string): Promise<void> {
+    if (!actor || actor.role === "school_admin") return;
+    const user = await User.findById(userId).select("role tenantId").lean();
+    const [theirs, mine] = await Promise.all([
+      user ? PermissionService.accessOf({ userId: userId.toString(), role: user.role, tenantId: user.tenantId?.toString() ?? null }) : null,
+      PermissionService.accessOf(actor),
+    ]);
+    if (user?.role === "school_admin" || theirs?.schoolPermissions.some((k) => !mine.schoolPermissions.includes(k))) {
+      throw ApiError.forbidden(`${name} can do more than you, so you cannot reset their login.`, "ACCESS_MORE_THAN_YOURS");
+    }
   }
 
   /**

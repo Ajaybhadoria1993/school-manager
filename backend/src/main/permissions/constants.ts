@@ -33,6 +33,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "students.status", label: "Make students inactive or active, and transfer them out", for: ["staff"] },
       { key: "students.export", label: "Export students to Excel", for: ["staff"] },
       { key: "students.settings", label: "Choose what Add student asks and the Excel's columns", for: ["staff"] },
+      { key: "feedback.view", label: "Read what teachers wrote about children (Feedback Inbox)", for: ["staff"] },
     ],
   },
   {
@@ -41,7 +42,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     items: [
       { key: "teachers.view", label: "See the teachers and their pages", for: ["staff"] },
       { key: "teachers.add", label: "Add teachers, one by one or with Bulk upload", for: ["staff"] },
-      { key: "teachers.edit", label: "Change a teacher's details, classes and login, and make them inactive", for: ["staff"] },
+      { key: "teachers.edit", label: "Change a teacher's details, classes and login, and mark them as left or bring them back", for: ["staff"] },
       { key: "teachers.export", label: "Export teachers to Excel", for: ["staff"] },
       { key: "teachers.settings", label: "Choose the extra fields the school keeps for its teachers", for: ["staff"] },
     ],
@@ -52,7 +53,11 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     items: [
       { key: "staff.view", label: "See the staff", for: ["staff"] },
       { key: "staff.add", label: "Add staff, with their login", for: ["staff"] },
-      { key: "staff.edit", label: "Change a staff member's details and login, and make them inactive", for: ["staff"] },
+      { key: "staff.edit", label: "Change a staff member's details and login", for: ["staff"] },
+      { key: "staff.status", label: "Make staff inactive or active, and remove those with no login", for: ["staff"] },
+      { key: "staff.teaching", label: "Make one of the staff a teacher, or stop them teaching", for: ["staff"] },
+      { key: "logins.reset", label: "Reset a teacher's or staff member's login to a new email", for: ["staff"] },
+      { key: "loginactivity.view", label: "See who signed in, and how long they used the software (Login activity)", for: ["staff"] },
     ],
   },
   {
@@ -115,6 +120,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       // Teacher Daily Report (docs/teaching-progress.md): a teacher has their own day with classwork.view; this is every teacher's.
       { key: "progress.view", label: "See the Teacher Daily Report: what every teacher taught and the homework", for: ["staff"] },
       { key: "progress.manage", label: "Set the daily reminder to teachers who have not written their diary", for: ["staff"] },
+      { key: "classtests.view", label: "See every class's class tests and their marks", for: ["staff"] },
     ],
   },
   {
@@ -141,8 +147,16 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "classes.view", label: "See classes, sections and their students", for: ["staff"] },
       { key: "classes.manage", label: "Make and change classes, sections and departments", for: ["staff"] },
       { key: "years.manage", label: "See the running and next academic year (a new year starts by itself)", for: ["staff"] },
-      { key: "promotion.manage", label: "Prepare the promotion list (approving it stays with the school admin)", for: ["staff"] },
+      { key: "promotion.manage", label: "Prepare the promotion list", for: ["staff"] },
+      { key: "promotion.approve", label: "Approve or reject the promotion list", for: ["staff"] },
+      { key: "school.settings", label: "Change the school's details and logo, and its WhatsApp messages", for: ["staff"] },
     ],
+  },
+  {
+    // Change requests (docs/requests.md). The principal follows the Requests page's own switch instead.
+    key: "requests",
+    label: "Requests",
+    items: [{ key: "requests.decide", label: "Accept or reject requests to change a document, photo or marks", for: ["staff"] }],
   },
   {
     key: "transport",
@@ -159,6 +173,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "fees.view", label: "See each class's fee structure and each student's fees (only to look)", for: ["staff"] },
       { key: "fees.collect", label: "See students' fees, take payments, give receipts and upload paid fees", for: ["staff"] },
       { key: "fees.manage", label: "Change fees: the class fees, a student's own fees and discount, cancel receipts", for: ["staff"] },
+      { key: "fees.backdate", label: "Enter a payment or refund with an earlier date", for: ["staff"] },
     ],
   },
   {
@@ -171,6 +186,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "expenses.manage", label: "Add expenses and vendors, and cancel an expense", for: ["staff"] },
       { key: "payroll.view", label: "See the salary of teachers and staff, and their salary slips", for: ["staff"] },
       { key: "payroll.manage", label: "Set salaries, make the month's payroll and mark it paid", for: ["staff"] },
+      { key: "payroll.undo", label: "Undo a paid salary even after 24 hours", for: ["staff"] },
     ],
   },
   {
@@ -255,6 +271,8 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "teachers.settings": "teachers.view",
   "staff.add": "staff.view",
   "staff.edit": "staff.view",
+  "staff.status": "staff.edit",
+  "staff.teaching": "staff.edit",
   "classes.manage": "classes.view",
   "years.manage": "classes.view",
   "transport.manage": "transport.view",
@@ -268,6 +286,9 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
   "inquiries.manage": "inquiries.view",
+  "promotion.approve": "promotion.manage",
+  "payroll.undo": "payroll.manage",
+  "fees.backdate": "fees.collect",
 };
 
 /**
@@ -297,7 +318,7 @@ export const PROFILES: readonly ProfileDef[] = [
   { key: "mother_teacher", label: "Mother teacher", kind: "class_teacher" },
   { key: "helper_teacher", label: "Helper teacher", kind: "class_teacher" },
   { key: "parent", label: "Parent", kind: "parent" },
-  ...STAFF_MEMBER_ROLES.filter((r) => !["chairman", "director", "principal"].includes(r.key)).map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
+  ...STAFF_MEMBER_ROLES.filter((r) => !["owner", "chairman", "director", "principal"].includes(r.key)).map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
 ];
 export const PROFILE_KEYS: readonly string[] = PROFILES.map((p) => p.key);
 
@@ -312,8 +333,15 @@ export const isNamedRoleKey = (key: string) => key.startsWith(NAMED_ROLE_PREFIX)
 /** What can be given to a kind (a named role is staff), or null for a key that is no kind. */
 export const kindOfProfile = (key: string): ProfileKind | null => PROFILES.find((p) => p.key === key)?.kind ?? (isNamedRoleKey(key) ? "staff" : null);
 
-/** The permissions that can be given to a kind of person. */
-export const permissionsFor = (kind: ProfileKind): readonly string[] => PERMISSIONS.filter((p) => p.for.includes(kind)).map((p) => p.key);
+/**
+ * The permissions that can be given to a kind of person. A teacher's list has the whole school's (the staff's) too, off until ticked (2026-12-20,
+ * the owner: every role can be given what the admin does).
+ */
+export const permissionsFor = (kind: ProfileKind): readonly string[] =>
+  PERMISSIONS.filter((p) => p.for.includes(kind) || (kind === "teacher" && p.for.includes("staff"))).map((p) => p.key);
+
+/** Whether a key on the Teacher list is about the whole school, not the teacher's own classes. */
+export const isSchoolKeyOfTeacher = (key: string): boolean => !PERMISSIONS.some((p) => p.key === key && p.for.includes("teacher"));
 
 /**
  * What each kind of person may do until the school decides (what they could do before there were permissions, so nothing changes by

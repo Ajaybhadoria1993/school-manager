@@ -8,8 +8,6 @@ import type { Gender, Relation, UserRole } from "../types";
 /** Who may admit and change students (the same one list as the server's STUDENT_WRITERS; a "reception" role joins later). */
 export const STUDENT_WRITERS: readonly UserRole[] = ["school_admin", "principal"];
 
-/** Who may approve the promotion list and switch the next academic year on (the server's STUDENT_APPROVERS: the school admin only). */
-export const STUDENT_APPROVERS: readonly UserRole[] = ["school_admin"];
 
 export const GENDERS: readonly Gender[] = ["Male", "Female", "Other"];
 export const RELATIONS: readonly Relation[] = ["Father", "Mother", "Guardian", "Other"];
@@ -39,6 +37,9 @@ export const IMPORT_ROWS_PER_PAGE = 50;
  * Every message the admission and edit forms show, in the server's exact words (backend/src/main/students/schemas), so a mistake
  * reads the same whether the screen caught it first or the server did.
  */
+/** The relations offered between two children of one number; any other word can be typed. */
+export const FAMILY_RELATIONS = ["Brother", "Sister", "Cousin brother", "Cousin sister"] as const;
+
 export const MESSAGES = {
   enter: (what: string) => `Enter the ${what}`,
   length: (what: string, max: number) => `The ${what} must be 2 to ${max} characters`,
@@ -63,6 +64,8 @@ export const MESSAGES = {
   rollNumber: `The roll number must be a whole number of up to ${MAX_ROLL_DIGITS} digits`,
   onePrimary: "Choose one primary guardian",
   relation: "Choose the relation",
+  sibling: "Say whether the two children are related",
+  familyRelation: "Choose the relation",
   mobileMissing: "Enter the mobile number",
   mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9",
   sameMobile: "Two guardians cannot have the same mobile number",

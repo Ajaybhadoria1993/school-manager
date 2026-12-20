@@ -300,7 +300,7 @@ way, nothing past midnight), which moves other timings by the same minutes; the 
 out of line with the school's, so a teacher met herself. Now, whenever the school's week is changed, each class and department with hours of its own is
 offered **Put these on the school's times too?**; a ticked one gets the school's rows (assembly, periods with their own lengths, breaks, lunch), day by
 day (`followSchool`, `utils/schoolWeek.ts`): on the school's usual day as many periods as it has; on a day the school keeps different, no more than
-the school has that day; a day the school is closed is left out. The box says each day that differs. Changing a tick takes away the clash list of the
+the school has that day; a day the school is closed is left out. Only a class or department that a tick would change is listed. The box says each day that differs. Changing a tick takes away the clash list of the
 last refusal.
 
 **One save (2026-12-19).** What changes for classes and departments goes with the school's week:
@@ -498,6 +498,7 @@ A class's timetable was one week repeated for ever. Now a class has a timetable 
   (the class is published as a whole; `week` only says which week the answer shows), `POST /grid/autofill { week }`.
 - **Web**: `components/timetable/WeekTabs.tsx` above the grid (Week 1-4 with their dates, "Same as Week 1" for a week with its own). Another week is not
   opened while the grid has unsaved changes.
+- **Teacher timetable** (admin, `GET /timetable/teachers/:id`, 2026-12-19): the timetables of the week today is in (a closed year: Week 1).
 - **Not done**: Copy to other sections copies Week 1 only; Fill / Copy for Weeks 2-4 as a whole; the class-timetables list (overview) counts Week 1 only; a teacher
   leaving only empties the lessons that named them in Weeks 2-4 (they follow the subject's teacher).
 

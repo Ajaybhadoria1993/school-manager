@@ -561,11 +561,21 @@ describe("an upload is never stopped by a missing or wrong detail (2026-12-17)",
     expect(first.body.data.missing).not.toContain("Parent's mobile number");
     expect(first.body.data.missing).not.toContain("Parent's name");
 
+    // The same number for another student: refused until the person says how the two are related.
+    const refused = await add(kabir, { name: "Someone Else", relation: "Father", mobile: "9876543210" });
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe("GUARDIAN_EXISTS");
+    expect(refused.body.details).toMatchObject([{ path: "mobile", message: "This number is already Ravi Verma's, parent of Asha. If they are not related, enter another number for the parent login" }]);
+    expect((await detail(s.token, kabir)).body.data.guardians).toEqual([]);
+
     // The same number for a brother: the parent is linked, not copied.
-    const brother = await add(kabir, { name: "Someone Else", relation: "Father", mobile: "9876543210" });
+    const brother = await add(kabir, { name: "Someone Else", relation: "Father", mobile: "9876543210", familyRelation: "Brother" });
     expect(brother.status).toBe(201);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId, mobile: "9876543210" })).toBe(1);
     expect(brother.body.data.guardians[0].name).toBe("Ravi Verma");
+    // Each page names the other with the relation; the other direction is turned round by the gender of the one named.
+    expect(brother.body.data.siblings).toMatchObject([{ name: "Asha", familyRelation: "Brother or sister" }]);
+    expect((await detail(s.token, asha)).body.data.siblings).toMatchObject([{ name: "Kabir", familyRelation: "Brother" }]);
 
     // Another father for the same child; the same parent twice.
     expect((await add(asha, { name: "Anil Rao", relation: "Father", mobile: "9111111111" })).status).toBe(400);

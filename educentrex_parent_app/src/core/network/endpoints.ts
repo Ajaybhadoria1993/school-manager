@@ -11,6 +11,8 @@ export const ApiEndpoints = {
   resendOtp: '/parent-auth/resend-otp',
   verifyOtp: '/parent-auth/verify-otp',
   selectSchool: '/parent-auth/select-school',
+  switchSchool: '/parent-auth/switch-school',
+  schools: '/parent/schools',
   refreshToken: '/auth/refresh',
   logout: '/auth/logout',
   me: '/auth/me',

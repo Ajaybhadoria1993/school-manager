@@ -16,7 +16,7 @@ import AddBranch from "../AddBranch";
 import SettingsPage from "../Settings";
 
 /**
- * After approval, Settings > School details has a tab per branch: the first is the school's own details, every other branch has its own
+ * After approval, Settings > School details > Edit Profile has a tab per branch: the first is the school's own details, every other branch has its own
  * form (its name, address, contact, UDISE+ code) saved on its own. "Add a branch" opens a page that adds one with its boards and classes.
  */
 
@@ -48,7 +48,7 @@ const state = (branchName = "", branches: BranchDetails[] = []): OnboardingState
   },
 });
 
-function openPage(saved: OnboardingState, extra: Record<string, Handler> = {}, at = "/settings?tab=school") {
+function openPage(saved: OnboardingState, extra: Record<string, Handler> = {}, at = "/settings?tab=school&edit=1") {
   signInAs("school_admin");
   const calls = fakeApi({
     "GET /onboarding": () => saved,

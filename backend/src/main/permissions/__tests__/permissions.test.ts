@@ -46,16 +46,16 @@ describe("the catalogue of what a person may be allowed", () => {
     expect(permissionsFor("staff")).not.toContain("child.attendance");
     // Only what has a page for that person is offered: a teacher works with their own classes, the staff with the school's pages.
     expect(permissionsFor("teacher")).toEqual(expect.arrayContaining(["classwork.manage", "exams.marks", "timetable.view"]));
-    expect(permissionsFor("teacher")).not.toContain("students.add");
+    // The school's own boxes are on the teachers' list too (2026-12-20), none ticked until the admin does.
+    expect(permissionsFor("teacher")).toEqual(expect.arrayContaining(["students.add", "leaves.decide", "staffleaves.view"]));
+    for (const key of ["students.add", "leaves.decide", "staffleaves.view"]) expect(DEFAULT_PERMISSIONS.teacher).not.toContain(key);
     // What only a class teacher does in their own class is its own list (2026-11-26): not on every teacher's.
     expect(permissionsFor("class_teacher")).toEqual(["attendance.view", "attendance.mark", "leaves.view", "leaves.decide"]);
     expect(permissionsFor("teacher")).not.toContain("attendance.mark");
-    expect(permissionsFor("teacher")).not.toContain("leaves.decide");
     expect(DEFAULT_PERMISSIONS.class_teacher).toEqual(["attendance.view", "attendance.mark", "leaves.view", "leaves.decide"]);
     expect(permissionsFor("staff")).toEqual(expect.arrayContaining(["students.add", "attendance.view", "leaves.decide", "calendar.manage", "dashboard.view"]));
     // The staff's attendance sheet and the teachers' and staff's own leave can be given (2026-11-26).
     expect(permissionsFor("staff")).toEqual(expect.arrayContaining(["attendance.staff", "staffleaves.view", "staffleaves.decide"]));
-    expect(permissionsFor("teacher")).not.toContain("staffleaves.view");
     // Only a class teacher takes attendance (2026-11-17): the staff are never offered it.
     expect(permissionsFor("staff")).not.toContain("attendance.mark");
     expect(permissionsFor("staff")).not.toContain("classwork.manage");

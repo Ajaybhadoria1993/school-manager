@@ -378,7 +378,6 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const others = schedules.filter((s) => s.scope !== "all" && periodCount(s.slots) > 0);
   const classNameOf = (id: string) => classes.find((c) => c.id === id)?.name;
   const movable = movableGroups(others, (s) => (s.departmentId ? departments.find((d) => d.id === s.departmentId)?.name : s.classIds.length === 1 ? classNameOf(s.classIds[0]) : undefined) ?? s.name);
-  const offered = read.isNew || !dirty ? [] : movable;
   const ticked = new Set(ticks && ticks.sig === schoolSig ? ticks.keys : []);
   const toggleTick = (key: string) => {
     setTicks({ sig: schoolSig, keys: ticked.has(key) ? [...ticked].filter((k) => k !== key) : [...ticked, key] });
@@ -412,9 +411,17 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     return JSON.stringify(have) === JSON.stringify(want) ? [] : want;
   };
   const followedOf = (g: MovableGroup) => followSchool(g.timings, plan, newDaysOf(g));
+  // Only those a tick would change are offered (2026-12-19: "3:50 PM → 3:50 PM" was offered for a class the change did not touch).
+  const rowsKey = (rows: readonly Slot[]) => rows.map((r) => `${r.kind}|${r.label}|${r.start}|${r.end}`).join();
+  const changedByTick = (g: MovableGroup) => {
+    const now = new Map(g.timings.flatMap((t) => t.days.map((day) => [day, rowsKey(t.slots)] as const)));
+    const next = followedOf(g);
+    return next.length !== now.size || next.some((d) => now.get(d.day) !== rowsKey(d.slots));
+  };
+  const offered = read.isNew || !dirty ? [] : movable.filter(changedByTick);
   // A group's days are said on its main timing; its other timings are sent with none, so the server makes them again where days differ.
   const retimed = movable.flatMap((g) => {
-    const follows = offered.length > 0 && ticked.has(g.key);
+    const follows = ticked.has(g.key) && offered.some((o) => o.key === g.key);
     const moved = newDaysOf(g);
     if (!follows && moved.length === 0) return [];
     const main = mainTiming(g.timings);

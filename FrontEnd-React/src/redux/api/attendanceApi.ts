@@ -51,7 +51,7 @@ export const attendanceApi = createApi({
       providesTags: ["TeacherAttendance"],
     }),
     // ---- The staff's attendance (2026-11-22), kept like the teachers' ----------------------------------------------------------------------
-    /** Every staff member who does not teach (or one department's), with a search, for the days asked. */
+    /** Every staff member, those who also teach too (or one department's), with a search, for the days asked. */
     getStaffAttendance: build.query<ApiResponse<StaffSheet>, StaffSheetQuery>({
       query: ({ from, to, role, search }) => ({ url: "/attendance/staff", params: setOnly({ from, to, role, search }) }),
       providesTags: ["StaffAttendance"],

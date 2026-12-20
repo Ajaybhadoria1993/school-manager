@@ -9,6 +9,9 @@ import { AppModal, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
 import { useToast } from "../../ui/toast-context";
+import type { ReactivatePlacement, RelationNeed } from "../../../types";
+import { RelationDialog } from "./RelationDialog";
+import { relationNeeds } from "./relationNeeds";
 
 /**
  * "Where does this student study this year?": a student who left in an earlier year has no class in the running year, so making them
@@ -25,18 +28,29 @@ export function PlacementDialog({ students, onClose, onDone }: { students: { id:
   const [problem, setProblem] = useState<{ field: "class" | "section"; message: string } | null>(null);
   const classes = structureRes.data?.data.classes ?? [];
   const klass = classes.find((c) => c.id === classId);
+  // The class is chosen; a parent's number another student has is asked about next, in this dialog's place.
+  const [relating, setRelating] = useState<{ placement: ReactivatePlacement; needs: RelationNeed[] } | null>(null);
   const one = students.length === 1 ? students[0] : null;
 
   async function send() {
     setProblem(null);
     if (!klass) return setProblem({ field: "class", message: "Choose the class" });
     if (klass.sections.length > 0 && !sectionId) return setProblem({ field: "section", message: "Choose the section" });
+    const placement = { classId: klass.id, ...(sectionId ? { sectionId } : {}) };
     await run(async () => {
-      const res = await reactivate({ ids: students.map((s) => s.id), placement: { classId: klass.id, ...(sectionId ? { sectionId } : {}) } }).unwrap();
-      push("success", res.message ?? "Active again");
-      onDone?.();
+      try {
+        const res = await reactivate({ ids: students.map((s) => s.id), placement }).unwrap();
+        push("success", res.message ?? "Active again");
+        onDone?.();
+      } catch (err) {
+        const needs = relationNeeds(err);
+        if (needs) setRelating({ placement, needs });
+        throw err;
+      }
     });
   }
+
+  if (relating) return <RelationDialog ids={students.map((s) => s.id)} placement={relating.placement} needs={relating.needs} onClose={onClose} onDone={onDone} />;
 
   return (
     <AppModal

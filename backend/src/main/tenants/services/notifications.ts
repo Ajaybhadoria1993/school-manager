@@ -2,6 +2,7 @@ import { env } from "../../../config/env";
 import { sendEmail } from "../../../utils/email";
 import { logger } from "../../../utils/logger";
 import {
+  roleChangeAwaitingEmail,
   schoolApprovedEmail,
   schoolAwaitingApprovalEmail,
   schoolReactivatedEmail,
@@ -38,6 +39,14 @@ export async function notifySuperAdminsOfSubmission(
     resubmitted,
   });
   for (const sa of superAdmins) if (sa.email) send(sa.email, mail, `Review link for ${tenant.name}: ${reviewUrl}`);
+}
+
+/** Tells every active super admin that a school's admin asks for their own post to be changed. */
+export async function notifySuperAdminsOfRoleChange(request: { schoolName: string; adminName: string; adminEmail: string; from: string; to: string; reason: string }): Promise<void> {
+  const superAdmins = await User.find({ role: "super_admin", isActive: true }).select("email").lean();
+  const reviewUrl = `${env.clientUrls[0]}/super-admin/role-changes`;
+  const mail = roleChangeAwaitingEmail({ ...request, reviewUrl });
+  for (const sa of superAdmins) if (sa.email) send(sa.email, mail, `Role changes: ${reviewUrl}`);
 }
 
 export function notifySchoolApproved(tenant: ITenant, admin: { name: string; email: string }): void {

@@ -20,6 +20,8 @@ import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { useToast } from "../../components/ui/toast-context";
+import { RoleAboveModal } from "../../components/staff/RoleAboveModal";
+import { useRoleAbove } from "../../hooks/useRoleAbove";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -47,6 +49,7 @@ export default function StaffAddPage() {
   const bus = usePersonBus("staff");
   const [busShown, setBusShown] = useState(false);
   const chosen = useChosenSides(sides, values.giveLogin);
+  const roleAbove = useRoleAbove(leaders, values.role);
 
   const problems = staffProblems(values);
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
@@ -58,7 +61,7 @@ export default function StaffAddPage() {
   const reveal = (key: StaffFormKey) => setRevealed((now) => new Set([...now, key]));
   const focus = (key: StaffFormKey) => document.getElementById(staffFieldId(key))?.focus();
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     if (sending) return;
     setFormError(null);
@@ -74,11 +77,19 @@ export default function StaffAddPage() {
       setFormError("Choose the school bus route, or switch the bus off.");
       return;
     }
+    // A post above the admin's own is asked about before it is added.
+    if (roleAbove.above) return roleAbove.setOpen(true);
+    void send();
+  }
+
+  async function send(reason?: string) {
+    roleAbove.setOpen(false);
     try {
       const made = (await create({ ...toStaffInput(values), ...accessToSend(values, leaders), ...chosen }).unwrap()).data;
       await photo.saveFor({ kind: "staff", id: made.id });
       // The person is made; a bus that is refused is said, and given again on their Change page.
       await bus.save(made.id).catch(() => push("error", `${made.name} is added, but the school bus was not saved. Give it on their Change page.`));
+      await roleAbove.sendRequest(reason);
       setAdded(made);
     } catch (err) {
       const error = getApiError(err);
@@ -153,6 +164,9 @@ export default function StaffAddPage() {
           Add staff
         </Button>
       </FormActionBar>
+      {roleAbove.open && roleAbove.above && (
+        <RoleAboveModal adminPost={roleAbove.adminPost} role={roleAbove.above.label} waiting={roleAbove.waiting} onAdd={(reason) => void send(reason)} onClose={() => roleAbove.setOpen(false)} />
+      )}
     </form>
   );
 }

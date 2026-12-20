@@ -1,5 +1,5 @@
 /** Every page the bottom bar has no room for. */
-import React from 'react';
+import React, { useState } from 'react';
 import { useSession } from '@/core/session/sessionStore';
 import { may } from '@/core/session/types';
 import type { Tone } from '@/core/theme/theme';
@@ -12,6 +12,7 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { useBus } from '../child/api';
 import { useChild } from '../child/ChildPage';
 import { confirmSignOut } from '../profile/signOut';
+import { SwitchSchoolSheet, useMySchools } from '../school/SwitchSchool';
 
 type Page =
   | 'Profile'
@@ -42,6 +43,8 @@ export function MoreScreen() {
   const tenant = useSession(s => s.tenant);
   const navigation = useRootNavigation();
   const { child } = useChild();
+  const { canSwitch } = useMySchools();
+  const [switching, setSwitching] = useState(false);
 
   const row = (
     page: Page,
@@ -60,6 +63,17 @@ export function MoreScreen() {
 
   return (
     <PageScreen title="More" sub={tenant?.name} tab>
+      {canSwitch ? (
+        <ListRow
+          lead={<IconTile icon="swap" tone="brand" />}
+          title="Switch school"
+          sub={tenant?.name}
+          onPress={() => setSwitching(true)}
+        />
+      ) : null}
+      {switching ? (
+        <SwitchSchoolSheet onClose={() => setSwitching(false)} />
+      ) : null}
       {row('Profile', 'My child', 'user', 'brand')}
       {row(
         'Timetable',

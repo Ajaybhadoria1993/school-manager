@@ -33,6 +33,13 @@ export const teacherExists = asyncHandler(async (req: Request, _res: Response, n
   next();
 });
 
+/** Before anything of a teacher is changed from the Teacher page: someone who runs the school is changed from above alone. */
+export const teacherFromAbove = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  // The route's own id: the document routes have no params schema. The check before this one has answered 404 for anything that is not a teacher.
+  await TeacherService.assertMayChange(req.user, tenantOf(req), req.params.id);
+  next();
+});
+
 export const listTeachers = asyncHandler(async (req: Request, res: Response) => {
   // A teacher looking at the list sees their colleagues' names and what they take, not their birthdays or logins, and (2026-12-11) not
   // their mobile or email: only their own.
@@ -64,7 +71,7 @@ export const createTeacher = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const updateTeacher = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await TeacherService.update(tenantOf(req), idOf(req), body<UpdateTeacherInput>(req)), "Teacher saved");
+  return sendOk(res, await TeacherService.update(tenantOf(req), idOf(req), body<UpdateTeacherInput>(req), req.user), "Teacher saved");
 });
 
 export const getTeacherClasses = asyncHandler(async (req: Request, res: Response) => {
@@ -95,7 +102,7 @@ export const giveTeacherLogin = asyncHandler(async (req: Request, res: Response)
 
 /** Reset login: the password is taken back and an invitation goes to the email given. */
 export const resetTeacherLogin = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await LoginResetService.teacher(tenantOf(req), idOf(req), body<ResetLoginInput>(req)), "Invitation sent");
+  return sendOk(res, await LoginResetService.teacher(tenantOf(req), idOf(req), body<ResetLoginInput>(req), req.user), "Invitation sent");
 });
 
 /** The sample spreadsheet for a bulk upload of teachers, made for this school (its subjects listed). */
@@ -178,7 +185,7 @@ export const giveStaffLogin = asyncHandler(async (req: Request, res: Response) =
 
 /** Reset login of a staff member (as for a teacher). */
 export const resetStaffLogin = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await LoginResetService.staff(tenantOf(req), idOf(req), body<ResetLoginInput>(req)), "Invitation sent");
+  return sendOk(res, await LoginResetService.staff(tenantOf(req), idOf(req), body<ResetLoginInput>(req), req.user), "Invitation sent");
 });
 
 /** Takes away a person who has no login. */

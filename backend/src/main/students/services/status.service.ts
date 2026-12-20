@@ -13,6 +13,7 @@ import { day, escapeRegex, fullName, placesOf, STUDENT_NOT_FOUND, type StudentDe
 import { StudentService } from "./student.service";
 import { resolvePlacement, seatsFull, seatsTakenIn } from "./placement";
 import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
+import { planRelations, type RelationAnswer } from "./relatives";
 
 /** Who is doing it, as the session knows them (the name is read here, from their account). */
 export type StatusActor = Actor;
@@ -219,7 +220,8 @@ export class StudentStatusService {
     tenantId: string,
     actor: StatusActor,
     ids: string[],
-    placement?: { classId: string; sectionId?: string | null }
+    placement?: { classId: string; sectionId?: string | null },
+    relations: RelationAnswer[] = []
   ): Promise<{ reactivated: number; skipped: number; rollNumbersLost: number; needsPlacement?: number }> {
     const school = new Types.ObjectId(tenantId);
     const wanted = uniqueIds(ids);
@@ -246,6 +248,8 @@ export class StudentStatusService {
     for (const s of students) {
       await assertNotActiveElsewhere(school, { ...s, parentMobiles: await parentMobilesOf(school, s.guardians) }, fullName(s));
     }
+    // And a parent's number two students share is shared only by relatives.
+    const saveRelations = await planRelations(school, students, relations);
     const needsPlacement = seat ? 0 : homeless.length;
 
     const back: typeof students = [];
@@ -273,6 +277,7 @@ export class StudentStatusService {
         }
       })
     );
+    await saveRelations();
     await StudentStatusService.log(school, "reactivated", by, null, back, places);
     // A final fee set when they left gives way to the class's fees again.
     await FeeLeavingService.comeBack(school, back.map((s) => s._id));

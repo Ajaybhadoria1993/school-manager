@@ -46,7 +46,7 @@ function problems(mainName: string, needsMainName: boolean, taken: string[], pos
 }
 
 /**
- * Settings > School details > Add a branch: the same school at another address. Its name, address, contact and UDISE+ code (the phone,
+ * Settings > School details > Edit Profile > Add a branch: the same school at another address. Its name, address, contact and UDISE+ code (the phone,
  * website, state, division, district and city begin as the first branch's); its boards and
  * mediums; and each medium's classes, sections, seats and timing. Saving builds it at once, in the year the school is running, and it
  * appears in the top bar's Branch switch. The first time, the branch the school already has is given a name too.
@@ -64,7 +64,7 @@ export default function AddBranch() {
   const [boards, setBoards] = useState<BoardDraft[]>(() => [emptyBoard()]);
   const [errors, setErrors] = useState<Errors>({});
 
-  const back = <PageBackNav crumbs={[{ label: "Settings", to: "/settings?tab=school" }, { label: "Add a branch" }]} />;
+  const back = <PageBackNav crumbs={[{ label: "Settings", to: "/settings?tab=school&edit=1" }, { label: "Add a branch" }]} />;
   if (!profile) return <div className="space-y-6">{back}<Skeleton className="h-96 rounded-2xl" /></div>;
 
   const others = profile.steps[2].branches ?? [];
@@ -102,7 +102,7 @@ export default function AddBranch() {
       // The new branch is in the top bar's Branch switch.
       await refreshMe().catch(() => undefined);
       push("success", `${branch.branchName.trim() || defaultBranchName(position)} is added. Open it from Branch in the top bar.`);
-      navigate("/settings?tab=school");
+      navigate("/settings?tab=school&edit=1");
     } catch (err) {
       const apiErr = getApiError(err);
       const details = Array.isArray(apiErr?.details) ? (apiErr.details as { path?: string; message?: string }[]) : [];

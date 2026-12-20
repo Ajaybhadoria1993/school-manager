@@ -57,6 +57,20 @@ export function schoolAwaitingApprovalEmail(params: {
   return { subject: `${params.resubmitted ? "Resubmitted" : "New school"}: ${params.schoolName} awaits approval`, html, text };
 }
 
+/** To the platform team: a school's main admin asks for their own post to be changed. */
+export function roleChangeAwaitingEmail(params: { schoolName: string; adminName: string; adminEmail: string; from: string; to: string; reason: string; reviewUrl: string }) {
+  const change = `${params.from || "no role"} to ${params.to}`;
+  const html = renderEmailLayout({
+    preheader: `${params.schoolName} asks for a role change`,
+    heading: "A role change is waiting",
+    bodyHtml: `<p><strong>${escapeHtml(params.schoolName)}</strong>: ${escapeHtml(params.adminName)} (${escapeHtml(params.adminEmail)}) asks to change their role from ${escapeHtml(change)}.</p>
+      <p>Reason: ${escapeHtml(params.reason)}</p>`,
+    button: { label: "Review request", url: params.reviewUrl },
+  });
+  const text = `${params.schoolName}: ${params.adminName} (${params.adminEmail}) asks to change their role from ${change}. Reason: ${params.reason}. Review: ${params.reviewUrl}`;
+  return { subject: `Role change: ${params.schoolName} is waiting`, html, text };
+}
+
 export function schoolApprovedEmail(params: { schoolName: string; adminName: string; loginUrl: string }) {
   const html = renderEmailLayout({
     preheader: `${params.schoolName} is approved`,

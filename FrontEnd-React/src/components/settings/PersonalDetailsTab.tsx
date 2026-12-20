@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Save } from "lucide-react";
-import { DESIGNATIONS, STATES } from "../../constants/schoolOptions";
+import { Building2, Camera, Save, UserRound, type LucideIcon } from "lucide-react";
+import { STATES } from "../../constants/schoolOptions";
 import { useAuth } from "../../hooks/useAuth";
 import { useGetMyProfileQuery, useUpdateMyProfileMutation } from "../../redux/api/profileApi";
 import { formatDay } from "../../utils/academicYear";
@@ -10,11 +10,12 @@ import { birthDateRange, onlyDigits } from "../../utils/teachers";
 import { mobileDigits, todayInIndia } from "../../utils/students";
 import type { MyProfile } from "../../types";
 import { ROLE_LABELS } from "../layout/nav-config";
+import { RoleChangeBlock } from "./RoleChangeBlock";
 import { MyPhotoField } from "../profile/MyPhotoField";
 import { ResumeField } from "../profile/ResumeField";
 import { ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
-import { Card } from "../ui/Card";
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/Card";
 import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -23,7 +24,24 @@ import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
-const GRID = "grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3";
+const GRID = "grid gap-x-5 gap-y-4 sm:grid-cols-2";
+
+/** A card with its icon and name at the top, as on School Details. */
+function Block({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <Icon className="size-4" aria-hidden />
+          </span>
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
 const GENDERS = ["Male", "Female", "Other"] as const;
 const digits2 = onlyDigits(2);
 const digits6 = onlyDigits(6);
@@ -42,10 +60,10 @@ function FromSchool({ profile, role }: { profile: MyProfile; role: string }) {
       : []),
   ];
   return (
-    <section aria-label="From your school" className="rounded-xl border border-border bg-surface-muted/50 p-4">
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <section aria-label="From your school">
+      <dl className="grid gap-3">
         {rows.map(([label, value]) => (
-          <div key={label} className="min-w-0">
+          <div key={label} className="min-w-0 rounded-xl border border-border bg-surface-muted/40 p-3.5">
             <dt className="text-xs font-medium text-foreground-muted">{label}</dt>
             <dd className="break-words text-sm font-semibold text-foreground">{value || "-"}</dd>
           </div>
@@ -114,13 +132,8 @@ function PersonalForm({ profile }: { profile: MyProfile }) {
         <Field id="me-name" label="Name" error={errors.name}>
           <Input {...text("name")} maxLength={100} autoComplete="name" />
         </Field>
-        {user?.role === "school_admin" && !member && (
-          <>
-            <Field id="me-designation" label="Your role in the school">
-              <Select id="me-designation" value={form.designation} options={DESIGNATIONS} placeholder="Choose role" onChange={(v) => set("designation", v)} />
-            </Field>
-          </>
-        )}
+        {/* The admin's own role changes only when EduCentrex approves it (2026-12-20). */}
+        {user?.role === "school_admin" && !member && <RoleChangeBlock />}
         <Field id="me-mobile" label="Mobile number" error={errors.mobile}>
           <Input {...text("mobile", mobileDigits)} prefix="+91" type="tel" inputMode="numeric" autoComplete="tel-national" />
         </Field>
@@ -162,7 +175,6 @@ function PersonalForm({ profile }: { profile: MyProfile }) {
           </>
         )}
       </div>
-      <FromSchool profile={profile} role={user ? ROLE_LABELS[user.role] : ""} />
       <div className="flex justify-end">
         <Button type="submit" loading={saving} disabled={!changes}>
           {!saving && <Save className="size-4" aria-hidden />}
@@ -175,18 +187,28 @@ function PersonalForm({ profile }: { profile: MyProfile }) {
 
 /** Settings > Personal details (everyone who works at the school): the photo, which saves as soon as it is chosen, and their own details. */
 export function PersonalDetailsTab() {
+  const { user } = useAuth();
   const res = useGetMyProfileQuery();
   const profile = res.data?.data;
   if (res.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
   if (!profile) return <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load your details."}</Card>;
   return (
-    <Card className="space-y-6 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
-        <MyPhotoField name={profile.name} />
-        {/* Someone who teaches keeps their resume here too. */}
-        {profile.teaches && <ResumeField canChange />}
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,.9fr)]">
+      <Block title="Your details" icon={UserRound}>
+        <PersonalForm profile={profile} />
+      </Block>
+      <div className="space-y-5">
+        <Block title={profile.teaches ? "Photo and resume" : "Photo"} icon={Camera}>
+          <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
+            <MyPhotoField name={profile.name} />
+            {/* Someone who teaches keeps their resume here too. */}
+            {profile.teaches && <ResumeField canChange />}
+          </div>
+        </Block>
+        <Block title="From your school" icon={Building2}>
+          <FromSchool profile={profile} role={user ? ROLE_LABELS[user.role] : ""} />
+        </Block>
       </div>
-      <PersonalForm profile={profile} />
-    </Card>
+    </div>
   );
 }

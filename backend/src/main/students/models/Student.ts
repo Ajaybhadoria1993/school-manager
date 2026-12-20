@@ -65,6 +65,8 @@ export interface IStudent {
   formNumber: string | null;
   /** The house (a group of students, such as Blue House) the student belongs to, when the school has houses. */
   house: string | null;
+  /** What this child is to the children their parent already had here when they were linked ("Sister", "Cousin brother"...); null: not said. */
+  familyRelation: string | null;
   religion: (typeof RELIGIONS)[number] | null;
   nationality: string | null;
   /** A number to call in an emergency or to message on WhatsApp, when it is not a parent's own. */
@@ -117,6 +119,9 @@ const guardianLinkSchema = new Schema<IGuardianLink>(
   { _id: false }
 );
 
+/** The children a parent signs in for: those whose primary contact they are (the owner, 2026-12-20). */
+export const primaryChildOf = (guardianId: Types.ObjectId) => ({ guardians: { $elemMatch: { guardianId, isPrimary: true } } });
+
 const studentSchema = new Schema<IStudent>(
   {
     firstName: { type: String, required: true, trim: true, maxlength: 50 },
@@ -167,6 +172,7 @@ const studentSchema = new Schema<IStudent>(
     srNumber: { type: String, default: null, trim: true, maxlength: 30 },
     formNumber: { type: String, default: null, trim: true, maxlength: 20 },
     house: { type: String, default: null, trim: true, maxlength: 40 },
+    familyRelation: { type: String, default: null, trim: true, maxlength: 40 },
     religion: { type: String, enum: [...RELIGIONS, null], default: null },
     nationality: { type: String, default: null, trim: true, maxlength: 40 },
     emergencyMobile: { type: String, default: null, match: /^[6-9]\d{9}$/ },

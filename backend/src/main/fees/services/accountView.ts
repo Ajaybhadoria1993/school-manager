@@ -7,7 +7,7 @@ import { DocumentsService } from "../../documents/services/documents.service";
 import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import type { IStudent } from "../../students/models/Student";
-import { fullName, placesOf, placeTitle } from "../../students/services/shared";
+import { fullName, isBrotherOrSister, placesOf, placeTitle, relationBetween } from "../../students/services/shared";
 import { staffWardDto } from "../../students/services/staffWard";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { FeeAccount, type IFeeAccount, type IFeePayment } from "../models/FeeAccount";
@@ -18,8 +18,8 @@ import { dayOf, lineOf, moneyFor, purseOfAccount, receiptsOf, structureCalc, typ
 
 /** A student's account as the screens and the receipts read it. */
 
-export type StudentLean = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "status" | "admissionDate" | "guardians"> & Partial<Pick<IStudent, "staffWard">>;
-export const STUDENT_FIELDS = "firstName lastName admissionNumber status admissionDate guardians staffWard";
+export type StudentLean = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "status" | "admissionDate" | "guardians" | "createdAt" | "familyRelation"> & Partial<Pick<IStudent, "staffWard">>;
+export const STUDENT_FIELDS = "firstName lastName admissionNumber status admissionDate guardians staffWard createdAt familyRelation";
 
 const validRefunds = (account: Pick<IFeeAccount, "refunds">) => account.refunds.filter((r) => !r.cancelled);
 
@@ -73,18 +73,20 @@ async function busStopOf(school: Types.ObjectId, studentId: Types.ObjectId) {
 
 /**
  * Brothers and sisters in the school (2026-12-07, owner: when a parent has more than one child here, the fees show a sibling discount): the
- * other active students who share a parent with this one (parents are linked by mobile number, so one Guardian is one family).
+ * other active students who share a parent with this one (parents are linked by mobile number, so one Guardian is one family). A cousin or
+ * another relative on the same number is not one.
  */
 async function siblingsOf(school: Types.ObjectId, yearId: Types.ObjectId, student: StudentLean) {
   const parents = student.guardians.map((g) => g.guardianId);
   if (parents.length === 0) return [];
   const found = await Student.find({ tenantId: school, _id: { $ne: student._id }, status: "active", "guardians.guardianId": { $in: parents } })
-    .select("firstName lastName")
+    .select("firstName lastName gender familyRelation createdAt")
     .sort({ firstName: 1 })
     .limit(10)
     .lean();
-  const labels = await classLabels(school, yearId, found.map((s) => s._id));
-  return found.map((s) => ({ id: s._id.toString(), name: fullName(s), classLabel: labels.get(s._id.toString()) ?? null }));
+  const own = found.filter((s) => isBrotherOrSister(relationBetween(student, s)));
+  const labels = await classLabels(school, yearId, own.map((s) => s._id));
+  return own.map((s) => ({ id: s._id.toString(), name: fullName(s), classLabel: labels.get(s._id.toString()) ?? null }));
 }
 
 /** Everything about one account; `family` leaves out what only the school sees (cancelled receipts, the choices it can change). */

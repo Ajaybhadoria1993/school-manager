@@ -92,6 +92,27 @@ describe("Class tests has a row of its own (2026-12-11)", () => {
   });
 });
 
+describe("what only the admin had, given with a box (2026-12-20)", () => {
+  const GIVEN = ["loginactivity.view", "feedback.view", "classtests.view", "requests.decide"];
+  const given = (role: UserRole): AuthUser => ({ ...person(role, GIVEN), schoolPermissions: GIVEN, decidesRequests: true });
+
+  it("shows Login activity, Feedback Inbox, Class tests and Requests to one of the staff who was given them", () => {
+    const menu = menuOf(given("staff"));
+    expect(menu.map((i) => i.label)).toEqual(expect.arrayContaining(["Login activity", "Feedback Inbox", "Requests", "Class tests"]));
+    expect(menu.filter((i) => i.href === "/school/class-tests")).toHaveLength(1);
+    expect(labelsOf(person("staff", []))).not.toContain("Login activity");
+  });
+
+  it("shows them to a teacher too, with Class tests once: their own page, which lists every class's then", () => {
+    const menu = menuOf(given("teacher"));
+    expect(menu.map((i) => i.label)).toEqual(expect.arrayContaining(["Login activity", "Feedback Inbox", "Requests"]));
+    expect(menu.filter((i) => i.label === "Class tests").map((i) => i.href)).toEqual(["/school/class-tests"]);
+    // With the teacher's own list too, their own Class tests page is the one.
+    const own: AuthUser = { ...given("teacher"), permissions: [...GIVEN, "classwork.view"] };
+    expect(menuOf(own).filter((i) => i.label === "Class tests").map((i) => i.href)).toEqual(["/class-tests"]);
+  });
+});
+
 describe("the small label above the page's name in the top bar", () => {
   const item = (href: string) => NAV_ITEMS.find((i) => i.href === href);
 
@@ -241,7 +262,7 @@ describe("the menu of the people who run a school", () => {
     expect(labelsOf(person("receptionist", []))).toEqual(["Dashboard", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("school_admin", []))).toContain("Permissions");
     // The platform team sees the platform's pages only, whatever list a session carries.
-    expect(labelsOf(person("super_admin", ["students.view"]))).toEqual(["Dashboard", "Schools", "Plan", "Settings"]);
+    expect(labelsOf(person("super_admin", ["students.view"]))).toEqual(["Dashboard", "Schools", "Plan", "Role changes", "Settings"]);
   });
 
   it("the school's pages follow their own keys, and never show admin-only pages to delegated staff", () => {

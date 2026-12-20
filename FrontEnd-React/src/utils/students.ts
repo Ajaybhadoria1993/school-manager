@@ -41,6 +41,10 @@ export interface GuardianDraft {
   /** The mobile number that was looked up last (so the same number is never asked twice). */
   lookedUp: string | null;
   choice: "use" | "update";
+  /** Whether this child is related to the found parent's children; undefined until answered. */
+  sibling?: boolean;
+  /** How, once it is said they are. */
+  familyRelation?: string;
   /** The boxes as they were typed when the lookup found a parent (which fills them): they come back if the number is changed. */
   typed?: GuardianBoxes;
 }
@@ -392,6 +396,22 @@ export function pathsToFill(missing: string[], v: StudentFormValues, custom: Cus
 /** The box whose rule a guardian follows: a parent the school has, kept as they are, has nothing to check but the relation. */
 export const keepsDetails = (g: GuardianDraft) => !!g.match && g.choice === "use";
 
+/** A father's and a mother's number find the same children: the question answered on one card is not asked again on the other. */
+export const answeredElsewhere = (guardians: GuardianDraft[], index: number) => {
+  const own = guardians[index];
+  return (
+    own.sibling === undefined &&
+    guardians.some((o, i) => i !== index && o.sibling === true && o.match?.children.some((c) => own.match?.children.some((x) => x.id === c.id)))
+  );
+};
+
+/** The children on a parent's number, by name; one who has left is said so. */
+export const childrenOf = (match: GuardianMatch) => match.children.map((c) => (c.inactive ? `${c.name} (inactive)` : c.name)).join(", ");
+
+/** A number another student has: it is taken only for a relative of that child (the owner's rule). */
+export const numberTaken = (match: GuardianMatch) =>
+  `This number is already ${match.name}'s, parent of ${childrenOf(match)}. If they are not related, enter another number for the parent login`;
+
 /**
  * Everything the server would refuse that can be seen from the boxes alone, with its words. `classHasSections` decides whether a
  * section is needed (the server checks it against the year's sections). `rules` are the school's needs (Students > Settings >
@@ -464,6 +484,10 @@ export function checkStudentForm(
       put(at("mobile"), MESSAGES.mobileMissing);
     }
     if (!g.relation) put(at("relation"), MESSAGES.relation);
+    if (!options.saved && g.match?.children.length && !answeredElsewhere(v.guardians, i)) {
+      if (g.sibling !== true) put(at("mobile"), g.sibling === false ? numberTaken(g.match) : MESSAGES.sibling);
+      else if (!tidy(g.familyRelation ?? "")) put(at("familyRelation"), MESSAGES.familyRelation);
+    }
     if (keepsDetails(g)) return;
     put(at("name"), nameProblem(g.name, "guardian's name", 80));
     if (g.alternateMobile) {
@@ -625,6 +649,7 @@ export function toAdmission(v: StudentFormValues, flags: { allowOverCapacity: bo
       }
       return { ...base, name: g.name, ...details };
     }),
+    familyRelation: v.guardians.find((g) => g.match && g.sibling && g.familyRelation)?.familyRelation,
     ...flags,
   };
 }

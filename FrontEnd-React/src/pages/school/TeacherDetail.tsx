@@ -31,6 +31,8 @@ import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
 import { TabPanel } from "../../components/ui/TabPanel";
+import { useAuth } from "../../hooks/useAuth";
+import { canOnSchool } from "../../utils/permissions";
 
 const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -52,6 +54,12 @@ export default function TeacherDetailPage() {
   // Changing a teacher, their classes and their login is a permission of its own (the school's Permissions page).
   const can = useCan();
   const mayChange = can("teachers.edit");
+  // A teacher who is also on the Staff list (a Director who teaches) is made inactive or active by the main admin alone (2026-12-20).
+  const { user } = useAuth();
+  const isAdmin = user?.role === "school_admin";
+  // One who is also on the Staff list is switched off and on by that list's rule (a Director who teaches: by the admin alone).
+  const maySwitch = (teacher: { onStaff?: boolean; runsSchool?: boolean }) => isAdmin || !teacher.onStaff || (!teacher.runsSchool && canOnSchool(user, "staff.status"));
+  const mayReset = canOnSchool(user, "logins.reset");
   const canSeeTimetable = can("timetable.view", "timetable.edit");
   // A photo and a resume: those who may change a teacher; for one who left the buttons stay, switched off.
   const mayEditFiles = !readOnly && mayChange;
@@ -101,6 +109,7 @@ export default function TeacherDetailPage() {
     );
   }
 
+  const staffLogin = !!t.onStaff && !t.login;
   const tabs: PageTab<TeacherTab>[] = [
     { id: "overview", label: "Overview" },
     { id: "classes", label: "Classes & subjects", count: t.assignments.length + t.classTeacherOf.length },
@@ -119,7 +128,7 @@ export default function TeacherDetailPage() {
     <div className="space-y-6">
       <StudentFormHeader
         title={t.name}
-        subtitle={t.isActive ? undefined : <Badge tone="warning">Left</Badge>}
+        subtitle={t.isActive ? undefined : <Badge tone="warning">{t.stoppedTeaching ? "Not teaching now" : "Left"}</Badge>}
         crumbs={crumbs}
         actions={
           <>
@@ -132,14 +141,16 @@ export default function TeacherDetailPage() {
                       Change
                     </Link>
                     {/* Never stopped by their classes: the question offers to give them to someone, or not. */}
-                    <Button variant="outline" onClick={() => setDialog("leave")}>
-                      <LogOut className="size-4" aria-hidden />
-                      Has left
-                    </Button>
+                    {maySwitch(t) && (
+                      <Button variant="outline" onClick={() => setDialog("leave")}>
+                        <LogOut className="size-4" aria-hidden />
+                        Has left
+                      </Button>
+                    )}
                   </>
                 )}
               </>
-            ) : (
+            ) : t.stoppedTeaching ? null : (
               <>
                 {/* A teacher who left: their experience letter (docs/letters.md). */}
                 {can("letters.view") && (
@@ -148,7 +159,7 @@ export default function TeacherDetailPage() {
                     Experience letter
                   </Link>
                 )}
-                {!readOnly && mayChange && (
+                {!readOnly && mayChange && maySwitch(t) && (
                   <Button onClick={() => setDialog("back")}>
                     <RotateCcw className="size-4" aria-hidden />
                     Bring back
@@ -235,17 +246,18 @@ export default function TeacherDetailPage() {
               )}
             </>
           )}
-          <Row label="Status">
-            <LoginStatusBadge login={t.login} />
-          </Row>
-          {/* A teacher who has left gets nothing (their login is closed); they are brought back first. */}
-          {!readOnly && mayChange && t.isActive && (
+          <Row label="Status">{staffLogin ? "See the Staff page" : <LoginStatusBadge login={t.login} />}</Row>
+          {/* A teacher who has left gets nothing (their login is closed); they are brought back first. Someone on the Staff list without a
+              teacher login signs in from there, and the server gives none here. */}
+          {!readOnly && (mayChange || (mayReset && canResetLogin(t.login))) && t.isActive && !staffLogin && (
             <div className="flex flex-wrap gap-2 pt-3">
-              <Button variant="outline" onClick={() => setDialog("login")}>
-                <Send className="size-4" aria-hidden />
-                {LOGIN_ACTION_LABELS[loginActionOf(t.login)]}
-              </Button>
-              {medium.isAdmin && canResetLogin(t.login) && (
+              {mayChange && (
+                <Button variant="outline" onClick={() => setDialog("login")}>
+                  <Send className="size-4" aria-hidden />
+                  {LOGIN_ACTION_LABELS[loginActionOf(t.login)]}
+                </Button>
+              )}
+              {mayReset && canResetLogin(t.login) && (
                 <Button variant="outline" onClick={() => setDialog("restart")}>
                   <RefreshCw className="size-4" aria-hidden />
                   {LOGIN_ACTION_LABELS.restart}

@@ -102,10 +102,28 @@ Only what has a page for that person is offered; more are added with their pages
 adding students needs seeing them, taking attendance needs seeing it, deciding leave needs seeing it, `calendar.manage` needs `calendar.view`...
 The page ticks/clears them together and the server adds them on save (`withImplied`), so a saved list is always whole.
 
-**Everything the school admin does can be given to a kind of staff** (the user, 2026-11-10: "jo admin kar pa raha hai wo sab ki permission do") except four things that stay with the
-school admin whatever is ticked: **the Permissions page itself** (so nobody can give themselves more), **switching an academic year on**, **approving or rejecting a
-promotion list**, and **a teacher's other mediums**. Also kept by the school admin and the principal: approving a student's concession that needs approval, the school's
-own profile and logo. Teachers and parents are never offered the school's pages: their keys are about their own classes and children.
+**Everything the school admin does can be given** (the user, 2026-11-10 and again 2026-12-20: "jo admin karta hai wo sab checkbox har role mein ho"), to every kind of
+staff **and to the Teacher list** (a teacher gets a school page only when it is ticked; `schoolPermissions` then has it). Added 2026-12-20, all off until ticked:
+
+| Key | What |
+|---|---|
+| `feedback.view` | the Feedback Inbox |
+| `loginactivity.view` | Login activity |
+| `classtests.view` | every class's class tests (read only) |
+| `requests.decide` | accept / reject change requests (the principal still follows the Requests page's own switch) |
+| `promotion.approve` | approve / reject the promotion list and results waiting |
+| `logins.reset` | Reset login (another email); refused on someone who can do more than the caller (`ACCESS_MORE_THAN_YOURS`) and on leaders not below them |
+| `school.settings` | Settings > School details, logo, branch details and WhatsApp messages (not adding a branch) |
+| `fees.backdate` | a payment or refund with an earlier date |
+| `payroll.undo` | undo a paid salary after 24 hours |
+| `staff.status` | make a Staff-list person inactive or active (from the Staff and the Teacher page), remove one with no login. Never their own record, never the people who run the school |
+| `staff.teaching` | make one of the staff a teacher, or stop them teaching. Never their own record; a leader only from above |
+
+Both bring `staff.edit` and `staff.view`. Adding is `staff.add` / `teachers.add`; a teacher who is not on the Staff list is marked as left or brought back with `teachers.edit`.
+
+A full-access Principal or Director has all of these. **Stays with the school admin whatever is ticked:** the Permissions page (so nobody gives themselves more),
+making the people who run the school (Owner to Vice principal) inactive or active or removing them, their own role change, adding a branch, a person's other
+boards / branches, switching an academic year on. Parents are never offered the school's pages.
 
 **Always on, not a box** (every teacher and staff login): marking themselves present (their home), asking for their own leave (My leave), the notification bell,
 their own Settings. A teacher also always sees their own classes on their home and the list of their colleagues.
@@ -126,8 +144,8 @@ their own Settings. A teacher also always sees their own classes on their home a
 - Routes: `GET /permissions` (admin, principal), `PUT /permissions/:profile` `{ permissions }` and `DELETE /permissions/:profile` (back to the
   usual list) (school admin only).
 - The session carries the list: `user.permissions` on sign-in and `/auth/me` (everything for admin/principal; `[]` for the platform team).
-- Where the guards are: students (`students.routes.ts`: view / add / edit / status / export; settings, promotion, a parent's new password stay
-  admin-only), `/academics` reads (anyone whose work is about students, attendance, leave, classwork, exams, timetable or the dashboard),
+- Where the guards are: students (`students.routes.ts`: view / add / edit / status / export; settings, promotion (approving: `promotion.approve`), a parent's new password stay
+  with the admin and the principal), `/academics` reads (anyone whose work is about students, attendance, leave, classwork, exams, timetable or the dashboard),
   `/classroom` (calendar, leave, attendance, diary, tests), `/attendance` (school-wide sheets), `/dashboard`, `/exams` (the school's: `exams.manage`; a class's and its marks: `exams.view` / `exams.marks`),
   `/timetable` (reads by `timetable.view` or `.edit`; changes by `.edit`), `/subjects` (reads by any timetable/classwork/exams/teachers key; changes by `timetable.edit`, `teachers.add/edit` or `classes.manage`),
   `/staff` (teachers by `teachers.*`, members by `staff.*`, the username check by any of the keys that make a login), `/academics` (reads for anyone whose work is about a class; changes by `classes.manage` / `years.manage`),

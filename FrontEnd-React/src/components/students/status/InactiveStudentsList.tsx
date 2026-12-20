@@ -7,7 +7,7 @@ import { getApiError } from "../../../utils/apiErrors";
 import { rupees } from "../../../utils/fees";
 import { cn } from "../../../utils/helpers";
 import { formatMobile, formatMoment, placeLabel } from "../../../utils/students";
-import type { InactiveStudent } from "../../../types";
+import type { InactiveStudent, RelationNeed } from "../../../types";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Input } from "../../ui/Input";
@@ -16,6 +16,8 @@ import { useToast } from "../../ui/toast-context";
 import { StudentFace } from "../StudentFace";
 import { StudentsNotice } from "../StudentsNotice";
 import { PlacementDialog } from "./PlacementDialog";
+import { RelationDialog } from "./RelationDialog";
+import { relationNeeds } from "./relationNeeds";
 
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 const outlineLink =
@@ -42,6 +44,9 @@ export function InactiveStudentsList() {
   const [problem, setProblem] = useState<string | null>(null);
   // Students who have no class in the running year (they left earlier) are asked where to put them first.
   const [placing, setPlacing] = useState<InactiveStudent[] | null>(null);
+
+  // A parent's number another student has: the relation, or another number, is asked first.
+  const [relating, setRelating] = useState<{ ids: string[]; needs: RelationNeed[] } | null>(null);
 
   const listRes = useGetInactiveQuery({ q: q || undefined, page, limit: 20 });
   const [reactivate] = useReactivateStudentsMutation();
@@ -78,7 +83,9 @@ export function InactiveStudentsList() {
       push("success", `${res.message ?? "Active again"}${lost > 0 ? `. ${lost} came back without a roll number (someone else has it now).` : ""}`);
       setTicked(new Set());
     } catch (err) {
-      setProblem(getApiError(err)?.message ?? "Could not make them active. Please try again.");
+      const needs = relationNeeds(err);
+      if (needs) setRelating({ ids: students.map((s) => s.id), needs });
+      else setProblem(getApiError(err)?.message ?? "Could not make them active. Please try again.");
     } finally {
       setWorking(false);
     }
@@ -250,6 +257,7 @@ export function InactiveStudentsList() {
           )}
         </section>
       )}
+      {relating && <RelationDialog ids={relating.ids} needs={relating.needs} onClose={() => setRelating(null)} onDone={() => setTicked(new Set())} />}
       {placing && <PlacementDialog students={placing} onClose={() => setPlacing(null)} onDone={() => setTicked(new Set())} />}
     </div>
   );

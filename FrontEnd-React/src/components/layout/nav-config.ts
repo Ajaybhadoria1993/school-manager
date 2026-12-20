@@ -88,7 +88,11 @@ export interface NavItem {
   ridersOnly?: boolean;
   /** Only for a teacher's sign-in (a page the server gives to nobody else, whatever their permissions say). */
   teachersOnly?: boolean;
-  /** Only for whoever answers change requests: the school admin, and the principal when the admin allows it (docs/requests.md). */
+  /** Not a row of the side menu: opened from the account menu at the top (Settings). */
+  inAccountMenu?: boolean;
+  /** Not for a teacher who has this key: their own page of the same name already lists what this one does. */
+  teachersHaveOwn?: string;
+  /** Only for whoever answers change requests: the school admin, the principal when the admin allows it, and whoever was given it (docs/requests.md). */
   decidersOnly?: boolean;
   /** For whoever pays the subscription (maySubscribe), whatever their role. */
   subscribers?: boolean;
@@ -101,8 +105,8 @@ export interface NavItem {
    * Pages of one submenu are kept next to each other; the row takes its icon from `SUBMENUS`.
    */
   submenu?: string;
-  /** Show the number of schools waiting for approval next to the label. */
-  showPendingBadge?: boolean;
+  /** Show the number waiting for approval next to the label: of schools, or of admins' role change requests. */
+  pendingBadge?: "schools" | "roleChanges";
   /** Planned but not built yet: the menu marks it "Soon" and its page explains what it will do. */
   comingSoon?: boolean;
 }
@@ -209,7 +213,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Building2,
     roles: ["super_admin"],
     group: "Main",
-    showPendingBadge: true,
+    pendingBadge: "schools",
   },
   {
     // The price per student and where each school's subscription stands (docs/subscription.md).
@@ -218,6 +222,15 @@ export const NAV_ITEMS: NavItem[] = [
     icon: IndianRupee,
     roles: ["super_admin"],
     group: "Main",
+  },
+  {
+    // School admins asking to change their own role (2026-12-20).
+    label: "Role changes",
+    href: "/super-admin/role-changes",
+    icon: UserCog,
+    roles: ["super_admin"],
+    group: "Main",
+    pendingBadge: "roleChanges",
   },
   // People
   {
@@ -257,6 +270,8 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/login-activity",
     icon: Activity,
     roles: ["school_admin", "principal"],
+    permission: ["loginactivity.view"],
+    schoolWide: true,
     group: "People",
   },
   {
@@ -275,6 +290,8 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/feedback-inbox",
     icon: MessageSquareText,
     roles: ["school_admin", "principal"],
+    permission: ["feedback.view"],
+    schoolWide: true,
     group: "People",
   },
   {
@@ -284,6 +301,8 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/requests",
     icon: FileLock2,
     roles: ["school_admin", "principal"],
+    permission: ["requests.decide"],
+    schoolWide: true,
     decidersOnly: true,
     group: "People",
   },
@@ -369,6 +388,9 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/school/class-tests",
     icon: ClipboardCheck,
     roles: ["school_admin", "principal"],
+    permission: ["classtests.view"],
+    schoolWide: true,
+    teachersHaveOwn: "classwork.view",
     group: "Academics",
   },
   {
@@ -682,6 +704,8 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Settings",
     href: "/settings",
+    // Not a row of the side menu: it is in the account menu at the top (2026-12-20). Kept here for the page's title.
+    inAccountMenu: true,
     icon: Settings2,
     roles: ["super_admin", "school_admin", "principal", "accountant", "teacher", "receptionist", "management", "staff", "parent", "student"],
     group: "Account",
@@ -694,6 +718,7 @@ export function navVisible(item: NavItem, user: AuthUser, own: { hasBus?: boolea
   if (item.group === "My work" && isDriver(user)) return false; // a driver has no leave, letters, documents or salary pages here
   if (item.ofClass && !user.holdsClass) return false;
   if (item.teachersOnly && user.role !== "teacher") return false;
+  if (item.teachersHaveOwn && user.role === "teacher" && can(user, item.teachersHaveOwn)) return false;
   if (item.decidersOnly && !decidesRequests(user)) return false;
   if (item.subscribers) return maySubscribe(user);
   if (item.roles.includes(user.role)) return true;

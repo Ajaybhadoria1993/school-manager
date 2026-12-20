@@ -8,6 +8,7 @@ import { TeacherService } from "../../staff/services/teacher.service";
 import { assertAdminMobileFree } from "../../tenants/services/phoneRules";
 import { User } from "../../users/models/User";
 import type { OwnProfileInput } from "../schemas/profile.schemas";
+import { numberedTitle } from "../../staff/services/leaderPosts";
 import { PersonPhotoService, type PhotoOwner } from "./personPhoto.service";
 
 export interface OwnProfile {
@@ -66,7 +67,7 @@ export class ProfileService {
       name: record?.name ?? user.name,
       email: user.email ?? null,
       username: user.username ?? null,
-      roleLabel: member ? staffRoleLabel(member.role, member.roleOther) : (user.roleLabel ?? null),
+      roleLabel: (await numberedTitle(tenantId, userId)) ?? (member ? staffRoleLabel(member.role, member.roleOther) : (user.roleLabel ?? null)),
       mobile: record ? (record.mobile ?? null) : (user.phone ?? null),
       designation: record ? null : (user.designation ?? null),
       designationOther: record ? null : user.designationOther || null,
@@ -113,7 +114,11 @@ export class ProfileService {
   }
 
   /** The school's administrator (or anyone with a login only): kept on the login. */
-  private static async updateAccount(user: { _id: Types.ObjectId; role: string; tenantId: Types.ObjectId | null; phone?: string }, input: OwnProfileInput): Promise<void> {
+  private static async updateAccount(user: { _id: Types.ObjectId; role: string; tenantId: Types.ObjectId | null; phone?: string; designation?: string }, input: OwnProfileInput): Promise<void> {
+    // The post changes only when the platform team approves a request (main/roleChange, 2026-12-20). The same one sent again is no change.
+    if (input.designation !== undefined && input.designation !== (user.designation ?? "")) {
+      throw ApiError.forbidden("Your role changes only after EduCentrex approves it: send a request.", "ROLE_NEEDS_APPROVAL");
+    }
     if (input.mobile === null) throw wrong("mobile", "Enter a 10-digit mobile number");
     // A school administrator belongs to one school: no other school's administrator has the same mobile.
     if (input.mobile && user.role === "school_admin" && user.tenantId) await assertAdminMobileFree(user.tenantId, user._id, input.mobile, "mobile", user.phone);
@@ -121,10 +126,6 @@ export class ProfileService {
     if (input.name !== undefined) set.name = input.name;
     if (input.mobile !== undefined) set.phone = input.mobile;
     if (input.alternateMobile !== undefined) set.alternatePhone = input.alternateMobile ?? "";
-    if (input.designation !== undefined) {
-      set.designation = input.designation;
-      set.designationOther = "";
-    }
     if (Object.keys(set).length > 0) await User.updateOne({ _id: user._id }, { $set: set });
   }
 

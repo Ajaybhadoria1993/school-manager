@@ -1,23 +1,16 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, Building2, CalendarDays, Clock3, Globe, GraduationCap, Mail, MapPin, Pencil, Phone, Users, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BookOpen, Building2, CalendarDays, Clock3, Globe, GraduationCap, Mail, MapPin, Phone, Users, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { useAuth } from "../../hooks/useAuth";
 import { useSchoolProfile } from "../../hooks/useSchoolProfile";
-import { useSchoolProfileSave } from "../../hooks/useSchoolProfileSave";
 import { useGetSchedulesQuery } from "../../redux/api/timetableApi";
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
 import { MONTHS, designationLabel, formatAffiliations, formatBoards, formatClassRange, formatPhone } from "../../constants/schoolOptions";
 import { formatDayRange } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { readWeek, setupOf, WEEK_DAYS, daySummary } from "../../utils/schoolWeek";
-import { draftFrom, type ProfileDraft } from "../../utils/schoolProfile";
-import { SchoolProfileFields } from "../../components/school/SchoolProfileForm";
-import { LogoField } from "../../components/onboarding/LogoField";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/Card";
-import { AppModal, ModalError } from "../../components/ui/AppModal";
-import { PageHeader } from "../../components/ui/PageHeader";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { PinLink } from "../../components/location/PinLink";
 import { readPoint } from "../../utils/placeAddress";
@@ -61,14 +54,14 @@ function ContactTile({ icon: Icon, label, value, href }: { icon: LucideIcon; lab
   );
 }
 
-/** The school's profile and public contact details, with its academic setup kept read-only here. */
-export default function SchoolProfilePage() {
+/**
+ * Settings > School details: the school's profile and public contact details, with its academic setup kept read-only here. *Edit Profile*, above
+ * it, opens the form in the same place.
+ */
+export function SchoolOverview() {
   const { user, tenant } = useAuth();
-  const profile = useSchoolProfile();
+  const profile = useSchoolProfile(false, true);
   const scheduleQuery = useGetSchedulesQuery(undefined, { skip: user?.role !== "school_admin" });
-  const { save, saving, error: formError, clearError } = useSchoolProfileSave();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<ProfileDraft | null>(null);
   const schedules = scheduleQuery.data?.data.items ?? [];
   const week = useMemo(() => readWeek(schedules).plan, [schedules]);
   if (!user) return null;
@@ -88,33 +81,8 @@ export default function SchoolProfilePage() {
   ] : [];
   const completion = completionFields.length ? Math.round((completionFields.filter(Boolean).length / completionFields.length) * 100) : 0;
 
-  function beginEdit() {
-    if (!s) return;
-    setDraft(draftFrom(s));
-    clearError();
-    setEditing(true);
-  }
-
-  function closeEdit() {
-    setEditing(false);
-    setDraft(null);
-    clearError();
-  }
-
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!draft || saving) return;
-    if (await save(draft)) closeEdit();
-  }
-
   return (
     <div className="space-y-5">
-      <PageHeader
-        eyebrow="School account"
-        title="School Details"
-        description="Your school profile, contact information and academic setup."
-      />
-
       {!s ? (
         <div className="space-y-5" aria-busy="true">
           <Skeleton className="h-64 rounded-2xl" />
@@ -138,10 +106,6 @@ export default function SchoolProfilePage() {
                     {formatClassRange(s[1].lowestClass, s[1].highestClass) && <span className="inline-flex items-center gap-1.5"><GraduationCap className="size-3.5 text-primary" aria-hidden />Classes {formatClassRange(s[1].lowestClass, s[1].highestClass)}</span>}
                   </div>
                 </div>
-                <Button onClick={beginEdit} disabled={!s} className="shrink-0 self-start sm:self-center">
-                  <Pencil className="size-4" aria-hidden />
-                  Edit Profile
-                </Button>
               </div>
 
               <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-muted/35 p-3.5 sm:flex-row sm:items-center sm:gap-5">
@@ -208,7 +172,7 @@ export default function SchoolProfilePage() {
                   <Detail label="Name">{s[3].adminName}</Detail>
                   <Detail label="Role">{designationLabel(s[3].designation, s[3].designationOther)}</Detail>
                   <Detail label="Mobile">{formatPhone(s[3].mobile)}</Detail>
-                  <Detail label="Login email">{user.email}</Detail>
+                  {user.role === "school_admin" && <Detail label="Login email">{user.email}</Detail>}
                   </dl>
                 </CardContent>
               </Card>
@@ -217,7 +181,7 @@ export default function SchoolProfilePage() {
             <div className="space-y-5">
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary-soft text-primary"><Building2 className="size-4" aria-hidden /></span>School Details</CardTitle>
+                  <CardTitle className="flex items-center gap-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary-soft text-primary"><Building2 className="size-4" aria-hidden /></span>Basic details</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
@@ -244,6 +208,8 @@ export default function SchoolProfilePage() {
                 </CardContent>
               </Card>
 
+              {/* The timings are the admin's to read. */}
+              {user.role === "school_admin" && (
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2"><span className="flex size-9 items-center justify-center rounded-xl bg-primary-soft text-primary"><Clock3 className="size-4" aria-hidden /></span>School timings</CardTitle>
@@ -265,31 +231,10 @@ export default function SchoolProfilePage() {
                   )}
                 </CardContent>
               </Card>
+              )}
             </div>
           </div>
         </>
-      )}
-
-      {editing && draft && (
-        <AppModal
-          title="Edit school details"
-          icon={Building2}
-          size="lg"
-          busy={saving}
-          onClose={closeEdit}
-          footer={
-            <>
-              <Button variant="outline" type="button" onClick={closeEdit} disabled={saving}>Cancel</Button>
-              <Button type="submit" form="school-profile-form" loading={saving}>Save changes</Button>
-            </>
-          }
-        >
-          <form id="school-profile-form" onSubmit={saveProfile} className="space-y-5">
-            <ModalError message={formError} />
-            <LogoField logoUrl={s?.[1].logoUrl ?? ""} />
-            <SchoolProfileFields draft={draft} setDraft={setDraft} />
-          </form>
-        </AppModal>
       )}
     </div>
   );

@@ -73,7 +73,28 @@ export interface SiblingDto {
   className: string | null;
   sectionName: string | null;
   sectionCount: number;
+  /** What they are to the student looked at; null when nobody said. */
+  familyRelation?: string | null;
 }
+
+type Relative = { familyRelation?: string | null; gender?: string | null; createdAt: Date };
+
+/** The word for a brother or sister (or a cousin) by the gender of the one it names; a word the school typed stays as typed. */
+export const wordFor = (said: string, gender: string | null | undefined) => {
+  if (said === "Brother" || said === "Sister") return gender === "Male" ? "Brother" : gender === "Female" ? "Sister" : "Brother or sister";
+  if (said === "Cousin brother" || said === "Cousin sister") return gender === "Male" ? "Cousin brother" : gender === "Female" ? "Cousin sister" : "Cousin";
+  return said;
+};
+
+/** What `other` is to `student`. It was said of whichever of the two was added later, so for the other direction it is turned round. */
+export function relationBetween(student: Relative, other: Relative): string | null {
+  const later = other.createdAt > student.createdAt ? other : student;
+  if (!later.familyRelation) return null;
+  return later === other ? later.familyRelation : wordFor(later.familyRelation, other.gender);
+}
+
+/** A brother or sister, or one nobody said a relation for: not a cousin or any other relative. */
+export const isBrotherOrSister = (relation: string | null) => relation === null || ["Brother", "Sister", "Brother or sister"].includes(relation);
 
 /** One year of the student's history. */
 export interface EnrolmentDto {
@@ -225,7 +246,8 @@ export interface GuardianMatchDto {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  children: (SiblingDto & { relation: Relation })[];
+  /** Every child of theirs here, one who has left too (their number is still on that record). */
+  children: (SiblingDto & { relation: Relation; inactive?: boolean })[];
 }
 
 /** A child known by one name has no last name: no space is left behind. */

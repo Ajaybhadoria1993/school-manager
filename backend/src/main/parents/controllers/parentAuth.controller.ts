@@ -3,10 +3,16 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import type { Platform } from "../../../utils/authUtils";
 import { sendOk } from "../../../utils/response";
 import type { SessionMeta } from "../../auth/services/token.service";
-import type { SelectSchoolInput, SendOtpInput, VerifyOtpInput } from "../schemas/parentAuth.schemas";
+import type { SelectSchoolInput, SendOtpInput, SwitchSchoolInput, VerifyOtpInput } from "../schemas/parentAuth.schemas";
 import { ParentAuthService } from "../services/parentAuth.service";
 
 const sessionMeta = (req: Request, platform: Platform): SessionMeta => ({ platform, userAgent: req.headers["user-agent"], ipAddress: req.ip });
+
+export const switchSchool = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, device } = req.validatedBody as SwitchSchoolInput;
+  const { tenantId: from, userId } = req.user!;
+  return sendOk(res, await ParentAuthService.switchSchool(from!, userId, tenantId, sessionMeta(req, device)));
+});
 
 export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
   const { mobile } = req.validatedBody as SendOtpInput;

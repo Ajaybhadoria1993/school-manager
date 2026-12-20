@@ -2,7 +2,7 @@ import { AtSign, BriefcaseBusiness, Loader2, Phone, Star, Trash2, UserRoundCheck
 import { PARENT_RELATIONS, RELATIONS } from "../../../constants/students";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { cn } from "../../../utils/helpers";
-import { formatMobile, keepsDetails, placeLabel, takenRelations } from "../../../utils/students";
+import { answeredElsewhere, childrenOf, formatMobile, keepsDetails, numberTaken, placeLabel, takenRelations } from "../../../utils/students";
 import { isIndianMobile } from "../../../utils/validators";
 import type { Relation } from "../../../types";
 import { ChipPicker } from "../../ui/ChipPicker";
@@ -13,6 +13,7 @@ import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { FORM_GRID } from "./formGrid";
 import { StudentAvatar } from "../StudentAvatar";
+import { FamilyRelationSelect } from "../FamilyRelationSelect";
 
 /**
  * One parent or guardian: Full name, Relation, Mobile number, Another number, Occupation, Email, all there from the start. On the
@@ -38,6 +39,9 @@ export function GuardianFields({
   const complete = isIndianMobile(g.mobile);
   // A parent the school has, kept as they are, needs no boxes (but the relation to this child).
   const keeps = keepsDetails(g);
+  // A parent with a child here: this child must be a relative of that child, or the number is not taken.
+  const asksSibling = mode === "admit" && !!g.match?.children.length && !answeredElsewhere(form.values.guardians, index);
+  const question = g.match ? `Is this child related to ${childrenOf(g.match)}?` : "";
   const asked = !g.match && complete && g.lookedUp === g.mobile && state !== "checking";
   const title = g.match ? g.match.name : g.name.trim() || (g.relation ? `${g.relation}` : `Guardian ${index + 1}`);
 
@@ -57,7 +61,8 @@ export function GuardianFields({
             Primary contact
           </span>
         ) : (
-          mode === "admit" && (
+          // A parent not saved yet on a student's page is added first; a saved one can be made the primary contact.
+          (mode === "admit" || g.id) && (
             <button
               type="button"
               onClick={() => form.makePrimary(index)}
@@ -69,7 +74,7 @@ export function GuardianFields({
           )
         )}
         <InfoTip label="What is the primary contact?">
-          The parent the school calls first. Their mobile number is required; it will also be how they sign in to the parent app later.
+          The parent the school calls first. Their mobile number is required, and only that number signs in to the parent app.
         </InfoTip>
         {canRemove && <TipButton label="Remove this guardian" icon={Trash2} danger onPress={() => form.removeGuardian(index)} />}
       </div>
@@ -112,12 +117,8 @@ export function GuardianFields({
           id={fieldId(at("mobile"))}
           label="Mobile number"
           optional={!g.isPrimary}
-          error={form.errorOf(at("mobile"))}
-          hint={
-            mode === "edit"
-              ? "It will be this parent's sign-in later; a new number has to be verified again."
-              : "A parent already in your school is found by this number."
-          }
+          error={asksSibling && g.sibling === false ? numberTaken(g.match!) : form.errorOf(at("mobile"))}
+          hint={g.isPrimary ? "You can sign in to the parent app with this number." : undefined}
         >
           <Input
             {...form.bind(at("mobile"))}
@@ -189,27 +190,51 @@ export function GuardianFields({
             <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`Children of ${g.match.name}`}>
               {g.match.children.map((c) => (
                 <li key={c.id} className="rounded-lg bg-surface px-2.5 py-1 text-xs font-semibold text-foreground ring-1 ring-inset ring-border">
-                  {c.name} <span className="text-foreground-muted">({placeLabel(c.className ? { className: c.className, sectionName: c.sectionName, sectionCount: c.sectionCount } : null)})</span>
+                  {c.name}
+                  {c.inactive ? " (inactive)" : ""} <span className="text-foreground-muted">({placeLabel(c.className ? { className: c.className, sectionName: c.sectionName, sectionCount: c.sectionCount } : null)})</span>
                 </li>
               ))}
             </ul>
           )}
-          <div className="mt-3">
-            <ChipPicker
-              label={`What to do with ${g.match.name}`}
-              value={g.choice}
-              options={[
-                { value: "use", label: "Use as is", icon: UserRoundCheck, tone: "success" },
-                { value: "update", label: "Update details", icon: BriefcaseBusiness },
-              ]}
-              onChange={(choice) => form.setGuardian(index, { choice: choice as "use" | "update" })}
-            />
-            <p className="mt-1.5 text-xs text-foreground-muted">
-              {keeps
-                ? "This child is linked to the same parent; their saved details are not changed."
-                : "The boxes above hold their saved details: a change is saved for this parent, for every one of their children."}
-            </p>
-          </div>
+          {asksSibling && (
+            <div className="mt-3">
+              <p className="mb-1.5 text-sm font-semibold text-foreground">{question}</p>
+              <ChipPicker
+                label={question}
+                value={g.sibling === undefined ? "" : g.sibling ? "yes" : "no"}
+                options={[
+                  { value: "yes", label: "Yes", tone: "success" },
+                  { value: "no", label: "No" },
+                ]}
+                onChange={(v) => form.setGuardian(index, v === "yes" ? { sibling: true } : { sibling: false, choice: "use", familyRelation: undefined })}
+              />
+              {g.sibling && (
+                <div className="mt-3 max-w-xs">
+                  <Field id={fieldId(at("familyRelation"))} label="Relation with them" error={form.errorOf(at("familyRelation"))}>
+                    <FamilyRelationSelect id={fieldId(at("familyRelation"))} value={g.familyRelation ?? ""} onChange={(v) => form.setGuardian(index, { familyRelation: v })} />
+                  </Field>
+                </div>
+              )}
+            </div>
+          )}
+          {(!asksSibling || g.sibling) && (
+            <div className="mt-3">
+              <ChipPicker
+                label={`What to do with ${g.match.name}`}
+                value={g.choice}
+                options={[
+                  { value: "use", label: "Use as is", icon: UserRoundCheck, tone: "success" },
+                  { value: "update", label: "Update details", icon: BriefcaseBusiness },
+                ]}
+                onChange={(choice) => form.setGuardian(index, { choice: choice as "use" | "update" })}
+              />
+              <p className="mt-1.5 text-xs text-foreground-muted">
+                {keeps
+                  ? "This child is linked to the same parent; their saved details are not changed."
+                  : "The boxes above hold their saved details: a change is saved for this parent, for every one of their children."}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

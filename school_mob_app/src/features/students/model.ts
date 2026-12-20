@@ -130,6 +130,7 @@ export interface StudentDetail extends StudentRow {
     rollNumber: number | null;
   }[];
   siblings: {
+    familyRelation?: string | null;
     id: string;
     name: string;
     className: string | null;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Armchair, DoorOpen, RotateCcw, Save } from "lucide-react";
+import { Armchair, DoorOpen, RotateCcw, Save, Users } from "lucide-react";
+import { FamilyRelationSelect } from "../FamilyRelationSelect";
 import { fieldId, useStudentForm } from "../../../hooks/useStudentForm";
 import { useCan } from "../../../hooks/useCan";
 import { useAppDispatch } from "../../../redux/hooks";
@@ -7,6 +8,7 @@ import {
   refreshAfterSave,
   studentsApi,
   useAddStudentGuardianMutation,
+  useSetPrimaryGuardianMutation,
   useMoveStudentMutation,
   useUpdateGuardianMutation,
   useUpdateStudentMutation,
@@ -80,6 +82,7 @@ export function EditStudentForm({
   const [moveStudent] = useMoveStudentMutation();
   const [updateGuardian] = useUpdateGuardianMutation();
   const [addGuardian] = useAddStudentGuardianMutation();
+  const [setPrimary] = useSetPrimaryGuardianMutation();
   // A place for each parent the student lacks (a bulk upload may bring none): filled in here, added by Save.
   const [initial] = useState(() => withMissingParents(formFromStudent(student), rules));
   const classHasSections = useCallback((id: string) => !!structure.classes.find((c) => c.id === id)?.sections.length, [structure]);
@@ -96,6 +99,7 @@ export function EditStudentForm({
   const lacking = useMemo(() => (pointAtEmpty ? student.missing : []), [pointAtEmpty, student.missing]);
   const pointedAt = useMemo(() => new Set(pathsToFill(lacking, form.values, ownFields).map(fieldId)), [lacking, form.values, ownFields]);
   const [saving, setSaving] = useState(false);
+  const [relation, setRelation] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [overCapacityFor, setOverCapacityFor] = useState<string | null>(null);
 
@@ -104,7 +108,7 @@ export function EditStudentForm({
     window.scrollTo({ top: 0 });
   }, []);
   const [ask, setAsk] = useState<
-    { kind: "full-pick"; section: SectionItem; load: SectionLoad } | { kind: "full"; message: string } | { kind: "undo" } | { kind: "leave" } | null
+    { kind: "full-pick"; section: SectionItem; load: SectionLoad } | { kind: "sibling"; index: number; parent: string; children: string[]; answered: Record<number, string> } | { kind: "full"; message: string } | { kind: "undo" } | { kind: "leave" } | null
   >(null);
 
   /** Back: straight away when nothing was typed, else after asking (typed changes would be lost). */
@@ -116,7 +120,8 @@ export function EditStudentForm({
     setFormError(null);
   }
 
-  async function save(allowOverCapacity: boolean) {
+  /** `related`: the guardian places the person said the relation for. */
+  async function save(allowOverCapacity: boolean, related: Record<number, string> = {}) {
     setFormError(null);
     if (!form.check()) {
       setFormError("Some boxes need a change: see the messages in red.");
@@ -131,7 +136,10 @@ export function EditStudentForm({
     const additions = v.guardians.map((g, i) => ({ g, i })).filter(({ g }) => !g.id && !isBlankGuardian(g));
     const profile = profileChanges(v, saved, form.custom.filter((f) => f.mode !== "hidden"));
     const placement = placementChanges(v, saved, allowOverCapacity);
-    if (guardianEdits.length === 0 && additions.length === 0 && Object.keys(profile).length === 0 && !placement) return;
+    // Another saved parent was made the primary contact.
+    const primary = v.guardians.find((g) => g.isPrimary && g.id);
+    const newPrimary = primary && primary.id !== saved.guardians.find((g) => g.isPrimary)?.id ? primary.id : null;
+    if (guardianEdits.length === 0 && additions.length === 0 && Object.keys(profile).length === 0 && !placement && !newPrimary) return;
 
     setSaving(true);
     const refused: ServerDetail[] = [];
@@ -148,6 +156,8 @@ export function EditStudentForm({
     let answered = false;
     let added = false;
     let full: string | null = null;
+    // A new parent whose number another student has: asked about after the rest is saved.
+    let sibling: { index: number; parent: string; children: string[] } | null = null;
 
     for (const { g, i, changes } of guardianEdits) {
       try {
@@ -169,6 +179,7 @@ export function EditStudentForm({
           ...(g.alternateMobile ? { alternateMobile: g.alternateMobile } : {}),
           ...(g.email.trim() ? { email: g.email.trim() } : {}),
           ...(g.occupation.trim() ? { occupation: g.occupation.trim() } : {}),
+          ...(related[i] ? { familyRelation: related[i] } : {}),
         }).unwrap();
         // The place now holds the saved parent: Save again changes them, never adds them twice.
         const made = res.data.guardians.find((x) => x.relation === g.relation && !student.guardians.some((o) => o.id === x.id));
@@ -176,7 +187,20 @@ export function EditStudentForm({
         added = true;
         form.rebase([`guardians.${i}`]);
       } catch (err) {
+        const error = getApiError(err);
+        const found = (Array.isArray(error?.details) ? error.details[0] : undefined) as { parent?: string; children?: string[] } | undefined;
+        if (error?.code === "GUARDIAN_EXISTS" && found?.parent && found.children) sibling = { index: i, parent: found.parent, children: found.children };
         keep(err, (path) => `guardians.${i}.${path}`);
+      }
+    }
+    // After the parents' own changes: the new primary contact may have been given a mobile number just now.
+    if (newPrimary) {
+      try {
+        await setPrimary({ id: student.id, guardianId: newPrimary }).unwrap();
+        answered = true;
+        form.rebase(v.guardians.map((_, i) => `guardians.${i}.isPrimary`));
+      } catch (err) {
+        keep(err, (path) => `guardians.${v.guardians.findIndex((g) => g.id === newPrimary)}.${path}`);
       }
     }
     if (Object.keys(profile).length > 0) {
@@ -222,6 +246,7 @@ export function EditStudentForm({
     } else if (refused.length > 0 || messages.length > 0) {
       form.showServerErrors(refused);
       setFormError(messages[0] ?? "Some changes could not be saved: see the messages in red. The others are saved.");
+      if (sibling) setAsk({ kind: "sibling", answered: related, ...(sibling as { index: number; parent: string; children: string[] }) });
     } else {
       push("success", `${student.name}'s details saved`);
       onDone();
@@ -293,6 +318,27 @@ export function EditStudentForm({
       {ask?.kind === "undo" && (
         <AskDialog title="Undo your changes?" icon={RotateCcw} confirmLabel="Undo changes" onClose={() => setAsk(null)} onConfirm={undoChanges}>
           <p>Every box goes back to what is saved. Nothing in your school changes.</p>
+        </AskDialog>
+      )}
+      {ask?.kind === "sibling" && (
+        <AskDialog
+          title="Are the children related?"
+          icon={Users}
+          confirmLabel="Yes, save"
+          disabled={!relation}
+          onClose={() => setAsk(null)}
+          onConfirm={() => {
+            setRelation("");
+            void save(!!form.values.sectionId && overCapacityFor === form.values.sectionId, { ...ask.answered, [ask.index]: relation });
+          }}
+        >
+          <p>
+            This number is {ask.parent}'s, parent of {ask.children.join(", ")}.
+          </p>
+          <p id="family-relation-label" className="font-semibold text-foreground">
+            Relation with them
+          </p>
+          <FamilyRelationSelect id="family-relation" value={relation} onChange={setRelation} />
         </AskDialog>
       )}
       {ask?.kind === "leave" && (

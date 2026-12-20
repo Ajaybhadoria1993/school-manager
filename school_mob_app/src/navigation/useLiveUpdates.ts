@@ -8,6 +8,17 @@ import { connectLive, disconnectLive } from '@/core/services/socketService';
 import { useSession } from '@/core/session/sessionStore';
 import { tokenStorage } from '@/core/session/tokenStorage';
 
+/** Saves that can change what the person may do, their name and role, or the school's name. */
+const SESSION_AREAS = new Set([
+  'permissions',
+  'staff',
+  'academics',
+  'profile',
+  'onboarding',
+  'role-change',
+  'tenants',
+]);
+
 export function useLiveUpdates() {
   const signedIn = useSession(s => s.status === 'signedIn');
   const mediumId = useSession(s => s.mediumId);
@@ -22,16 +33,19 @@ export function useLiveUpdates() {
         for (const key of staleForAreas(areas)) {
           void queryClient.invalidateQueries({ queryKey: [key] });
         }
+        if (areas.some(area => SESSION_AREAS.has(area))) {
+          void useSession.getState().readAgain();
+        }
       },
       onNotifications: () =>
         void queryClient.invalidateQueries({
           queryKey: queryKeys.notifications,
         }),
       onChat: () => void queryClient.invalidateQueries({ queryKey: ['chat'] }),
-      onSessionEnded: () => {
+      onSessionEnded: reason => {
         void tokenStorage
           .delete()
-          .then(() => useSession.getState().end('expired'));
+          .then(() => useSession.getState().end(reason));
       },
       onReconnect: everything,
     });
@@ -39,7 +53,7 @@ export function useLiveUpdates() {
     const app = AppState.addEventListener('change', state => {
       if (state === 'active') {
         everything();
-        void useSession.getState().refreshFeatures();
+        void useSession.getState().readAgain();
       }
     });
     return () => {

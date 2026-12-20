@@ -34,6 +34,8 @@ export interface IStaffMember {
   canSubscribe: boolean;
   /** Their Teacher record, once they have a login and teach. */
   teacherId: Types.ObjectId | null;
+  /** The Teacher record of someone who was stopped from teaching (2026-12-20): kept, and used again if they teach again. */
+  formerTeacherId: Types.ObjectId | null;
   gender: (typeof TEACHER_GENDERS)[number] | null;
   dateOfBirth: Date | null;
   address: { line1: string | null; city: string | null; state: string | null; pincode: string | null };
@@ -61,6 +63,7 @@ const staffMemberSchema = new Schema<IStaffMember>(
     alsoTeacher: { type: Boolean, default: false },
     subjectIds: { type: [{ type: Schema.Types.ObjectId, ref: "Subject" }], default: [] },
     teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
+    formerTeacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
     accessMode: { type: String, enum: ACCESS_MODES, default: null },
     permissions: { type: [String], default: [] },
     canSubscribe: { type: Boolean, default: false },

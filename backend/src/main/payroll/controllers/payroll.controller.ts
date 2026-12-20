@@ -1,3 +1,4 @@
+import { maySchool } from "../../../middleware/permission";
 import type { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -15,8 +16,8 @@ const who = (req: Request): string => {
   if (!req.user) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
   return req.user.userId;
 };
-/** The school admin undoes a salary at any time, the others within 24 hours. */
-const anyTime = (req: Request) => req.user?.role === "school_admin";
+/** The school admin and the principal (and whoever was given *payroll.undo*) undo a salary at any time, the others within 24 hours. */
+const anyTime = async (req: Request) => !!req.user && maySchool(req.user, "payroll.undo");
 const body = <T>(req: Request) => req.validatedBody as T;
 const slipId = (req: Request) => (req.validatedParams as { id: string }).id;
 const month = (req: Request) => (req.validatedParams as { month: string }).month;
@@ -32,7 +33,7 @@ export const slipExists = asyncHandler(async (req: Request, _res: Response, next
   next();
 });
 
-export const listPeople = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.people(school(req), req.validatedQuery as PeopleQuery, anyTime(req))));
+export const listPeople = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.people(school(req), req.validatedQuery as PeopleQuery, await anyTime(req))));
 export const getStructure = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.structure(school(req), person(req).type, person(req).id)));
 export const setStructure = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.setStructure(school(req), who(req), person(req).type, person(req).id, body<StructureInput>(req)), "Salary saved"));
 
@@ -53,6 +54,6 @@ export const batchExists = asyncHandler(async (req: Request, _res: Response, nex
   next();
 });
 export const giveSalary = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await SalaryPaymentService.give(school(req), who(req), body<SalaryPaymentInput>(req)), "Salary paid"));
-export const undoSalary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SalaryPaymentService.undo(school(req), who(req), slipId(req), anyTime(req)), "Salary undone"));
-export const undoSalaryBatch = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SalaryPaymentService.undoBatch(school(req), who(req), (req.validatedParams as { batch: string }).batch, anyTime(req)), "Salaries undone"));
+export const undoSalary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SalaryPaymentService.undo(school(req), who(req), slipId(req), await anyTime(req)), "Salary undone"));
+export const undoSalaryBatch = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SalaryPaymentService.undoBatch(school(req), who(req), (req.validatedParams as { batch: string }).batch, await anyTime(req)), "Salaries undone"));
 export const mySlips = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.mine(school(req), who(req))));

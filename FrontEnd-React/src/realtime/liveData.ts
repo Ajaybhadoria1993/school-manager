@@ -16,6 +16,7 @@ import { payrollApi } from "../redux/api/payrollApi";
 import { permissionsApi } from "../redux/api/permissionsApi";
 import { profileApi } from "../redux/api/profileApi";
 import { requestsApi } from "../redux/api/requestsApi";
+import { roleChangeApi } from "../redux/api/roleChangeApi";
 import { staffApi } from "../redux/api/staffApi";
 import { studentPickupApi } from "../redux/api/studentPickupApi";
 import { studentsApi } from "../redux/api/studentsApi";
@@ -57,7 +58,11 @@ const letters = every(lettersApi, "Letters", "Letter", "MyLetters", "LetterTempl
 const onboarding = every(onboardingApi, "Onboarding");
 const permissions = every(permissionsApi, "Permissions", "RoleChoices");
 const profile = every(profileApi, "Profile");
-const staff = every(staffApi, "StaffMember");
+const staff = every(staffApi, "StaffMember", "StaffMediums");
+// The lists a student's form picks from: the school's buses and staff.
+const choices = every(studentsApi, "Choices");
+// The main admin's own role: asked at the school, answered by the platform team.
+const roleChange = every(roleChangeApi, "RoleChange");
 const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
 const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList");
 const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscription");
@@ -72,14 +77,14 @@ const BY_AREA: Record<string, Stale[]> = {
   students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription, inquiries, office, events, requests],
   "student-pickup": [pickup],
   subjects: [timetable, classroom, exams],
-  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard, payroll, requests],
+  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard, payroll, requests, choices],
   timetable: [timetable, classroom, attendance, dashboard],
   classroom: [classroom, attendance, pickup, dashboard, requests],
   attendance: [attendance, timetable, classroom, pickup, dashboard],
   exams: [exams, classroom, documents, requests],
   documents: [documents, students],
   parent: [classroom, attendance, dashboard],
-  transport: [transport],
+  transport: [transport, choices],
   fees: [fees, dashboard, office, accounts],
   expenses: [expenses, accounts, office],
   // Events and functions (docs/events.md): their money is in the day book, and they are on the calendar.
@@ -94,8 +99,9 @@ const BY_AREA: Record<string, Stale[]> = {
   plans: [subscription],
   subscription: [subscription],
   letters: [letters],
-  // The super admin giving a school WhatsApp messages shows the school its switch.
-  tenants: [tenants, subscription, whatsapp],
+  // The super admin acting on a school: approving it, its features and WhatsApp, or answering its admin's role change.
+  tenants: [tenants, subscription, whatsapp, roleChange, profile, onboarding],
+  "role-change": [roleChange, profile],
   whatsapp: [whatsapp, tenants],
   onboarding: [onboarding, tenants, academics],
 };

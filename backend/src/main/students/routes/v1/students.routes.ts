@@ -5,7 +5,7 @@ import { requirePermission, requireSchoolPermission } from "../../../../middlewa
 import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
-import { STUDENT_APPROVERS, STUDENT_READERS, STUDENT_WRITERS } from "../../constants";
+import { STUDENT_READERS, STUDENT_WRITERS } from "../../constants";
 import {
   admitStudent,
   approvePromotion,
@@ -49,6 +49,7 @@ import {
   transferOutStudent,
   addStudentGuardian,
   updateGuardian,
+  setPrimaryGuardian,
   updatePromotion,
   updateSettings,
   updateStudent,
@@ -83,6 +84,7 @@ import {
   transferOutSchema,
   updateGuardianSchemaFor,
   addGuardianSchema,
+  primaryGuardianSchema,
   updatePromotionSchema,
   updateSchemaFor,
   updateStudentSettingsSchema,
@@ -104,7 +106,8 @@ const leavers = requirePermission("students.status");
 const exporters = requirePermission("students.export", "students.settings");
 const settingsMakers = requirePermission("students.settings");
 const promoters = requirePermission("promotion.manage");
-const approvers = requireRole(...STUDENT_APPROVERS);
+// The school admin and the principal, and whoever they gave it (2026-12-20).
+const approvers = requireSchoolPermission("promotion.approve");
 
 // Fixed paths before "/:id".
 router.get("/", readers, validate(listStudentsQuerySchema, "query"), listStudents);
@@ -169,6 +172,7 @@ router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"
 router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), side, studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
+router.patch("/:id/primary-guardian", editors, validate(idParamSchema, "params"), studentExists, validate(primaryGuardianSchema), setPrimaryGuardian);
 router.post("/:id/guardians", editors, validate(idParamSchema, "params"), studentExists, validate(addGuardianSchema), addStudentGuardian);
 router.patch("/:id/enrolment", editors, validate(idParamSchema, "params"), studentExists, validate(moveStudentSchema), moveStudent);
 

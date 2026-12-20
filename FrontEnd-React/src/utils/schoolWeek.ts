@@ -203,7 +203,7 @@ export function daySummary(setup: DaySetup): string {
   return [
     `${clock12(slots[0].start)} to ${clock12(slots[slots.length - 1].end)}`,
     // School and classes start apart (2026-11-22): when the classes do.
-    (setup.arrivalMinutes ?? 0) > 0 ? `classes from ${classesStart(setup)}` : null,
+    (setup.arrivalMinutes ?? 0) > 0 ? `classes from ${clock12(classesStart(setup)!)}` : null,
     `${periods} period${periods === 1 ? "" : "s"}`,
     lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : "no lunch",
     rest ? `short break ${clock12(rest.start)} to ${clock12(rest.end)}` : null,

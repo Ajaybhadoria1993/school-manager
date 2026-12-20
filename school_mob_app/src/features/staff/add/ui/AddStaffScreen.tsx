@@ -24,6 +24,7 @@ import { showToast } from '@/shared/ui/toast';
 import { personBusApi } from '@/features/personbus/api';
 import { PersonBusFields } from '@/features/personbus/ui/PersonBusFields';
 import { staffAddApi, type AddedStaff, type StaffSetup } from '../api';
+import { RoleAboveSheet } from './RoleAboveSheet';
 import {
   allAccess,
   check,
@@ -71,6 +72,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
   const [sending, setSending] = useState(false);
   const [added, setAdded] = useState<AddedStaff | null>(null);
   const [bus, setBus] = useState({ on: false, routeId: '' });
+  const [asking, setAsking] = useState(false);
 
   // The school's own roles before Other, as on the website.
   const roles = useMemo(
@@ -92,6 +94,9 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     ? setup.leaders
     : null;
   const all = access ? allAccess(access) : [];
+  const above = setup.leaders?.adminPost
+    ? setup.leaders.roles.find(r => r.key === values.role && r.above)
+    : undefined;
   const ticked = values.access ?? all;
 
   const set = (
@@ -112,7 +117,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
   };
   const problem = (key: keyof StaffValues) => problems[key] ?? null;
 
-  async function submit() {
+  function submit() {
     const wrong = check(values);
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
@@ -123,6 +128,15 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       setFormError('Choose the school bus route, or switch the bus off.');
       return;
     }
+    if (above) {
+      setAsking(true);
+      return;
+    }
+    void send();
+  }
+
+  async function send(reason?: string) {
+    setAsking(false);
     setProblems({});
     setSending(true);
     setFormError(null);
@@ -139,6 +153,13 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
               'Added, but the school bus did not save. Set it from the Staff list.',
             ),
           );
+      }
+      // Their own role: a request that is refused is said; the person stays added.
+      if (reason && above) {
+        await staffAddApi
+          .askRole({ role: above.label, reason })
+          .then(() => showToast('Your role change request is sent to EduCentrex'))
+          .catch(e => showToast(refusalOf(e).message));
       }
       void client.invalidateQueries({ queryKey: ['staff'] });
       void client.invalidateQueries({ queryKey: ['page'] });
@@ -368,9 +389,18 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           title="Add staff"
           icon="userplus"
           loading={sending}
-          onPress={() => void submit()}
+          onPress={submit}
         />
       </View>
+      {asking && above && (
+        <RoleAboveSheet
+          adminPost={setup.leaders!.adminPost!}
+          role={above.label}
+          waiting={setup.waiting}
+          onAdd={reason => void send(reason)}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </>
   );
 }

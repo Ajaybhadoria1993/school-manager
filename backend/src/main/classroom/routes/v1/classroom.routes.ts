@@ -135,8 +135,8 @@ router.get("/my-class/students/:studentId", requireRole("teacher"), validate(stu
 // Feedback about a child: a teacher of the class writes it (as many as they like); the class teacher and the school read it.
 router.post("/feedback", requireRole("teacher"), validate(addFeedbackSchema), addFeedback);
 router.get("/feedback", requireRole("teacher", "school_admin", "principal"), validate(feedbackQuerySchema, "query"), listFeedback);
-// The school's list of all feedback (the Feedback Inbox): the people who run the school only.
-router.get("/feedback/all", requireRole("school_admin", "principal"), validate(feedbackInboxQuerySchema, "query"), feedbackInbox);
+// The school's list of all feedback (the Feedback Inbox): the people who run the school, and whoever they gave it.
+router.get("/feedback/all", requireSchoolPermission("feedback.view"), validate(feedbackInboxQuerySchema, "query"), feedbackInbox);
 
 // ---- Attendance: a class's (or section's) day, by its class teacher or the people who run the school ----------------------------------
 router.get("/attendance", requirePermission("attendance.view"), validate(attendanceQuerySchema, "query"), attendanceSheet);
@@ -180,11 +180,12 @@ router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), 
 
 // ---- Tests and marks ------------------------------------------------------------------------------------------------------------------
 router.get("/tests", requirePermission("classwork.view"), validate(unitQuerySchema, "query"), listTests);
-router.get("/tests/all", requirePermission("classwork.view"), listAllTests);
+const SEE_TESTS = requirePermission("classwork.view", "classtests.view");
+router.get("/tests/all", SEE_TESTS, listAllTests);
 // The days without school, for the calendars of the class test and exam forms (the families have no such form).
 router.get("/days-off", requireRole("teacher", "school_admin", "principal"), validate(daysOffQuerySchema, "query"), listDaysOff);
 router.post("/tests", requirePermission("classwork.manage"), validate(addTestSchema), addTest);
-router.get("/tests/:id", requirePermission("classwork.view"), validate(idParamSchema, "params"), getTest);
+router.get("/tests/:id", SEE_TESTS, validate(idParamSchema, "params"), getTest);
 router.patch("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(updateTestSchema), updateTest);
 router.put("/tests/:id/marks", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(saveMarksSchema), saveMarks);
 router.delete("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), removeTest);

@@ -58,9 +58,11 @@ export class StaffReportJob {
       // Someone who works on two sides is one person: they share a login.
       const [teacherLogins, staffLogins] = await Promise.all([
         Teacher.find({ tenantId: record, isActive: true, userId: { $type: "objectId" } }).select("userId").lean(),
-        StaffMember.find({ tenantId: record, userId: { $type: "objectId" } }).select("userId").lean(),
+        StaffMember.find({ tenantId: record, userId: { $type: "objectId" } }).select("userId teacherId").lean(),
       ]);
       const loginOf = new Map([...teacherLogins, ...staffLogins].map((p) => [p._id.toString(), p.userId!.toString()]));
+      // One who teaches and is on the Staff list is on both sheets, and one person here.
+      for (const member of staffLogins) if (member.teacherId) loginOf.set(member.teacherId.toString(), member.userId!.toString());
       for (const row of [...teachers.teachers, ...staff.staff]) {
         const line = LINE_OF[row.records[0]?.status ?? ""];
         if (line) people.set(loginOf.get(row.id) ?? row.id, { name: row.name, line });

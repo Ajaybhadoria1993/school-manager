@@ -20,6 +20,9 @@ export interface SchoolChoice {
   children: string[];
 }
 
+/** A school the signed-in parent's number opens; `current` is the one open now. */
+export type MySchool = SchoolChoice & { current: boolean };
+
 export type Verified =
   | ({ chooseSchool: false } & Session)
   | { chooseSchool: true; selectionToken: string; schools: SchoolChoice[] };
@@ -49,6 +52,17 @@ export const authApi = {
   ): Promise<Session> {
     const res = await api.post(ApiEndpoints.selectSchool, {
       selectionToken,
+      tenantId,
+      device: device(),
+    });
+    return unwrap<Session>(res.data);
+  },
+  async schools(): Promise<MySchool[]> {
+    const res = await authedApi.get(ApiEndpoints.schools);
+    return unwrap<MySchool[]>(res.data);
+  },
+  async switchSchool(tenantId: string): Promise<Session> {
+    const res = await authedApi.post(ApiEndpoints.switchSchool, {
       tenantId,
       device: device(),
     });

@@ -8,12 +8,14 @@ import { Subject } from "../../subjects/models/Subject";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { BASE_WEEK, Timetable } from "../../timetable/models/Timetable";
-import { MAX_TEACHERS, type EmploymentType } from "../constants";
+import { LEADER_ROLES, MAX_TEACHERS, type EmploymentType } from "../constants";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher, type ITeacher } from "../models/Teacher";
 import { User } from "../../users/models/User";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, type CreateTeacherInput, type GiveLoginInput, type ListTeachersQuery, type UpdateTeacherInput } from "../schemas/staff.schemas";
+import { assertMaySwitch, Leaders, type Actor } from "./leaders.service";
+import { formerTeacherIds } from "./formerTeachers";
 import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { ClassTeacherService, describeUnits, type UnitRefDto } from "./classTeacher.service";
 import { TeacherLeaving } from "./teacherLeaving.service";
@@ -46,6 +48,12 @@ export interface TeacherDto {
   maxPeriodsPerWeek: number | null;
   offDays: number[];
   isActive: boolean;
+  /** Also on the Staff list (only the answer for one teacher says, and only when so): the main admin alone switches them off or on. */
+  onStaff?: boolean;
+  /** One of the people who run the school (Owner to Vice principal). */
+  runsSchool?: boolean;
+  /** A staff member who was stopped from teaching (the answer for one teacher says). */
+  stoppedTeaching?: boolean;
   load: TeacherLoad;
   gender: "Male" | "Female" | "Other" | null;
   /** "1988-07-14". */
@@ -281,6 +289,8 @@ export class TeacherService {
     }
     if (!colleague && query.login === "without") filter.userId = null;
     if (!colleague && (query.login === "with" || query.login === "closed" || query.login === "pending")) filter.userId = { $ne: null };
+    const former = await formerTeacherIds(tenantId);
+    if (former.length > 0) and.push({ _id: { $nin: former } });
     if (and.length > 0) filter.$and = and;
 
     const [teachers, loads, assignments] = await Promise.all([Teacher.find(filter).lean(), teacherLoads(tenantId), teacherAssignments(tenantId)]);
@@ -313,7 +323,7 @@ export class TeacherService {
    */
   static async summary(tenantId: string): Promise<TeacherSummaryDto> {
     const [teachers, loads, heads] = await Promise.all([
-      Teacher.find({ tenantId: new Types.ObjectId(tenantId) }).select("_id isActive").lean(),
+      formerTeacherIds(tenantId).then((former) => Teacher.find({ tenantId: new Types.ObjectId(tenantId), _id: { $nin: former } }).select("_id isActive").lean()),
       teacherLoads(tenantId),
       ClassTeacherService.teacherIds(tenantId),
     ]);
@@ -330,19 +340,31 @@ export class TeacherService {
   static async get(tenantId: string, id: string): Promise<TeacherDto> {
     const teacher = await Teacher.findOne({ _id: id, tenantId }).lean();
     if (!teacher) throw NOT_FOUND();
-    const [loads, logins, heads, assignments] = await Promise.all([
+    const [loads, logins, heads, assignments, onStaff, stopped] = await Promise.all([
       teacherLoads(tenantId),
       TeacherLogin.byIds(teacher.userId ? [teacher.userId] : []),
       ClassTeacherService.labelsByTeacher(tenantId, [teacher._id]),
       teacherAssignments(tenantId, [teacher._id]),
+      StaffMember.findOne({ tenantId, teacherId: teacher._id }).select("role").lean(),
+      StaffMember.exists({ tenantId, formerTeacherId: teacher._id }),
     ]);
-    return toTeacherDto(
+    const dto = toTeacherDto(
       teacher,
       loads.get(id),
       teacher.userId ? (logins.get(teacher.userId.toString()) ?? null) : null,
       heads.get(id) ?? [],
       assignments.get(id) ?? []
     );
+    // Said only when it is so: otherwise the answer is the same as the one for adding them.
+    if (stopped) return { ...dto, onStaff: true, stoppedTeaching: true };
+    if (!onStaff) return dto;
+    return LEADER_ROLES.includes(onStaff.role) ? { ...dto, onStaff: true, runsSchool: true } : { ...dto, onStaff: true };
+  }
+
+  /** A teacher who runs the school (a Director who teaches) is changed from above alone, on the Teacher page as on the Staff page. */
+  static async assertMayChange(actor: Actor | undefined, tenantId: string, id: string): Promise<void> {
+    const member = await StaffMember.findOne({ tenantId, teacherId: id }).lean();
+    if (member) await Leaders.assertMayManage(actor, member);
   }
 
   /** What a teacher has been given this year (and the next): the classes they are the class teacher of, and each subject of a class they teach. */
@@ -468,12 +490,21 @@ export class TeacherService {
     return { ...toTeacherDto(teacher, undefined, { username: null, email: teacher.email, isActive: true, pending: true }), invite };
   }
 
-  static async update(tenantId: string, id: string, input: UpdateTeacherInput): Promise<TeacherDto & { emptiedPeriods?: number }> {
+  static async update(tenantId: string, id: string, input: UpdateTeacherInput, actor?: Actor): Promise<TeacherDto & { emptiedPeriods?: number }> {
     const current = await Teacher.findOne({ _id: id, tenantId }).lean();
     if (!current) throw NOT_FOUND();
 
     // Leaving (2026-11-29): classes and timetable lessons never stop it. What is still theirs is left without a teacher (worked out before anything
     // is written, docs/teachers.md). Giving them to another teacher first is the school's choice (timetable replace).
+    // Someone stopped from teaching comes back from the Staff page alone (it gives them the login too).
+    if (input.isActive === true && !current.isActive && (await StaffMember.exists({ tenantId, formerTeacherId: current._id }))) {
+      throw ApiError.conflict(`${current.name} stopped teaching. Turn on Also a teacher on the Staff page.`, "STOPPED_TEACHING");
+    }
+    // A teacher who is also on the Staff list is switched off and on by the Staff page's rule (a Director who teaches: by the main admin alone).
+    if (input.isActive !== undefined && input.isActive !== current.isActive) {
+      const onStaff = await StaffMember.findOne({ tenantId, teacherId: current._id }).select("role userId").lean();
+      if (onStaff) await assertMaySwitch(actor, { role: onStaff.role, userId: onStaff.userId ?? current.userId }, "staff.status");
+    }
     const leaving = input.isActive === false && current.isActive ? await TeacherLeaving.plan(tenantId, id) : null;
     await TeacherSettingsService.checkDetails(tenantId, input, "change");
     if (input.subjectIds) await TeacherService.assertSubjects(tenantId, input.subjectIds);

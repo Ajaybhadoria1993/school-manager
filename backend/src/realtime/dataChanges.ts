@@ -25,6 +25,16 @@ export const isQuietSave = (path: string): boolean => QUIET_AREAS.has(path.split
 
 const SOCKET_ID =/^[\w-]{10,40}$/;
 
+/** Modules the platform team's screens show: its list of schools, their requests to change a role, what they pay. */
+const PLATFORM_AREAS = new Set(["tenants", "onboarding", "role-change", "subscription", "plans"]);
+
+/** The school named in the address of a save the super admin makes on one: /tenants/:id/…, /plans/schools/:id/…. */
+function namedSchool(path: string): string | null {
+  const [, area, first, second] = path.split("/");
+  if (area === "tenants") return first ?? null;
+  return area === "plans" && first === "schools" ? (second ?? null) : null;
+}
+
 export function announceChanges(req: Request, res: Response, next: NextFunction): void {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
   // Read now: the routers further in rewrite req.path.
@@ -35,12 +45,13 @@ export function announceChanges(req: Request, res: Response, next: NextFunction)
   res.on("finish", () => {
     if (res.statusCode >= 300 || !req.user) return;
     const from = req.header("x-socket-id") ?? "";
-    // The super admin works on a school from outside: the school named in the address is the one that changed.
-    const named = area === "tenants" ? (path.split("/")[2] ?? null) : null;
+    // The super admin works on a school from outside: it is the school named in the address, or the one the controller found
+    // (`res.locals.changedTenantId`), that changed.
+    const changed = (res.locals.changedTenantId as string | undefined) ?? namedSchool(path);
     publishChange({
-      tenantId: req.user.tenantId ?? named,
-      // The platform's list of schools changes when a school does its onboarding, or the super admin acts on one.
-      platform: area === "tenants" || area === "onboarding",
+      tenantId: req.user.tenantId ?? changed,
+      // The administrator's own name and mobile are on the platform's pages too.
+      platform: PLATFORM_AREAS.has(area) || (area === "profile" && req.user.role === "school_admin"),
       area,
       by: SOCKET_ID.test(from) ? from : null,
     });

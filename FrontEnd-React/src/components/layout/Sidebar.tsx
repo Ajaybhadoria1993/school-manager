@@ -25,14 +25,14 @@ export function Sidebar({
 }) {
   const location = useLocation();
   const { user, tenant } = useAuth();
-  const { pending } = usePending();
+  const { pending, roleChanges } = usePending();
   const [folded, setFolded] = useSidebarCollapsed();
   // A look other than Classic has a deep menu (index.css, .app-sidebar): the wordmark is the one for dark backgrounds.
   const deepMenu = useThemeScope() !== "classic";
 
   const hasBus = useHasBus(user);
   const featuresOff = useFeaturesOff();
-  const items = user ? NAV_ITEMS.filter((item) => navVisible(item, user, { hasBus })) : [];
+  const items = user ? NAV_ITEMS.filter((item) => !item.inAccountMenu && navVisible(item, user, { hasBus })) : [];
   const current = activeNavItem(pathForMenu(location), items);
 
   // What the person opened or closed by hand; until then a submenu row is open exactly when one of its pages is showing.
@@ -73,7 +73,7 @@ export function Sidebar({
   const renderLink = (item: NavItem, compact: boolean, nested = false) => {
     const active = item === current;
     const Icon = item.icon;
-    const count = item.showPendingBadge ? pending : 0;
+    const count = item.pendingBadge === "schools" ? pending : item.pendingBadge === "roleChanges" ? roleChanges : 0;
     return (
       <li key={item.href}>
         <Link

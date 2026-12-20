@@ -14,6 +14,8 @@ export interface StaffSetup {
   subjects: Subject[];
   /** Who of the people who run the school may be added, and what they may be given; null when the server did not say. */
   leaders: LeaderOptions | null;
+  /** The admin's own role request is already waiting. */
+  waiting: boolean;
 }
 
 export interface AddedStaff {
@@ -39,8 +41,17 @@ export const staffAddApi = {
         .then(r => unwrap<LeaderOptions>(r.data))
         .catch(() => null),
     ]);
-    return { named, subjects, leaders };
+    // Only the main admin is told their own post, and only they can have a request for it.
+    const waiting = leaders?.adminPost
+      ? await authedApi
+          .get('/role-change')
+          .then(r => unwrap<{ request: { status: string } | null }>(r.data).request?.status === 'pending')
+          .catch(() => false)
+      : false;
+    return { named, subjects, leaders, waiting };
   },
+  askRole: async (body: { role: string; reason: string }) =>
+    unwrap<unknown>((await authedApi.post('/role-change', body)).data),
   add: async (body: Record<string, unknown>) =>
     unwrap<AddedStaff>((await authedApi.post('/staff/members', body)).data),
 };

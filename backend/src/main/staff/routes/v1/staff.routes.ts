@@ -39,6 +39,7 @@ import {
   setClassTeacher,
   setHelperTeacher,
   teacherExists,
+  teacherFromAbove,
   teachersTemplate,
   updateStaffMember,
   updateTeacher,
@@ -91,7 +92,7 @@ const changeTeachers = requirePermission("teachers.add", "teachers.edit");
 const changeStaff = requirePermission("staff.add", "staff.edit");
 router.get("/bus-choices", requirePermission("teachers.add", "teachers.edit", "staff.add", "staff.edit"), personBusChoices);
 router.get("/teachers/:id/bus", changeTeachers, validate(idParamSchema, "params"), teacherExists, getTeacherBus);
-router.put("/teachers/:id/bus", changeTeachers, validate(idParamSchema, "params"), teacherExists, validate(personBusSchema), putTeacherBus);
+router.put("/teachers/:id/bus", changeTeachers, validate(idParamSchema, "params"), teacherExists, teacherFromAbove, validate(personBusSchema), putTeacherBus);
 router.get("/members/:id/bus", changeStaff, validate(idParamSchema, "params"), staffMemberExists, getStaffBus);
 router.put("/members/:id/bus", changeStaff, validate(idParamSchema, "params"), staffMemberExists, validate(personBusSchema), putStaffBus);
 router.get("/members/leader-options", requirePermission("staff.add", "staff.edit"), getLeaderOptions);
@@ -101,7 +102,9 @@ router.patch("/members/:id", editStaff, validate(idParamSchema, "params"), staff
 router.post("/members/:id/login", editStaff, validate(idParamSchema, "params"), staffMemberExists, validate(giveLoginSchema), giveStaffLogin);
 // Reset login (2026-12-01): the password is taken back and the login starts again on the email given. It moves a login that works to another
 // address, so it is the school administrator's alone, whatever the Permissions say.
-router.post("/members/:id/login/reset", requireRole("school_admin"), validate(idParamSchema, "params"), staffMemberExists, validate(resetLoginSchema), resetStaffLogin);
+// Another email for a login: the admin's, the principal's, and whoever was given it (never over someone who can do more than them).
+const resetLogins = requireSchoolPermission("logins.reset");
+router.post("/members/:id/login/reset", resetLogins, validate(idParamSchema, "params"), staffMemberExists, validate(resetLoginSchema), resetStaffLogin);
 // A staff member's other boards / branches: like a teacher's, the school admin's to give.
 router.get("/members/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), listStaffMediums);
 router.post("/members/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), staffMemberExists, validate(addTeacherMediumSchema), addStaffToMedium);
@@ -119,10 +122,10 @@ router.post("/teachers/import/read", addTeachers, importFile, readTeachersFile);
 router.post("/teachers/import", addTeachers, validate(importTeachersSchema), importTeachers);
 router.get("/teachers/:id", seeTeachers, validate(idParamSchema, "params"), getTeacher);
 router.post("/teachers", addTeachers, validate(createTeacherSchema), createTeacher);
-router.patch("/teachers/:id", editTeachers, validate(idParamSchema, "params"), teacherExists, validate(updateTeacherSchema), updateTeacher);
+router.patch("/teachers/:id", editTeachers, validate(idParamSchema, "params"), teacherExists, teacherFromAbove, validate(updateTeacherSchema), updateTeacher);
 // Give login access (2026-11-26), as for staff.
-router.post("/teachers/:id/login", editTeachers, validate(idParamSchema, "params"), teacherExists, validate(giveLoginSchema), giveTeacherLogin);
-router.post("/teachers/:id/login/reset", requireRole("school_admin"), validate(idParamSchema, "params"), teacherExists, validate(resetLoginSchema), resetTeacherLogin);
+router.post("/teachers/:id/login", editTeachers, validate(idParamSchema, "params"), teacherExists, teacherFromAbove, validate(giveLoginSchema), giveTeacherLogin);
+router.post("/teachers/:id/login/reset", resetLogins, validate(idParamSchema, "params"), teacherExists, teacherFromAbove, validate(resetLoginSchema), resetTeacherLogin);
 // What a teacher has been given (their page): class teacher of, and the subjects of classes they teach.
 router.get("/teachers/:id/classes", seeTeachers, validate(idParamSchema, "params"), getTeacherClasses);
 // A teacher who teaches in more than one medium of the school keeps one login: only the school's administrator, who can see every medium, adds them.
@@ -130,8 +133,8 @@ router.get("/teachers/:id/mediums", requireRole("school_admin"), validate(idPara
 router.post("/teachers/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), teacherExists, validate(addTeacherMediumSchema), addTeacherToMedium);
 // A teacher's and a staff member's profile photo (docs/profiles.md). "Is there such a person" is asked before the file is read (404 before 400).
 router.get("/teachers/:id/photo", requireSchoolPermission("teachers.view", "teachers.add", "teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, getPersonPhoto);
-router.put("/teachers/:id/photo", requireSchoolPermission("teachers.add", "teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, photoFile, savePersonPhoto("teachers.edit"));
-router.delete("/teachers/:id/photo", requireSchoolPermission("teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, removePersonPhoto);
+router.put("/teachers/:id/photo", requireSchoolPermission("teachers.add", "teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, teacherFromAbove, photoFile, savePersonPhoto("teachers.edit"));
+router.delete("/teachers/:id/photo", requireSchoolPermission("teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, teacherFromAbove, removePersonPhoto);
 router.get("/members/:id/photo", requireSchoolPermission("staff.view", "staff.add", "staff.edit"), validate(idParamSchema, "params"), staffPhotoOwner, getPersonPhoto);
 router.put("/members/:id/photo", requireSchoolPermission("staff.add", "staff.edit"), validate(idParamSchema, "params"), staffPhotoOwner, photoFile, savePersonPhoto("staff.edit"));
 router.delete("/members/:id/photo", requireSchoolPermission("staff.edit"), validate(idParamSchema, "params"), staffPhotoOwner, removePersonPhoto);
@@ -139,15 +142,15 @@ router.delete("/members/:id/photo", requireSchoolPermission("staff.edit"), valid
 const seeResume = requireSchoolPermission("teachers.view", "teachers.add", "teachers.edit");
 router.get("/teachers/:id/resume", seeResume, validate(idParamSchema, "params"), teacherPhotoOwner, getResume);
 router.get("/teachers/:id/resume/file", seeResume, validate(idParamSchema, "params"), teacherPhotoOwner, downloadResume);
-router.put("/teachers/:id/resume", requireSchoolPermission("teachers.add", "teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, resumeFile, saveResume);
-router.delete("/teachers/:id/resume", requireSchoolPermission("teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, removeResume);
+router.put("/teachers/:id/resume", requireSchoolPermission("teachers.add", "teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, teacherFromAbove, resumeFile, saveResume);
+router.delete("/teachers/:id/resume", requireSchoolPermission("teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, teacherFromAbove, removeResume);
 // A teacher's joining documents (2026-12-05): which have come is for whoever may see the teacher; the files themselves (Aadhaar, PAN, bank
 // papers) only for whoever may add or change one.
 const teacherFiles = requireSchoolPermission("teachers.add", "teachers.edit");
 router.get("/teachers/:id/documents", seeResume, validate(idParamSchema, "params"), teacherPhotoOwner, getDocuments);
 router.get("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, getDocument);
-router.put("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, documentFile, saveDocument);
-router.delete("/teachers/:id/documents/:key", requireSchoolPermission("teachers.edit"), teacherPhotoOwner, removeDocument);
+router.put("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, teacherFromAbove, documentFile, saveDocument);
+router.delete("/teachers/:id/documents/:key", requireSchoolPermission("teachers.edit"), teacherPhotoOwner, teacherFromAbove, removeDocument);
 // A staff member's, the same.
 const staffFiles = requireSchoolPermission("staff.add", "staff.edit");
 router.get("/members/:id/documents", requireSchoolPermission("staff.view", "staff.add", "staff.edit"), validate(idParamSchema, "params"), staffPhotoOwner, getDocuments);
