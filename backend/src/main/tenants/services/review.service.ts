@@ -1,9 +1,11 @@
 import type { Types } from "mongoose";
-import { closeLines } from "../../../realtime/socket";
+import { signOutNow } from "../../../realtime/socket";
 import { ApiError } from "../../../utils/ApiError";
 import { reportError } from "../../../utils/logger";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { RefreshToken } from "../../auth/models/RefreshToken";
+import { DeviceToken } from "../../notifications/models/DeviceToken";
+import { ALL_TENANTS } from "../plugins/tenantScope";
 import { User } from "../../users/models/User";
 import { Tenant, type ITenant } from "../models/Tenant";
 import { MediumService } from "./medium.service";
@@ -170,8 +172,9 @@ export class ReviewService {
   }
 
   /**
-   * Switches an approved school off. Its people are locked out at once (every request checks the school, and their open live lines
-   * are closed), and their saved sign-ins are deleted so that switching it back on starts everyone from a fresh sign-in.
+   * Switches an approved school off. Its people (admin, staff, teachers, parents, every medium and branch) are signed out at once: their
+   * open screens and apps are told, their saved sign-ins are deleted, their phones stop ringing, and nobody can sign in until the school
+   * is switched back on; then everyone signs in afresh.
    */
   static async suspend(tenantId: string, actorId: string, reason: string): Promise<TenantListItem> {
     const tenant = await switchActive(
@@ -181,9 +184,10 @@ export class ReviewService {
       { "suspension.reactivatedAt": 1, "suspension.reactivatedBy": 1, "suspension.note": 1 }
     );
     const people = await User.find({ tenantId: { $in: await MediumService.familyIds(tenant._id) } }).select("_id").lean();
-    await RefreshToken.deleteMany({ userId: { $in: people.map((p) => p._id) } });
-    // Their open tabs are closed too: a socket checks its token only when it connects, and would keep hearing the school's changes and chats.
-    closeLines(people.map((p) => p._id.toString()));
+    const userIds = people.map((p) => p._id);
+    await Promise.all([RefreshToken.deleteMany({ userId: { $in: userIds } }), DeviceToken.deleteMany({ userId: { $in: userIds } }).setOptions(ALL_TENANTS)]);
+    // After the sign-ins are gone: an app that hears this cannot come back with the old one.
+    for (const userId of userIds) signOutNow(userId.toString(), "suspended");
     const admin = await adminOf(tenant._id);
     if (admin) notifySchoolSuspended(tenant, { name: admin.name, email: admin.email }, reason);
     return (await toListItems([tenant]))[0];

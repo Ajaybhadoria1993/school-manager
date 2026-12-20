@@ -52,6 +52,22 @@ beforeEach(async () => {
   await StaffMember.collection.updateMany({ tenantId: new Types.ObjectId(school.tenantId) }, { $set: { createdAt: new Date(`${day(-149)}T00:00:00.000Z`) } });
 });
 
+describe("one of the staff who also teaches (2026-12-20)", () => {
+  it("is paid from the attendance marked as a teacher, not counted absent from the staff's", async () => {
+    const amit = await postStaff(school.token, { name: "Amit Sharma", role: "receptionist", alsoTeacher: true, login: { username: "amit", password: PASSWORD }, joiningDate: day(-140) });
+    const id = amit.body.data.id as string;
+    await everyoneAddedToTheApp(school.tenantId, day(-149));
+    await StaffMember.collection.updateMany({ tenantId: new Types.ObjectId(school.tenantId) }, { $set: { createdAt: new Date(`${day(-149)}T00:00:00.000Z`) } });
+    const teacherId = (await StaffMember.findOne({ tenantId: school.tenantId, _id: id }).lean())!.teacherId!;
+    for (const date of MONTH_DAYS) {
+      await TeacherAttendance.collection.insertOne({ tenantId: new Types.ObjectId(school.tenantId), teacherId, date: new Date(`${date}T00:00:00.000Z`), mark: "present", source: "self", lateByMinutes: 0 });
+    }
+    await put(school.token, `/people/staff/${id}`, SALARY);
+    await post(school.token, `/months/${MONTH}/generate`);
+    expect(await slipOf("Amit Sharma")).toMatchObject({ absentDays: 0, lossOfPay: 0 });
+  });
+});
+
 describe("a person's salary", () => {
   it("is set once, read back with the gross, and changed again", async () => {
     const saved = await put(school.token, `/people/teacher/${meena}`, SALARY);

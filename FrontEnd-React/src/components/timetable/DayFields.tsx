@@ -2,8 +2,9 @@ import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { MAX_BREAK_MINUTES, MAX_PERIOD_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../../constants/timetable";
 import { TriangleAlert } from "lucide-react";
-import { breakClash, clashMessage, classesStart, clockToMinutes, describeDay, formatMinutes, generateDay, minutesToClock, setupProblems, shiftBreaks, shiftClock, visibleClash, withArrival, type DaySetup } from "../../utils/timings";
-import { endMessage, hoursClash, type Hours } from "../../utils/departmentDay";
+import { breakClash, clashMessage, classesStart, clockToMinutes, describeDay, formatMinutes, generateDay, minutesToClock, setupProblems, shiftBreaks, shiftClock, visibleClash, withArrival, withPeriodLength, type DaySetup } from "../../utils/timings";
+import { endMessage, hoursClash, hoursRows, withHoursPeriodLength, type Hours } from "../../utils/departmentDay";
+import type { Slot } from "../../types";
 import { cn } from "../../utils/helpers";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -95,7 +96,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
   // The assembly row stays open while its box is cleared to type a new number (0 minutes is no assembly when saved).
   const [assemblyOpen, setAssemblyOpen] = useState(value.assemblyMinutes > 0);
   const assemblyOn = assemblyOpen || value.assemblyMinutes > 0;
-  // A lunch or short break that starts inside a period (it would cut it short): said here, with the way out (2026-11-22, every period the same length).
+  // A lunch or short break that starts inside a period cuts it short: said here, with a way to move it; Save is not stopped (2026-12-19).
   const clash = visibleClash(value);
   const breakName = clash?.kind === "lunch" ? "lunch" : "the short break";
   const breakFrom = `${idPrefix}-${clash?.kind === "lunch" ? "lunch" : "break"}-from`;
@@ -131,6 +132,20 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
           <Stepper id={`${idPrefix}-periods`} label={`${name}: number of periods`} min={1} max={MAX_PERIODS} value={value.periods} onChange={(periods) => change({ periods })} />
         </Field>
       </div>
+
+      <PeriodTimes
+        idPrefix={idPrefix}
+        name={name}
+        rows={generateDay(value).slots}
+        usual={value.periodMinutes}
+        own={value.periodLengths}
+        onSet={(period, minutes) => onChange(withPeriodLength(value, period, minutes))}
+        onReset={(periods) => {
+          const next = periods.reduce((day, n) => withPeriodLength(day, n, day.periodMinutes), value);
+          delete next.periodLengths;
+          onChange(next);
+        }}
+      />
 
       {/* Assembly, Lunch and Short break in one line when the box is wide (2026-11-23, user: "ek hi line mein rakho"); one under the other when it is narrow. */}
       <div role="group" aria-label={`${name}: assembly, lunch and short break`} className="grid gap-2.5 @4xl:grid-cols-3">
@@ -187,6 +202,62 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
   );
 }
 
+/**
+ * The time of each period (2026-12-19, owner: fully custom timing): every period starts at the "Each period" length and can be given its own.
+ * One that differs is tinted; the button puts them all back. A number on the way to being typed (an empty box, "3" before "35") stays in its
+ * box and changes nothing.
+ */
+function PeriodTimes({ idPrefix, name, rows, usual, own, onSet, onReset }: {
+  idPrefix: string;
+  name: string;
+  /** The rows of the day as it is. */
+  rows: readonly Slot[];
+  usual: number;
+  own: Record<number, number> | undefined;
+  onSet: (period: number, minutes: number) => void;
+  /** Gives these periods (the ones with a time of their own) the usual time. */
+  onReset: (periods: number[]) => void;
+}) {
+  const [draft, setDraft] = useState<{ period: number; minutes: number } | null>(null);
+  const periods = rows.filter((s) => s.kind === "period");
+  if (periods.length === 0) return null;
+  const changed = periods.map((_, i) => i + 1).filter((n) => own?.[n] !== undefined);
+  const set = (period: number, minutes: number) => {
+    if (minutes < MIN_PERIOD_MINUTES || minutes > MAX_PERIOD_MINUTES) return setDraft({ period, minutes });
+    setDraft(null);
+    onSet(period, minutes);
+  };
+  return (
+    <div role="group" aria-label={`${name}: time of each period`} className="space-y-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+        <p className="text-body-label">Time of each period</p>
+        {changed.length > 0 && (
+          <button type="button" onClick={() => onReset(changed)} className="cursor-pointer text-sm font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+            All {usual} min
+          </button>
+        )}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2">
+        {periods.map((slot, i) => {
+          const n = i + 1;
+          const minutes = (clockToMinutes(slot.end) ?? 0) - (clockToMinutes(slot.start) ?? 0);
+          return (
+            <div key={n} onBlur={() => setDraft(null)} className={cn("space-y-1.5 rounded-xl border p-2.5", own?.[n] !== undefined ? "border-primary/40 bg-primary-soft/60" : "border-border bg-surface")}>
+              <p className="text-xs font-bold text-foreground">
+                Period {n}
+                <span className="block font-medium tabular-nums text-foreground-muted">
+                  {clock12(slot.start)}–{clock12(slot.end)}
+                </span>
+              </p>
+              <Stepper id={`${idPrefix}-period-${n}`} label={`${name}: minutes in period ${n}`} min={MIN_PERIOD_MINUTES} max={MAX_PERIOD_MINUTES} unit="min" step={5} value={draft?.period === n ? draft.minutes : minutes} onChange={(next) => set(n, next)} />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Puts the cursor in a box (by its id), brought into view: a warning's "Change ... time". */
 function focusBox(id: string) {
   const box = document.getElementById(id);
@@ -195,8 +266,8 @@ function focusBox(id: string) {
 }
 
 /**
- * A day whose periods and breaks do not line up (2026-11-22: every period is the same length): what is wrong, in minutes either way, a button for
- * each way to fix it, and a link that puts the cursor in the box to type another time.
+ * A period that a break or the end of the day cuts short: said, with a button for each way to move it and a link that puts the cursor in the
+ * box to type another time. It does not stop Save.
  */
 function LineUpWarning({ message, moves, typeLabel, onType }: { message: string; moves: { label: string; run: () => void }[]; typeLabel: string; onType: () => void }) {
   return (
@@ -268,6 +339,19 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
           <InWords minutes={length} />
         </Field>
       </div>
+      <PeriodTimes
+        idPrefix={idPrefix}
+        name={name}
+        rows={hoursRows(value, schoolPeriod) ?? []}
+        usual={length}
+        own={value.periodLengths}
+        onSet={(period, minutes) => onChange(withHoursPeriodLength(value, schoolPeriod, period, minutes))}
+        onReset={(periods) => {
+          const next = periods.reduce((day, n) => withHoursPeriodLength(day, schoolPeriod, n, length), value);
+          delete next.periodLengths;
+          onChange(next);
+        }}
+      />
       <ToggleRow
         title="Lunch"
         switchLabel={`${name}: lunch break`}

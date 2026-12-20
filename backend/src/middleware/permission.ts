@@ -17,6 +17,11 @@ export async function loadAccess(user: AccessTokenPayload): Promise<Access> {
   return { permissions: user.permissions, schoolPermissions: user.schoolPermissions };
 }
 
+/** Whether the caller may do this on the whole school: the school admin and the principal always, anyone else when it was given to them. */
+export async function maySchool(user: AccessTokenPayload, key: string): Promise<boolean> {
+  return FULL_ACCESS_ROLES.includes(user.role) || (await loadAccess(user)).schoolPermissions.includes(key);
+}
+
 /**
  * What the caller may do, by the school's own Permissions (the page of that name): the school admin and the principal always; anyone else
  * when their kind of person has ANY of the keys given. Always placed after requireAuth. The list is read once per request.

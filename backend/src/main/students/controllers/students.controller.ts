@@ -198,8 +198,8 @@ export const listInactive = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const reactivateStudents = asyncHandler(async (req: Request, res: Response) => {
-  const { ids, placement } = body<ReactivateStudentsInput>(req);
-  const result = await StudentStatusService.reactivate(tenantOf(req), actorOf(req), ids, placement);
+  const { ids, placement, relations } = body<ReactivateStudentsInput>(req);
+  const result = await StudentStatusService.reactivate(tenantOf(req), actorOf(req), ids, placement, relations);
   return sendOk(res, result, result.reactivated === 1 ? "1 student is active again" : `${result.reactivated} students are active again`);
 });
 
@@ -282,6 +282,11 @@ export const exportPreview = asyncHandler(async (req: Request, res: Response) =>
 
 export const addStudentGuardian = asyncHandler(async (req: Request, res: Response) => {
   return sendCreated(res, await GuardianService.addToStudent(tenantOf(req), idOf(req), body<AddGuardianInput>(req)), "Parent added");
+});
+
+export const setPrimaryGuardian = asyncHandler(async (req: Request, res: Response) => {
+  const { guardianId } = body<{ guardianId: string }>(req);
+  return sendOk(res, await GuardianService.makePrimary(tenantOf(req), idOf(req), guardianId), "Primary contact changed");
 });
 
 export const updateGuardian = asyncHandler(async (req: Request, res: Response) => {

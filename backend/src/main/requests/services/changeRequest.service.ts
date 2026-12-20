@@ -1,3 +1,6 @@
+import { PermissionService } from "../../permissions/services/permission.service";
+import { RolePermission } from "../../permissions/models/RolePermission";
+import { StaffMember } from "../../staff/models/StaffMember";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { NotificationService } from "../../notifications/services/notification.service";
@@ -98,11 +101,12 @@ export class ChangeRequestService {
     return { principalMayDecide };
   }
 
-  /** The school admin always; the principal when the admin allows it. Nobody else. */
-  static async mayDecide(tenantId: string | null, role: string): Promise<boolean> {
-    if (role === "school_admin") return true;
-    if (role !== "principal" || !tenantId) return false;
-    return (await ChangeRequestService.settings(tenantId)).principalMayDecide;
+  /** The school admin always; the principal when the admin allows it; anyone else when they were given *requests.decide* (2026-12-20). */
+  static async mayDecide(tenantId: string | null, person: { userId: string; role: string }): Promise<boolean> {
+    if (person.role === "school_admin") return true;
+    if (!tenantId || person.role === "parent" || person.role === "student") return false;
+    if (person.role === "principal") return (await ChangeRequestService.settings(tenantId)).principalMayDecide;
+    return (await PermissionService.accessOf({ userId: person.userId, role: person.role, tenantId })).schoolPermissions.includes("requests.decide");
   }
 
   /**
@@ -111,7 +115,7 @@ export class ChangeRequestService {
    * which this change uses up. `what`: the thing in words, for the error ("This document").
    */
   static async unlock(tenantId: string, caller: RequestCaller, target: ChangeTarget, what: string): Promise<void> {
-    if (await ChangeRequestService.mayDecide(tenantId, caller.role)) return;
+    if (await ChangeRequestService.mayDecide(tenantId, caller)) return;
     const used = Types.ObjectId.isValid(target.targetId)
       ? await ChangeRequest.findOneAndUpdate(
           { tenantId: asId(tenantId), kind: target.kind, targetId: asId(target.targetId), part: target.part, status: "approved", "requestedBy.userId": asId(caller.userId) },
@@ -127,7 +131,7 @@ export class ChangeRequestService {
    * so a save refused for one photo uses up nothing.
    */
   static async unlockAll(tenantId: string, caller: RequestCaller, targets: ChangeTarget[], what: string): Promise<void> {
-    if (targets.length === 0 || (await ChangeRequestService.mayDecide(tenantId, caller.role))) return;
+    if (targets.length === 0 || (await ChangeRequestService.mayDecide(tenantId, caller))) return;
     const allowed = (t: ChangeTarget) => ({
       tenantId: asId(tenantId),
       kind: t.kind,
@@ -147,12 +151,25 @@ export class ChangeRequestService {
     const principals = (await ChangeRequestService.settings(tenantId)).principalMayDecide;
     const roles = principals ? ["school_admin", "principal"] : ["school_admin"];
     const users = await User.find({ tenantId: { $in: [school, root] }, role: { $in: roles }, isActive: true }).select("_id").lean();
-    return users.map((u) => u._id.toString());
+    return [...users.map((u) => u._id.toString()), ...(await ChangeRequestService.givenIds(tenantId))];
+  }
+
+  /** Those given *requests.decide* by the Permissions page or at Add staff: looked for only when the school gave it to anyone. */
+  private static async givenIds(tenantId: string): Promise<string[]> {
+    const school = asId(tenantId);
+    const [list, person] = await Promise.all([
+      RolePermission.exists({ tenantId: await ChangeRequestService.rootOf(tenantId), permissions: "requests.decide" }),
+      StaffMember.exists({ tenantId: school, accessMode: "chosen", permissions: "requests.decide" }),
+    ]);
+    if (!list && !person) return [];
+    const users = await User.find({ tenantId: school, role: { $nin: ["school_admin", "principal", "parent", "student"] }, isActive: true }).select("role").lean();
+    const may = await Promise.all(users.map((u) => ChangeRequestService.mayDecide(tenantId, { userId: u._id.toString(), role: u.role })));
+    return users.filter((_, i) => may[i]).map((u) => u._id.toString());
   }
 
   /** A new request: `about` is what the target is, in words, made by describe.ts (which also says the thing is there to change). */
   static async create(tenantId: string, caller: RequestCaller, target: ChangeTarget, reason: string, about: { title: string; detail: string | null }): Promise<ChangeRequestDto> {
-    if (await ChangeRequestService.mayDecide(tenantId, caller.role)) {
+    if (await ChangeRequestService.mayDecide(tenantId, caller)) {
       throw ApiError.conflict("You can change it yourself: no request is needed.", "NO_REQUEST_NEEDED");
     }
     const school = asId(tenantId);
@@ -200,7 +217,7 @@ export class ChangeRequestService {
 
   /** Accepts (one change allowed) or declines a request that waits; the person who asked hears it. */
   static async decide(tenantId: string, decider: RequestCaller, id: string, approve: boolean, note: string | null): Promise<ChangeRequestDto> {
-    if (!(await ChangeRequestService.mayDecide(tenantId, decider.role))) {
+    if (!(await ChangeRequestService.mayDecide(tenantId, decider))) {
       throw ApiError.forbidden("Only the school admin answers requests", "FORBIDDEN");
     }
     const school = asId(tenantId);

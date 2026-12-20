@@ -13,7 +13,8 @@ import { logger } from "../utils/logger";
  * The live line to the browser (docs/notifications.md): a Socket.IO server on the API's own port, at /socket.io.
  *
  *  - A socket signs in with the access token in its handshake (`auth: { token }`) and is refused exactly when a request with that token
- *    would be (no token, a bad or old one, a closed account, a suspended or unapproved school); the refusal's message is the error code
+ *    would be (no token, a bad or old one, a closed account, a suspended or unapproved school, except that an unapproved school's
+ *    administrator has a line, for the platform team's answer); the refusal's message is the error code
  *    (TOKEN_MISSING, TOKEN_INVALID, ACCOUNT_DISABLED, ...), so the app knows to refresh its token and come back.
  *  - Each socket joins its person's own room, `user:<id>`: whatever is sent to a person reaches every tab they have open, and nobody
  *    else's, in any school.
@@ -22,7 +23,7 @@ import { logger } from "../utils/logger";
  *  - The token is checked once at the handshake, so a line that is already open is looked at again every RECHECK_MS (`recheckSockets`):
  *    one whose person was switched off, whose school was suspended, whose parent has no child at school now, or whose session was signed
  *    out is closed. The close carries no event: the app does not reconnect on a close from the server, and its next request is refused
- *    with the real reason (ACCOUNT_DISABLED, TENANT_INACTIVE, ...). Suspending a school closes its lines at once (`closeLines`).
+ *    with the real reason (ACCOUNT_DISABLED, TENANT_INACTIVE, ...). Suspending a school signs its people out at once (`signOutNow`).
  *  - The server only pushes; the browser never sends anything that is acted on. Everything a push says is also kept in MongoDB and read
  *    with GET /notifications, so a closed tab misses nothing.
  *
@@ -67,6 +68,21 @@ async function mayWatchVehicles(user: { userId: string; role: string; tenantId: 
   return (await PermissionService.accessOf(user)).schoolPermissions.includes("transport.view");
 }
 
+/**
+ * Who a line belongs to: as a request with this token would be, and also the administrator of a school that is not approved yet. Their
+ * setup and waiting screens work by request, so they hear the platform team's answer at once. Nobody else of such a school has a line.
+ */
+async function lineUser(token: string | null, options?: { ignoreExpiry?: boolean }) {
+  try {
+    return await userFromToken(token, true, options);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.code !== "TENANT_NOT_APPROVED") throw err;
+    const user = await userFromToken(token, false, options);
+    if (user.role !== "school_admin") throw err;
+    return user;
+  }
+}
+
 export function startRealtime(httpServer: HttpServer): Server {
   io = new Server(httpServer, {
     path: "/socket.io",
@@ -77,7 +93,7 @@ export function startRealtime(httpServer: HttpServer): Server {
   io.use(async (socket, next) => {
     const token = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
     try {
-      const user = await userFromToken(typeof token === "string" ? token : null, true);
+      const user = await lineUser(typeof token === "string" ? token : null);
       socket.data.user = user;
       // Found before the connection opens, so a change made right after it is not missed.
       socket.data.changesRoom = user.role === "parent" ? null : user.tenantId ? schoolRoomOf(await rootOf(user.tenantId)) : PLATFORM_ROOM;
@@ -128,7 +144,7 @@ export async function recheckSockets(): Promise<void> {
       tokens.slice(from, from + RECHECK_AT_ONCE).map(async (token) => {
         try {
           // The access token the line signed in with has probably run out; what is asked is whether the session is still open.
-          await userFromToken(token, true, { ignoreExpiry: true });
+          await lineUser(token, { ignoreExpiry: true });
         } catch (err) {
           if (err instanceof ApiError) for (const socket of byToken.get(token) ?? []) socket.disconnect(true);
           else logger.warn("Socket re-check failed", { error: err instanceof Error ? err.message : String(err) });
@@ -153,20 +169,13 @@ export function pushTo(userId: string, event: string, payload: unknown): void {
 }
 
 /**
- * A login that was just switched off (a teacher or a staff member who left) or reset by the school: every open tab of theirs is told why, so it
- * goes to the sign-in page at once instead of at its next request, and its line is closed.
+ * Signed out this moment: a login that was switched off (a teacher or a staff member who left) or reset by the school, or a school that was
+ * suspended (ReviewService.suspend). Every open tab and app of theirs is told why, so it goes to the sign-in page at once instead of at its
+ * next request, and its line is closed.
  */
-export function signOutNow(userId: string, reason: "disabled" | "reset" = "disabled"): void {
+export function signOutNow(userId: string, reason: "disabled" | "reset" | "suspended" = "disabled"): void {
   io?.to(roomOf(userId)).emit("session:ended", { reason });
   io?.in(roomOf(userId)).disconnectSockets(true);
-}
-
-/**
- * Closes every open line of these people, with no event: a school was suspended (ReviewService.suspend), so nothing more is sent to
- * them. Unlike `signOutNow` the app is not told to sign out; its next request is refused with the real reason (TENANT_INACTIVE).
- */
-export function closeLines(userIds: string[]): void {
-  if (userIds.length > 0) io?.in(userIds.map(roomOf)).disconnectSockets(true);
 }
 
 /** Sends an event to every open socket of the school's people who may watch the vehicles. Does nothing when no socket server runs. */

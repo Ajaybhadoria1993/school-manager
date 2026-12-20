@@ -11,7 +11,8 @@ import { PersonPhoto } from "../../profile/models/PersonPhoto";
 import { Teacher } from "../models/Teacher";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, ROLE_OTHER_MESSAGE, type CreateStaffMemberInput, type GiveLoginInput, type ListStaffMembersQuery, type UpdateStaffMemberInput } from "../schemas/staff.schemas";
-import { Leaders, type Actor, type LeaderAccessDto } from "./leaders.service";
+import { assertMaySwitch, Leaders, type Actor, type LeaderAccessDto } from "./leaders.service";
+import { postNumbers, type PostNumber } from "./leaderPosts";
 import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { loginFollows } from "./personSides";
 import { StaffMediumService } from "./staffMedium.service";
@@ -45,6 +46,8 @@ export interface StaffMemberDto {
   access: LeaderAccessDto | null;
   /** The username they sign in with (never the password); null for a person with no login yet. */
   login: TeacherLoginDto | null;
+  /** Their number when more than one holds their post ("Director 2 of 3"); null otherwise. */
+  postNumber: { n: number; of: number } | null;
 }
 
 const day = (date: Date | null | undefined) => (date ? date.toISOString().slice(0, 10) : null);
@@ -73,7 +76,7 @@ function duplicateOf(err: unknown): ApiError {
 
 type Like = Pick<IStaffMember, "_id" | "name" | "role" | "roleOther" | "alsoTeacher" | "subjectIds" | "teacherId" | "email" | "mobile" | "gender" | "dateOfBirth" | "address" | "designation" | "employeeCode" | "joiningDate" | "status" | "accessMode" | "permissions" | "canSubscribe">;
 
-export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null): StaffMemberDto => ({
+export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null, post?: PostNumber): StaffMemberDto => ({
   id: m._id.toString(),
   name: m.name,
   role: m.role,
@@ -95,6 +98,7 @@ export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null):
     ? { ...(m.accessMode === "full" ? { full: true as const } : { full: false as const, permissions: [...m.permissions] }), ...(m.canSubscribe ? { subscription: true as const } : {}) }
     : null,
   login,
+  postNumber: post ? { n: post.n, of: post.of } : null,
 });
 
 /** The details a login and a Teacher record are made from. */
@@ -127,16 +131,16 @@ export class StaffMemberService {
     ]);
     const counts = { active: 0, invited: 0, inactive: 0 };
     for (const g of grouped) counts[g._id] = g.n;
-    const logins = await StaffMemberService.loginsOf(members);
-    const items = members.map((m) => toStaffMemberDto(m, m.userId ? (logins.get(m.userId.toString()) ?? null) : null)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    const [logins, posts] = await Promise.all([StaffMemberService.loginsOf(members), postNumbers(tenantId)]);
+    const items = members.map((m) => toStaffMemberDto(m, m.userId ? (logins.get(m.userId.toString()) ?? null) : null, posts.get(m._id.toString()))).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
     return { items, counts };
   }
 
   static async get(tenantId: string, id: string): Promise<StaffMemberDto> {
     const member = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!member) throw NOT_FOUND();
-    const logins = await StaffMemberService.loginsOf([member]);
-    return toStaffMemberDto(member, member.userId ? (logins.get(member.userId.toString()) ?? null) : null);
+    const [logins, posts] = await Promise.all([StaffMemberService.loginsOf([member]), postNumbers(tenantId)]);
+    return toStaffMemberDto(member, member.userId ? (logins.get(member.userId.toString()) ?? null) : null, posts.get(member._id.toString()));
   }
 
   static async exists(tenantId: string, id: string): Promise<boolean> {
@@ -281,6 +285,8 @@ export class StaffMemberService {
     const member = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!member) throw NOT_FOUND();
     await Leaders.assertMayManage(actor, member);
+    // Taking a person away is switching them off for good: the same rule.
+    await assertMaySwitch(actor, member, "staff.status");
     if (member.userId) throw BAD_STATE(`${member.name} has a login: make them inactive instead.`);
     await StaffMember.deleteOne({ _id: member._id, tenantId });
     // Their photo goes with them (a teacher record they have keeps its own).
@@ -298,6 +304,7 @@ export class StaffMemberService {
     if (!current) throw NOT_FOUND();
     // Someone above or beside them is not theirs to change (a person's own details come with no actor).
     await Leaders.assertMayManage(actor, current);
+    if (input.isActive !== undefined && input.isActive !== (current.status !== "inactive")) await assertMaySwitch(actor, current, "staff.status");
     const nextRole = input.role ?? current.role;
     // A choice is made when it is sent, or when they become a leader now; otherwise what was chosen stays.
     const becomes = LEADER_ROLES.includes(nextRole) && nextRole !== current.role;
@@ -326,9 +333,10 @@ export class StaffMemberService {
     if (role === "other" && !roleOther) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "roleOther", message: ROLE_OTHER_MESSAGE }]);
     }
-    if (input.alsoTeacher === false && current.teacherId) {
-      throw ApiError.conflict(`${current.name} teaches here now. To stop, make them inactive as a teacher on the Teacher page.`, "STILL_A_TEACHER", [{ path: "alsoTeacher", message: "They teach here now: make them inactive on the Teacher page" }]);
-    }
+    // Making one of the staff a teacher, and stopping them teaching.
+    const stopping = input.alsoTeacher === false && !!current.teacherId;
+    const starting = input.alsoTeacher === true && !current.alsoTeacher && !current.teacherId;
+    if (stopping || starting) await assertMaySwitch(actor, current, "staff.teaching");
     const alsoTeacher = input.alsoTeacher ?? current.alsoTeacher;
     const subjectIds = alsoTeacher ? (input.subjectIds ?? current.subjectIds.map(String)) : [];
     const mobile = input.mobile !== undefined ? input.mobile : (current.mobile ?? null);
@@ -337,11 +345,14 @@ export class StaffMemberService {
     if (input.mobile !== undefined && input.mobile !== (current.mobile ?? null)) await assertMobileFree(tenantId, input.mobile, current._id);
     // Everything that could refuse them as a teacher is checked before anything is changed.
     const teacherId = current.teacherId ? String(current.teacherId) : null;
+    // Someone who taught before and teaches again takes up the record they had.
+    const former = !current.teacherId && current.formerTeacherId ? current.formerTeacherId : null;
     if (alsoTeacher && (!current.teacherId || !current.alsoTeacher || input.mobile !== undefined || input.employeeCode !== undefined || input.subjectIds !== undefined)) {
-      await StaffTeacher.assertCan(tenantId, { mobile, employeeCode, subjectIds }, teacherId);
+      await StaffTeacher.assertCan(tenantId, { mobile, employeeCode, subjectIds }, teacherId ?? (former ? String(former) : null));
     }
+    const stop = stopping ? await StaffTeacher.planStop(tenantId, current.teacherId!, current.name) : null;
     // Their teacher record is on and off with them: first, so that if it is refused nothing changes.
-    if (input.isActive !== undefined && teacherId) await TeacherService.update(tenantId, teacherId, { isActive: input.isActive });
+    if (input.isActive !== undefined && teacherId && !stopping) await TeacherService.update(tenantId, teacherId, { isActive: input.isActive });
 
     const set: Record<string, unknown> = { roleOther, alsoTeacher, subjectIds: subjectIds.map((sid) => new Types.ObjectId(sid)), accessMode, permissions, canSubscribe };
     if (input.name !== undefined) Object.assign(set, { name: input.name, nameKey: nameKeyOf(input.name) });
@@ -350,6 +361,7 @@ export class StaffMemberService {
     }
     for (const [part, value] of Object.entries(input.address ?? {})) if (value !== undefined) set[`address.${part}`] = value;
     if (input.isActive !== undefined) set.status = input.isActive ? "active" : "inactive";
+    if (stopping) Object.assign(set, { teacherId: null, formerTeacherId: current.teacherId });
     let updated;
     try {
       updated = await StaffMember.findOneAndUpdate({ _id: id, tenantId }, { $set: set }, { new: true });
@@ -378,13 +390,19 @@ export class StaffMemberService {
       await StaffMediumService.mirror(tenantId, current.userId, shared);
     }
 
+    if (stop) await StaffTeacher.stop(tenantId, current.teacherId!, stop);
+
     // The person as a teacher: made when it is switched on (with a login or, since 2026-11-26, without one); kept in step (details, subjects,
     // the login's link) after.
     if (alsoTeacher) {
       const person: TeachingPerson = { ...updated.toObject(), subjectIds: updated.subjectIds };
       const linked = current.userId && loginRole === "teacher" ? current.userId : null;
       if (current.teacherId) await StaffTeacher.sync(tenantId, current.teacherId, person, linked);
-      else await StaffMember.updateOne({ _id: id, tenantId }, { $set: { teacherId: await StaffTeacher.make(tenantId, person, linked, updated.status !== "inactive") } });
+      else if (former) {
+        await StaffTeacher.sync(tenantId, former, person, linked);
+        await Teacher.updateOne({ _id: former, tenantId }, { $set: { isActive: updated.status !== "inactive" } });
+        await StaffMember.updateOne({ _id: id, tenantId }, { $set: { teacherId: former, formerTeacherId: null } });
+      } else await StaffMember.updateOne({ _id: id, tenantId }, { $set: { teacherId: await StaffTeacher.make(tenantId, person, linked, updated.status !== "inactive") } });
     }
     return StaffMemberService.get(tenantId, id);
   }

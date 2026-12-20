@@ -27,6 +27,7 @@ import publicRoutes from "../main/tenants/routes/v1/public.routes";
 import profileRoutes from "../main/profile/routes/v1/profile.routes";
 import inquiriesRoutes from "../main/inquiries/routes/v1/inquiries.routes";
 import requestsRoutes from "../main/requests/routes/v1/requests.routes";
+import roleChangeRoutes from "../main/roleChange/routes/v1/roleChange.routes";
 import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
 import chatRoutes from "../main/chat/routes/v1/chat.routes";
@@ -75,6 +76,8 @@ router.use("/letters", lettersRoutes);
 router.use("/inquiries", inquiriesRoutes);
 // Asking the school admin to change what is locked once given: a document, a resume, a CW/HW photo, marks (docs/requests.md).
 router.use("/requests", requestsRoutes);
+// The main admin's own post: asked here, approved by the platform team.
+router.use("/role-change", roleChangeRoutes);
 // Fees: each class's fee structure for a session and the discount for paying the year at once.
 router.use("/fees", feesRoutes);
 // What the school spends, and its vendors (docs/accounts.md).

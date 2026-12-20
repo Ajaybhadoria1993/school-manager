@@ -14,6 +14,7 @@ import { LETTER_CODE, type LetterKind } from "../constants";
 import { Letter, type ILetter, type ILetterFacts, type LetterPersonType } from "../models/Letter";
 import type { CreateLetterInput } from "../schemas/letters.schemas";
 import { LetterTemplateService, type SelectedTemplates } from "./letterTemplates.service";
+import { formerTeacherIds } from "../../staff/services/formerTeachers";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -129,7 +130,7 @@ export class LetterService {
   static async people(tenantId: string): Promise<{ schoolName: string; people: PersonRow[]; templates: SelectedTemplates }> {
     const school = asId(tenantId);
     const [teachers, staff, letters, tenant, templates] = await Promise.all([
-      Teacher.find({ tenantId: school }).select(TEACHER_FIELDS).lean(),
+      formerTeacherIds(school).then((former) => Teacher.find({ tenantId: school, _id: { $nin: former } }).select(TEACHER_FIELDS).lean()),
       StaffMember.find({ tenantId: school }).select(STAFF_FIELDS).lean(),
       Letter.find({ tenantId: school, status: "valid" }).select("personId kind number issuedOn").lean(),
       Tenant.findById(school).select("name").lean(),

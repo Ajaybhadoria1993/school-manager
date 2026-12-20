@@ -60,6 +60,8 @@ describe("ticking and clearing a box", () => {
     expect(toggled([], "students.add", true).sort()).toEqual(["students.add", "students.view"]);
     expect(toggled(["students.view", "students.add", "students.edit"], "students.view", false)).toEqual([]);
     expect(toggled(["students.view", "students.add"], "students.add", false)).toEqual(["students.view"]);
+    expect(toggled([], "staff.status", true).sort()).toEqual(["staff.edit", "staff.status", "staff.view"]);
+    expect(toggled([], "staff.teaching", true).sort()).toEqual(["staff.edit", "staff.teaching", "staff.view"]);
     expect(toggled(["calendar.view"], "calendar.manage", true).sort()).toEqual(["calendar.manage", "calendar.view"]);
     expect(toggled(["attendance.view", "attendance.mark"], "attendance.view", false)).toEqual([]);
   });
@@ -76,5 +78,12 @@ describe("ticking and clearing a box", () => {
     expect(canWriteInquiries(person("school_admin"))).toBe(false);
     expect(canWriteInquiries(person("principal", ["inquiries.manage"]))).toBe(false);
     expect(canWriteInquiries(null)).toBe(false);
+  });
+});
+
+describe("a box that needs another that needs another (2026-12-20)", () => {
+  it("ticks them all, and clearing the first clears what stood on it", () => {
+    expect(toggled([], "promotion.approve", true).sort()).toEqual(["promotion.approve", "promotion.manage", "students.view"]);
+    expect(toggled(["promotion.approve", "promotion.manage", "students.view", "fees.view"], "students.view", false)).toEqual(["fees.view"]);
   });
 });

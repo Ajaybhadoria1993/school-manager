@@ -14,7 +14,7 @@ import { postStaff } from "../../../test/logins";
  * admin present, absent, leave sab dekh sake"; then: "staff apne login se present karega, admin nahi lagayenge, bas dekhega"). A staff member marks
  * themselves present in the app (the time is kept, Late after school starts); one who has not by the time school ends is Absent; the school ONLY
  * reads the sheet for any days, by department (the staff member's role) and with a search: it never marks a staff day. A staff member who also
- * teaches is on the teachers' sheet, not here. 5 Nov 2026 is a Thursday; school runs Monday to Friday, 8:30 AM to 2:20 PM.
+ * teaches is on this sheet too (2026-12-20, bothSheets.test.ts). 5 Nov 2026 is a Thursday; school runs Monday to Friday, 8:30 AM to 2:20 PM.
  */
 
 const api = "/api/v1/attendance/staff";
@@ -36,7 +36,7 @@ async function setUp() {
   const asha = await add("Asha Rao", "receptionist", "sun.desk");
   const ravi = await add("Ravi Kumar", "accountant", "sun.accounts");
   const ramesh = await add("Ramesh Yadav", "peon", "sun.helper");
-  // A vice principal who also teaches: one of the teachers (their sheet), not of the staff.
+  // A vice principal who also teaches: on the teachers' sheet and on this one (2026-12-20).
   await add("Neha Joshi", "vice_principal", "sun.vice", { alsoTeacher: true });
   // Everyone joined at the start of the year, so the days asked about count.
   await StaffMember.collection.updateMany({ tenantId: new Types.ObjectId(s.tenantId) }, { $set: { createdAt: new Date("2026-04-01T00:00:00.000Z"), joiningDate: new Date("2026-04-01T00:00:00.000Z") } });
@@ -89,7 +89,7 @@ describe("a staff member marks themselves present", () => {
 });
 
 describe("the school's sheet of the staff", () => {
-  it("every staff member who does not teach, with their department and their day; the counts; the departments the school has", async () => {
+  it("every staff member, with their department and their day; the counts; the departments the school has", async () => {
     const { s, tokens } = await setUp();
     at(THU, "08:10");
     await present(tokens.asha);
@@ -100,12 +100,14 @@ describe("the school's sheet of the staff", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(rows(res).map((r) => [r.name, r.department.label, r.records[0].status])).toEqual([
       ["Asha Rao", "Receptionist", "present"],
+      ["Neha Joshi", "Vice principal", "absent"],
       ["Ramesh Yadav", "Peon / attendant", "absent"],
       ["Ravi Kumar", "Accountant", "late"],
     ]);
-    expect(res.body.data.summary).toEqual({ staff: 3, present: 1, late: 1, half_day: 0, absent: 1, leave: 0 });
+    expect(res.body.data.summary).toEqual({ staff: 4, present: 1, late: 1, half_day: 0, absent: 2, leave: 0 });
     // In the order of the roles, with how many each has.
     expect(res.body.data.departments).toEqual([
+      { key: "vice_principal", label: "Vice principal", count: 1 },
       { key: "accountant", label: "Accountant", count: 1 },
       { key: "receptionist", label: "Receptionist", count: 1 },
       { key: "peon", label: "Peon / attendant", count: 1 },
@@ -118,11 +120,11 @@ describe("the school's sheet of the staff", () => {
     const reception = await sheet(s.token, { role: "receptionist" });
     expect(rows(reception).map((r) => r.name)).toEqual(["Asha Rao"]);
     expect(reception.body.data.summary.staff).toBe(1);
-    expect(reception.body.data.departments).toHaveLength(3);
+    expect(reception.body.data.departments).toHaveLength(4);
     const found = await sheet(s.token, { search: "KUM" });
     expect(rows(found).map((r) => r.name)).toEqual(["Ravi Kumar"]);
     // The counts are of the department (here every one), not of the search.
-    expect(found.body.data.summary.staff).toBe(3);
+    expect(found.body.data.summary.staff).toBe(4);
     expect(rows(await sheet(s.token, { search: "a(.*[" }))).toEqual([]);
   });
 

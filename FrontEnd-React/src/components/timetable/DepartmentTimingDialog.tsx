@@ -3,9 +3,9 @@ import { Clock3, Undo2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useRemoveDepartmentDayMutation, useSaveClassDayMutation, useSaveSchoolDayMutation } from "../../redux/api/timetableApi";
 import { classOwnTimings } from "../../utils/classWeek";
-import { deptProblem, deptRows, deptSummary, hoursClash, storedSetup, type DeptSetup } from "../../utils/departmentDay";
+import { deptProblem, deptRows, deptSummary, storedSetup, type DeptSetup } from "../../utils/departmentDay";
 import { departmentRowsBody, rowsSummary, usualDays, type WeekPlan } from "../../utils/schoolWeek";
-import { generateDay, visibleClash } from "../../utils/timings";
+import { generateDay } from "../../utils/timings";
 import type { ClassItem, DepartmentItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
@@ -13,6 +13,9 @@ import { ChipPicker } from "../ui/ChipPicker";
 import { useToast } from "../ui/toast-context";
 import { DayFields, HoursFields } from "./DayFields";
 import { DayFigures } from "./TimingParts";
+import { TimingClashList } from "./TimingClashList";
+import { useClashesLeft } from "./useClashesLeft";
+import { timingClashTotal, timingClashes } from "../../utils/timingClashes";
 
 type Choice = "keep" | "match";
 
@@ -46,10 +49,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
   const setup = typed ?? have.setup;
   const changed = typed !== null && JSON.stringify(typed) !== JSON.stringify(have.setup);
   const problem = deptProblem(setup, periodMinutes) ?? (usualDays(plan).length === 0 ? "Set the school's week first: it has no usual day yet" : undefined);
-  // A break inside a period is said by the boxes themselves (with the way to move it), so it is not said again here (2026-11-22); nor is a period
-  // "cut" any more: every period is the same length.
-  const hours = setup.kind === "hours" ? hoursClash(setup.hours, periodMinutes) : null;
-  const clash = setup.kind === "periods" ? visibleClash(setup.setup) : hours && (hours.lunch ?? hours.end);
+  // A period cut short is said by the boxes themselves (with the way to move the break), so it is not said again here.
   const notes = setup.kind === "periods" ? generateDay(setup.setup).notes.filter((n) => !/ is cut to /.test(n)) : [];
 
   // The department's classes that have a timing of their own, in the school's order.
@@ -64,6 +64,10 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
   }, [classes, schedules, department.id]);
   const allChosen = ownHere.every((o) => choices[o.klass.id]);
   const lessonsAsked = error?.code === "LESSONS_IN_REMOVED_PERIODS";
+  // Teachers who would be in two places are listed with a way to fix each, in place of the one line.
+  const clashes = useMemo(() => timingClashes(error), [error]);
+  const [clashesLeft, setClashesLeft] = useClashesLeft(clashes);
+  const refused = clashes.length > 0 ? <TimingClashList left={clashesLeft} more={timingClashTotal(error) - clashes.length} onLeft={setClashesLeft} saveLabel="Save" cancelLabel="Cancel" /> : <ModalError message={error ? error.message : null} />;
 
   const edit = (next: DeptSetup) => {
     clearError();
@@ -127,7 +131,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
   );
 
   return (
-    <AppModal title={`${department.name} timing`} icon={Clock3} busy={busy} size="lg" onClose={onClose} footer={footer}>
+    <AppModal title={`${department.name} timing`} icon={Clock3} busy={busy} size="lg" wide onClose={onClose} footer={footer}>
       {asking ? (
         <div className="space-y-3 text-sm">
           <p className="font-semibold text-foreground">{department.name} will follow the school's timing again.</p>
@@ -174,13 +178,13 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
               <p>{department.name}'s timing is saved. If you go on, those lessons are taken out of the class's timetable. This cannot be undone.</p>
             </div>
           ) : (
-            <ModalError message={error ? error.message : null} />
+            refused
           )}
         </div>
       ) : (
         <>
           {/* The day's figures, as on the School timings page (2026-11-22): school time, class time, periods, lunch. */}
-          <DayFigures slots={deptRows(setup, periodMinutes)} />
+          <DayFigures compact slots={deptRows(setup, periodMinutes)} />
           {setup.kind === "hours" ? (
             <HoursFields idPrefix="dept-window" name={department.name} value={setup.hours} schoolPeriod={periodMinutes} onChange={(next) => edit({ kind: "hours", hours: next })} />
           ) : (
@@ -191,12 +195,12 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
               {note}
             </p>
           ))}
-          {changed && problem && !clash && (
+          {changed && problem && (
             <p role="alert" className="text-sm font-medium text-danger">
               {problem}
             </p>
           )}
-          <ModalError message={error ? error.message : null} />
+          {refused}
           {have.stored && (
             <div>
               <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => setAsking(true)}>

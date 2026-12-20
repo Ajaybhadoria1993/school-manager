@@ -67,6 +67,7 @@ const RULES: Rule[] = [
   at("POST", "/students/import", "admitted students from a file", "/school/students", { when: ({ body, data }) => !body.dryRun && Number(data.ok) > 0, detail: ({ data }) => count(data.ok, "student", "students") }),
   at("PATCH", "/students/:id", "changed a student's details", studentPage, { detail: nameIn }),
   at("PATCH", "/students/guardians/:id", "changed a parent's details", "/school/students", { detail: nameIn }),
+  at("PATCH", "/students/:id/primary-guardian", "changed a student's primary contact", "/school/students", { detail: nameIn }),
   at("PATCH", "/students/:id/enrolment", "moved a student to another class", studentPage, { studentInPath: true, newInClass: ({ id }) => id }),
   at("POST", "/students/:id/transfer-out", "transferred a student out", studentPage, { studentInPath: true }),
   at("POST", "/students/deactivate", "made students inactive", "/school/students/inactive", { detail: ({ data }) => count(data.deactivated, "student", "students") }),
@@ -108,6 +109,7 @@ const RULES: Rule[] = [
   at("POST", "/payroll/payments(/batch)?/:id/undo", "undid a salary payment", "/accounts/payroll"),
   // The rest of the school
   at("PUT", "/timetable/grid", "saved a class timetable", "/school/timetable"),
+  at("PUT", "/timetable/lesson-teacher", "changed a period's teacher", "/school/timetable"),
   at("POST", "/timetable/grid/publish", "published a class timetable", "/school/timetable"),
   at("(POST|PATCH|DELETE)", "/academics/(departments|classes|sections)(/.*)?", "changed the classes and sections", "/school-class"),
   at("(POST|PATCH)", "/subjects(/quick-add|/:id)?", "changed the subjects", "/school/timetable/subjects"),

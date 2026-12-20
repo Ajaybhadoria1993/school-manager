@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Building2, Check, ChevronDown, CircleHelp, LogOut, Menu, Moon, Sun } from "lucide-react";
+import { Check, ChevronDown, CircleHelp, LogOut, Menu, Moon, Settings2, Sun } from "lucide-react";
 import { HELP_GUIDE_URL } from "../../constants/contact";
 import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
@@ -75,19 +75,17 @@ function UserMenu() {
               </p>
             </div>
           )}
-          {user.role === "school_admin" && (
-            <button
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                navigate("/school");
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
-            >
-              <Building2 className="size-4 text-foreground-muted" aria-hidden />
-              <span>School Details</span>
-            </button>
-          )}
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              navigate("/settings");
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
+          >
+            <Settings2 className="size-4 text-foreground-muted" aria-hidden />
+            <span>Settings</span>
+          </button>
           {/* The light / dark switch is Classic's: the other looks (Settings > Appearance > Theme) are light only. */}
           {theme === "classic" && (
           <>

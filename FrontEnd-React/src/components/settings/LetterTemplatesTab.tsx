@@ -82,13 +82,16 @@ export function LetterTemplatesTab() {
         )}
       </div>
       <TabPanel tab={kind}>
-        <ul aria-label={`${LETTER_NAMES[kind]} templates`} className="space-y-3">
+        <ul aria-label={`${LETTER_NAMES[kind]} templates`} className="grid items-start gap-5 xl:grid-cols-2">
           {data.templates
             .filter((t) => t.kind === kind)
             .map((t) => (
               <li key={t.key}>
-                <Card className={cn("space-y-3 p-4", t.selected && "ring-2 ring-primary")}>
+                <Card className={cn("space-y-3 p-4 sm:p-5", t.selected && "ring-2 ring-primary")}>
                   <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                      <FilePen className="size-4" aria-hidden />
+                    </span>
                     <h3 className="mr-1 font-bold text-foreground">{t.name}</h3>
                     {t.selected && <Badge tone="primary">In use</Badge>}
                     {!readOnly && (

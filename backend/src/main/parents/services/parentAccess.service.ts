@@ -1,5 +1,5 @@
 import { Guardian, type IGuardian } from "../../students/models/Guardian";
-import { Student } from "../../students/models/Student";
+import { primaryChildOf, Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
 import { addressLine } from "../../tenants/services/medium.service";
 import { Tenant } from "../../tenants/models/Tenant";
@@ -24,8 +24,8 @@ export interface ParentPlace {
 }
 
 /**
- * Who may be signed in to the parent app (2026-12-01, the owner): a guardian (father, mother or other) of a school that is open, while at
- * least one child of theirs is an active student there. The number a school registered is how they are found.
+ * Who may be signed in to the parent app (2026-12-01, the owner): a guardian (father, mother or other) of a school that is open, while they
+ * are the primary contact (2026-12-20) of at least one active student there. The number a school registered is how they are found.
  */
 export class ParentAccess {
   /** The schools this mobile number opens now, by name. Empty when there is none. */
@@ -41,7 +41,7 @@ export class ParentAccess {
       guardians.map(async (guardian): Promise<ParentPlace | null> => {
         const tenant = schools.get(guardian.tenantId.toString());
         if (!tenant) return null;
-        const children = await Student.find({ tenantId: guardian.tenantId, status: "active", "guardians.guardianId": guardian._id }).select("firstName lastName").lean();
+        const children = await Student.find({ tenantId: guardian.tenantId, status: "active", ...primaryChildOf(guardian._id) }).select("firstName lastName").lean();
         if (children.length === 0) return null;
         return {
           guardian,

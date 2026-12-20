@@ -25,6 +25,7 @@ itKeepsSchoolsApart("exams", {
         .send({ classIds: [klass.id], papers: [{ subjectId, date: "2026-09-15", startTime: "09:00", durationMinutes: 180, maxMarks: 50 }] })
     ).body.data.items[0];
     // Where its children sit (2026-11-27).
+    await request(app).put(`${api}/grade-scale`).set(auth(a.token)).send({ grades: [{ name: "A", from: 80, to: 100 }] });
     const room = (await request(app).post(`${api}/${exam.id}/rooms`).set(auth(a.token)).send({ room: "Room 101", classId: klass.id, sectionId: null, fromRoll: 1, toRoll: 30 })).body.data;
     // Who watches it (2026-11-27).
     const teacherId = await addTeacher(a.token, "Meena Singh");
@@ -46,6 +47,8 @@ itKeepsSchoolsApart("exams", {
     exam: (await request(app).get(`${api}/${c.examId}`).set(auth(a.token))).body.data,
     results: (await request(app).get(`${api}/${c.examId}/results`).set(auth(a.token))).body.data,
     classExams: (await request(app).get(`${api}/class?classId=${c.classId}&sectionId=none`).set(auth(a.token))).body.data,
+    // What a person counts each grade as (2026-12-20): one school's never becomes another's.
+    scale: (await request(app).get(`${api}/grade-scale`).set(auth(a.token))).body.data,
     sheet: (await request(app).get(`${api}/papers/${c.paperId}/marks?classId=${c.classId}&sectionId=none`).set(auth(a.token))).body.data,
     rooms: (await request(app).get(`${api}/${c.examId}/rooms`).set(auth(a.token))).body.data,
     roster: (await request(app).get(`${api}/${c.examId}/students?classId=${c.classId}`).set(auth(a.token))).body.data,
@@ -58,6 +61,7 @@ itKeepsSchoolsApart("exams", {
   lists: [{ name: "the exams", path: api, showsRecords: (body) => body.data.items.length > 0 }],
 
   probes: [
+    { name: "reading the marksheets of its class", method: "get", path: (c) => `${api}/marksheets?classId=${c.classId}&sectionId=none` },
     { name: "reading its exam", method: "get", path: (c) => `${api}/${c.examId}` },
     { name: "changing its exam", method: "patch", path: (c) => `${api}/${c.examId}`, body: () => ({ name: "Hacked" }) },
     { name: "making its exam inactive", method: "post", path: (c) => `${api}/${c.examId}/deactivate` },

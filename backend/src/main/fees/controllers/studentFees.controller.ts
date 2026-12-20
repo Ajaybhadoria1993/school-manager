@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { FULL_ACCESS_ROLES } from "../../permissions/constants";
+import { maySchool } from "../../../middleware/permission";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import type { BusInput, BounceInput, DiscountInput, OwnLinesInput, PaymentInput, PlanInput, RefundInput, SettleInput, StudentListQuery, TypeInput, UploadInput } from "../schemas/fees.schemas";
@@ -18,7 +18,7 @@ const who = (req: Request): string => {
   return req.user.userId;
 };
 /** The school admin and the principal may write an earlier day than today on money received or given back; nobody else. */
-const anyDay = (req: Request) => !!req.user && FULL_ACCESS_ROLES.includes(req.user.role);
+const anyDay = async (req: Request) => !!req.user && maySchool(req.user, "fees.backdate");
 const params = (req: Request) => req.validatedParams as { studentId: string; paymentId: string; refundId: string; lineId: string };
 const body = <T>(req: Request) => req.validatedBody as T;
 
@@ -33,10 +33,10 @@ export const uploadTemplate = asyncHandler(async (req: Request, res: Response) =
 export const readUpload = asyncHandler(async (req: Request, res: Response) => {
   const tenantId = school(req);
   if (!req.file) throw ApiError.badRequest("Choose a file to upload.", "IMPORT_FILE_MISSING", [{ path: "file", message: "Choose a file to upload" }]);
-  return sendOk(res, await FeeUploadService.read(tenantId, req.file.originalname, req.file.buffer, anyDay(req)));
+  return sendOk(res, await FeeUploadService.read(tenantId, req.file.originalname, req.file.buffer, await anyDay(req)));
 });
 export const enterUpload = asyncHandler(async (req: Request, res: Response) => {
-  const result = await FeeUploadService.enter(school(req), who(req), body<UploadInput>(req).rows, anyDay(req));
+  const result = await FeeUploadService.enter(school(req), who(req), body<UploadInput>(req).rows, await anyDay(req));
   return sendOk(res, result, `${result.added} payments added`);
 });
 
@@ -63,7 +63,7 @@ export const waiveFine = asyncHandler(async (req: Request, res: Response) =>
 );
 export const resetLines = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.resetLines(school(req), params(req).studentId), "Class fees brought back"));
 export const takePayment = asyncHandler(async (req: Request, res: Response) =>
-  sendCreated(res, await FeePaymentsService.take(school(req), who(req), params(req).studentId, body<PaymentInput>(req), anyDay(req)), "Payment saved")
+  sendCreated(res, await FeePaymentsService.take(school(req), who(req), params(req).studentId, body<PaymentInput>(req), await anyDay(req)), "Payment saved")
 );
 export const cancelPayment = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await FeePaymentsService.cancel(school(req), who(req), params(req).studentId, params(req).paymentId, body<{ reason: string }>(req).reason), "Receipt cancelled")
@@ -80,7 +80,7 @@ export const settleAccount = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await FeePaymentsService.settle(school(req), who(req), params(req).studentId, body<SettleInput>(req)), "Saved")
 );
 export const giveRefund = asyncHandler(async (req: Request, res: Response) =>
-  sendCreated(res, await FeePaymentsService.refund(school(req), who(req), params(req).studentId, body<RefundInput>(req), anyDay(req)), "Saved")
+  sendCreated(res, await FeePaymentsService.refund(school(req), who(req), params(req).studentId, body<RefundInput>(req), await anyDay(req)), "Saved")
 );
 export const cancelRefund = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await FeePaymentsService.cancelRefund(school(req), who(req), params(req).studentId, params(req).refundId, body<{ reason: string }>(req).reason), "Cancelled")

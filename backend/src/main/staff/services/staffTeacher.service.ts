@@ -1,9 +1,12 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { isDuplicateKey } from "../../academics/services/shared";
+import { sidesOfSchool } from "../../tenants/services/schoolSides";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import type { IStaffMember } from "../models/StaffMember";
 import { Teacher } from "../models/Teacher";
+import { ClassTeacherService } from "./classTeacher.service";
+import { TeacherLeaving, type LeavingPlan } from "./teacherLeaving.service";
 import { TeacherService } from "./teacher.service";
 
 /** What of a staff member their Teacher record repeats. */
@@ -30,6 +33,35 @@ export class StaffTeacher {
     if (!exceptTeacherId) await TeacherService.assertRoom(tenantId);
     await TeacherService.assertSubjects(tenantId, person.subjectIds);
     await TeacherService.assertFree(tenantId, person.mobile, person.employeeCode, exceptTeacherId);
+  }
+
+  /**
+   * Everything about stopping them, worked out before anything is changed. Refused while their login teaches on another side of the school:
+   * it is one login, and it would stop being a teacher's there too.
+   */
+  static async planStop(tenantId: string, teacherId: Types.ObjectId, name: string): Promise<LeavingPlan> {
+    const teacher = await Teacher.findOne({ _id: teacherId, tenantId }).select("userId").lean();
+    if (teacher?.userId) {
+      for (const side of await sidesOfSchool(tenantId)) {
+        if (side.id.toString() === tenantId) continue;
+        if (await Teacher.exists({ tenantId: side.id, userId: teacher.userId, isActive: true })) {
+          throw ApiError.conflict(`${name} also teaches in ${side.label}. Mark them as left on the Teacher page there first.`, "TEACHES_ELSEWHERE", [
+            { path: "alsoTeacher", message: `They also teach in ${side.label}` },
+          ]);
+        }
+      }
+    }
+    return TeacherLeaving.plan(tenantId, String(teacherId));
+  }
+
+  /**
+   * They teach no more: classes and timetable lessons are left without a teacher, as when a teacher leaves, and the record lets go of the
+   * login and of the mobile number, email and employee code (they are the staff record's, and come back if they teach again).
+   */
+  static async stop(tenantId: string, teacherId: Types.ObjectId, plan: LeavingPlan): Promise<void> {
+    await TeacherLeaving.apply(tenantId, plan);
+    await ClassTeacherService.release(tenantId, String(teacherId));
+    await Teacher.updateOne({ _id: teacherId, tenantId }, { $set: { isActive: false, userId: null, email: null, mobile: null, employeeCode: null } });
   }
 
   /** Makes the Teacher record and returns its id. */

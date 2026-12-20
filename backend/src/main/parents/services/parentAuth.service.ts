@@ -36,6 +36,9 @@ const SCHOOL_NOT_AVAILABLE = () => ApiError.forbidden("That school is not open t
 /** The codes being handed to WhatsApp now (`queueSend`). */
 const inFlight = new Set<Promise<void>>();
 
+/** A school a signed-in parent's number opens; `current` is the one they are in now. */
+export type MySchoolDto = ParentSchoolDto & { current: boolean };
+
 const inSeconds = (from: Date, seconds: number) => new Date(from.getTime() + seconds * 1000);
 
 /** With a key the database does not hold: six digits alone could be found from their plain hash. */
@@ -175,6 +178,27 @@ export class ParentAuthService {
     const claimed = await ParentOtp.findOneAndDelete({ _id: record._id, selectionHash: record.selectionHash });
     if (!claimed) throw SELECTION_EXPIRED();
     return ParentAuthService.signIn(place, meta);
+  }
+
+  /**
+   * The schools the signed-in parent's own number opens (2026-12-20: a parent with children in two schools moves between them in the app).
+   * The number is read from their guardian record, never taken from the request: a school that changes it signs them out at once
+   * (GuardianService.update), so a session never outlives the number its code was sent to.
+   */
+  static async mySchools(tenantId: string, userId: string): Promise<MySchoolDto[]> {
+    return (await ParentAuthService.myPlaces(tenantId, userId)).map((p) => ({ ...p.school, current: p.school.tenantId === tenantId }));
+  }
+
+  /** A session of another of those schools, without a new code. The session asked from is left for the app to sign out. */
+  static async switchSchool(tenantId: string, userId: string, to: string, meta: SessionMeta): Promise<ParentSignInDto> {
+    const place = (await ParentAuthService.myPlaces(tenantId, userId)).find((p) => p.school.tenantId === to);
+    if (!place) throw SCHOOL_NOT_AVAILABLE();
+    return ParentAuthService.signIn(place, meta);
+  }
+
+  private static async myPlaces(tenantId: string, userId: string): Promise<ParentPlace[]> {
+    const guardian = await Guardian.findOne({ tenantId, userId }).select("mobile").lean();
+    return guardian?.mobile ? ParentAccess.placesOf(guardian.mobile) : [];
   }
 
   private static async signIn({ guardian }: ParentPlace, meta: SessionMeta): Promise<ParentSignInDto> {

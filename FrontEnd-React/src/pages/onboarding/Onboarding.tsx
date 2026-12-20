@@ -7,6 +7,7 @@ import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import { useAuth } from "../../hooks/useAuth";
+import { connectNotifications } from "../../realtime/notificationSocket";
 import { useLazyGetOnboardingQuery } from "../../redux/api/onboardingApi";
 import { getApiError } from "../../utils/apiErrors";
 
@@ -44,7 +45,8 @@ export default function Onboarding() {
     }
   }, [status, push, navigate]);
 
-  // While waiting, ask the server every so often (only when the tab is visible), and when the tab is shown again.
+  // While waiting, the platform team's answer comes on the live line; the server is also asked every so often (only when the tab is
+  // visible), and when the tab is shown again, in case the line is down.
   const check = useCallback(async () => {
     try {
       await refreshMe();
@@ -64,6 +66,18 @@ export default function Onboarding() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
+  }, [status, check]);
+
+  useEffect(() => {
+    if (status !== "pending") return;
+    return connectNotifications({
+      onNotification: () => {},
+      onUnread: () => {},
+      onReconnect: check,
+      onDataChanged: (areas) => {
+        if (areas.includes("tenants")) void check();
+      },
+    });
   }, [status, check]);
 
   if (!user) return null;

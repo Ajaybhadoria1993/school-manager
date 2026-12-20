@@ -28,6 +28,7 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { inquiryApi } from '@/features/inquiries/api';
+import { FamilyRelationField } from '../../ui/FamilyRelationField';
 import { SchoolBusFields } from '../../ui/SchoolBusFields';
 import {
   admitApi,
@@ -47,7 +48,10 @@ import {
   GENDERS,
   isMobile,
   keysInStep,
+  answeredElsewhere,
+  childrenOf,
   newGuardian,
+  numberTaken,
   placementsOf,
   RECORD_KEYS,
   RELATIONS,
@@ -339,7 +343,7 @@ function Form({
         setFormError(
           `${
             (first.guardian as { name: string }).name
-          } is already in your school with this mobile number. Press Admit again to keep them as they are.`,
+          } is already in your school with this mobile number. Say whether this child is related to theirs, then press Admit again.`,
         );
         showStep('parents');
       } else if (
@@ -820,11 +824,13 @@ function Form({
           value={g.mobile}
           keyboardType="number-pad"
           maxLength={10}
-          error={err(at_('mobile'))}
+          error={g.match && g.sibling === false ? numberTaken(g.match) : err(at_('mobile'))}
           onChangeText={t => {
             const mobile = t.replace(/\D/g, '');
             setGuardian(i, {
               mobile,
+              sibling: undefined,
+              familyRelation: undefined,
               ...(g.match && mobile !== g.match.mobile ? { match: null } : {}),
             });
             clear(at_('mobile'));
@@ -833,6 +839,11 @@ function Form({
             }
           }}
         />
+        {g.isPrimary && (
+          <AppText size={12} color={colors.muted}>
+            You can sign in to the parent app with this number.
+          </AppText>
+        )}
         {g.match ? (
           <View style={styles.found}>
             <AppText size={13} weight={700}>
@@ -845,10 +856,33 @@ function Form({
                     .join(', ')}. Their details are kept as they are.`
                 : 'Their details are kept as they are.'}
             </AppText>
+            {g.match.children.length > 0 && !answeredElsewhere(values.guardians, i) && (
+              <>
+                <ChoiceField
+                  label={`Is this child related to ${childrenOf(g.match)}? *`}
+                  value={g.sibling === undefined ? '' : g.sibling ? 'Yes' : 'No'}
+                  options={choices(['Yes', 'No'])}
+                  onChange={id => {
+                    setGuardian(i, { sibling: id === 'Yes', familyRelation: undefined });
+                    clear(at_('mobile'));
+                  }}
+                />
+                {g.sibling && (
+                  <FamilyRelationField
+                    value={g.familyRelation ?? ''}
+                    error={err(at_('familyRelation'))}
+                    onChange={relation => {
+                      setGuardian(i, { familyRelation: relation });
+                      clear(at_('familyRelation'));
+                    }}
+                  />
+                )}
+              </>
+            )}
             <AppButton
               title="Not this person"
               ghost
-              onPress={() => setGuardian(i, { match: null, name: '' })}
+              onPress={() => setGuardian(i, { match: null, name: '', sibling: undefined, familyRelation: undefined })}
             />
           </View>
         ) : (

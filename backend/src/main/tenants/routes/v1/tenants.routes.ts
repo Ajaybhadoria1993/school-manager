@@ -29,6 +29,9 @@ import { whatsappAllowSchema } from "../../../whatsapp/schemas/whatsapp.schemas"
 import { getSchoolFeatures, setSchoolFeatures } from "../../../features/controllers/features.controller";
 import { featuresSchema } from "../../../features/schemas/features.schemas";
 
+import { approveRoleChange, listRoleChanges, rejectRoleChange } from "../../../roleChange/controllers/roleChange.controller";
+import { listRoleChangesSchema, rejectRoleChangeSchema, roleChangeIdSchema } from "../../../roleChange/schemas/roleChange.schemas";
+
 const router = Router();
 
 // Everything here is for the platform owner only.
@@ -38,6 +41,10 @@ router.get("/", validate(listTenantsQuerySchema, "query"), listTenants);
 // Fixed paths first: otherwise "/:id" would swallow them.
 router.get("/counts", getCounts);
 router.get("/overview", getOverview);
+// The school admins' requests to change their own post (main/roleChange).
+router.get("/role-changes", validate(listRoleChangesSchema, "query"), listRoleChanges);
+router.post("/role-changes/:id/approve", validate(roleChangeIdSchema, "params"), approveRoleChange);
+router.post("/role-changes/:id/reject", validate(roleChangeIdSchema, "params"), validate(rejectRoleChangeSchema), rejectRoleChange);
 router.post("/invite", inviteLimiter, validate(inviteSchoolSchema), inviteSchool);
 
 router.get("/:id/review", validate(tenantIdParamSchema, "params"), getReview);

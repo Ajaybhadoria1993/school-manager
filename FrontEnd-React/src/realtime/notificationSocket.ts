@@ -20,8 +20,8 @@ export interface NotificationHandlers {
   onTeacherAttendance?: () => void;
   /** A staff member marked themselves present, or the school marked a staff day (2026-11-22): the staff's open sheet reads again. */
   onStaffAttendance?: () => void;
-  /** This login was switched off (the person left the school) or reset by the school: the app signs out at once and says which. */
-  onSessionEnded?: (reason: "disabled" | "reset") => void;
+  /** This login was switched off or reset by the school, or the school was suspended: the app signs out at once and says which. */
+  onSessionEnded?: (reason: "disabled" | "reset" | "suspended") => void;
   /** A chat message, for this person or sent by them elsewhere. */
   onChatMessage?: (message: ChatMessage) => void;
   /** A conversation was opened: by this person, or by the one they write to. */
@@ -67,7 +67,7 @@ export function connectNotifications(handlers: NotificationHandlers): () => void
   socket.on("chat:read", (s: ChatReadSignal) => handlers.onChatRead?.(s));
   socket.on("attendance:teacher", () => handlers.onTeacherAttendance?.());
   socket.on("attendance:staff", () => handlers.onStaffAttendance?.());
-  socket.on("session:ended", (p?: { reason?: string }) => handlers.onSessionEnded?.(p?.reason === "reset" ? "reset" : "disabled"));
+  socket.on("session:ended", (p?: { reason?: string }) => handlers.onSessionEnded?.(p?.reason === "reset" || p?.reason === "suspended" ? p.reason : "disabled"));
   socket.on("connect_error", (err: Error) => {
     if (stopped) return;
     const code = err.message;

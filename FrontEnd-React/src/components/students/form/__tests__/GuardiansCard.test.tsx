@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { DEFAULT_FIELD_RULES } from "../../../../constants/studentFields";
 import { useStudentForm } from "../../../../hooks/useStudentForm";
 import type { GuardianMatch } from "../../../../types";
-import { emptyStudentForm } from "../../../../utils/students";
+import { checkStudentForm, emptyStudentForm, toAdmission } from "../../../../utils/students";
 import { GuardiansCard } from "../GuardiansCard";
 
 /** A parent the school already has, as the lookup of a mobile number answers. */
@@ -58,6 +58,20 @@ describe("the parents card of Add student", () => {
     expect(input("occupation")).toHaveValue("Teacher");
     expect(input("email")).toHaveValue("ravi@example.com");
     expect(input("mobile")).toHaveValue("");
+  });
+
+  it("says the parent app sign-in under the primary contact's number only, and moves with it", async () => {
+    render(<Card />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add another guardian" }));
+    const HINT = "You can sign in to the parent app with this number.";
+    expect(screen.getAllByText(HINT)).toHaveLength(1);
+    expect(screen.queryByText(/found by this number/)).not.toBeInTheDocument();
+    const card = (i: number) => document.getElementById(`student-guardians-${i}-mobile`)!.closest(".rounded-2xl") as HTMLElement;
+    expect(within(card(0)).getByText(HINT)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make primary" }));
+    expect(within(card(1)).getByText(HINT)).toBeInTheDocument();
+    expect(within(card(0)).queryByText(HINT)).not.toBeInTheDocument();
   });
 
   it("every parent added has all the boxes too", async () => {
@@ -201,5 +215,81 @@ describe("the parents card of Add student", () => {
     expect(relations()).toEqual(["Father", "Guardian"]);
     await user.click(screen.getByRole("button", { name: "Add another guardian" }));
     expect(relations()).toEqual(["Father", "Guardian", "Mother"]);
+  });
+});
+
+/** The owner's rule: a number another student has is taken only for that child's brother or sister. */
+const WITH_CHILD: GuardianMatch = {
+  ...SURESH,
+  children: [{ id: "s-aman", name: "Aman Verma", admissionNumber: "ADM-2026-0001", relation: "Father", className: "Class 5", sectionName: null, sectionCount: 0 }],
+};
+const TAKEN = "This number is already Suresh Verma's, parent of Aman Verma. If they are not related, enter another number for the parent login";
+
+describe("a number another student already has", () => {
+  async function found() {
+    render(<Card lookup={async () => WITH_CHILD} />);
+    const user = userEvent.setup();
+    await user.type(input("mobile"), "9876543210");
+    await screen.findByText("Suresh Verma is already in your school");
+    return user;
+  }
+
+  const QUESTION = "Is this child related to Aman Verma?";
+
+  it("asks whether the two children are related, with neither answer picked", async () => {
+    await found();
+    expect(screen.getByText(QUESTION)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Yes" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "No" })).not.toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Use as is" })).not.toBeInTheDocument();
+  });
+
+  it("No says to try another number, under the mobile box", async () => {
+    const user = await found();
+    await user.click(screen.getByRole("radio", { name: "No" }));
+    expect(screen.getByText(TAKEN)).toBeInTheDocument();
+    expect(box("familyRelation")).toBeNull();
+  });
+
+  it("Yes asks the relation, with the common ones offered and none picked", async () => {
+    const user = await found();
+    await user.click(screen.getByRole("radio", { name: "Yes" }));
+    expect(screen.queryByText(TAKEN)).not.toBeInTheDocument();
+    expect(input("familyRelation")).toHaveValue("");
+    await user.click(input("familyRelation"));
+    const list = await screen.findByRole("listbox");
+    for (const name of ["Brother", "Sister", "Cousin brother", "Cousin sister"]) expect(within(list).getByRole("option", { name })).toBeInTheDocument();
+    await user.click(within(list).getByRole("option", { name: "Sister" }));
+    expect(input("familyRelation")).toHaveValue("Sister");
+  });
+
+  it("a relation that is not in the list can be typed", async () => {
+    const user = await found();
+    await user.click(screen.getByRole("radio", { name: "Yes" }));
+    await user.type(input("familyRelation"), "Nephew");
+    await user.click(await screen.findByRole("option", { name: "Use “Nephew”" }));
+    expect(input("familyRelation")).toHaveValue("Nephew");
+  });
+
+  it("another number forgets the answer", async () => {
+    const user = await found();
+    await user.click(screen.getByRole("radio", { name: "Yes" }));
+    await user.type(input("mobile"), "{Backspace}0");
+    await screen.findByText("Suresh Verma is already in your school");
+    expect(screen.getByRole("radio", { name: "Yes" })).not.toBeChecked();
+  });
+
+  it("the form is not sent until Yes and the relation are given; the admission carries the relation", () => {
+    const base = emptyStudentForm({ ...DEFAULT_FIELD_RULES, secondParent: "optional" });
+    const values = (sibling?: boolean, familyRelation?: string) => ({
+      ...base,
+      guardians: [{ ...base.guardians[0], mobile: "9876543210", relation: "Father" as const, match: WITH_CHILD, sibling, familyRelation }],
+    });
+    const check = (sibling?: boolean, familyRelation?: string) => checkStudentForm(values(sibling, familyRelation), { classHasSections: false, admissionDateRequired: false });
+    expect(check()["guardians.0.mobile"]).toBe("Say whether the two children are related");
+    expect(check(false)["guardians.0.mobile"]).toBe(TAKEN);
+    expect(check(true)["guardians.0.familyRelation"]).toBe("Choose the relation");
+    expect(check(true, "Sister")["guardians.0.familyRelation"]).toBeUndefined();
+    expect(toAdmission(values(true, "Sister"), { allowOverCapacity: false, confirmNotDuplicate: false }).familyRelation).toBe("Sister");
   });
 });

@@ -47,7 +47,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
 const NOT_FOUND = () => ApiError.notFound("Leave not found", "LEAVE_NOT_FOUND");
 /** Who is on the staff's sheet: the same as the staff's attendance (active, and not teaching: one who also teaches signs in as a teacher). */
-const STAFF_ON_SHEET = { status: "active", teacherId: null } as const;
+const STAFF_ON_SHEET = { status: "active" } as const;
 
 /** "25 Nov", "25 Nov to 27 Nov". */
 const whenWords = (l: Pick<IStaffLeave, "fromDate" | "toDate">) => dayRange(l.fromDate, l.toDate);
@@ -81,8 +81,10 @@ export class StaffLeaveService {
       if (!teacher) throw ApiError.forbidden("This login is not a teacher's", "FORBIDDEN");
       return { kind: "teacher" as const, teacherId: teacher._id, staffMemberId: null, name: teacher.name, roleLabel: "Teacher" };
     }
-    const staff = await StaffMember.findOne({ tenantId: school, userId: asId(caller.userId), ...STAFF_ON_SHEET }).select("name role roleOther").lean();
+    const staff = await StaffMember.findOne({ tenantId: school, userId: asId(caller.userId), ...STAFF_ON_SHEET }).select("name role roleOther teacherId").lean();
     if (!staff) throw ApiError.forbidden("This login is not a staff member's", "NOT_STAFF_MEMBER");
+    // One who teaches and keeps their own login is away as a teacher: their periods need someone, and both sheets show it.
+    if (staff.teacherId) return { kind: "teacher" as const, teacherId: staff.teacherId, staffMemberId: null, name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther) };
     return { kind: "staff" as const, teacherId: null, staffMemberId: staff._id, name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther) };
   }
 

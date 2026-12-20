@@ -37,8 +37,6 @@ export const MORE_FEE_NAMES: readonly string[] = ["Lab fee", "Sports fee", "Deve
 /** The most instalments a yearly fee is split into (the server's limit). */
 export const MAX_INSTALMENTS = 12;
 
-/** Who may write an earlier day than today on money received or given back (the server refuses everyone else: 2026-12-07, owner). */
-export const EARLIER_DAY_ROLES: readonly string[] = ["school_admin", "principal"];
 
 /** How money is taken, in the order offered. */
 export const PAYMENT_MODES: readonly { value: PaymentMode; label: string }[] = [

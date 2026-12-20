@@ -4,7 +4,10 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import { ApiEndpoints } from '@/core/network/endpoints';
-import { refreshSession } from '@/core/network/apiClient';
+import {
+  refreshSession,
+  type SessionEndReason,
+} from '@/core/network/apiClient';
 import { requestContext } from '@/core/network/requestContext';
 import { tokenStorage } from '@/core/session/tokenStorage';
 
@@ -15,11 +18,17 @@ export interface LiveHandlers {
   onNotifications: () => void;
   /** A chat message came, or a conversation was read. */
   onChat: () => void;
-  /** This login was switched off or reset by the school. */
-  onSessionEnded: () => void;
+  /** This login was switched off or reset, or the school was suspended. */
+  onSessionEnded: (reason: SessionEndReason) => void;
   /** The line is back after a break: read again what is on screen. */
   onReconnect: () => void;
 }
+
+/** What the server says it signed this person out for, as the sign-in page says it. */
+const ENDED: Record<string, SessionEndReason> = {
+  suspended: 'school',
+  disabled: 'disabled',
+};
 
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000];
 
@@ -70,7 +79,9 @@ export function connectLive(handlers: LiveHandlers): void {
   });
   line.on('chat:message', handlers.onChat);
   line.on('chat:read', handlers.onChat);
-  line.on('session:ended', handlers.onSessionEnded);
+  line.on('session:ended', (p?: { reason?: string }) =>
+    handlers.onSessionEnded(ENDED[p?.reason ?? ''] ?? 'expired'),
+  );
   line.on('connect_error', (err: Error) => {
     if (socket !== line) {
       return;

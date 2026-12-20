@@ -299,6 +299,8 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
       const next = new URLSearchParams(prev);
       next.set("class", unit.classId);
       next.set("section", unit.sectionId ?? "none");
+      // A week named in the address was for the class it came with: another class starts on Week 1.
+      next.delete("week");
       return next;
     });
   }

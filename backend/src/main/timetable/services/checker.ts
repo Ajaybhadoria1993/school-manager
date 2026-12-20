@@ -54,6 +54,8 @@ export interface Busy {
   /** "Class 7 - B", for the message. */
   where: string;
   subjectName: string;
+  /** Which lesson it is (`subjectId` null: the helper), for a screen that lets it be changed; missing for another medium's lesson. */
+  at?: { classId: string; sectionId: string | null; period: number; subjectId: string | null };
 }
 
 export interface Issue {

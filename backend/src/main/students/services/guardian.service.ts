@@ -1,5 +1,4 @@
 import { Types } from "mongoose";
-import { assertNotASchoolPhone } from "../../tenants/services/phoneRules";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -19,7 +18,8 @@ const MOBILE_TAKEN = () =>
 export class GuardianService {
   /**
    * A parent for a student who came without one (a bulk upload needs only a name and a class). A parent the school already has by this
-   * mobile number is LINKED as saved (never copied, never changed); a new one is made. The first parent of a student is the primary
+   * mobile number is LINKED as saved (never copied, never changed), but when they have a child here only for a relative of theirs
+   * (`input.familyRelation`, the owner's rule); a new one is made. The first parent of a student is the primary
    * contact. A child has one father and one mother, up to four guardians in all, and a parent is linked once.
    */
   static async addToStudent(tenantId: string, studentId: string, input: AddGuardianInput) {
@@ -35,8 +35,14 @@ export class GuardianService {
     if ((input.relation === "Father" || input.relation === "Mother") && student.guardians.some((g) => g.relation === input.relation)) {
       throw invalid("relation", `A child has only one ${input.relation.toLowerCase()}: choose Guardian or Other for this one`);
     }
-    // A school's phone is never a parent's number; a parent the school has keeps the numbers it saved.
-    if (!same) await assertNotASchoolPhone([{ path: "mobile", value: input.mobile }, { path: "alternateMobile", value: input.alternateMobile }]);
+    if (same && !input.familyRelation) {
+      const others = await Student.find({ tenantId: school, "guardians.guardianId": same._id }).select("firstName lastName status").sort({ nameKey: 1, _id: 1 }).lean();
+      const children = others.map((o) => (o.status === "inactive" ? `${fullName(o)} (inactive)` : fullName(o)));
+      if (children.length > 0) {
+        const message = `This number is already ${same.name}'s, parent of ${children.join(", ")}. If they are not related, enter another number for the parent login`;
+        throw ApiError.conflict(`${message}.`, "GUARDIAN_EXISTS", [{ path: "mobile", message, parent: same.name, children }]);
+      }
+    }
 
     let made: Types.ObjectId | null = null;
     try {
@@ -60,11 +66,28 @@ export class GuardianService {
         { $push: { guardians: { guardianId, relation: input.relation, isPrimary: student.guardians.length === 0 } } }
       );
       if (added.modifiedCount === 0) throw ApiError.conflict("Someone changed this student's parents a moment ago. Open the student and try again.", "ALREADY_EXISTS");
+      if (same && input.familyRelation) await Student.updateOne({ _id: student._id, tenantId: school }, { $set: { familyRelation: input.familyRelation } });
     } catch (err) {
       if (made) await Guardian.deleteOne({ _id: made, tenantId: school });
       if (isDuplicateKey(err)) throw MOBILE_TAKEN();
       throw err;
     }
+    return StudentService.get(tenantId, studentId);
+  }
+
+  /** The primary contact of a student: the parent the school calls first, and the one whose number signs in to the parent app. */
+  static async makePrimary(tenantId: string, studentId: string, guardianId: string) {
+    const school = new Types.ObjectId(tenantId);
+    const chosen = new Types.ObjectId(guardianId);
+    const linked = await Student.exists({ tenantId: school, _id: studentId, status: "active", "guardians.guardianId": chosen });
+    const guardian = linked ? await Guardian.findOne({ tenantId: school, _id: chosen }).select("mobile").lean() : null;
+    if (!guardian) throw GUARDIAN_NOT_FOUND();
+    if (!guardian.mobile) throw invalid("mobile", "Add this parent's mobile number first: the primary contact signs in to the parent app with it");
+    await Student.updateOne(
+      { tenantId: school, _id: studentId },
+      { $set: { "guardians.$[chosen].isPrimary": true, "guardians.$[other].isPrimary": false } },
+      { arrayFilters: [{ "chosen.guardianId": chosen }, { "other.guardianId": { $ne: chosen } }] }
+    );
     return StudentService.get(tenantId, studentId);
   }
 
@@ -83,8 +106,8 @@ export class GuardianService {
   static async withChildren(school: Types.ObjectId, guardian: IGuardian): Promise<GuardianMatchDto> {
     const [academicYearId, children] = await Promise.all([
       AcademicYearService.activeYearId(school),
-      Student.find({ tenantId: school, status: "active", "guardians.guardianId": guardian._id })
-        .select("firstName lastName admissionNumber guardians")
+      Student.find({ tenantId: school, "guardians.guardianId": guardian._id })
+        .select("firstName lastName admissionNumber guardians status")
         .sort({ nameKey: 1, _id: 1 })
         .lean(),
     ]);
@@ -106,6 +129,7 @@ export class GuardianService {
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
           sectionCount: place?.sectionCount ?? 0,
+          ...(child.status === "inactive" ? { inactive: true } : {}),
         };
       }),
     };
@@ -125,13 +149,6 @@ export class GuardianService {
     if (mobile && alternate && mobile === alternate) {
       throw invalid("alternateMobile", "The alternate number must differ from the mobile number");
     }
-
-    // A school's phone is never a parent's number.
-    // Only a number that changes is asked about: an older one may already be the same as a school's.
-    await assertNotASchoolPhone([
-      { path: "mobile", value: input.mobile !== undefined && input.mobile !== current.mobile ? input.mobile : null },
-      { path: "alternateMobile", value: input.alternateMobile != null && input.alternateMobile !== current.alternateMobile ? input.alternateMobile : null },
-    ]);
 
     const set: Record<string, unknown> = {};
     if (input.name !== undefined) set.name = input.name;

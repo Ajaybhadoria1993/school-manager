@@ -205,3 +205,69 @@ describe('the Subscription tick (2026-12-14)', () => {
     expect(titles({ role: 'staff', permissions: ['subscription.manage'] })).toContain('Subscription');
   });
 });
+
+describe('a post above the main admin (2026-12-20)', () => {
+  const asAdmin = (above = { key: 'director', label: 'Director' }) => {
+    const usual = authedApi.defaults.adapter as (c: unknown) => Promise<{ data: { data: unknown } }>;
+    authedApi.defaults.adapter = async config => {
+      const url = String(config.url);
+      const answer = (data: unknown) => ({ status: 200, statusText: '', headers: {}, config, data: { success: true, data } });
+      if (url === '/staff/members/leader-options') {
+        return answer({
+          full: true,
+          adminPost: 'Principal',
+          roles: [{ ...above, above: true }],
+          groups: [{ key: 'students', label: 'Students', items: [{ key: 'students.view', label: 'See students' }] }],
+        });
+      }
+      if (url === '/role-change') {
+        if (String(config.method) === 'post') {
+          posted.push(JSON.parse(String(config.data)));
+          return answer({ id: 'r1' });
+        }
+        return answer({ current: 'Principal', request: null });
+      }
+      return usual(config) as never;
+    };
+    useSession.setState({ user: { id: 'me', name: 'Priya', role: 'school_admin', tenantId: 's1' } as AuthUser });
+  };
+  const fill = async (role = 'Director') => {
+    await typeIn('Name *', 'Amit Shah');
+    await typeIn('Mobile number *', '9876543210');
+    await toggle('Give login access', false);
+    await pick('Role *', role);
+    await press('Add staff');
+    await settle();
+  };
+
+  it('asks first; Only add sends the person alone', async () => {
+    asAdmin();
+    await open();
+    await fill();
+    expect(posted).toHaveLength(0);
+    expect(words()).toContain('You are the Principal. You are adding a Director.');
+    await press('Only add');
+    await settle();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ role: 'director' });
+  });
+
+  it('says "an Owner", not "a Owner"', async () => {
+    asAdmin({ key: 'owner', label: 'Owner' });
+    await open();
+    await fill('Owner');
+    expect(words()).toContain('You are adding an Owner.');
+  });
+
+  it('can also ask for the same role, with a reason', async () => {
+    asAdmin();
+    await open();
+    await fill();
+    await press('Add and change my role');
+    await typeIn('Reason', 'I am a director too');
+    await press('Add and send request');
+    await settle();
+    expect(posted).toHaveLength(2);
+    expect(posted[1]).toEqual({ role: 'Director', reason: 'I am a director too' });
+  });
+});

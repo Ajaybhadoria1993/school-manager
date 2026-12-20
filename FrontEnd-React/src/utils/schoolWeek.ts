@@ -1,5 +1,5 @@
 import { clock12 } from "./clock";
-import { ARRIVAL_LABEL, DEFAULT_SETUP, breakClash, classesStart, clashMessage, clockToMinutes, generateDay, setupFromSlots, setupProblems, shiftBreaks, shiftSetup, slotProblems, type DaySetup } from "./timings";
+import { ARRIVAL_LABEL, DEFAULT_SETUP, classesStart, clockToMinutes, generateDay, setupFromSlots, setupProblems, shiftBreaks, shiftSetup, slotProblems, type DaySetup } from "./timings";
 import type { Schedule, SchoolDayInput, Slot } from "../types";
 
 /**
@@ -92,6 +92,26 @@ export function setupOf(plan: WeekPlan, day: number): DaySetup | null {
   return d.mode === "usual" ? plan.usual : d.setup;
 }
 
+/** A class's or department's main timing: the one with the most days. */
+export const mainTiming = <T extends { days: number[] }>(timings: readonly T[]): T => timings.reduce((best, t) => (t.days.length > best.days.length ? t : best), timings[0]);
+
+/**
+ * A class's or department's timings put on the school's times (2026-12-19, the tick on School timings): every day of them (and of `also`) as the
+ * school has that day, from its start, assembly, breaks and lunch too, up to as many periods as the timing covering the day has. On the school's
+ * usual day that many even when the school has fewer (at the school's usual length); on a day the school keeps different, no more than the school
+ * has. A day the school is closed is left out: the classes then follow the school.
+ */
+export function followSchool(timings: readonly { days: number[]; slots: readonly Slot[] }[], plan: WeekPlan, also: readonly number[] = []): { day: number; slots: Slot[] }[] {
+  const main = mainTiming(timings);
+  const days = [...new Set([...timings.flatMap((t) => t.days), ...also])].sort((a, b) => a - b);
+  return days.flatMap((day) => {
+    const setup = setupOf(plan, day);
+    if (!setup) return [];
+    const own = (timings.find((t) => t.days.includes(day)) ?? main).slots.filter((s) => s.kind === "period").length;
+    return [{ day, slots: generateDay({ ...setup, periods: plan.days[day].mode === "usual" ? own : Math.min(own, setup.periods) }).slots }];
+  });
+}
+
 /**
  * What is sent: the rows of every day that has school, made from its numbers. For the whole school a holiday is left out; a department's
  * week names every day, a holiday with no rows (left out, the day would follow the school's timing).
@@ -133,13 +153,10 @@ export interface WeekProblem {
 }
 
 /**
- * The first thing wrong with a day's numbers: the lunch and the short break first, then a break that would cut a period short (every period is
- * the same length, 2026-11-22), then what the rows made from them would be refused for.
+ * The first thing wrong with a day's numbers: the lunch and the short break first, then what the rows made from them would be refused for.
+ * A break that cuts a period short is not wrong (2026-12-19: fully custom timing); the boxes say it.
  */
-export const dayProblem = (setup: DaySetup): string | undefined => {
-  const clash = breakClash(setup);
-  return setupProblems(setup)[0] ?? (clash ? clashMessage(clash) : undefined) ?? slotProblems(generateDay(setup).slots)[0]?.message;
-};
+export const dayProblem = (setup: DaySetup): string | undefined => setupProblems(setup)[0] ?? slotProblems(generateDay(setup).slots)[0]?.message;
 
 /** What the server would refuse, said before anything is sent: no day with school, or a day whose numbers do not make a day. */
 export function weekProblems(plan: WeekPlan): WeekProblem[] {
@@ -186,7 +203,7 @@ export function daySummary(setup: DaySetup): string {
   return [
     `${clock12(slots[0].start)} to ${clock12(slots[slots.length - 1].end)}`,
     // School and classes start apart (2026-11-22): when the classes do.
-    (setup.arrivalMinutes ?? 0) > 0 ? `classes from ${classesStart(setup)}` : null,
+    (setup.arrivalMinutes ?? 0) > 0 ? `classes from ${clock12(classesStart(setup)!)}` : null,
     `${periods} period${periods === 1 ? "" : "s"}`,
     lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : "no lunch",
     rest ? `short break ${clock12(rest.start)} to ${clock12(rest.end)}` : null,

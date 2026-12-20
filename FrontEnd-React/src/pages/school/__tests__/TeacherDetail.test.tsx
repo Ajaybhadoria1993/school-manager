@@ -214,7 +214,6 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
   });
 
   it.each([
-    ["the principal", "principal" as UserRole, undefined],
     ["a person allowed to change teachers", "receptionist" as UserRole, ["teachers.view", "teachers.edit"]],
   ])("keeps Reset login for the school admin: not for %s", async (_who, role, permissions) => {
     if (permissions) signInAs(role, permissions);
@@ -222,6 +221,17 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
     openPage(ACTIVE);
     const card = await screen.findByRole("region", { name: "Login" });
     expect(within(card).queryByRole("button", { name: "Reset login" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the principal, who has full access", "principal" as UserRole, undefined],
+    ["whoever the school gave that box", "receptionist" as UserRole, ["teachers.view", "logins.reset"]],
+  ])("gives Reset login to %s (2026-12-20)", async (_who, role, permissions) => {
+    if (permissions) signInAs(role, permissions);
+    else signInAs(role);
+    openPage(ACTIVE);
+    const card = await screen.findByRole("region", { name: "Login" });
+    expect(within(card).getByRole("button", { name: "Reset login" })).toBeInTheDocument();
   });
 
   it("an older login with only a username can still be given its first email", async () => {
@@ -321,6 +331,45 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
     await user.click(within(d).getByRole("button", { name: "Send invitation" }));
     expect(await within(d).findByText(message)).toBeInTheDocument();
     expect(within(d).queryByRole("region", { name: "Login invitation" })).not.toBeInTheDocument();
+  });
+});
+
+describe("A teacher who is also on the Staff list (2026-12-20)", () => {
+  it("gets no Give login access here: the server gives it from the Staff page alone", async () => {
+    openPage({ ...DEV, login: null, onStaff: true });
+    const card = await screen.findByRole("region", { name: "Login" });
+    expect(card).toHaveTextContent("See the Staff page");
+    expect(within(card).queryByRole("button", { name: "Give login access" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Has left for a teacher who is also on the Staff list (2026-12-20)", () => {
+  const who = (extra: string[]) => ({ role: "receptionist" as UserRole, permissions: ["teachers.view", "teachers.edit", ...extra] });
+
+  it("needs the box for making staff inactive", async () => {
+    openPage({ ...DEV, onStaff: true }, {}, who(["staff.status"]));
+    expect(await screen.findByRole("button", { name: "Has left" })).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage({ ...DEV, onStaff: true }, {}, who([]));
+    await screen.findByRole("heading", { name: DEV.name, level: 1 });
+    expect(screen.queryByRole("button", { name: "Has left" })).not.toBeInTheDocument();
+  });
+
+  it("is the admin's alone for one who runs the school", async () => {
+    openPage({ ...DEV, onStaff: true, runsSchool: true }, {}, { role: "principal", permissions: [] });
+    await screen.findByRole("heading", { name: DEV.name, level: 1 });
+    expect(screen.queryByRole("button", { name: "Has left" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Someone on the Staff list who was stopped from teaching (2026-12-20)", () => {
+  it("is not shown as left, and is not brought back from here", async () => {
+    openPage({ ...DEV, login: null, isActive: false, onStaff: true, stoppedTeaching: true });
+    await screen.findByRole("heading", { name: DEV.name, level: 1 });
+    expect(screen.getByText("Not teaching now")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bring back" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Experience letter" })).not.toBeInTheDocument();
   });
 });
 

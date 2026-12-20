@@ -76,6 +76,8 @@ export interface ReportSubjectDto {
   percent: number | null;
   grade: string | null;
   passed: boolean | null;
+  /** The grade the teacher gave instead of marks (2026-12-20), for a subject with one paper; screens show it in place of the number. */
+  given?: string;
 }
 
 export interface ReportCardDto {
@@ -325,10 +327,10 @@ export class DocumentsService {
       // Every subject the exam has a paper in for this child's class, even when no mark is in yet.
       const place = places.get(sid);
       const classPapers = papers.filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id)));
-      const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean }>();
+      const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean; given: string | null }>();
       for (const p of classPapers) {
         const key = p.subjectId.toString();
-        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, sat: 0, counted: 0, absent: false };
+        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, sat: 0, counted: 0, absent: false, given: null };
         const result = mine.find((m) => m.paperId.equals(p._id));
         if (result?.absent) entry.absent = true;
         const outOf = result?.outOf ?? p.maxMarks;
@@ -337,6 +339,7 @@ export class DocumentsService {
           entry.outOf += outOf;
           entry.counted += 1;
           if (!result.absent) entry.sat += 1;
+          entry.given = entry.counted === 1 ? (result.grade ?? null) : null;
         }
         bySubject.set(key, entry);
       }
@@ -352,6 +355,7 @@ export class DocumentsService {
             percent,
             grade: percent === null ? null : gradeOf(percent, settings.gradeBands),
             passed: percent === null ? null : percent >= settings.passPercent,
+            ...(v.given ? { given: v.given } : {}),
           };
         })
         .sort((a, b) => a.subject.localeCompare(b.subject));

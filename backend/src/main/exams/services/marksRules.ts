@@ -13,11 +13,23 @@ export const OUT_OF_LOCKED = () =>
 /** The saves of a sheet: its record, or one for marks entered before the record. */
 export const savesOf = (record: Pick<IExamMarkSheet, "saves"> | null | undefined, hasMarks: boolean) => record?.saves ?? (hasMarks ? 1 : 0);
 
+/** What is kept for a child: marks or absence, and the grades and lines they were given as. */
+export interface MarkResult {
+  marks: number | null;
+  absent: boolean;
+  grade: string | null;
+  parts: { name: string; max: number | null; marks: number | null; grade: string | null }[];
+}
+type Kept = { marks?: number | null; absent?: boolean; grade?: string | null; parts?: MarkResult["parts"] };
+
+const partsKey = (parts: MarkResult["parts"] | undefined) => (parts ?? []).map((p) => `${p.name}=${p.marks ?? ""}/${p.grade ?? ""}`).join("|");
+const sameResult = (next: MarkResult, was: Kept) =>
+  (was.marks ?? null) === next.marks && (was.absent ?? false) === next.absent && (was.grade ?? null) === next.grade && partsKey(was.parts) === partsKey(next.parts);
+const cleared = (r: MarkResult) => !r.absent && r.marks === null && r.parts.length === 0;
+
 /** Whether a line sent changes a child's result that is there (a child with no result yet is free to enter). */
-export function changesResult(sent: { marks: number | null; absent: boolean }, was: { marks?: number | null; absent?: boolean } | undefined): boolean {
-  if (!was) return false;
-  const marks = sent.absent ? null : sent.marks;
-  return (was.marks ?? null) !== marks || (was.absent ?? false) !== sent.absent;
+export function changesResult(next: MarkResult, was: Kept | undefined): boolean {
+  return !!was && !sameResult(next, was);
 }
 
 /**
@@ -25,18 +37,14 @@ export function changesResult(sent: { marks: number | null; absent: boolean }, w
  * (a child cleared that had nothing stays nothing), and the sheet is out of the same. Such a save writes nothing.
  */
 export function changesNothing(
-  sent: readonly { studentId: string; marks: number | null; absent: boolean }[],
-  rows: readonly { studentId: { toString(): string }; marks?: number | null; absent?: boolean }[],
+  given: readonly (MarkResult & { studentId: string })[],
+  rows: readonly (Kept & { studentId: { toString(): string } })[],
   sameOutOf: boolean
 ): boolean {
   if (!sameOutOf) return false;
   const has = new Map(rows.map((r) => [r.studentId.toString(), r]));
-  // A child named twice counts by the last line, as the save does.
-  const last = [...new Map(sent.map((m) => [m.studentId, m])).values()];
-  return last.every((m) => {
+  return given.every((m) => {
     const was = has.get(m.studentId);
-    const marks = m.absent ? null : m.marks;
-    if (!m.absent && marks === null) return !was;
-    return !!was && (was.marks ?? null) === marks && (was.absent ?? false) === m.absent;
+    return cleared(m) ? !was : !!was && sameResult(m, was);
   });
 }

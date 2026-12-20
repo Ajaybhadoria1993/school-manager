@@ -87,6 +87,10 @@ describe("daySummary: a day in a few words", () => {
     expect(daySummary({ ...DEFAULT_SETUP, periods: 4, lunchStart: null, lunchEnd: null })).toBe("8:30 AM to 11:10 AM · 4 periods · no lunch");
     expect(daySummary({ ...DEFAULT_SETUP, breakStart: "09:50", breakEnd: "10:05" })).toBe("8:30 AM to 2:20 PM · 8 periods · lunch 10:30 AM to 11:00 AM · short break 9:50 AM to 10:05 AM");
   });
+
+  it("says when the classes start in 12 hours too", () => {
+    expect(daySummary({ ...DEFAULT_SETUP, start: "08:45", arrivalMinutes: 20 })).toContain("classes from 9:05 AM · ");
+  });
 });
 
 describe("weekProblems: said before anything is sent", () => {

@@ -1,5 +1,4 @@
 import { Types } from "mongoose";
-import { assertNotASchoolPhone } from "../../tenants/services/phoneRules";
 import { ApiError } from "../../../utils/ApiError";
 import { logger } from "../../../utils/logger";
 import { AcademicYear, type IAcademicYear } from "../../academics/models/AcademicYear";
@@ -191,15 +190,6 @@ export class AdmissionService {
     const boarding = input.busRouteId ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
     const bus = boarding ? { routeId: boarding.route._id, routeName: boarding.route.name, stopName: boarding.stop?.name ?? "" } : null;
     const linked = await linkedGuardians(school, input.guardians);
-    // A school's phone is never a parent's number. A parent the school already has keeps their saved numbers: only a new guardian's
-    // numbers, or an alternate number about to be changed, are asked about.
-    await assertNotASchoolPhone(
-      input.guardians.flatMap((g, i) => {
-        const known = linked.get(i);
-        if (!known) return [{ path: `guardians.${i}.mobile`, value: g.mobile }, { path: `guardians.${i}.alternateMobile`, value: g.alternateMobile }];
-        return [{ path: `guardians.${i}.alternateMobile`, value: g.updateDetails && g.alternateMobile !== known.alternateMobile ? g.alternateMobile : null }];
-      })
-    );
     const nameKey = nameKeyOf(input.firstName, input.lastName ?? "");
     const primary = input.guardians.find((g) => g.isPrimary) ?? input.guardians[0];
     const primaryMobile = primary ? (primary.mobile ?? linked.get(input.guardians.indexOf(primary))?.mobile ?? null) : null;
@@ -327,6 +317,8 @@ export class AdmissionService {
 
       const student = {
         tenantId: school,
+        // Said only of a parent the school already had.
+        familyRelation: linked.size > 0 ? (input.familyRelation ?? null) : null,
         firstName: input.firstName,
         lastName: input.lastName ?? "",
         nameKey,

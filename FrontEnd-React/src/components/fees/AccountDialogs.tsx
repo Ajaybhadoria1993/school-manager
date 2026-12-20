@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { BadgePercent, Ban, CircleCheck, RotateCcw, IndianRupee, ListChecks, ListPlus, Lock, LogOut, Plus, Trash2, Undo2, type LucideIcon } from "lucide-react";
-import { CLEARED_LATER, EARLIER_DAY_ROLES, modeLabel, PAYMENT_MODES, waitingIn } from "../../constants/fees";
+import { CLEARED_LATER, modeLabel, PAYMENT_MODES, waitingIn } from "../../constants/fees";
+import { canOnSchool } from "../../utils/permissions";
 import { useAppSelector } from "../../redux/hooks";
 import {
   useBouncePaymentMutation,
@@ -134,7 +135,7 @@ function MoneyFields({
   amountLocked?: boolean;
 }) {
   // Only the school admin and the principal may write an earlier day; for everyone else the day is today.
-  const anyDay = useAppSelector((s) => !!s.auth.user && EARLIER_DAY_ROLES.includes(s.auth.user.role));
+  const anyDay = useAppSelector((s) => canOnSchool(s.auth.user, "fees.backdate"));
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field id="pay-amount" label="Amount" error={errors.amount}>

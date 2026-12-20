@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
+import { refusalOf } from '../../admit/api';
 import { queryKeys } from '@/core/query/keys';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
@@ -15,6 +16,7 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { studentsApi } from '../../api';
+import { FamilyRelationField } from '../../ui/FamilyRelationField';
 import { fillInApi } from '../api';
 import {
   boxesFor,
@@ -45,6 +47,9 @@ export function FillInScreen({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const data = student.data;
+  // The server refused a number another student has: how the two are related is asked under the boxes.
+  const [taken, setTaken] = useState('');
+  const [relation, setRelation] = useState('');
   const boxes = useMemo(
     () => (data ? boxesFor(data.missing ?? [], data, own.data ?? []) : []),
     [data, own.data],
@@ -52,6 +57,10 @@ export function FillInScreen({
   const set = (key: string, value: string) => {
     setValues(v => ({ ...v, [key]: value }));
     setErrors(e => ({ ...e, [key]: '' }));
+    if (key === 'add.mobile') {
+      setTaken('');
+      setRelation('');
+    }
   };
 
   async function save() {
@@ -70,12 +79,16 @@ export function FillInScreen({
     }
     setSaving(true);
     try {
-      await fillInApi.save(id, sent);
+      await fillInApi.save(id, sent, relation.trim());
       showToast('Saved');
       void client.invalidateQueries({ queryKey: queryKeys.student(id) });
       void client.invalidateQueries({ queryKey: ['students'] });
       onBack();
     } catch (e) {
+      const refusal = refusalOf(e);
+      if (refusal.code === 'GUARDIAN_EXISTS') {
+        setTaken(refusal.message);
+      }
       showToast(apiErrorMessage(e), true);
       // What was saved before the refusal is shown on the page again.
       void client.invalidateQueries({ queryKey: queryKeys.student(id) });
@@ -151,6 +164,12 @@ export function FillInScreen({
               ),
             )}
           </Card>
+          {!!taken && (
+            <Card style={styles.form}>
+              <Note text={`${taken} If the children are related, choose the relation and save again.`} />
+              <FamilyRelationField value={relation} onChange={setRelation} />
+            </Card>
+          )}
           <AppButton title="Save" loading={saving} onPress={save} />
         </>
       )}

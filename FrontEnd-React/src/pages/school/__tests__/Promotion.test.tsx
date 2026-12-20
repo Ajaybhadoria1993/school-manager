@@ -113,7 +113,7 @@ describe("Promotion: the draft list", () => {
 
   it("changes are saved by Save changes, as one request with only what changed; the list cannot be sent before", async () => {
     let now = base("draft");
-    const { calls, user } = openPage(now, "principal", {
+    const { calls, user } = openPage(now, "receptionist", {
       "GET /students/promotions": () => now,
       "PATCH /students/promotions/p1": () => {
         now = { ...now, entries: now.entries.map((e) => (e.studentId === "s1" ? { ...e, outcome: "leave" as const, to: null } : e.studentId === "s3" ? { ...e, outcome: "retain" as const, to: place("c6", "Class 6", "A") } : e)) };
@@ -177,7 +177,7 @@ describe("Promotion: the draft list", () => {
   });
 
   it("Send for approval is one request, and a refusal is said", async () => {
-    const { calls, user } = openPage(base("draft"), "principal", { "POST /students/promotions/p1/submit": rejectedBody("2 students have no class or section in 2027-2028 yet: Asha Verma.", "PROMOTION_INCOMPLETE") });
+    const { calls, user } = openPage(base("draft"), "receptionist", { "POST /students/promotions/p1/submit": rejectedBody("2 students have no class or section in 2027-2028 yet: Asha Verma.", "PROMOTION_INCOMPLETE") });
     await user.click(await screen.findByRole("button", { name: "Send for approval" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/p1/submit")).toHaveLength(1));
     expect(await screen.findByText(/2 students have no class or section/)).toBeInTheDocument();
@@ -212,13 +212,18 @@ describe("Promotion: the school admin's approval", () => {
     await waitFor(() => expect(posts(calls, "/students/promotions/p1/approve")).toHaveLength(1));
   });
 
-  it("the principal sees that the list waits for the school admin and cannot approve", async () => {
-    openPage(base("submitted"), "principal");
+  it("one who only prepares sees that the list waits and cannot approve", async () => {
+    openPage(base("submitted"), "receptionist");
     expect(await screen.findByText(/Waiting for the school admin to approve/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send back" })).not.toBeInTheDocument();
     // The students cannot be changed now.
     expect(screen.queryByRole("button", { name: "Asha Verma: Leave" })).not.toBeInTheDocument();
+  });
+
+  it("the principal, who has full access, approves too (2026-12-20)", async () => {
+    openPage(base("submitted"), "principal");
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
   it("the school admin approves after a question", async () => {
@@ -442,8 +447,8 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     expect(within(box).getByRole("button", { name: "Asha Verma: Passed" })).toBeEnabled();
   });
 
-  it("a principal sees who waits but cannot promote them", async () => {
-    openPage(null, "principal", { "GET /students/promotions/pending": () => waitingList([WAITING]) });
+  it("one who only prepares sees who waits but cannot promote them", async () => {
+    openPage(null, "receptionist", { "GET /students/promotions/pending": () => waitingList([WAITING]) });
     expect(within(await card()).queryByRole("button")).not.toBeInTheDocument();
   });
 });

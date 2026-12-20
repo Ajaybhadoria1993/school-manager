@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { startPush } from '@/core/services/pushService';
 import { connectLive, disconnectLive } from '@/core/services/socketService';
 import { useSession } from '@/core/session/sessionStore';
+import { tokenStorage } from '@/core/session/tokenStorage';
 import { colors } from '@/core/theme/theme';
 import { ChooseSchoolScreen } from '@/features/auth/ui/ChooseSchoolScreen';
 import { LoginScreen } from '@/features/auth/ui/LoginScreen';
@@ -43,7 +44,10 @@ function useLive(on: boolean) {
     const again = () => void client.invalidateQueries();
     connectLive({
       onNews: again,
-      onSessionEnded: () => useSession.getState().end('expired'),
+      onSessionEnded: reason => {
+        // The server has ended it already: the phone's token is thrown away.
+        void tokenStorage.delete().then(() => useSession.getState().end(reason));
+      },
     });
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') {

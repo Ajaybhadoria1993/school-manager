@@ -4,7 +4,7 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
 import type { GridQuery, PublishBody } from "../schemas/timetable.schemas";
-import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, OneDayInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
+import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, LessonTeacherInput, SaveGridInput, OneDayInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
 import { MyClassTimetableService } from "../services/myClassTimetable.service";
@@ -61,6 +61,10 @@ export const resetGridWeek = asyncHandler(async (req: Request, res: Response) =>
 
 export const saveGrid = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await GridService.save(tenantOf(req), req.user!.userId, body<SaveGridInput>(req)), "Timetable saved");
+});
+
+export const changeLessonTeacher = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await GridService.changeLessonTeacher(tenantOf(req), req.user!.userId, body<LessonTeacherInput>(req)), "Teacher changed");
 });
 
 export const saveOneDay = asyncHandler(async (req: Request, res: Response) => {

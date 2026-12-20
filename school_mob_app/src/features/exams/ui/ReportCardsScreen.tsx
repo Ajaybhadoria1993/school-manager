@@ -80,6 +80,8 @@ export function ReportCardView({ card }: { card: ReportCardData }) {
           >
             {s.absent
               ? 'Absent'
+              : s.given
+              ? s.given
               : s.marks === null
               ? '—'
               : `${s.marks} / ${s.outOf}${s.grade ? ` · ${s.grade}` : ''}`}

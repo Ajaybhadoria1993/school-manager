@@ -261,8 +261,11 @@ export class WorkService {
       // And the subjects the published timetable puts them on (access.ts timetableTeaching).
       for (const t of await timetableTeaching(tenantId, teacher._id)) own.set(keyOf(t), (own.get(keyOf(t)) ?? new Set()).add(t.subjectId.toString()));
       writes = own;
-      sees = new Map();
-      for (const key of new Set([...heads, ...own.keys()])) sees.set(key, heads.has(key) ? (allotted.get(key) ?? new Set()) : (own.get(key) ?? new Set()));
+      // Given "every class's class tests": they see all of them, and still write only their own.
+      if (!worksOnAllClasses(caller, "classtests.view")) {
+        sees = new Map();
+        for (const key of new Set([...heads, ...own.keys()])) sees.set(key, heads.has(key) ? (allotted.get(key) ?? new Set()) : (own.get(key) ?? new Set()));
+      }
     }
     const unitOf = new Map(units.map((u) => [keyOf(u), u]));
     const shown = tests.filter((t) => sees.has(keyOf(t)) && unitOf.has(keyOf(t)));
@@ -364,17 +367,17 @@ export class WorkService {
     return testDto(saved, await subjectNames(tenantId, [saved.subjectId]), true, await offOfTests(tenantId, [saved]));
   }
 
-  private static async testWithAccess(tenantId: string, caller: Caller, id: string) {
+  private static async testWithAccess(tenantId: string, caller: Caller, id: string, reading = false) {
     const test = await ClassTest.findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) }).lean();
     if (!test) throw TEST_NOT_FOUND();
     const unit = await resolveUnit(tenantId, test.classId.toString(), test.sectionId?.toString() ?? null);
-    await accessTo(tenantId, caller, unit);
+    if (!(reading && worksOnAllClasses(caller, "classtests.view"))) await accessTo(tenantId, caller, unit);
     return { test, unit, canWrite: (await ownSubjects(tenantId, caller, unit)).has(test.subjectId.toString()) };
   }
 
   /** One test with each child of the class and their marks (empty until entered). */
   static async test(tenantId: string, caller: Caller, id: string) {
-    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
+    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id, true);
     const [children, names, off] = await Promise.all([childrenOf(tenantId, unit), subjectNames(tenantId, [test.subjectId]), offOfTests(tenantId, [test])]);
     const marks = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
     return {

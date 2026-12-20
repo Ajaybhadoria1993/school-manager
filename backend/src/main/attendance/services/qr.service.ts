@@ -86,7 +86,7 @@ export class AttendanceQrService {
     for (const side of sides.filter((s) => (s.branch?.key ?? "main") === qr.branchKey)) {
       const works = teaching
         ? await Teacher.exists({ tenantId: side._id, userId, isActive: true })
-        : await StaffMember.exists({ tenantId: side._id, userId, status: "active", teacherId: null });
+        : await StaffMember.exists({ tenantId: side._id, userId, status: "active" });
       if (works) mine.push(side._id.toString());
     }
     if (mine.length === 0) {

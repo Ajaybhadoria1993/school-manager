@@ -213,6 +213,15 @@ describe("live, on the socket", () => {
     expect(getToken()).toBeUndefined();
   });
 
+  it("a school that is suspended signs its people out at once, saying so (2026-12-20)", async () => {
+    openApp();
+    await screen.findByText("Home page");
+    await fire("session:ended", { reason: "suspended" });
+    expect(store.getState().auth.user).toBeNull();
+    expect(store.getState().auth.endedReason).toBe("suspended");
+    expect(getToken()).toBeFalsy();
+  });
+
   it("a login that was reset says so, not that the account is disabled (2026-12-01)", async () => {
     openApp();
     await waitFor(() => expect(fake.connects).toBe(1));
@@ -290,6 +299,19 @@ describe("live screens: a save by anyone in the school (2026-12-04)", () => {
     await fire("data:changed", { areas: ["attendance"], by: "someone-else" });
     await waitFor(() => expect(reads(calls)).toBe(2));
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("the platform team's answer reads who is signed in again: the role and the school's name in the top bar follow (2026-12-20)", async () => {
+    const me = {
+      user: { id: "u1", name: "Meena Singh", email: null, username: "meena", role: "teacher", roleLabel: "Director", tenantId: "t1", emailVerifiedAt: null },
+      tenant: { id: "t1", name: "Sunrise New Name", approvalStatus: "approved", isActive: true },
+    };
+    const { calls } = openApp({ "GET /auth/me": () => me });
+    await screen.findByText("Home page");
+    await fire("data:changed", { areas: ["tenants"], by: null });
+    await waitFor(() => expect(store.getState().auth.user?.roleLabel).toBe("Director"));
+    expect(store.getState().auth.tenant?.name).toBe("Sunrise New Name");
+    expect(calls.filter((c) => c.path === "/auth/me")).toHaveLength(1);
   });
 
   it("a change in a module this page does not show asks for nothing", async () => {

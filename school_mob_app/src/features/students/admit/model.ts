@@ -217,6 +217,10 @@ export interface Draft {
   /** The parent the school already has with this number (kept as they are). */
   match: GuardianMatch | null;
   lookedUp: string | null;
+  /** Whether this child is related to the found parent's children; undefined until answered. */
+  sibling?: boolean;
+  /** How, once it is said they are. */
+  familyRelation?: string;
 }
 export interface GuardianMatch {
   id: string;
@@ -225,7 +229,7 @@ export interface GuardianMatch {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  children: { name: string; relation?: string }[];
+  children: { name: string; relation?: string; inactive?: boolean }[];
 }
 
 export type Values = {
@@ -263,6 +267,24 @@ export type Values = {
 } & Record<RecordKey, string>;
 
 export type Errors = Record<string, string>;
+
+/** The relations offered between two children of one number; any other word can be typed (the website's list). */
+export const FAMILY_RELATIONS = ['Brother', 'Sister', 'Cousin brother', 'Cousin sister'];
+
+/** A father's and a mother's number find the same children: the question answered on one card is not asked again on the other. */
+export const answeredElsewhere = (guardians: Draft[], index: number) => {
+  const own = guardians[index];
+  return (
+    own.sibling === undefined &&
+    guardians.some((o, i) => i !== index && o.sibling === true && o.match?.children.some(c => own.match?.children.some(x => x.name === c.name)))
+  );
+};
+
+/** A number another student has: it is taken only for a relative of that child (the website's words). */
+export const childrenOf = (match: GuardianMatch) =>
+  match.children.map(c => (c.inactive ? `${c.name} (inactive)` : c.name)).join(', ');
+export const numberTaken = (match: GuardianMatch) =>
+  `This number is already ${match.name}'s, parent of ${childrenOf(match)}. If they are not related, enter another number for the parent login`;
 
 let counter = 0;
 export const newGuardian = (
@@ -800,6 +822,13 @@ export function check(
     if (!g.relation) {
       put(at('relation'), 'Choose the relation');
     }
+    if (g.match?.children.length && !answeredElsewhere(v.guardians, i)) {
+      if (g.sibling !== true) {
+        put(at('mobile'), g.sibling === false ? numberTaken(g.match) : 'Say whether the two children are related');
+      } else if (!g.familyRelation?.trim()) {
+        put(at('familyRelation'), 'Choose the relation');
+      }
+    }
     if (g.match) {
       return;
     }
@@ -980,6 +1009,7 @@ export function toAdmission(
     sectionId: v.sectionId || null,
     rollNumber: v.rollNumber.trim() ? Number(v.rollNumber) : undefined,
     studentType: v.studentType,
+    familyRelation: v.guardians.find(g => g.match && g.sibling && g.familyRelation?.trim())?.familyRelation?.trim(),
     guardians: v.guardians.map(g => {
       const base = {
         relation: g.relation,

@@ -4,14 +4,13 @@ import { Types } from "mongoose";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
-import { Student } from "../../students/models/Student";
 import { User } from "../../users/models/User";
 import { Tenant } from "../models/Tenant";
 import { assertAdminMobileFree, assertReadyToApprove, assertSchoolPhoneFree, NUMBER_UNAVAILABLE } from "../services/phoneRules";
 
 /**
- * Whose number is whose (2026-12-17, the owner). A school's phone is the school's alone: no other school may have it, and it can never be
- * a parent's number. A school's administrator is one school's: another school's administrator cannot have the same mobile (a parent, a
+ * Whose number is whose (2026-12-17, the owner). A school's phone is the school's alone: no other school may have it. It may be a parent's
+ * number (2026-12-20: the person at the school's number can have a child in school too). A school's administrator is one school's: another school's administrator cannot have the same mobile (a parent, a
  * teacher or an administrator of the SAME school may). Only approved schools count: a school that was rejected, or never finished,
  * does not hold its numbers. The branches of one school may share a phone.
  */
@@ -97,29 +96,27 @@ describe("a school's phone number", () => {
     expect(await refusal(assertSchoolPhoneFree(a.tenantId, PHONE))).toBeNull();
   });
 
-  it("cannot be a parent's number, in any school", async () => {
+  it("may be a parent's number, in any school", async () => {
     const a = await ready("Alpha School");
     const b = await createSchool("Beta School");
     expect((await admit(a, MOBILE)).status).toBe(201);
-    expect(await refusal(assertSchoolPhoneFree(b.tenantId, MOBILE))).toMatchObject({ statusCode: 409, code: "PHONE_UNAVAILABLE", details: [{ path: "schoolPhone" }] });
-    // The parent's other number counts too.
+    expect(await refusal(assertSchoolPhoneFree(b.tenantId, MOBILE))).toBeNull();
+    // The parent's other number too.
     expect((await admit(a, "9123456782", "9123456781", "Diya")).status).toBe(201);
-    expect(await refusal(assertSchoolPhoneFree(b.tenantId, "9123456781"))).toMatchObject({ code: "PHONE_UNAVAILABLE" });
+    expect(await refusal(assertSchoolPhoneFree(a.tenantId, "9123456781"))).toBeNull();
   });
 });
 
 describe("what a refusal says", () => {
   it("is the same words and the same code whoever has the number, so a stranger learns nothing", async () => {
-    const a = await ready("Alpha School");
+    const a = await createSchool("Alpha School");
     const b = await createSchool("Beta School");
     const c = await createSchool("Gamma School");
     await phoneOf(a.tenantId, PHONE);
-    expect((await admit(a, MOBILE)).status).toBe(201);
     await User.updateOne({ tenantId: c.tenantId, role: "school_admin" }, { $set: { phone: "9000000001" } });
     const school = await refusal(assertSchoolPhoneFree(b.tenantId, PHONE));
-    const parent = await refusal(assertSchoolPhoneFree(b.tenantId, MOBILE));
     const admin = await refusal(assertAdminMobileFree(b.tenantId, new Types.ObjectId(), "9000000001"));
-    for (const error of [school, parent, admin] as Array<{ statusCode: number; code: string; message: string } | null>) {
+    for (const error of [school, admin] as Array<{ statusCode: number; code: string; message: string } | null>) {
       expect(error).toMatchObject({ statusCode: 409, code: "PHONE_UNAVAILABLE", message: NUMBER_UNAVAILABLE });
     }
   });
@@ -172,7 +169,7 @@ describe("approving a school", () => {
     expect(error).toMatchObject({ statusCode: 409, code: "PHONE_UNAVAILABLE", message: expect.stringContaining(PHONE) });
   });
 
-  it("also stops a school whose administrator's mobile became another school's, or whose phone became a parent's", async () => {
+  it("also stops a school whose administrator's mobile became another school's, but not for a parent's number", async () => {
     const a = await createSchool("Alpha School");
     const b = await createSchool("Beta School");
     await User.updateOne({ tenantId: a.tenantId, role: "school_admin" }, { $set: { phone: MOBILE } });
@@ -181,32 +178,33 @@ describe("approving a school", () => {
     expect(await refusal(assertReadyToApprove(b.tenantId))).toMatchObject({ code: "PHONE_UNAVAILABLE", message: expect.stringContaining("the administrator of another school already has it") });
     await User.updateOne({ tenantId: b.tenantId, role: "school_admin" }, { $set: { phone: "9000000002" } });
     expect(await refusal(assertReadyToApprove(b.tenantId))).toBeNull();
+    // A parent has the phone of the school that waits: that does not stop it.
+    const c = await ready("Gamma School");
+    expect((await admit(c, PHONE)).status).toBe(201);
+    await phoneOf(b.tenantId, PHONE);
+    expect(await refusal(assertReadyToApprove(b.tenantId))).toBeNull();
   });
 });
 
 describe("a parent's number", () => {
-  it("cannot be the phone number of an approved school, on admission", async () => {
+  it("may be the phone number of the school itself or of another, on admission", async () => {
     const a = await ready("Alpha School");
     const b = await createSchool("Beta School");
+    await phoneOf(a.tenantId, PHONE);
     await phoneOf(b.tenantId, MOBILE);
-    const res = await admit(a, MOBILE);
-    expect(res.status, JSON.stringify(res.body)).toBe(409);
-    expect(res.body.code).toBe("PHONE_UNAVAILABLE");
-    expect(res.body.details).toEqual([{ path: "guardians.0.mobile", message: NUMBER_UNAVAILABLE }]);
-    expect((await admit(a, "9123456780", MOBILE)).body.details).toEqual([{ path: "guardians.0.alternateMobile", message: NUMBER_UNAVAILABLE }]);
-    expect(await Student.countDocuments({ tenantId: a.tenantId })).toBe(0);
-    expect((await admit(a, "9123456780")).status).toBe(201);
+    const own = await admit(a, PHONE);
+    expect(own.status, JSON.stringify(own.body)).toBe(201);
+    const other = await admit(a, "9123456780", MOBILE, "Diya");
+    expect(other.status, JSON.stringify(other.body)).toBe(201);
   });
 
-  it("cannot be changed to a school's phone number later", async () => {
+  it("may be changed to a school's phone number later", async () => {
     const a = await ready("Alpha School");
     const b = await createSchool("Beta School");
     const child = (await admit(a, "9123456780")).body.data;
     await phoneOf(b.tenantId, MOBILE);
     const res = await request(app).patch(`${api}/guardians/${child.guardians[0].id}`).set(auth(a.token)).send({ mobile: MOBILE });
-    expect(res.status, JSON.stringify(res.body)).toBe(409);
-    expect(res.body.code).toBe("PHONE_UNAVAILABLE");
-    expect(res.body.details).toEqual([{ path: "mobile", message: NUMBER_UNAVAILABLE }]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 });
 

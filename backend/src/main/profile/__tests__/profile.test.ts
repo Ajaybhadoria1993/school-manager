@@ -36,9 +36,10 @@ describe("the administrator's own details", () => {
     const res = await mine(s.token);
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ kind: "account", name: "Asha Verma", email: expect.stringContaining("@") });
-    const saved = await change(s.token, { name: "Asha V. Verma", designation: "Owner", mobile: "98765 43210", alternateMobile: "" });
+    // The role itself changes only by a request to EduCentrex (main/roleChange).
+    const saved = await change(s.token, { name: "Asha V. Verma", mobile: "98765 43210", alternateMobile: "" });
     expect(saved.status).toBe(200);
-    expect(saved.body.data).toMatchObject({ name: "Asha V. Verma", designation: "Owner", mobile: "9876543210", alternateMobile: null });
+    expect(saved.body.data).toMatchObject({ name: "Asha V. Verma", mobile: "9876543210", alternateMobile: null });
     const me = (await request(app).get("/api/v1/auth/me").set(auth(s.token))).body.data;
     expect(me.user.name).toBe("Asha V. Verma");
   });

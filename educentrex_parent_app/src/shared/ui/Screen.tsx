@@ -198,6 +198,7 @@ export function HomeScreen({
   unread,
   onProfile,
   onNotifications,
+  onSchool,
   ...body
 }: BodyProps & {
   name: string;
@@ -207,7 +208,19 @@ export function HomeScreen({
   unread: number;
   onProfile: () => void;
   onNotifications: () => void;
+  /** Given when there is another school to move to: the school's name is then tapped to switch. */
+  onSchool?: () => void;
 }) {
+  const schoolName = (
+    <AppText
+      size={12}
+      color={colors.onHeader}
+      numberOfLines={1}
+      style={styles.subText}
+    >
+      {sub}
+    </AppText>
+  );
   return (
     <Frame
       {...body}
@@ -250,14 +263,20 @@ export function HomeScreen({
                   </AppText>
                 </View>
               )}
-              <AppText
-                size={12}
-                color={colors.onHeader}
-                numberOfLines={1}
-                style={styles.subText}
-              >
-                {sub}
-              </AppText>
+              {onSchool ? (
+                <Pressable
+                  onPress={onSchool}
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch school"
+                  hitSlop={12}
+                  style={styles.school}
+                >
+                  {schoolName}
+                  <Icon name="swap" size={14} color={colors.onHeader} />
+                </Pressable>
+              ) : (
+                schoolName
+              )}
             </View>
           </View>
           <GlassButton
@@ -358,6 +377,12 @@ const styles = StyleSheet.create({
   },
   postText: { flexShrink: 1 },
   subText: { flexShrink: 1 },
+  school: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 1,
+  },
   body: {
     paddingHorizontal: layout.side,
     paddingTop: 8,

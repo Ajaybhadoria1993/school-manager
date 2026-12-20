@@ -32,18 +32,20 @@ async function signIn(username: string) {
 }
 
 describe("who can be added", () => {
-  it("a Director admin adds a Principal and a Vice principal, never a Director or a Chairman", async () => {
-    const school = await adminWhoIs("Leader One", "Director");
+  it("a Director who is not the admin adds a Principal and a Vice principal, never a Director or a Chairman", async () => {
+    const school = await adminWhoIs("Leader One", "Owner");
+    expect((await add(school.token, "l1director", "director", { full: true })).status).toBe(201);
+    const director = await signIn("l1director");
 
     for (const role of ["chairman", "director"]) {
-      const res = await add(school.token, `l1${role}`, role, { full: true });
+      const res = await add(director.token, `l1no${role}`, role, { full: true });
       expect(res.status).toBe(403);
       expect(res.body.code).toBe("ROLE_ABOVE_YOU");
     }
-    expect((await add(school.token, "l1principal", "principal", { full: true })).status).toBe(201);
-    expect((await add(school.token, "l1vice", "vice_principal", { full: true })).status).toBe(201);
+    expect((await add(director.token, "l1principal", "principal", { full: true })).status).toBe(201);
+    expect((await add(director.token, "l1vice", "vice_principal", { full: true })).status).toBe(201);
 
-    const options = await request(app).get("/api/v1/staff/members/leader-options").set(as(school.token));
+    const options = await request(app).get("/api/v1/staff/members/leader-options").set(as(director.token));
     expect(options.status).toBe(200);
     expect(options.body.data.roles.map((r: { key: string }) => r.key)).toEqual(["principal", "vice_principal"]);
     expect(options.body.data.full).toBe(true);
@@ -122,10 +124,10 @@ describe("what the new person may do", () => {
 });
 
 describe("the role the school admin says they are", () => {
-  it("is one of the five", async () => {
+  it("is one of the five, and not changed by the admin themselves", async () => {
     const school = await createSchool("Leader Seven");
     const put = (designation: string) => request(app).put("/api/v1/profile").set(as(school.token)).send({ designation });
-    for (const designation of ["Owner", "Chairman", "Director", "Principal", "Vice Principal"]) expect((await put(designation)).status).toBe(200);
+    for (const designation of ["Owner", "Chairman", "Director", "Principal", "Vice Principal"]) expect((await put(designation)).body.code).toBe("ROLE_NEEDS_APPROVAL");
     for (const designation of ["Trustee", "Administrator", "Other"]) expect((await put(designation)).status).toBe(400);
   });
 });

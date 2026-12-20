@@ -18,6 +18,9 @@ import {
   deleteRoom,
   examExists,
   getClassExams,
+  getClassMarksheets,
+  getGradeScale,
+  saveGradeScale,
   getClassResult,
   searchResults,
   getExam,
@@ -51,6 +54,7 @@ import {
   dutySchema,
   examIdParamSchema,
   fileIdParamSchema,
+  gradeScaleSchema,
   listExamsQuerySchema,
   marksSheetQuerySchema,
   paperIdParamSchema,
@@ -109,6 +113,17 @@ router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "
 router.get("/chapter-files/:id", timetableReaders, validate(fileIdParamSchema, "params"), openChapterFile);
 router.put("/papers/:paperId/marks", markers, validate(paperIdParamSchema, "params"), validate(saveExamMarksSchema), saveMarks);
 
+// The report cards of a class (2026-12-17, the owner: "class teacher preview dekhe, publish kare tabhi parent ko dikhe"): the class teacher (or the school) looks at
+// them, publishes them once every mark is in, and takes them back. The service checks whose class it is (publish.service.ts).
+const reportPeople = [requireRole("teacher", "school_admin", "principal"), classReaders];
+// Looking is wider than publishing (2026-12-18, the owner: staff may see which class's children got which marks): also whoever the school lets read all the results
+// (exams.manage: a staff member, a Coordinator). The service lets them read every class and only read.
+const reportLookers = requireAny(readers, requireAll(...reportPeople));
+// What a teacher counts each grade as, and a class's marks on the school's marksheet template (2026-12-20). Before "/:id".
+router.get("/grade-scale", markers, getGradeScale);
+router.put("/grade-scale", markers, validate(gradeScaleSchema), saveGradeScale);
+router.get("/marksheets", reportLookers, validate(marksSheetQuerySchema, "query"), getClassMarksheets);
+
 router.get("/", readers, validate(listExamsQuerySchema, "query"), listExams);
 router.post("/", writers, validate(createExamSchema), createExam);
 router.get("/:id", readers, validate(examIdParamSchema, "params"), getExam);
@@ -116,12 +131,6 @@ router.get("/:id", readers, validate(examIdParamSchema, "params"), getExam);
 router.get("/:id/results", readers, validate(examIdParamSchema, "params"), getExamResults);
 router.get("/:id/results/class", readers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getClassResult);
 router.get("/:id/results/students", readers, validate(examIdParamSchema, "params"), validate(resultSearchQuerySchema, "query"), searchResults);
-// The report cards of a class (2026-12-17, the owner: "class teacher preview dekhe, publish kare tabhi parent ko dikhe"): the class teacher (or the school) looks at
-// them, publishes them once every mark is in, and takes them back. The service checks whose class it is (publish.service.ts).
-const reportPeople = [requireRole("teacher", "school_admin", "principal"), classReaders];
-// Looking is wider than publishing (2026-12-18, the owner: staff may see which class's children got which marks): also whoever the school lets read all the results
-// (exams.manage: a staff member, a Coordinator). The service lets them read every class and only read.
-const reportLookers = requireAny(readers, requireAll(...reportPeople));
 router.get("/:id/class-report-cards", reportLookers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), previewClassReportCards);
 router.post("/:id/publish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), publishClassReports);
 router.post("/:id/unpublish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), unpublishClassReports);

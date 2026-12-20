@@ -66,7 +66,7 @@ export interface ClassResultDto {
     admissionNumber: string;
     rollNumber: number | null;
     /** One per paper, in the papers' order; null while nothing is entered. */
-    results: ({ marks: number | null; absent: boolean; outOf: number | null } | null)[];
+    results: ({ marks: number | null; absent: boolean; outOf: number | null; grade?: string } | null)[];
     total: number | null;
     outOf: number;
     percent: number | null;
@@ -277,7 +277,7 @@ export class ResultsService {
       students: children.map((child) => {
         const results = papers.map((p) => {
           const row = read.resultOf.get(`${p._id.toString()}:${child.id}`);
-          return row ? { marks: row.absent ? null : row.marks, absent: row.absent, outOf: row.outOf ?? p.maxMarks ?? null } : null;
+          return row ? { marks: row.absent ? null : row.marks, absent: row.absent, outOf: row.outOf ?? p.maxMarks ?? null, ...(row.grade ? { grade: row.grade } : {}) } : null;
         });
         const counted = results.flatMap((r) => (r && r.outOf && (r.absent || r.marks !== null) ? [{ marks: r.marks ?? 0, outOf: r.outOf }] : []));
         const total = counted.reduce((sum, r) => sum + r.marks, 0);

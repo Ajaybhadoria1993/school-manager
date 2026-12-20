@@ -425,6 +425,8 @@ const admitShape = {
       .array(guardianEntry, { required_error: "Add at least one guardian", invalid_type_error: "Add at least one guardian" })
       .min(MIN_GUARDIANS, "Add at least one guardian")
       .max(MAX_GUARDIANS, `A student can have at most ${MAX_GUARDIANS} guardians`),
+    /** What the child is to the children their (already known) parent has here. */
+    familyRelation: text("relation", 40),
     /** The person saw that the section is full and wants the student in it anyway. */
     allowOverCapacity: z.boolean().default(false),
     /**
@@ -709,6 +711,11 @@ export const transferOutSchema = z.object({
 export const reactivateStudentsSchema = z.object({
   ids: statusIds,
   placement: z.object({ classId: objectId, sectionId: objectId.nullable().optional() }).optional(),
+  /** Asked for a student whose parent's number another student has: how they are related, or a number of their own. */
+  relations: z
+    .array(z.object({ studentId: objectId, familyRelation: text("relation", 40), mobile: optional(phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE)), seen: z.boolean().optional() }))
+    .max(MAX_STATUS_BATCH)
+    .optional(),
 });
 
 /** A promotion list for the year that waits: which one. */
@@ -1237,7 +1244,9 @@ export type MoveStudentInput = z.infer<typeof moveStudentSchema>;
 export type UpdateGuardianInput = z.infer<typeof updateGuardianSchema>;
 
 /** A parent added to a student who has none, or fewer than they should (2026-12-17: an upload may bring a student with no parent). */
-export const addGuardianSchema = guardianEntry;
+/** `familyRelation`: the person said this child is related to the children the number's parent already has here, and how. */
+export const addGuardianSchema = guardianEntry.and(z.object({ familyRelation: text("relation", 40) }));
+export const primaryGuardianSchema = z.object({ guardianId: objectId });
 export type AddGuardianInput = z.infer<typeof addGuardianSchema>;
 export type LookupGuardianInput = z.infer<typeof lookupGuardianSchema>;
 export type FormNumberCheckInput = z.infer<typeof formNumberCheckSchema>;

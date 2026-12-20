@@ -26,7 +26,7 @@ const STRUCTURE: AcademicStructure = {
 const weeks = (own: number[]) => [1, 2, 3, 4].map((week) => ({ week, own: own.includes(week) }));
 const viewOf = (week: number, own: number[], cells: GridCell[] = []): GridView => ({ ...GRID, week, weeks: weeks(own), cells });
 
-function openPage(extra: Parameters<typeof fakeApi>[0] = {}) {
+function openPage(extra: Parameters<typeof fakeApi>[0] = {}, address = "/school/timetable?class=c5&section=c5-A") {
   const calls = fakeApi({
     "GET /timetable/overview": () => OVERVIEW,
     "GET /academics/structure": () => STRUCTURE,
@@ -35,7 +35,7 @@ function openPage(extra: Parameters<typeof fakeApi>[0] = {}) {
     "GET /subjects/allotments": () => ALLOTMENT,
     ...extra,
   });
-  const router = createMemoryRouter([{ path: "/school/timetable", element: <ClassTimetablesPage /> }], { initialEntries: ["/school/timetable?class=c5&section=c5-A"] });
+  const router = createMemoryRouter([{ path: "/school/timetable", element: <ClassTimetablesPage /> }], { initialEntries: [address] });
   render(
     <Provider store={store}>
       <ToastProvider>
@@ -77,6 +77,27 @@ describe("A class's timetable by week", () => {
     expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", expect.stringContaining("It is the same as Week 1"));
     expect(screen.queryByRole("button", { name: "Same as Week 1" })).not.toBeInTheDocument();
+  });
+
+  it("an address that names a week opens on that week, and Week 1 is still a click away", async () => {
+    const { calls, user } = openPage({ "GET /timetable/grid": (_b, q) => (q.get("week") === "2" ? viewOf(2, [1, 2]) : viewOf(1, [1, 2])) }, "/school/timetable?class=c5&section=c5-A&week=2");
+    expect(await screen.findByRole("tab", { name: /Week 2/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(calls.some((c) => c.path === "/timetable/grid" && c.query.includes("week=2"))).toBe(true));
+    await user.click(screen.getByRole("tab", { name: /Week 1/ }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Week 1/ })).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("another class picked after that starts on Week 1", async () => {
+    // Each section is answered as itself, so the week on screen really changes with the class.
+    const ofAsked = (_b: unknown, q: URLSearchParams): GridView => ({ ...viewOf(q.get("week") === "2" ? 2 : 1, [1, 2]), unit: { ...GRID.unit, sectionId: q.get("sectionId"), label: q.get("sectionId") === "c5-B" ? "Class 5 - B" : "Class 5 - A" } });
+    const { calls, user } = openPage({ "GET /timetable/grid": ofAsked }, "/school/timetable?class=c5&section=c5-A&week=2");
+    expect(await screen.findByRole("tab", { name: /Week 2/ })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("button", { name: "Choose the class" }));
+    await user.click(await screen.findByRole("button", { name: /Class 5 - B/ }));
+    const ofB = () => calls.filter((c) => c.path === "/timetable/grid" && c.query.includes("c5-B"));
+    await waitFor(() => expect(ofB().length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Week 1/ })).toHaveAttribute("aria-selected", "true"));
+    expect(ofB().filter((c) => c.query.includes("week=2"))).toEqual([]);
   });
 
   it("a week that has its own timetable can be given back to Week 1", async () => {

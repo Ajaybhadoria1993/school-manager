@@ -39,6 +39,8 @@ interface SessionState {
   /** Reads again what this parent may see, without leaving the open page. */
   refreshMe: () => Promise<void>;
   signIn: (session: Session) => Promise<void>;
+  /** Another school of the same number, without a new code; the school left is signed out. */
+  switchSchool: (tenantId: string) => Promise<void>;
   signOut: () => Promise<void>;
   end: (reason: SessionEndReason) => void;
 }
@@ -104,6 +106,19 @@ export const useSession = create<SessionState>((set, get) => {
 
     async signIn(session) {
       await tokenStorage.writeTokens(session.accessToken, session.refreshToken);
+      enter({ user: session.user, tenant: session.tenant });
+    },
+
+    async switchSchool(tenantId) {
+      const session = await authApi.switchSchool(tenantId);
+      const left = await tokenStorage.readRefreshToken();
+      // The pages of the school being left go first, so nothing of it is asked for with the new sign-in.
+      set({ status: 'loading' });
+      await tokenStorage.writeTokens(session.accessToken, session.refreshToken);
+      forget();
+      if (left) {
+        void authApi.logout(left).catch(() => undefined);
+      }
       enter({ user: session.user, tenant: session.tenant });
     },
 

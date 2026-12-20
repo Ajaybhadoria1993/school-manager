@@ -25,7 +25,7 @@ export function AppModal({
   busy?: boolean;
   /** "cover": the whole screen (a wide table, such as the Excel preview). */
   size?: "sm" | "md" | "lg" | "cover";
-  /** Wider than "lg" on a screen that has the room (the date window: the ready-made ranges beside two months). */
+  /** Wider than "lg" on a screen that has the room (the date window: ready-made ranges beside two months; the timing windows: a box for each period). */
   wide?: boolean;
   onClose: () => void;
   children: ReactNode;

@@ -6,12 +6,15 @@ import { useSaveClassDayMutation } from "../../redux/api/timetableApi";
 import { classDayBody, classOwnTimings, classWeek, usualRows } from "../../utils/classWeek";
 import { cn } from "../../utils/helpers";
 import { dayProblem } from "../../utils/schoolWeek";
-import { describeDay, visibleClash, generateDay, setupFromSlots, withoutArrival, type DaySetup } from "../../utils/timings";
+import { describeDay, generateDay, setupFromSlots, withoutArrival, type DaySetup } from "../../utils/timings";
 import type { ClassItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { useToast } from "../ui/toast-context";
 import { DayFields } from "./DayFields";
+import { TimingClashList } from "./TimingClashList";
+import { useClashesLeft } from "./useClashesLeft";
+import { timingClashTotal, timingClashes } from "../../utils/timingClashes";
 
 /**
  * One class's own timing (2026-11-13), from the School timings page: the same boxes as the school's day and a department's (starts, each
@@ -57,6 +60,8 @@ export function ClassOwnTimingDialog({
   const canSave = body !== null && (hasOwn ? JSON.stringify(setup) !== JSON.stringify(base) : body.days.length > 0);
 
   const asked = error?.code === "LESSONS_IN_REMOVED_PERIODS";
+  const clashes = useMemo(() => timingClashes(error), [error]);
+  const [clashesLeft, setClashesLeft] = useClashesLeft(clashes);
   const send = (removeLessons: boolean) =>
     run(async () => {
       if (!klass || !body) return;
@@ -167,7 +172,7 @@ export function ClassOwnTimingDialog({
                     setTyped({ classId: klass.id, setup: next });
                   }}
                 />
-                <ModalError message={error ? error.message : null} />
+                {clashes.length > 0 ? <TimingClashList left={clashesLeft} more={timingClashTotal(error) - clashes.length} onLeft={setClashesLeft} saveLabel="Save" cancelLabel="Cancel" /> : <ModalError message={error ? error.message : null} />}
               </>
             ) : (
               <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-foreground-muted">Choose the class first</p>
@@ -196,10 +201,7 @@ export function ClassOwnTimingDialog({
                     );
                   })}
                 </ol>
-                {problem && visibleClash(setup) ? (
-                  // Said with the way to move it beside the boxes: here only that the day does not fit yet.
-                  <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-xs font-medium text-warning">A break starts inside a period: move it first.</p>
-                ) : problem ? (
+                {problem ? (
                   <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
                     {problem}
                   </p>

@@ -5,7 +5,7 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Guardian } from "../../students/models/Guardian";
-import { Student } from "../../students/models/Student";
+import { Student, primaryChildOf } from "../../students/models/Student";
 import { fullName, placesOf, placeTitle, RECORD_FIELDS, type StudentDetailDto } from "../../students/services/shared";
 import { StudentService } from "../../students/services/student.service";
 import { Tenant } from "../../tenants/models/Tenant";
@@ -74,7 +74,7 @@ export class ParentService {
   static async childOf(tenantId: string, userId: string, studentId: string) {
     const guardian = await ParentService.guardianOf(tenantId, userId);
     if (!guardian || !Types.ObjectId.isValid(studentId)) throw CHILD_NOT_FOUND();
-    const student = await Student.findOne({ _id: studentId, tenantId: new Types.ObjectId(tenantId), status: "active", "guardians.guardianId": guardian._id }).lean();
+    const student = await Student.findOne({ _id: studentId, tenantId: new Types.ObjectId(tenantId), status: "active", ...primaryChildOf(guardian._id) }).lean();
     if (!student) throw CHILD_NOT_FOUND();
     return { guardian, student };
   }
@@ -86,7 +86,7 @@ export class ParentService {
     if (!guardian) return { parent, items: [] };
     const [yearId, kids] = await Promise.all([
       AcademicYearService.activeYearId(school),
-      Student.find({ tenantId: school, status: "active", "guardians.guardianId": guardian._id }).select("firstName lastName admissionNumber gender dateOfBirth").lean(),
+      Student.find({ tenantId: school, status: "active", ...primaryChildOf(guardian._id) }).select("firstName lastName admissionNumber gender dateOfBirth").lean(),
     ]);
     const places = await placesOf(school, yearId, kids.map((k) => k._id));
     const items = kids

@@ -3,8 +3,11 @@ import { withProgress } from '@/core/network/uploadProgress';
 import { toBase64 } from '@/features/classwork/api';
 import type { NewPhoto } from '@/features/classwork/model';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import type { ClassMarksheets } from './marksheetPage';
 import type {
   ClassReportCards,
+  GradeRange,
+  SentMarks,
   MarksSheet,
   ReportState,
   SheetRef,
@@ -86,11 +89,24 @@ export const examsApi = {
     });
     return unwrap<MarksSheet>(res.data);
   },
-  /** Every child once: the marks, or absent. */
+  async saveGradeScale(grades: GradeRange[]): Promise<void> {
+    await authedApi.put(ApiEndpoints.gradeScale, { grades });
+  },
+  /** The marksheets of one class (section), on the school's template. */
+  async marksheets(ref: {
+    classId: string;
+    sectionId: string | null;
+  }): Promise<ClassMarksheets> {
+    const res = await authedApi.get(ApiEndpoints.classMarksheets, {
+      params: { classId: ref.classId, sectionId: ref.sectionId ?? 'none' },
+    });
+    return unwrap<ClassMarksheets>(res.data);
+  },
+  /** Every child once: the marks, a grade, the lines, or absent. */
   async save(
     ref: SheetRef,
     maxMarks: number,
-    marks: { studentId: string; marks: number | null; absent: boolean }[],
+    marks: SentMarks[],
   ): Promise<MarksSheet> {
     const res = await authedApi.put(ApiEndpoints.examMarks(ref.paperId), {
       classId: ref.classId,

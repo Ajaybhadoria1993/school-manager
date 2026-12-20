@@ -7,6 +7,8 @@ import app from "../../app";
 import { userFromToken } from "../../middleware/auth";
 import { Tenant } from "../../main/tenants/models/Tenant";
 import { User } from "../../main/users/models/User";
+import { DeviceToken } from "../../main/notifications/models/DeviceToken";
+import { ALL_TENANTS } from "../../main/tenants/plugins/tenantScope";
 import { recheckSockets, startRealtime, stopRealtime } from "../socket";
 import { seedSuperAdmin } from "../../seed/superAdmin.seed";
 import { LOGIN_PASSWORD, classroomSchool } from "../../test/classroom";
@@ -93,6 +95,53 @@ describe("a school that is suspended", () => {
     // The line is not what refuses them from now on; their next request is, with the real reason.
     const next = await request(app).get("/api/v1/auth/me").set(auth(s.token));
     expect([next.status, next.body.code]).toEqual([403, "TENANT_INACTIVE"]);
+  });
+});
+
+describe("suspending a school signs everyone of it out (2026-12-20)", () => {
+  /** What this line is told before it is closed. */
+  const told = (socket: Socket) => {
+    const heard: unknown[] = [];
+    socket.on("session:ended", (p) => heard.push(p));
+    return heard;
+  };
+  const signIn = () => request(app).post("/api/v1/auth/login").send({ identifier: emailOf("sun.meena"), password: LOGIN_PASSWORD });
+
+  it("the admin, a teacher and a parent are each told to sign out at once, and nobody of another school", async () => {
+    const s = await classroomSchool();
+    const other = await createSchool("Other School");
+    const sockets = await Promise.all([s.token, s.tokens.meena, s.tokens.ravi].map(open));
+    const heard = sockets.map(told);
+    const neighbour = told(await open(other.token));
+    const closed = sockets.map((socket) => fate(socket));
+
+    expect((await suspend(s.tenantId)).status).toBe(200);
+    await Promise.all(closed);
+
+    expect(heard).toEqual([[{ reason: "suspended" }], [{ reason: "suspended" }], [{ reason: "suspended" }]]);
+    expect(neighbour).toEqual([]);
+  });
+
+  it("their phones stop ringing, they cannot sign in, and can again when the school is switched back on", async () => {
+    const s = await classroomSchool();
+    // The newer sign-in on the same kind of device ends the one before it, so the teacher's own token is this one.
+    const teacher = (await signIn()).body.data.accessToken as string;
+    for (const [token, phone] of [[teacher, "teacher-phone-token-0000000000"], [s.tokens.ravi, "parent-phone-token-00000000000"]]) {
+      expect((await request(app).post("/api/v1/notifications/devices").set(auth(token)).send({ token: phone, app: phone === "parent-phone-token-00000000000" ? "parent" : "staff" })).status).toBeLessThan(300);
+    }
+    const phones = () => DeviceToken.countDocuments({ token: { $in: ["teacher-phone-token-0000000000", "parent-phone-token-00000000000"] } }).setOptions(ALL_TENANTS);
+    expect(await phones()).toBe(2);
+
+    expect((await suspend(s.tenantId)).status).toBe(200);
+    expect(await phones()).toBe(0);
+    const refused = await signIn();
+    expect([refused.status, refused.body.code]).toEqual([403, "TENANT_INACTIVE"]);
+    const parent = await request(app).get("/api/v1/auth/me").set(auth(s.tokens.ravi));
+    expect([parent.status, parent.body.code]).toEqual([403, "TENANT_INACTIVE"]);
+
+    const back = await request(app).post(`/api/v1/tenants/${s.tenantId}/reactivate`).set(auth(await superToken())).send({});
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect((await signIn()).status).toBe(200);
   });
 });
 

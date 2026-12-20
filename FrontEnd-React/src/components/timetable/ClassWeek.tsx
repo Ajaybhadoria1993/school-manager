@@ -1,7 +1,7 @@
 import { clock12 } from "../../utils/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useBlocker } from "react-router";
+import { useBlocker, useSearchParams } from "react-router";
 import { CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, Save, TriangleAlert } from "lucide-react";
 import { DAY_NAMES, SUBJECT_PRESETS } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -741,7 +741,9 @@ export function ClassWeek({
   giving?: string | null;
 }) {
   // The week of the month being edited (2026-12-06); another class starts on Week 1 again.
-  const [picked, setPicked] = useState({ unit: unitTag(unit), week: 1 });
+  // An address may name the week to open on (`?week=2`, the link of a clash).
+  const [params] = useSearchParams();
+  const [picked, setPicked] = useState(() => ({ unit: unitTag(unit), week: [2, 3, 4].find((w) => String(w) === params.get("week")) ?? 1 }));
   const week = picked.unit === unitTag(unit) ? picked.week : 1;
   const res = useGetGridQuery({ ...unit, ...(week > 1 ? { week } : {}) });
   // While another week is read the one on screen stays (dimmed) instead of a blank page; another class is never shown under this one.

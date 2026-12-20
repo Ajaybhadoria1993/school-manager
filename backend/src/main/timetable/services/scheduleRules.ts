@@ -14,6 +14,8 @@ export interface Slot {
   label: string;
   start: number;
   end: number;
+  /** A period cut short by a lunch or a break: the minutes it is meant to have, so it is not read back as a time of its own. */
+  fullMinutes?: number;
 }
 
 /** One timing of the school: the days it runs on, the classes it is for, and the rows of its day. */

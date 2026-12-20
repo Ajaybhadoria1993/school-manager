@@ -99,12 +99,14 @@ function BranchForm({ branch }: { branch: BranchDetails }) {
 }
 
 /**
- * Settings > School details (the school's administrator): the logo, which saves as soon as it is chosen, and the school's details. A school
+ * Settings > School details > Edit Profile (the school's administrator, and whoever was given *school.settings*): the logo, which saves as soon as it is chosen, and the school's details. A school
  * with more than one branch has a tab per branch, each saved on its own (it opens on the branch chosen in the top bar). "Add a branch"
  * opens the page that adds one with its classes.
  */
 export function SchoolDetailsTab() {
-  const profile = useSchoolProfile();
+  const profile = useSchoolProfile(false, true);
+  // Adding a branch is the school admin's alone.
+  const isAdmin = useAuth().user?.role === "school_admin";
   const navigate = useNavigate();
   const { branch } = useMedium();
   // The tab that was pressed; until one is, that of the branch open in the top bar.
@@ -115,7 +117,7 @@ export function SchoolDetailsTab() {
   const names = [profile.steps[2].branchName ?? "", ...others.map((b) => b.branchName)];
   // The first branch is the school's own answers, so it is not among the others (-1 + 1 = 0).
   const open = Math.min(tab ?? others.findIndex((b) => b.key === branch?.key) + 1, others.length);
-  const canAdd = others.length + 1 < MAX_BRANCHES;
+  const canAdd = isAdmin && others.length + 1 < MAX_BRANCHES;
 
   return (
     <Card className="space-y-6 p-5 sm:p-6">

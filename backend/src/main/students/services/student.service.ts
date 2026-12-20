@@ -48,6 +48,7 @@ import {
   type EnrolmentDto,
   type StudentDetailDto,
   type StudentRowDto,
+  relationBetween,
 } from "./shared";
 
 /** One page of the student list, for the current academic year. */
@@ -116,7 +117,7 @@ export class StudentService {
       Guardian.find({ tenantId: school, _id: { $in: guardianIds } }).lean(),
       Enrolment.find({ tenantId: school, studentId: student._id }).lean(),
       Student.find({ tenantId: school, status: "active", _id: { $ne: student._id }, "guardians.guardianId": { $in: guardianIds } })
-        .select("firstName lastName admissionNumber")
+        .select("firstName lastName admissionNumber gender familyRelation createdAt")
         .sort({ nameKey: 1, _id: 1 })
         .lean(),
       EnrolmentChange.find({ tenantId: school, studentId: student._id }).sort({ createdAt: -1, _id: -1 }).limit(100).lean(),
@@ -207,6 +208,7 @@ export class StudentService {
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
           sectionCount: place?.sectionCount ?? 0,
+          familyRelation: relationBetween(student, s),
         };
       }),
       inactive: student.inactive

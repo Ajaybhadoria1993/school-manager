@@ -173,3 +173,17 @@ describe("the school's plan in the account menu", () => {
     expect(menu).toHaveTextContent("asha@sunrise.example");
   });
 });
+
+describe("The account menu: Settings, with the school's details inside it (2026-12-20)", () => {
+  const items = async (role: string) => {
+    openBar({}, null, undefined, role);
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    return within(screen.getByRole("menu", { name: "Account options" })).getAllByRole("menuitem").map((i) => i.textContent);
+  };
+
+  it.each(["school_admin", "teacher"])("%s has Settings and no School Details row of its own", async (role) => {
+    const list = await items(role);
+    expect(list).toContain("Settings");
+    expect(list).not.toContain("School Details");
+  });
+});

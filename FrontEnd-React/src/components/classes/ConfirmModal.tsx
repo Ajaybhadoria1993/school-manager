@@ -17,9 +17,12 @@ export function ConfirmModal({
   icon = Trash2,
   tone = "danger",
   tick,
+  disabled = false,
   children,
 }: {
   tick?: string;
+  /** Something asked in the body is not filled in yet. */
+  disabled?: boolean;
   title: string;
   confirmLabel: string;
   onConfirm: () => Promise<unknown>;
@@ -43,7 +46,7 @@ export function ConfirmModal({
           <Button variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </Button>
-          <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy} isDisabled={tick !== undefined && !ticked} onPress={() => run(onConfirm)}>
+          <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy} isDisabled={disabled || (tick !== undefined && !ticked)} onPress={() => run(onConfirm)}>
             {confirmLabel}
           </Button>
         </>

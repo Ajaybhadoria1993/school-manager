@@ -39,6 +39,8 @@ export interface MenuEntry {
   schoolWide?: boolean;
   ofClass?: boolean;
   teachersOnly?: boolean;
+  /** Not for a teacher who has this key: their own page lists what this one does. */
+  teachersHaveOwn?: string;
   /** Only who answers change requests (docs/requests.md). */
   decidersOnly?: boolean;
   /** For whoever pays the subscription (maySubscribe), whatever their role. */
@@ -64,6 +66,7 @@ type Extra = Partial<
     | 'schoolWide'
     | 'ofClass'
     | 'teachersOnly'
+    | 'teachersHaveOwn'
     | 'decidersOnly'
     | 'subscribers'
     | 'ridersOnly'
@@ -141,7 +144,7 @@ export const MENU: MenuEntry[] = [
     school('staff.view'),
   ),
   // Who of the teachers and staff signed in, and how long they used the software (2026-12-13).
-  entry('People', 'Login activity', 'Logins', 'activity', 'green', HEADS),
+  entry('People', 'Login activity', 'Logins', 'activity', 'green', HEADS, school('loginactivity.view')),
   entry(
     'People',
     'Inquiries',
@@ -152,10 +155,11 @@ export const MENU: MenuEntry[] = [
     school('inquiries.view'),
   ),
   // What the teachers wrote about children (2026-12-18, docs/feedback.md): every note, newest first.
-  entry('People', 'Feedback Inbox', 'Feedback', 'chat', 'violet', HEADS),
+  entry('People', 'Feedback Inbox', 'Feedback', 'chat', 'violet', HEADS, school('feedback.view')),
   // Change requests (2026-12-08, docs/requests.md): the newest on top; the principal too when the admin allows it.
   entry('People', 'Requests', 'Requests', 'lock', 'red', HEADS, {
     decidersOnly: true,
+    ...school('requests.decide'),
   }),
 
   entry(
@@ -219,6 +223,7 @@ export const MENU: MenuEntry[] = [
     'pencil',
     'sky',
     HEADS,
+    { ...school('classtests.view'), teachersHaveOwn: 'classwork.view' },
   ),
   entry(
     'Academics',
@@ -493,6 +498,9 @@ export function menuVisible(
     return false;
   }
   if (item.teachersOnly && user.role !== 'teacher') {
+    return false;
+  }
+  if (item.teachersHaveOwn && user.role === 'teacher' && can(user, item.teachersHaveOwn)) {
     return false;
   }
   if (item.roles.includes(user.role)) {

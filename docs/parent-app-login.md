@@ -1,14 +1,15 @@
 # Parent app: sign-in and APIs
 
 Parents have no website sign-in. The parent app (React Native, a separate project) signs them in with the **mobile number the school
-registered** (father's, mother's or guardian's) and a **6 digit code on WhatsApp**, the same way as Medi Arogya. Built 2026-12-01 in
+registered for the child's primary contact** and a **6 digit code on WhatsApp**, the same way as Medi Arogya. Built 2026-12-01 in
 `backend/src/main/parents` (`ParentAuthService`).
 
 ## Who can sign in
 
-* The number must be a guardian's **mobile** in a school (not the "another number" box).
+* The number must be the **mobile of a child's primary contact** (the owner, 2026-12-20): not the "another number" box, and not another
+  guardian's. The school changes the primary contact on the student's Edit page (`PATCH /students/:id/primary-guardian`).
 * The school must be open (approved, not suspended).
-* At least one child of that guardian must be an **active** student there. A school where every child has left is not offered, and a
+* At least one child they are the primary contact of must be an **active** student there. A school where every child has left is not offered, and a
   session of it stops working at once.
 * One number in several such schools (also two mediums or branches of one school): the parent chooses one.
 
@@ -63,7 +64,17 @@ Several schools: the list to choose from.
 ### 3. Choose the school (only after `chooseSchool: true`)
 
 `POST /parent-auth/select-school` `{ "selectionToken": "...", "tenantId": "...", "device": "android" }` answers the session of step 2. The
-token works once, for 10 minutes. To move to another school later, the parent signs out and signs in again.
+token works once, for 10 minutes. To move to another school later, see "Switching school" below.
+
+### Switching school, inside the app
+
+A parent with children in two schools (also two mediums or branches) does not sign out. Both calls need the parent's session.
+
+- `GET /parent/schools`: the schools their number opens, as in step 2, each with `current`.
+- `POST /parent-auth/switch-school` `{ "tenantId": "...", "device": "android" }`: a new session of that school, without a code. Any other
+  school: 403 `SCHOOL_NOT_AVAILABLE`. The app stores the new tokens and signs the old session out.
+
+The number is read from the parent's own record, never from the request. A school that changes it signs the parent out at once.
 
 ## The session
 

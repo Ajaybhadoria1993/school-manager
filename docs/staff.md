@@ -72,6 +72,22 @@ A module is opened to a role by adding the role to **that module's own list** (`
 
 ## Roles, Other, and "Also a teacher"
 
+## Main admin and the people who run the school (2026-12-20)
+
+- One **main admin** per school (the account that did onboarding). Whatever their own post, they are above every post: they add Owner, Chairman,
+  Director, Principal and Vice principal, as many of each as they like. Among the others the old rule stays: only someone above adds or changes.
+- Making a Staff-list person inactive or active, or removing one with no login, is the main admin's and whoever has `staff.status`, from the Teacher page too.
+  For the people who run the school (Owner to Vice principal) it stays **the main admin's alone** (`ONLY_ADMIN`). Nobody does it to their own record.
+- Switching *Also a teacher* on or off for a person already on the Staff list needs `staff.teaching` (the admin has it). (Add staff and Add teacher for a new person follow `staff.add` / `teachers.add`.)
+- A new role change request is emailed to every super admin, and *Role changes* in their menu shows how many wait.
+- The admin's own post (`User.designation`) is **not edited by them**: `POST /role-change { role, reason }`; the super admin lists
+  `GET /tenants/role-changes` and approves or rejects (`main/roleChange`). Before the school is approved, onboarding still chooses it freely.
+- A teacher who is one of the people who run the school is changed from the Teacher page only by someone above them, as on the Staff page
+  (details, login, photo, resume, documents, bus: `teacherFromAbove`).
+- On the Teacher page a Staff-list person without a teacher login shows "See the Staff page" and no Give login access (`onStaff`).
+- Adding a post above the admin's own asks first; the admin may send the request for their own role in the same step.
+- When more than one holds a post, the Staff list, the person's session and their profile say "Director 2 of 3" (`staff/services/leaderPosts.ts`).
+
 - **19 roles** (`STAFF_MEMBER_ROLES`): Principal, Vice principal, Accountant, Receptionist, Management, Coordinator, Clerk / office staff, Librarian,
   Lab assistant, Counsellor, Nurse, IT / computer support, Transport manager (called Transport in-charge until 2026-11-29; it starts with the transport
   permissions, docs/transport.md), Driver, Security guard, Peon / attendant, Housekeeping, Hostel warden,
@@ -91,8 +107,12 @@ A module is opened to a role by adding the role to **that module's own list** (`
   - **Only the Principal keeps their own login** (since 2026-11-26; before, the Accountant too): they are a Teacher of the school (classes and
     periods can be given to them) **without a teacher login** (the Teacher is not linked to the login). Changing a person between that role and
     another moves the teacher login with it.
-  - *Also a teacher* can be switched **on** later (they become a teacher at once, sessions end, they sign in as one) but **not off** (409
-    `STILL_A_TEACHER`; the switch is locked): they stop as a teacher by being made inactive on the Teacher page. Details, mobile, code, subjects
+  - *Also a teacher* can be switched **on** later (they become a teacher at once, sessions end, they sign in as one) and, since 2026-12-20,
+    **off again**, both **by the main admin or whoever has `staff.teaching`** (`PERMISSION_DENIED` for others; the switch is locked for them). Switching off: the web asks first, their classes and timetable
+    periods are left without a teacher (as when a teacher leaves), the login is the staff role's again and they are off the Teacher list, payroll
+    and letters as a teacher. The Teacher record is kept (`StaffMember.formerTeacherId`, its mobile, email and code cleared), cannot be brought
+    back from the Teacher page (`STOPPED_TEACHING`) and is used again when the switch goes back on. Refused while their login teaches on another
+    board / branch (`TEACHES_ELSEWHERE`: mark them left there first). Details, mobile, code, subjects
     changed in Staff reach the Teacher record (**one way**: a change on the Teacher page does not come back).
   - **On and off go together**: Make inactive / active in Staff does the same to the Teacher (classes given to them do not stop it: they have no teacher
     then, docs/teachers.md); made inactive on the Teacher page, they show Inactive in Staff too.

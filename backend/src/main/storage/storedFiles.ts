@@ -12,6 +12,7 @@ export type FileKind =
   | "diary"
   | "exam-chapter"
   | "inquiry-resume"
+  | "marksheet-logo"
   | "person-document"
   | "person-photo"
   | "pickup-photo"

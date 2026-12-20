@@ -164,6 +164,19 @@ absent: ... Family function") and in this page. The teacher's page (`AttendanceP
 * The Teacher page opens on **This month** like the Student page; **Today** is one click away and shows the times.
 * Staff (non-teaching) attendance is not built.
 
+## One person, one attendance (2026-12-20)
+
+The owner: one who is both staff and teacher scans once, and is present on both sheets; only staff: the staff's; only a teacher: the teachers'.
+
+* There is **one record** of the day. One of the Staff list who teaches marks on the teachers' books (`TeacherAttendance`); the staff's sheet, their
+  own staff month and the salary read the same days (`attendance/services/staffDays.ts`). Days marked on the staff's books (before they began to
+  teach, or after they stopped) stay theirs.
+* One who teaches and keeps their own login (a Principal or a Director) marks from that login: the staff's own routes and the QR scan write the
+  teachers' record. Their leave is a teacher's leave. Before this they could neither scan nor ask for leave (`NOT_STAFF_MEMBER`).
+* The WhatsApp staff report counts them once. The school dashboard's people counts them once (as a teacher); the reception page lists them with
+  the teachers and with the staff.
+* Not covered: such a leader who teaches in **two mediums** of a branch is marked in the medium scanned first only.
+
 ## Leave of the teachers and the staff (2026-11-24)
 
 User: "teacher kal ki chhutti aaj nahi bata sakta; teacher login karega to leave daal sake, aur admin side par reason ke saath application jaisi aa jaye, with status". A

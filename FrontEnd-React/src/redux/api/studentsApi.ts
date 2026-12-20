@@ -27,6 +27,7 @@ import type {
   RollCheck,
   RollCheckQuery,
   AddGuardianInput,
+  ReactivateRelation,
   StudentDetail,
   StudentListQuery,
   StudentPage,
@@ -123,7 +124,7 @@ function seatsMoved(draft: StudentCapacity, from: Seat, to: Seat) {
 export const studentsApi = createApi({
   reducerPath: "studentsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList"],
+  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList", "Choices"],
   // Like the classes screens: a copy younger than a minute is shown as it is when a screen comes back; our own changes already
   // refresh what they touch.
   refetchOnMountOrArgChange: 60,
@@ -166,13 +167,13 @@ export const studentsApi = createApi({
         }
       },
     }),
-    getBusChoices: build.query<ApiResponse<{ items: BusChoice[] }>, void>({ query: () => "/students/bus-choices" }),
+    getBusChoices: build.query<ApiResponse<{ items: BusChoice[] }>, void>({ query: () => "/students/bus-choices", providesTags: ["Choices"] }),
     // Asked while a roll number is typed: always fresh (a saved student changes the answer), never kept.
     getRollCheck: build.query<ApiResponse<RollCheck>, RollCheckQuery>({
       query: (params) => ({ url: "/students/roll-check", params }),
       keepUnusedDataFor: 0,
     }),
-    getStaffChoices: build.query<ApiResponse<{ items: StaffChoice[] }>, void>({ query: () => "/students/staff-choices" }),
+    getStaffChoices: build.query<ApiResponse<{ items: StaffChoice[] }>, void>({ query: () => "/students/staff-choices", providesTags: ["Choices"] }),
     getDocumentList: build.query<ApiResponse<{ items: DocumentKind[] }>, void>({
       query: () => "/students/document-list",
       providesTags: ["DocumentList"],
@@ -268,6 +269,20 @@ export const studentsApi = createApi({
       },
     }),
 
+    /** Who the school calls first, and whose number signs in to the parent app. */
+    setPrimaryGuardian: build.mutation<ApiResponse<StudentDetail>, { id: string; guardianId: string }>({
+      query: ({ id, guardianId }) => ({ url: `/students/${id}/primary-guardian`, method: "PATCH", body: { guardianId } }),
+      invalidatesTags: (result) => (result ? ["StudentList"] : []),
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.upsertQueryData("getStudent", id, data));
+        } catch {
+          // The form shows the reason.
+        }
+      },
+    }),
+
     /** Another class, section or roll number this year: as above, and the seat counts move the seat (from the answer). */
     moveStudent: build.mutation<ApiResponse<StudentDetail>, { id: string; refresh?: boolean } & MoveStudentInput>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/students/${id}/enrolment`, method: "PATCH", body }),
@@ -343,7 +358,7 @@ export const studentsApi = createApi({
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
       onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
-    reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement }>({
+    reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement; relations?: ReactivateRelation[] }>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
       onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
@@ -483,6 +498,7 @@ export const {
   useMoveStudentMutation,
   useUpdateGuardianMutation,
   useAddStudentGuardianMutation,
+  useSetPrimaryGuardianMutation,
   useGetStudentProfileQuery,
   useUploadStudentFileMutation,
   useRemoveStudentFileMutation,

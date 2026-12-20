@@ -12,7 +12,7 @@ import { AppThemeProvider } from "../../../theme/AppThemeProvider";
 import type { MyProfile, OnboardingState, UserRole } from "../../../types";
 import SettingsPage from "../Settings";
 
-/** Settings (docs/profiles.md): School details (the administrator), Personal details (everyone who works at the school) and Appearance. */
+/** Settings (docs/profiles.md): the sections listed at the left (Personal details, Appearance, School details, Letter templates, Marksheet template), the chosen one beside them. */
 
 const ADMIN: MyProfile = {
   kind: "account",
@@ -58,8 +58,8 @@ const SCHOOL = {
   },
 } as unknown as OnboardingState;
 
-function openPage(role: UserRole, path = "/settings", extra: Record<string, Handler> = {}) {
-  signInAs(role);
+function openPage(role: UserRole, path = "/settings", extra: Record<string, Handler> = {}, permissions?: string[]) {
+  signInAs(role, permissions, permissions ? { schoolPermissions: permissions } : {});
   const calls = fakeApi({
     "GET /onboarding": () => SCHOOL,
     "GET /profile": () => (role === "school_admin" ? ADMIN : TEACHER),
@@ -67,7 +67,12 @@ function openPage(role: UserRole, path = "/settings", extra: Record<string, Hand
     "GET /auth/me": () => ({ user: { id: "u1", name: "Asha Verma", role, tenantId: "t1" }, tenant: { id: "t1", name: "Sunrise Public School", approvalStatus: "approved", isActive: true } }),
     ...extra,
   });
-  const router = createMemoryRouter([{ path: "/settings", element: <SettingsPage /> }], { initialEntries: [path] });
+  const router = createMemoryRouter(
+    [
+      { path: "/settings", element: <SettingsPage /> },
+    ],
+    { initialEntries: [path] }
+  );
   render(
     <Provider store={store}>
       <AppThemeProvider>
@@ -91,17 +96,40 @@ afterEach(() => {
 });
 
 describe("Settings: who sees what", () => {
-  it("the administrator opens on School details, with Personal details and Appearance", async () => {
+  it("the administrator opens on Personal details; the sections are listed under their headings", async () => {
     const { calls } = openPage("school_admin");
-    expect(await field(/^School name/)).toHaveValue("Sunrise Public School");
-    expect(tabs()).toEqual(["School details", "Personal details", "Letter templates", "Appearance"]);
-    expect(screen.getByRole("button", { name: "Upload logo" })).toBeInTheDocument();
-    // Only what this tab shows is asked for.
-    expect(calls.map((c) => c.path).filter((p) => p.startsWith("/profile"))).toEqual([]);
+    expect(await field(/^Name/)).toHaveValue("Asha Verma");
+    expect(tabs()).toEqual(["Personal details", "Appearance", "School details", "Letter templates", "Marksheet template"]);
+    const list = within(screen.getByRole("navigation", { name: "Settings sections" }));
+    expect(list.getByText("Your account")).toBeInTheDocument();
+    expect(list.getByText("School")).toBeInTheDocument();
+    expect(list.getByRole("button", { name: "Personal details" })).toHaveAttribute("aria-current", "page");
+    expect(calls.some((c) => c.path === "/onboarding")).toBe(false);
   });
 
-  it("a teacher opens on Personal details, with no School details", async () => {
-    const { calls } = openPage("teacher");
+  it("School details shows the school beside the list, and Edit Profile opens the form in the same place (2026-12-20)", async () => {
+    const { router, user } = openPage("school_admin", "/settings?tab=school", { "GET /timetable/schedules": () => ({ items: [] }) });
+    expect(await screen.findByRole("heading", { name: "Sunrise Public School" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^School name/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Edit Profile" }));
+    expect(await field(/^School name/)).toHaveValue("Sunrise Public School");
+    expect(screen.getByRole("button", { name: "Upload logo" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?tab=school&edit=1");
+    // Back is the details again.
+    await router.navigate(-1);
+    expect(await screen.findByRole("link", { name: "Edit Profile" })).toBeInTheDocument();
+  });
+
+  it("whoever was given the school's settings has School details, without the timings only the admin reads", async () => {
+    const { calls } = openPage("teacher", "/settings?tab=school", {}, ["school.settings"]);
+    expect(await screen.findByRole("heading", { name: "Sunrise Public School" })).toBeInTheDocument();
+    expect(tabs()).toEqual(["Personal details", "Appearance", "School details"]);
+    expect(screen.queryByText("School timings")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/timetable/schedules")).toBe(false);
+  });
+
+  it("a teacher opens on Personal details, with no School details, even from its address", async () => {
+    const { calls } = openPage("teacher", "/settings?tab=school&edit=1");
     expect(await field(/^Name/)).toHaveValue("Meena Singh");
     expect(tabs()).toEqual(["Personal details", "Appearance"]);
     expect(calls.some((c) => c.path === "/onboarding")).toBe(false);
@@ -114,7 +142,7 @@ describe("Settings: who sees what", () => {
     expect(calls).toEqual([]);
   });
 
-  it("a tab is kept in the address", async () => {
+  it("the chosen section is kept in the address", async () => {
     const { router, user } = openPage("school_admin");
     await user.click(await screen.findByRole("button", { name: "Appearance" }));
     expect(router.state.location.search).toBe("?tab=appearance");
@@ -122,9 +150,11 @@ describe("Settings: who sees what", () => {
   });
 });
 
-describe("Settings > School details", () => {
+describe("Settings > School details > Edit Profile", () => {
+  const EDIT = "/settings?tab=school&edit=1";
+
   it("changes the school's details with one Save, which waits for a change", async () => {
-    const { calls, user } = openPage("school_admin", "/settings", { "PUT /onboarding/profile": () => SCHOOL });
+    const { calls, user } = openPage("school_admin", EDIT, { "PUT /onboarding/profile": () => SCHOOL });
     const name = await field(/^School name/);
     const save = screen.getByRole("button", { name: "Save changes" });
     expect(save).toBeDisabled();
@@ -137,7 +167,7 @@ describe("Settings > School details", () => {
   });
 
   it("uploads the logo from here", async () => {
-    const { calls, user } = openPage("school_admin", "/settings", { "PUT /onboarding/logo": () => ({ ...SCHOOL, steps: { ...SCHOOL.steps, 1: { ...SCHOOL.steps[1], logoUrl: "/public/schools/t1/logo?v=1" } } }) });
+    const { calls, user } = openPage("school_admin", EDIT, { "PUT /onboarding/logo": () => ({ ...SCHOOL, steps: { ...SCHOOL.steps, 1: { ...SCHOOL.steps[1], logoUrl: "/public/schools/t1/logo?v=1" } } }) });
     await field(/^School name/);
     await user.upload(screen.getByLabelText("Choose a logo"), new File(["x"], "logo.png", { type: "image/png" }));
     expect(await screen.findByRole("img", { name: "School logo" })).toBeInTheDocument();

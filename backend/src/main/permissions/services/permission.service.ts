@@ -17,6 +17,7 @@ import {
   PROFILE_OF_ROLE,
   SUBSCRIPTION_KEY,
   isNamedRoleKey,
+  isSchoolKeyOfTeacher,
   kindOfProfile,
   namedRoleKey,
   permissionsFor,
@@ -70,7 +71,8 @@ const TAKEN_NAMES: ReadonlySet<string> = new Set(
 /** Adds what a permission needs ("Add students" needs "See students"), keeps each once, in the order of the catalogue. */
 export function withImplied(keys: readonly string[]): string[] {
   const wanted = new Set(keys);
-  for (const key of keys) {
+  // A key added here is visited too, so what it needs comes with it (approving the promotion list needs preparing it, which needs students).
+  for (const key of wanted) {
     const needed = IMPLIES[key];
     if (needed) wanted.add(needed);
   }
@@ -282,7 +284,9 @@ export class PermissionService {
         record ? PermissionService.staffKeys(tenantId, record) : Promise.resolve([]),
       ]);
       const granted = new Set([...teacher, ...classTeacher, ...posts.keys, ...staff]);
-      return { permissions: PERMISSION_KEYS.filter((k) => granted.has(k)), schoolPermissions: staff, ...(posts.any ? { holdsClass: true } : {}) };
+      // The whole school's pages: what their staff role gives, and what the school ticked on the Teacher list beyond a teacher's own work.
+      const wide = new Set([...staff, ...teacher.filter(isSchoolKeyOfTeacher)]);
+      return { permissions: PERMISSION_KEYS.filter((k) => granted.has(k)), schoolPermissions: PERMISSION_KEYS.filter((k) => wide.has(k)), ...(posts.any ? { holdsClass: true } : {}) };
     }
     let permissions: string[];
     if (user.role === "staff") {

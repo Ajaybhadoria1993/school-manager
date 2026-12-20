@@ -32,8 +32,8 @@ type TextKey = Exclude<StaffFormKey, "gender" | "role" | "state" | "dateOfBirth"
  * makes, gender, mobile, the email and, when a person is added, **Give login access** (2026-11-26: ticked, the email is needed and becomes
  * their login, with an invitation to choose a password; the school makes no username or password)), the address, the role (the role, the
  * name of a role of the school's own for Other, whether they also teach and what, the designation, the employee code and the joining date).
- * `editing`: no login access box (the Staff list gives it). `teachingLocked`: the person already teaches here, so *Also a teacher* stays on
- * (they stop as a teacher on the Teacher page). `lockedEmail`: their login's password is set, so the email box is off. A box says what is
+ * `editing`: no login access box (the Staff list gives it). `teachingLocked`: whoever looks is not the main
+ * admin, so *Also a teacher* stays as it is. `lockedEmail`: their login's password is set, so the email box is off. A box says what is
  * wrong under it once `errors` has a message for it; nothing is sent from here.
  */
 export function StaffForm({

@@ -427,13 +427,13 @@ describe("guardians and brothers and sisters", () => {
     expect(second.status).toBe(201);
     expect(second.body.data.guardians[0]).toMatchObject({ id: guardianId, name: "Ravi Verma" });
     expect(second.body.data.siblings).toEqual([
-      { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A", sectionCount: 2 },
+      { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A", sectionCount: 2, familyRelation: null },
     ]);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
     const firstAgain = (await get(s.token, `/${first.id}`)).body.data;
     expect(firstAgain.siblings).toEqual([
-      { id: second.body.data.id, name: "Kabir Verma", admissionNumber: "ADM-2026-0002", className: "Class 1", sectionName: null, sectionCount: 0 },
+      { id: second.body.data.id, name: "Kabir Verma", admissionNumber: "ADM-2026-0002", className: "Class 1", sectionName: null, sectionCount: 0, familyRelation: null },
     ]);
     const lookup = (await post(s.token, "/guardians/lookup", { mobile: "9876543210" })).body.data.guardian;
     expect(lookup.children.map((c: { name: string }) => c.name)).toEqual(["Asha Verma", "Kabir Verma"]);

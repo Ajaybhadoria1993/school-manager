@@ -18,7 +18,7 @@ import { TeacherDaysDialog, type DaysOf } from "../attendance/TeacherDaysDialog"
  * A teacher's own attendance, on their home (2026-11-06), and a staff member's on theirs (`who="staff"`, 2026-11-22). Nobody takes it: they mark
  * themselves present, here, and the time is kept for the school. The card says what today is for them (not marked yet, present with the time,
  * late and by how much, a holiday, a day off, absent because school ended) and, while it is open, has one button. Every mark ends in a window that
- * says what happened. A login that is not a staff member's (a staff member who also teaches is on the teachers' side) shows no card.
+ * says what happened. A login that is not a staff member's (one who also teaches signs in as a teacher and uses that card) shows no card.
  */
 export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
   const teacherDay = useGetMyAttendanceQuery(undefined, { skip: who !== "teacher" });

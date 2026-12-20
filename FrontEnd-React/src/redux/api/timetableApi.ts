@@ -20,6 +20,7 @@ import type { TeacherMedium,
   MyWeek,
   TeacherTimings,
   ImportSheet,
+  LessonTeacherInput,
   OverviewQuery,
   PublishedUnits,
   QuickAddSubjectsResult,
@@ -375,6 +376,11 @@ export const timetableApi = createApi({
         }
       },
     }),
+    /** One period of one lesson for another teacher, from the clash list of the timings page. */
+    changeLessonTeacher: build.mutation<ApiResponse<GridView>, LessonTeacherInput>({
+      query: (body) => ({ url: "/timetable/lesson-teacher", method: "PUT", body }),
+      invalidatesTags: ["Overview", "TeacherWeek", "Teacher", "Grid"],
+    }),
     /** A week (2 to 4) goes back to following Week 1: its own timetable is taken away. */
     resetGridWeek: build.mutation<ApiResponse<GridView>, GridRef & { week: number }>({
       query: (unit) => ({ url: "/timetable/grid/week", method: "DELETE", params: { classId: unit.classId, sectionId: sectionOf(unit), week: unit.week } }),
@@ -522,6 +528,7 @@ export const {
   useSaveTeacherTimingMutation,
   useRemoveTeacherTimingMutation,
   useSaveGridMutation,
+  useChangeLessonTeacherMutation,
   useSaveOneDayMutation,
   useRemoveOneDayMutation,
   useResetGridWeekMutation,

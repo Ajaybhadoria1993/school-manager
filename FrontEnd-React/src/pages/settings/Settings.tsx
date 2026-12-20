@@ -1,15 +1,18 @@
+import { Link, useSearchParams } from "react-router";
+import { Building2, Check, FileSpreadsheet, MailOpen, Moon, Palette, Pencil, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { FeatureGate } from "../../features/FeatureGate";
-import { useSearchParams } from "react-router";
-import { Building2, Check, MailOpen, Moon, Palette, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
 import { LetterTemplatesTab } from "../../components/settings/LetterTemplatesTab";
 import { PersonalDetailsTab } from "../../components/settings/PersonalDetailsTab";
 import { SchoolDetailsTab } from "../../components/settings/SchoolDetailsTab";
+import { SchoolOverview } from "../../components/settings/SchoolOverview";
+import { MarksheetTab } from "../../components/settings/marksheet/MarksheetTab";
 import { WhatsAppSettingCard } from "../../components/settings/WhatsAppSettingCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { PageBackNav } from "../../components/ui/PageBackNav";
 import { ACCENT_PRESETS, useAppTheme } from "../../theme/AppThemeProvider";
 import { THEMES } from "../../theme/themes";
 import { cn } from "../../utils/helpers";
@@ -18,61 +21,117 @@ import { canOnSchool } from "../../utils/permissions";
 const choice =
   "flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
-type Tab = "school" | "personal" | "letters" | "appearance";
+type SectionId = "personal" | "appearance" | "school" | "letters" | "marksheet";
+interface Section {
+  id: SectionId;
+  label: string;
+  icon: LucideIcon;
+}
 
 /**
- * Settings: **School details** (the school's administrator: the logo and the school's details), **Personal details** (everyone who works at
- * the school: their photo and details, docs/profiles.md), **Letter templates** (who may change letters, docs/letters.md) and **Appearance** (this
- * device's look). The tab is kept in the address.
+ * Settings (opened from the account menu at the top): the sections are listed at the left under their headings and the chosen one is beside
+ * them (2026-12-20). **Personal details** (everyone who works at the school, docs/profiles.md), **Appearance** (this device's look), **School
+ * details** (the admin, and whoever was given *school.settings*: the school as saved, and *Edit Profile* for its form, branches and WhatsApp
+ * messages) **Letter templates** (who may change letters, docs/letters.md) and **Marksheet template** (who may manage documents). The section is kept in the address. A new setting is one more
+ * row in `groups` and its content below.
  */
 export default function SettingsPage() {
   const { user } = useAuth();
   const role = user?.role;
   const [params, setParams] = useSearchParams();
-  const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
-    ...(role === "school_admin" ? [{ id: "school" as const, label: "School details", icon: Building2 }] : []),
-    ...(role && PROFILE_ROLES.includes(role) ? [{ id: "personal" as const, label: "Personal details", icon: UserRound }] : []),
-    ...(role !== "super_admin" && canOnSchool(user, "letters.manage") ? [{ id: "letters" as const, label: "Letter templates", icon: MailOpen }] : []),
-    { id: "appearance", label: "Appearance", icon: Palette },
-  ];
-  const tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
+  const ofSchool = (key: string) => role !== "super_admin" && canOnSchool(user, key);
+  const groups: { label: string; items: Section[] }[] = [
+    {
+      label: "Your account",
+      items: [
+        ...(role && PROFILE_ROLES.includes(role) ? [{ id: "personal" as const, label: "Personal details", icon: UserRound }] : []),
+        { id: "appearance" as const, label: "Appearance", icon: Palette },
+      ],
+    },
+    {
+      label: "School",
+      items: [
+        ...(ofSchool("school.settings") ? [{ id: "school" as const, label: "School details", icon: Building2 }] : []),
+        ...(ofSchool("letters.manage") ? [{ id: "letters" as const, label: "Letter templates", icon: MailOpen }] : []),
+        ...(ofSchool("documents.manage") ? [{ id: "marksheet" as const, label: "Marksheet template", icon: FileSpreadsheet }] : []),
+      ],
+    },
+  ].filter((group) => group.items.length > 0);
+  const sections = groups.flatMap((group) => group.items);
+  const section = sections.find((item) => item.id === params.get("tab")) ?? sections[0];
+  const editing = section.id === "school" && params.get("edit") === "1";
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
-      <StudentFormHeader title="Settings" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+    <div className="space-y-5">
+      {/* The marksheet needs the height: the bar at the top already says Settings, so only the way back is drawn, above the list. */}
+      {section.id !== "marksheet" && <StudentFormHeader title="Settings" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[15rem_minmax(0,1fr)]">
-        <Card className="p-3">
-          <nav aria-label="Settings sections" className="flex flex-wrap gap-1 xl:flex-col">
-            {tabs.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={tab === id ? "page" : undefined}
-                onClick={() => setParams({ tab: id }, { replace: true })}
-                className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
-                  tab === id ? "bg-primary-soft text-primary-deep" : "text-foreground-muted hover:bg-surface-muted hover:text-foreground"
-                )}
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </button>
+      <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        {/* On a small screen the list is a strip above, scrolled sideways. */}
+        <aside className={cn("min-w-0 rounded-2xl border border-border bg-surface p-2 shadow-card", section.id !== "marksheet" && "lg:sticky lg:top-24")}>
+          {section.id === "marksheet" && <PageBackNav className="px-1 pb-2 pt-1" crumbs={[{ label: "Dashboard", to: "/dashboard" }, { label: "Settings" }]} />}
+          <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+            {groups.map((group, index) => (
+              <div key={group.label} className={cn("flex gap-1 lg:flex-col", index > 0 && "lg:mt-1 lg:border-t lg:border-border lg:pt-1")}>
+                <p className="hidden px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-foreground-muted lg:block">{group.label}</p>
+                {group.items.map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={section.id === id ? "page" : undefined}
+                    onClick={() => setParams({ tab: id }, { replace: true })}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
+                      section.id === id ? "border-primary/30 bg-primary-soft text-primary" : "border-transparent text-foreground hover:bg-surface-muted"
+                    )}
+                  >
+                    <Icon className={cn("size-4 shrink-0", section.id !== id && "text-foreground-muted")} aria-hidden />
+                    {label}
+                  </button>
+                ))}
+              </div>
             ))}
           </nav>
-        </Card>
+        </aside>
 
-        {tab === "school" && (
-          <div className="min-w-0 space-y-5">
-            <SchoolDetailsTab />
-            <FeatureGate feature="whatsapp" className="block">
-              <WhatsAppSettingCard />
-            </FeatureGate>
+        <section aria-labelledby="settings-section" className="min-w-0 space-y-5">
+          {/* The marksheet fills the screen: its heading is read, not drawn. */}
+          {section.id === "marksheet" && <h2 id="settings-section" className="sr-only">{section.label}</h2>}
+          {section.id !== "marksheet" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 shadow-card sm:px-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <section.icon className="size-5" aria-hidden />
+              </span>
+              <h2 id="settings-section" className="text-section-heading">{section.label}</h2>
+            </div>
+            {section.id === "school" && !editing && (
+              <Link to="?tab=school&edit=1" className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+                <Pencil className="size-4" aria-hidden />
+                Edit Profile
+              </Link>
+            )}
           </div>
-        )}
-        {tab === "personal" && <PersonalDetailsTab />}
-        {tab === "letters" && <LetterTemplatesTab />}
-        {tab === "appearance" && <Appearance />}
+          )}
+
+          {section.id === "personal" && <PersonalDetailsTab />}
+          {section.id === "appearance" && <Appearance />}
+          {section.id === "school" && !editing && <SchoolOverview />}
+          {editing && (
+            <>
+              <SchoolDetailsTab />
+              <FeatureGate feature="whatsapp" className="block">
+                <WhatsAppSettingCard />
+              </FeatureGate>
+            </>
+          )}
+          {section.id === "letters" && <LetterTemplatesTab />}
+          {section.id === "marksheet" && (
+            <FeatureGate feature="documents" className="block">
+              <MarksheetTab />
+            </FeatureGate>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -84,16 +143,6 @@ function Appearance() {
 
   return (
         <Card className="overflow-hidden p-0">
-          <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:px-6">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-              <Palette className="size-5" aria-hidden />
-            </span>
-            <div>
-              <h2 className="text-section-heading">Appearance</h2>
-              <p className="text-sm text-foreground-muted">Choose a color and display mode that feel right to you.</p>
-            </div>
-          </div>
-
           <div className="space-y-7 p-5 sm:p-6">
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">Theme</legend>

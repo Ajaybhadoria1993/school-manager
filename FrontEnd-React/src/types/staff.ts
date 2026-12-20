@@ -78,6 +78,12 @@ export interface Teacher {
   /** 1 = Monday ... 7 = Sunday. */
   offDays: number[];
   isActive: boolean;
+  /** Also on the Staff list (the answer for one teacher says): switched off and on by that list's rule. */
+  onStaff?: boolean;
+  /** One of the people who run the school: the main admin alone switches them off or on. */
+  runsSchool?: boolean;
+  /** A staff member who was stopped from teaching: not "left", and brought back from the Staff page alone. */
+  stoppedTeaching?: boolean;
   load: { sections: number; periodsAllotted: number };
   gender: TeacherGender | null;
   /** "1988-07-14". */
@@ -294,6 +300,8 @@ export interface StaffMember {
   employeeCode: string | null;
   joiningDate: string | null;
   status: StaffMemberStatus;
+  /** Their number when more than one holds their post ("Director 2 of 3"). */
+  postNumber?: { n: number; of: number } | null;
   /** What a Chairman, Director, Principal or Vice principal may do, as chosen; null when nobody chose (and for everyone else). */
   access?: StaffAccess | null;
   /** Their login (the email, Pending until the invitation is opened); null: no login. */
@@ -310,7 +318,10 @@ export type StaffAccess = ({ full: true } | { full: false; permissions: string[]
 
 /** `GET /staff/members/leader-options`: what the person signed in may add of the people who run the school, and the boxes they may give. */
 export interface LeaderOptions {
-  roles: { key: string; label: string }[];
+  /** `above`: a post above the main admin's own (the form asks before adding one). */
+  roles: { key: string; label: string; above?: boolean }[];
+  /** The main admin's own post; null for anyone else. */
+  adminPost?: string | null;
   groups: { key: string; label: string; items: { key: string; label: string }[] }[];
   /** They may give full access (they have it themselves). */
   full: boolean;

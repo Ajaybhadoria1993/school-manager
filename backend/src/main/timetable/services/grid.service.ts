@@ -8,7 +8,7 @@ import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { DAY_NAMES, type SlotKind, type TimetableStyle } from "../constants";
 import { BASE_WEEK, Timetable } from "../models/Timetable";
 import { TIMETABLE_WEEKS } from "../constants";
-import type { SaveGridInput } from "../schemas/timetable.schemas";
+import type { SaveGridInput, LessonTeacherInput } from "../schemas/timetable.schemas";
 import { minutesToClock, overlaps } from "../time";
 import { analyse, type AllotmentInfo, type CellIn, type Issue } from "./checker";
 import { resolveSchedule, type Slot } from "./scheduleRules";
@@ -273,6 +273,39 @@ export class GridService {
     await applySubjectPlans(tenantId, unit, week, plans);
     await adoptMainTeachers(tenantId, unit);
     return GridService.reload(tenantId, unit, week);
+  }
+
+  /**
+   * One period of one lesson is given to another teacher (2026-12-19: the clash list of the School timings page), in the week whose own
+   * timetable holds it. It is a save of the class's week like any other, for this period only: the subject's main teacher stays, and who
+   * writes its exam chapters stays as it was.
+   */
+  static async changeLessonTeacher(tenantId: string, userId: string, input: LessonTeacherInput): Promise<GridView> {
+    const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
+    const world = await loadWorld(tenantId, unit.yearId, { week: input.week });
+    const key = unitKey(unit.classId, unit.sectionId);
+    const table = world.timetables.get(key);
+    // A week with no timetable of its own follows Week 1: there is nothing of its own to change.
+    const cells = input.week === 1 || table?.ownWeeks?.includes(input.week) ? (table?.cells ?? []) : [];
+    const here = (c: CellIn) => c.day === input.day && c.period === input.period;
+    const lesson = cells.find(here)?.lessons.find((l) => l.subjectId === input.subjectId);
+    if (!lesson) throw ApiError.conflict("That lesson is not in this timetable any more.", "LESSON_GONE");
+    const previous = lesson.teacherId ?? world.allotments.get(key)?.get(input.subjectId)?.teacherId ?? null;
+    const writes = await Allotment.exists({
+      tenantId: new Types.ObjectId(tenantId),
+      academicYearId: unit.yearId,
+      classId: new Types.ObjectId(unit.classId),
+      sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null,
+      subjectId: new Types.ObjectId(input.subjectId),
+      chapterWriterIds: new Types.ObjectId(input.teacherId),
+    });
+    return GridService.save(tenantId, userId, {
+      classId: input.classId,
+      sectionId: input.sectionId,
+      week: input.week,
+      cells: cells.map((c) => (here(c) ? { ...c, lessons: c.lessons.map((l) => (l.subjectId === input.subjectId ? { ...l, teacherId: input.teacherId } : l)) } : c)),
+      changes: previous && previous !== input.teacherId ? [{ subjectId: input.subjectId, teacherId: input.teacherId, previousTeacherId: previous, scope: "period", topics: !!writes }] : [],
+    });
   }
 
   /**

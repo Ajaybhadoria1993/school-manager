@@ -13,8 +13,11 @@ export function AskDialog({
   confirmLabel,
   onConfirm,
   onClose,
+  disabled = false,
   children,
 }: {
+  /** Something asked in the body is not chosen yet. */
+  disabled?: boolean;
   title: string;
   icon: LucideIcon;
   confirmLabel: string;
@@ -34,6 +37,7 @@ export function AskDialog({
           </Button>
           <Button
             variant="primary"
+            isDisabled={disabled}
             onPress={() => {
               onClose();
               onConfirm();

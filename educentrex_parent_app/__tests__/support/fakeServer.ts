@@ -72,6 +72,17 @@ const paper = {
 
 const ANSWERS: Record<string, unknown> = {
   '/auth/me': { user: session.user, tenant: session.tenant },
+  '/parent/schools': [
+    {
+      tenantId: 's1',
+      name: 'Sunrise Public School',
+      branch: null,
+      medium: null,
+      address: 'MG Road',
+      children: ['Asha Verma'],
+      current: true,
+    },
+  ],
   '/notifications/devices': { registered: true },
   '/notifications/devices/remove': { removed: true },
   '/notifications': {

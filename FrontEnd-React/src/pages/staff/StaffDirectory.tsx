@@ -14,6 +14,7 @@ import { AppModal } from "../../components/ui/AppModal";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { useAuth } from "../../hooks/useAuth";
+import { canOnSchool } from "../../utils/permissions";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -69,7 +70,8 @@ export default function StaffDirectoryPage() {
   const res = useGetStaffMembersQuery(query);
   const [giveLogin] = useGiveStaffLoginMutation();
   const [resetLogin] = useResetStaffLoginMutation();
-  const isAdmin = useAuth().user?.role === "school_admin";
+  const { user } = useAuth();
+  const mayReset = canOnSchool(user, "logins.reset");
   const navigate = useNavigate();
   const [loginOf, setLoginOf] = useState<StaffMember | null>(null);
   const [resetOf, setResetOf] = useState<StaffMember | null>(null);
@@ -188,7 +190,7 @@ export default function StaffDirectoryPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone="primary">{staffRoleLabel(m.role, m.roleOther)}</Badge>
+                      <Badge tone="primary">{m.postNumber ? `${staffRoleLabel(m.role, m.roleOther)} ${m.postNumber.n} of ${m.postNumber.of}` : staffRoleLabel(m.role, m.roleOther)}</Badge>
                       {m.alsoTeacher && <Badge tone="success">Teaches</Badge>}
                     </div>
                     {m.designation && <span className="mt-0.5 block text-xs text-foreground-muted">{m.designation}</span>}
@@ -223,13 +225,13 @@ export default function StaffDirectoryPage() {
                           {LOGIN_ACTION_LABELS[loginActionOf(m.login)]}
                         </Button>
                       )}
-                      {isAdmin && m.status !== "inactive" && canResetLogin(m.login) && (
-                        <Button variant="outline" size="sm" aria-label={`${LOGIN_ACTION_LABELS.restart}: ${m.name}`} onClick={() => setResetOf(m)}>
-                          <RefreshCw className="size-4" aria-hidden />
-                          {LOGIN_ACTION_LABELS.restart}
-                        </Button>
-                      )}
                     </div>
+                    {mayReset && !readOnly && m.status !== "inactive" && canResetLogin(m.login) && (
+                      <Button variant="outline" size="sm" aria-label={`${LOGIN_ACTION_LABELS.restart}: ${m.name}`} onClick={() => setResetOf(m)}>
+                        <RefreshCw className="size-4" aria-hidden />
+                        {LOGIN_ACTION_LABELS.restart}
+                      </Button>
+                    )}
                     </div>
                   </td>
                 </tr>

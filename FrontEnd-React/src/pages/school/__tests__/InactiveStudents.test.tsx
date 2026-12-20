@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -130,6 +130,31 @@ describe("the inactive students", () => {
     await user.click(screen.getByRole("button", { name: "Make selected active" }));
     await waitFor(() => expect(posts(calls, "/students/reactivate")).toHaveLength(1));
     expect(posts(calls, "/students/reactivate")[0].body).toEqual({ ids: ["s1", "s2"] });
+  });
+
+  it("a parent's number another student has: asked if they are related; No takes another number", async () => {
+    let tries = 0;
+    const message = "Ravi Verma's number is also on Kabir Rao. If Asha Verma is not related, enter another number for the parent login";
+    const calls = school([ASHA], {
+      "POST /students/reactivate": () =>
+        ++tries === 1
+          ? new Response(
+              JSON.stringify({ success: false, message, code: "RELATION_NEEDED", details: [{ path: "s1", message, studentId: "s1", name: "Asha Verma", parent: "Ravi Verma", others: ["Kabir Rao"] }] }),
+              { status: 409, headers: { "Content-Type": "application/json" } }
+            )
+          : { reactivated: 1, skipped: 0, rollNumbersLost: 0 },
+    });
+    const { user } = openPage();
+    await user.click(await screen.findByRole("button", { name: "Make Asha Verma active" }));
+    const ask = await screen.findByRole("dialog", { name: "Are the children related?" });
+    expect(ask).toHaveTextContent("Is Asha Verma related to Kabir Rao?");
+    expect(within(ask).getByRole("button", { name: "Make active" })).toBeDisabled();
+    await user.click(within(ask).getByRole("radio", { name: "No" }));
+    expect(ask).toHaveTextContent("a number of their own for the parent login");
+    await user.type(within(ask).getByRole("textbox"), "9811122233");
+    await user.click(within(ask).getByRole("button", { name: "Make active" }));
+    await waitFor(() => expect(posts(calls, "/students/reactivate")).toHaveLength(2));
+    expect(posts(calls, "/students/reactivate")[1].body).toEqual({ ids: ["s1"], relations: [{ studentId: "s1", mobile: "9811122233" }] });
   });
 
   it("says when a student came back without their roll number", async () => {

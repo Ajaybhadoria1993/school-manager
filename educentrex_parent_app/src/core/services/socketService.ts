@@ -3,7 +3,10 @@
  * the current access token; the server only pushes.
  */
 import { io, type Socket } from 'socket.io-client';
-import { refreshSession } from '@/core/network/apiClient';
+import {
+  refreshSession,
+  type SessionEndReason,
+} from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import { requestContext } from '@/core/network/requestContext';
 import { tokenStorage } from '@/core/session/tokenStorage';
@@ -11,9 +14,15 @@ import { tokenStorage } from '@/core/session/tokenStorage';
 export interface LiveHandlers {
   /** A notification came, or the line is back after a break: read again what is on screen. */
   onNews: () => void;
-  /** This sign-in was switched off or reset by the school. */
-  onSessionEnded: () => void;
+  /** This sign-in was switched off or reset, or the school was suspended. */
+  onSessionEnded: (reason: SessionEndReason) => void;
 }
+
+/** What the server says it signed this person out for, as the sign-in page says it. */
+const ENDED: Record<string, SessionEndReason> = {
+  suspended: 'school',
+  disabled: 'disabled',
+};
 
 let socket: Socket | null = null;
 
@@ -42,7 +51,9 @@ export function connectLive(handlers: LiveHandlers): void {
     connectedBefore = true;
   });
   line.on('notification', handlers.onNews);
-  line.on('session:ended', handlers.onSessionEnded);
+  line.on('session:ended', (p?: { reason?: string }) =>
+    handlers.onSessionEnded(ENDED[p?.reason ?? ''] ?? 'expired'),
+  );
   line.on('connect_error', (err: Error) => {
     const stale =
       err.message === 'TOKEN_INVALID' || err.message === 'TOKEN_MISSING';

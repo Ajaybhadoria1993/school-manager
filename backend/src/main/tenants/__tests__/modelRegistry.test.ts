@@ -31,6 +31,8 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  GradeScale: "what a teacher counts each grade as; theirs from one session to the next",
+  RoleChangeRequest: "the main admin's post is not of one session",
   LoginDay: "who signed in and for how long goes by dates, and old days drop off by themselves",
   ChangeLog: "who changed what and when (the History panel) is a lasting trail of the school; it must outlive every session",
   SchoolSubscription: "how long the school is covered for the software; billing runs by calendar months, not school years",
@@ -69,6 +71,9 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   TripHandover: "a driver's ride passed to another driver for one calendar day, dropped on its own after three months; it belongs to the date, not to a session",
   SpeedDay: "how fast a vehicle went on a calendar day, dropped on its own after three months; it belongs to the date, not to a session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
+  MarksheetTemplate: "a marksheet's format is how the school prints it, the same every session; the marks on it are a session's ExamMarks",
+  MarksheetLetterhead: "the header and footer of the school's marksheets are the same every session until the school changes them",
+  MarksheetLogo: "the second logo on the school's marksheets (its board's), the same every session until the school changes it",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",
   StudentPhoto: "a child's photo is the child's, not a session's: it is the same on every card until the school changes it",

@@ -35,6 +35,11 @@ export interface DaySetup {
   start: string;
   periodMinutes: number;
   periods: number;
+  /**
+   * Periods with a time of their own (2026-12-19, owner: fully custom timing): minutes by period number (1 is the first). A period not named
+   * here lasts `periodMinutes`; missing when none has its own.
+   */
+  periodLengths?: Record<number, number>;
   /** An assembly or prayer before the first period; 0 for none. */
   assemblyMinutes: number;
   /**
@@ -87,6 +92,9 @@ export function formatMinutes(total: number): string {
 
 const row = (kind: Slot["kind"], label: string, start: number, end: number): Slot => ({ kind, label, start: minutesToClock(start), end: minutesToClock(end) });
 
+/** A row without the length it was cut from: it is as long as its times say. */
+export const wholeRow = ({ kind, label, start, end }: Slot): Slot => ({ kind, label, start, end });
+
 /** A break at its own time (the lunch, the short break): the periods fit round it. */
 interface Fixed {
   kind: "lunch" | "break";
@@ -105,9 +113,9 @@ function fixedBreak(kind: Fixed["kind"], label: string, what: string, from: stri
 }
 
 /**
- * A period that a break (the lunch, the short break) would cut short: it starts inside the period. Every period is the same length (user,
- * 2026-11-22: "sab period ek hi time par rahega"), so the timings pages refuse such a day and offer to move the break to where that period ends
- * (`moveTo`, the break keeping its length).
+ * A period that a break (the lunch, the short break) cuts short: it starts inside the period. Allowed (2026-12-19, owner: fully custom
+ * timing; it used to be refused): the pages say it and offer to move the break to where that period would end (`moveTo`, the break keeping
+ * its length).
  */
 export interface BreakClash {
   kind: "lunch" | "break";
@@ -128,9 +136,9 @@ export interface BreakClash {
 }
 
 /**
- * The rows of a day from the head's numbers: periods of the same length one after another, an assembly first, and the lunch and the short
+ * The rows of a day from the head's numbers: periods one after another (each of `periodMinutes`, or its own length), an assembly first, and the lunch and the short
  * break each at their own time (the periods fit round them, in the order of their times). A period that would run into a break is cut to
- * end where it starts (and said in `clashes`: the timings pages do not save such a day, 2026-11-22); a gap too small for a period before it is
+ * end where it starts (and said in `clashes`); a gap too small for a period before it is
  * a short break. Every such decision is said in `notes`; the rows can be changed after, one by one.
  */
 export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; clashes: BreakClash[] } {
@@ -164,24 +172,25 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
       pending.shift();
       continue;
     }
-    const end = cursor + setup.periodMinutes;
+    const length = setup.periodLengths?.[periodNo + 1] ?? setup.periodMinutes;
+    const end = cursor + length;
     if (next && end > next.start) {
       const gap = next.start - cursor;
       if (gap >= MIN_PERIOD_MINUTES) {
         periodNo += 1;
-        slots.push(row("period", "", cursor, next.start));
+        slots.push({ ...row("period", "", cursor, next.start), fullMinutes: length });
         notes.push(`Period ${periodNo} is cut to ${gap} minutes so that ${next.what} starts at ${clock12(minutesToClock(next.start))}.`);
-        const length = next.end - next.start;
+        const breakMinutes = next.end - next.start;
         clashes.push({
           kind: next.kind,
           what: next.what,
           period: periodNo,
           periodStart: minutesToClock(cursor),
           periodEnd: minutesToClock(Math.min(end, 1439)),
-          periodMinutes: setup.periodMinutes,
+          periodMinutes: length,
           breakStart: minutesToClock(next.start),
-          moveTo: { start: minutesToClock(Math.min(end, 1439)), end: minutesToClock(Math.min(end + length, 1439)) },
-          earlier: periodNo > 1 ? { start: minutesToClock(cursor), end: minutesToClock(Math.min(cursor + length, 1439)) } : null,
+          moveTo: { start: minutesToClock(Math.min(end, 1439)), end: minutesToClock(Math.min(end + breakMinutes, 1439)) },
+          earlier: periodNo > 1 ? { start: minutesToClock(cursor), end: minutesToClock(Math.min(cursor + breakMinutes, 1439)) } : null,
         });
       } else if (gap > 0) {
         slots.push(row("break", "Short break", cursor, next.start));
@@ -195,6 +204,9 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
     cursor = end;
   }
 
+  // A period cut by a break that then has no row (it was the last period) is as long as it is: nothing would cut it when read back.
+  const last = slots[slots.length - 1];
+  if (last?.fullMinutes) slots[slots.length - 1] = wholeRow(last);
   for (const left of pending) {
     const noun = left.what.startsWith("the ") ? left.what : `the ${left.what}`;
     notes.push(`${noun[0].toUpperCase()}${noun.slice(1)} (${clock12(minutesToClock(left.start))} to ${clock12(minutesToClock(left.end))}) comes after the last period, so no ${left.label.toLowerCase()} row was added.`);
@@ -208,18 +220,10 @@ export const breakClash = (setup: DaySetup): BreakClash | null => generateDay(se
 /** The clash the screen says (with its way out): only once the break times themselves are right (an overlap or a missing time is said first). */
 export const visibleClash = (setup: DaySetup): BreakClash | null => (setupProblems(setup).length === 0 ? breakClash(setup) : null);
 
-/** Minutes between two times of day ("10:05", "10:30" is 25). */
-const minutesBetween = (from: string, to: string) => Math.abs((clockToMinutes(to) ?? 0) - (clockToMinutes(from) ?? 0));
-
-/**
- * "Lunch starts at 10:30 AM, in the middle of Period 3 (10:05 AM to 10:45 AM). Move it 25 min earlier (to 10:05 AM) or 15 min later (to 10:45 AM) so that every
- * period is 40 min." (2026-11-22: how many minutes each way, so the periods and the lunch line up.)
- */
+/** "Period 3 is 25 min because lunch starts at 10:15 AM." */
 export function clashMessage(clash: BreakClash): string {
-  const name = clash.what === "lunch" ? "Lunch" : `${clash.what[0].toUpperCase()}${clash.what.slice(1)}`;
-  const later = `${minutesBetween(clash.breakStart, clash.moveTo.start)} min later (to ${clock12(clash.moveTo.start)})`;
-  const ways = clash.earlier ? `${minutesBetween(clash.earlier.start, clash.breakStart)} min earlier (to ${clock12(clash.earlier.start)}) or ${later}` : later;
-  return `${name} starts at ${clock12(clash.breakStart)}, in the middle of Period ${clash.period} (${clock12(clash.periodStart)} to ${clock12(clash.periodEnd)}). Move it ${ways} so that every period is ${formatMinutes(clash.periodMinutes)}.`;
+  const left = (clockToMinutes(clash.breakStart) ?? 0) - (clockToMinutes(clash.periodStart) ?? 0);
+  return `Period ${clash.period} is ${formatMinutes(left)} because ${clash.what} starts at ${clock12(clash.breakStart)}.`;
 }
 
 /** One pair of times (a lunch, a short break) moved together; both stay as they are when either would leave the day. */
@@ -237,6 +241,27 @@ export function shiftBreaks(setup: DaySetup, delta: number): DaySetup {
   return { ...setup, lunchStart, lunchEnd, breakStart, breakEnd };
 }
 
+/**
+ * One period given a time of its own (the usual length takes its own away). A lunch or short break after that period moves by the same minutes,
+ * so it stays after the same period; a period cut short by a break is measured as it is on the day, so the break ends up right after it.
+ */
+export function withPeriodLength(setup: DaySetup, period: number, minutes: number): DaySetup {
+  const slot = generateDay(setup).slots.filter((s) => s.kind === "period")[period - 1];
+  if (!slot) return setup;
+  const from = clockToMinutes(slot.start) ?? 0;
+  const to = clockToMinutes(slot.end) ?? 0;
+  const delta = minutes - (to - from);
+  const move = (a: string | null, b: string | null) => (a !== null && (clockToMinutes(a) ?? 0) >= to ? shiftPair(a, b, delta) : [a, b]);
+  const [lunchStart, lunchEnd] = move(setup.lunchStart, setup.lunchEnd);
+  const [breakStart, breakEnd] = move(setup.breakStart, setup.breakEnd);
+  const lengths = { ...setup.periodLengths };
+  if (minutes === setup.periodMinutes) delete lengths[period];
+  else lengths[period] = minutes;
+  const next: DaySetup = { ...setup, periodLengths: lengths, lunchStart, lunchEnd, breakStart, breakEnd };
+  if (Object.keys(lengths).length === 0) delete next.periodLengths;
+  return next;
+}
+
 /** A whole day moved by some minutes: the start, the lunch and the short break; the length of a period and how many stay. Null when any of it would leave the day. */
 export function shiftSetup(setup: DaySetup, delta: number): DaySetup | null {
   const start = shiftClock(setup.start, delta);
@@ -248,18 +273,6 @@ export function shiftSetup(setup: DaySetup, delta: number): DaySetup | null {
   return delta !== 0 && stuck ? null : moved;
 }
 
-/** The rows of a day moved by some minutes, kinds and names kept; null when any would leave the day. */
-export function shiftSlots(slots: readonly Slot[], delta: number): Slot[] | null {
-  const moved: Slot[] = [];
-  for (const slot of slots) {
-    const start = shiftClock(slot.start, delta);
-    const end = shiftClock(slot.end, delta);
-    if (start === null || end === null) return null;
-    moved.push({ ...slot, start, end });
-  }
-  return moved;
-}
-
 /**
  * The head's numbers behind a day's rows, to change them: the start, the usual length of a period (the most common one), the lunch, the time to
  * come in ("Arrival", the first row) and an assembly before the first period, and the short breaks. A new timing starts from the usual day.
@@ -269,10 +282,14 @@ export function setupFromSlots(slots: readonly Slot[]): DaySetup {
   const minutes = slots.map((s) => ({ ...s, from: clockToMinutes(s.start) ?? 0, to: clockToMinutes(s.end) ?? 0 }));
   const periods = minutes.filter((s) => s.kind === "period");
   const lengths = new Map<number, number>();
-  for (const p of periods) lengths.set(p.to - p.from, (lengths.get(p.to - p.from) ?? 0) + 1);
+  // A period cut short by a break counts as the length it is meant to have: it is cut again when the rows are made.
+  const lengthOf = (p: (typeof periods)[number]) => p.fullMinutes ?? p.to - p.from;
+  for (const p of periods) lengths.set(lengthOf(p), (lengths.get(lengthOf(p)) ?? 0) + 1);
   const usual = [...lengths].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? DEFAULT_SETUP.periodMinutes;
 
   const setup: DaySetup = { start: slots[0].start, periodMinutes: usual, periods: periods.length, assemblyMinutes: 0, lunchStart: null, lunchEnd: null, breakStart: null, breakEnd: null };
+  const own = periods.flatMap((p, i) => (lengthOf(p) !== usual ? [[i + 1, lengthOf(p)] as const] : []));
+  if (own.length > 0) setup.periodLengths = Object.fromEntries(own);
   let seen = 0;
   minutes.forEach((s, i) => {
     if (s.kind === "period") seen += 1;

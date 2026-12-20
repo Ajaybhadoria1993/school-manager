@@ -7,6 +7,7 @@ import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
+import { signInAs, signOut } from "../../../test/session";
 import { ENGLISH, MATHS } from "../../../test/timetableFixtures";
 import type { StaffMember } from "../../../types";
 import { ageText } from "../../../utils/students";
@@ -33,7 +34,8 @@ const ASHA: StaffMember = {
   login: { username: "asha.rao_41", email: null, isActive: true, pending: false },
 };
 
-function openPage(extra: Record<string, Handler> = {}) {
+function openPage(extra: Record<string, Handler> = {}, who: "school_admin" | "principal" | "receptionist" = "school_admin", permissions?: string[]) {
+  signInAs(who, permissions);
   const calls = fakeApi({
     "GET /staff/members/asha": () => ASHA,
     "PATCH /staff/members/asha": (body) => ({ ...ASHA, ...(body as object) }),
@@ -58,6 +60,7 @@ function openPage(extra: Record<string, Handler> = {}) {
 
 afterEach(() => {
   cleanup();
+  signOut();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
   vi.unstubAllGlobals();
 });
@@ -203,8 +206,17 @@ describe("Change staff: the role's name and teaching (2026-11-08)", () => {
     expect(writes(calls)[0].body).toMatchObject({ alsoTeacher: true, subjectIds: ["english"] });
   });
 
-  it("a person who teaches here already has the switch on and locked (they stop as a teacher on the Teacher page), with their subjects", async () => {
-    openPage({ ...subjects, "GET /staff/members/asha": () => ({ ...ASHA, alsoTeacher: true, isTeacher: true, subjectIds: ["maths"] }) });
+  const TEACHES = { ...ASHA, alsoTeacher: true, isTeacher: true, subjectIds: ["maths"] };
+
+  it("without the box for it, a person who does not teach cannot be made a teacher", async () => {
+    openPage(subjects, "receptionist", ["staff.view", "staff.edit"]);
+    const also = await screen.findByRole("switch", { name: "Also a teacher" });
+    expect(also).toHaveAttribute("aria-checked", "false");
+    expect(also).toBeDisabled();
+  });
+
+  it("without the box for it, a person who teaches here has the switch on and locked, with their subjects", async () => {
+    openPage({ ...subjects, "GET /staff/members/asha": () => TEACHES }, "receptionist", ["staff.view", "staff.edit"]);
     const also = await screen.findByRole("switch", { name: "Also a teacher" });
     expect(also).toHaveAttribute("aria-checked", "true");
     expect(also).toBeDisabled();
@@ -212,10 +224,49 @@ describe("Change staff: the role's name and teaching (2026-11-08)", () => {
     expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("whoever was given the box can switch teaching on", async () => {
+    openPage(subjects, "receptionist", ["staff.view", "staff.edit", "staff.teaching"]);
+    expect(await screen.findByRole("switch", { name: "Also a teacher" })).toBeEnabled();
+  });
+
+  it("the admin switches teaching off, after being asked what it does", async () => {
+    const { calls, user } = openPage({ ...subjects, "GET /staff/members/asha": () => TEACHES });
+    const also = await screen.findByRole("switch", { name: "Also a teacher" });
+    expect(also).toBeEnabled();
+    await user.click(also);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const ask = await screen.findByRole("dialog", { name: "Stop Asha Rao teaching?" });
+    expect(ask).toHaveTextContent("left without a teacher");
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(ask).getByRole("button", { name: "Stop teaching" }));
+    await screen.findByText("All staff");
+    expect(writes(calls)[0].body).toMatchObject({ alsoTeacher: false, subjectIds: [] });
+  });
+
   it("a person who is to teach but is not a teacher yet (no login yet) can still be switched off", async () => {
     openPage({ ...subjects, "GET /staff/members/asha": () => ({ ...ASHA, status: "invited", login: null, alsoTeacher: true, isTeacher: false }) });
     const also = await screen.findByRole("switch", { name: "Also a teacher" });
     expect(also).toBeEnabled();
+  });
+});
+
+describe("Change staff: who may make a person inactive (2026-12-20: a box the admin ticks)", () => {
+  const button = () => screen.queryByRole("button", { name: "Make Asha Rao inactive" });
+
+  it("is there for whoever was given the box, and for nobody else", async () => {
+    openPage({}, "receptionist", ["staff.view", "staff.edit", "staff.status"]);
+    expect(await screen.findByRole("button", { name: "Make Asha Rao inactive" })).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage({}, "receptionist", ["staff.view", "staff.edit"]);
+    await screen.findByRole("heading", { name: "Change staff" });
+    expect(button()).not.toBeInTheDocument();
+  });
+
+  it("stays the admin's alone for the people who run the school", async () => {
+    openPage({ "GET /staff/members/asha": () => ({ ...ASHA, role: "director", roleLabel: "Director" }) }, "principal");
+    await screen.findByRole("heading", { name: "Change staff" });
+    expect(button()).not.toBeInTheDocument();
   });
 });
 

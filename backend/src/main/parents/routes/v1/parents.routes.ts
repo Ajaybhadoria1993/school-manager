@@ -6,7 +6,7 @@ import { applyLeaveSchema, childAttendanceQuerySchema, childDiaryFileParamsSchem
 import { reportQuerySchema } from "../../../documents/schemas/documents.schemas";
 import { childExamsQuerySchema } from "../../../exams/schemas/exams.schemas";
 import { accountQuerySchema } from "../../../fees/schemas/fees.schemas";
-import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, listChildLeaves, listChildren } from "../../controllers/parents.controller";
+import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, listChildLeaves, listChildren, listSchools } from "../../controllers/parents.controller";
 
 /**
  * `/api/v1/parent`: what a signed-in parent reads and sends (their children, one child's record, its published timetable, its leave).
@@ -17,6 +17,8 @@ const router = Router();
 // Strict auth: the school must be approved.
 router.use(requireAuth, requireRole("parent"));
 
+// The schools this parent's number opens, to move between them (2026-12-20).
+router.get("/schools", listSchools);
 router.get("/children", listChildren);
 router.get("/children/:id", getChild);
 router.get("/children/:id/timetable", requirePermission("child.timetable"), getChildTimetable);

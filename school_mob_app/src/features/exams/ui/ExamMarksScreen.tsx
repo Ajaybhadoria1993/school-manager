@@ -10,7 +10,7 @@ import { colors, font, tones } from '@/core/theme/theme';
 import { clock12, stamp, weekdayDay } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
-import { SearchBox } from '@/shared/ui/filters';
+import { SearchBox, Segments } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Note } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
@@ -21,16 +21,22 @@ import { LockedActions } from '@/features/requests/ui/LockedActions';
 import { useChangeLock } from '@/features/requests/useChangeLock';
 import { examsApi } from '../api';
 import {
+  GRADE_NAMES,
   confirmWords,
+  isFilled,
+  linesProblem,
   nothingChanged,
   outOfLocked,
   markText,
   savedEntry,
+  sendOf,
   sheetProblem,
+  type Box,
   type Entry,
   type MarksStudent,
   type SheetRef,
 } from '../model';
+import { GradePicker, GradeRanges } from './GradeWindows';
 
 export function ExamMarksScreen({
   sheetRef,
@@ -60,10 +66,35 @@ export function ExamMarksScreen({
   const [rows, setRows] = useState<Record<string, Entry>>({});
   const [tried, setTried] = useState(false);
   const [search, setSearch] = useState('');
+  // Number or grade: how the boxes are filled now. A grade already given shows as the grade either way.
+  const [way, setWay] = useState<'number' | 'grade'>('number');
+  const [picking, setPicking] = useState<{ id: string; line: number | null } | null>(null);
+  const [ranges, setRanges] = useState(false);
 
+  const lines = sheet?.lines ?? [];
+  const scale = sheet?.scale ?? [];
   const savedOut = sheet?.maxMarks == null ? '' : String(sheet.maxMarks);
   const out = outText ?? savedOut;
-  const entryOf = (s: MarksStudent): Entry => rows[s.id] ?? savedEntry(s);
+  const entryOf = (s: MarksStudent): Entry => rows[s.id] ?? savedEntry(s, lines);
+  /** Writes one box: the child's only one, or the one of a line. */
+  const write = (s: MarksStudent, line: number | null, box: Box) =>
+    setRows(r => {
+      const now = r[s.id] ?? savedEntry(s, lines);
+      return {
+        ...r,
+        [s.id]:
+          line === null
+            ? { ...now, ...box, absent: false }
+            : { ...now, absent: false, parts: (now.parts ?? []).map((p, i) => (i === line ? box : p)) },
+      };
+    });
+  // The first time grade is chosen, what each grade is has to be said.
+  const choose = (next: 'number' | 'grade') => {
+    setWay(next);
+    if (next === 'grade' && scale.length === 0) {
+      setRanges(true);
+    }
+  };
   const students = sheet?.students ?? [];
   const editable = !!sheet && sheet.held && sheet.canWrite;
   const lock = useChangeLock(students.some(s => s.locked));
@@ -74,21 +105,18 @@ export function ExamMarksScreen({
   });
   const stateOf = (s: MarksStudent) => lock.stateOf(targetOf(s), !!s.locked);
   const outEditable = editable && !!sheet && !outOfLocked(sheet);
-  const problem = editable ? sheetProblem(out, students.map(entryOf)) : null;
+  const problem = !editable
+    ? null
+    : lines.length > 0
+    ? linesProblem(lines, students.map(entryOf))
+    : sheetProblem(out, students.map(entryOf));
 
   const save = useMutation({
     mutationFn: () =>
       examsApi.save(
         sheetRef,
         Number(out),
-        students.map(s => {
-          const e = entryOf(s);
-          return {
-            studentId: s.id,
-            marks: e.absent || e.marks === '' ? null : Number(e.marks),
-            absent: e.absent,
-          };
-        }),
+        students.map(s => sendOf(s, entryOf(s), lines)),
       ),
     onSuccess: saved => {
       void client.invalidateQueries({ queryKey: ['exams'] });
@@ -115,7 +143,7 @@ export function ExamMarksScreen({
       return;
     }
     // Nothing different from what is saved: say so, and do not use up the teacher's one change (2026-12-08).
-    if (sheet.entry && nothingChanged(students, rows, out, savedOut)) {
+    if (sheet.entry && nothingChanged(students, rows, out, savedOut, lines)) {
       showToast('Nothing changed in the marks.');
       return;
     }
@@ -137,10 +165,53 @@ export function ExamMarksScreen({
         .toLowerCase()
         .includes(word),
   );
-  const filled = students.filter(s => {
+  const filled = students.filter(s => isFilled(entryOf(s))).length;
+
+  /** One box of a child: a number to type, or the grade (chosen in its window). */
+  const boxOf = (s: MarksStudent, line: number | null, open: boolean) => {
     const e = entryOf(s);
-    return e.absent || e.marks !== '';
-  }).length;
+    const box: Box = line === null ? { marks: e.marks, grade: e.grade ?? null } : e.parts?.[line] ?? { marks: '', grade: null };
+    const max = line === null ? Number(out) : lines[line].max;
+    const gradeOnly = line !== null && lines[line].max === null;
+    const name = line === null ? s.name : `${s.name}, ${lines[line].name}`;
+    const asGrade = gradeOnly || way === 'grade';
+    if (asGrade) {
+      return (
+        <Pressable
+          onPress={() => setPicking({ id: s.id, line })}
+          disabled={!open || e.absent}
+          accessibilityRole="button"
+          accessibilityLabel={`Grade of ${name}`}
+          style={[styles.markBox, styles.gradeBox, (!open || e.absent) && styles.off]}
+        >
+          <AppText size={14} weight={700} color={box.grade ? colors.ink : colors.chevron}>
+            {e.absent ? 'Absent' : box.grade ?? (box.marks || 'Grade')}
+          </AppText>
+        </Pressable>
+      );
+    }
+    return (
+      <TextInput
+        value={e.absent ? '' : box.marks}
+        editable={open && !e.absent}
+        onChangeText={v => write(s, line, { marks: markText(v), grade: null })}
+        placeholder={e.absent ? 'Absent' : box.grade ?? '-'}
+        placeholderTextColor={box.grade ? colors.ink : colors.chevron}
+        keyboardType="decimal-pad"
+        accessibilityLabel={`Marks of ${name}`}
+        maxFontSizeMultiplier={1.3}
+        style={[
+          styles.markBox,
+          (!open || e.absent) && styles.off,
+          !e.absent && box.marks !== '' && !!max && Number(box.marks) > max && styles.wrong,
+        ]}
+      />
+    );
+  };
+  const picked = picking ? students.find(s => s.id === picking.id) : undefined;
+  const pickedEntry = picked ? entryOf(picked) : undefined;
+  const pickedLine = picking?.line ?? null;
+  const gradeOnlyPicked = pickedLine !== null && lines[pickedLine]?.max === null;
 
   return (
     <PageScreen
@@ -173,15 +244,25 @@ export function ExamMarksScreen({
               </AppText>
               <TextInput
                 value={out}
-                editable={outEditable}
+                editable={outEditable && lines.length === 0}
                 onChangeText={v => setOutText(v.replace(/\D/g, '').slice(0, 4))}
                 keyboardType="number-pad"
                 accessibilityLabel="Marks out of"
                 maxLength={4}
                 maxFontSizeMultiplier={1.3}
-                style={[styles.outBox, !outEditable && styles.off]}
+                style={[styles.outBox, (!outEditable || lines.length > 0) && styles.off]}
               />
             </View>
+            {editable && (
+              <Segments
+                items={[
+                  { key: 'number', label: 'Number' },
+                  { key: 'grade', label: 'Grade' },
+                ]}
+                value={way}
+                onChange={choose}
+              />
+            )}
             {sheet.entry && (
               <View style={styles.stamp}>
                 <AppText size={11.5} color={colors.muted}>
@@ -226,12 +307,6 @@ export function ExamMarksScreen({
               const e = entryOf(s);
               const state = stateOf(s);
               const open = editable && mayChangeNow(state);
-              const wrong =
-                editable &&
-                !e.absent &&
-                e.marks !== '' &&
-                Number(out) > 0 &&
-                Number(e.marks) > Number(out);
               return (
                 <View key={s.id} style={styles.childBox}>
                   <View style={styles.child}>
@@ -251,31 +326,17 @@ export function ExamMarksScreen({
                         {s.admissionNumber}
                       </AppText>
                     </View>
-                    <TextInput
-                      value={e.absent ? '' : e.marks}
-                      editable={open && !e.absent}
-                      onChangeText={v =>
-                        setRows(r => ({
-                          ...r,
-                          [s.id]: { marks: markText(v), absent: false },
-                        }))
-                      }
-                      placeholder={e.absent ? 'Absent' : '-'}
-                      placeholderTextColor={colors.chevron}
-                      keyboardType="decimal-pad"
-                      accessibilityLabel={`Marks of ${s.name}`}
-                      maxFontSizeMultiplier={1.3}
-                      style={[
-                        styles.markBox,
-                        (!open || e.absent) && styles.off,
-                        wrong && styles.wrong,
-                      ]}
-                    />
+                    {lines.length === 0 && boxOf(s, null, open)}
                     <Pressable
                       onPress={() =>
                         setRows(r => ({
                           ...r,
-                          [s.id]: { marks: '', absent: !e.absent },
+                          [s.id]: {
+                            marks: '',
+                            grade: null,
+                            absent: !e.absent,
+                            ...(lines.length > 0 ? { parts: lines.map(() => ({ marks: '', grade: null })) } : {}),
+                          },
                         }))
                       }
                       disabled={!open}
@@ -304,6 +365,18 @@ export function ExamMarksScreen({
                       </AppText>
                     </Pressable>
                   </View>
+                  {lines.length > 0 && (
+                    <View style={styles.lines}>
+                      {lines.map((line, i) => (
+                        <View key={line.name} style={styles.line}>
+                          <AppText size={11.5} weight={700} color={colors.muted}>
+                            {line.max === null ? line.name : `${line.name} (${line.max})`}
+                          </AppText>
+                          {boxOf(s, i, open)}
+                        </View>
+                      ))}
+                    </View>
+                  )}
                   {editable && (
                     <LockedActions
                       state={state}
@@ -332,6 +405,38 @@ export function ExamMarksScreen({
                 onPress={submit}
               />
             </>
+          )}
+          {picked && pickedEntry && (
+            <GradePicker
+              title={pickedLine === null ? picked.name : `${picked.name} · ${lines[pickedLine].name}`}
+              names={gradeOnlyPicked ? GRADE_NAMES : GRADE_NAMES.filter(n => scale.some(g => g.name === n))}
+              scale={gradeOnlyPicked ? [] : scale}
+              value={(pickedLine === null ? pickedEntry.grade : pickedEntry.parts?.[pickedLine]?.grade) ?? null}
+              onPick={grade => {
+                write(picked, pickedLine, { marks: '', grade });
+                setPicking(null);
+              }}
+              onRanges={
+                gradeOnlyPicked
+                  ? undefined
+                  : () => {
+                      setPicking(null);
+                      setRanges(true);
+                    }
+              }
+              onClose={() => setPicking(null)}
+            />
+          )}
+          {ranges && (
+            <GradeRanges
+              scale={scale}
+              onSaved={() => {
+                setRanges(false);
+                void query.refetch();
+                showToast('Grade ranges saved');
+              }}
+              onClose={() => setRanges(false)}
+            />
           )}
         </>
       )}
@@ -371,6 +476,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   roll: { minWidth: 22 },
+  gradeBox: { alignItems: 'center', justifyContent: 'center', minHeight: 36 },
+  lines: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingLeft: 30 },
+  line: { alignItems: 'center', gap: 3 },
   markBox: {
     ...font(700),
     fontSize: 14,

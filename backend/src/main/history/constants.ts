@@ -26,6 +26,7 @@ export const AREA_LABELS: Readonly<Record<string, string>> = {
   requests: "Requests",
   permissions: "Permissions",
   profile: "Own profile",
+  "role-change": "Role change request",
   subscription: "Subscription",
   letters: "Letters",
   onboarding: "School setup",

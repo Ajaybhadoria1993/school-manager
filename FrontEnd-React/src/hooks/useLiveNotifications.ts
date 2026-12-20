@@ -28,6 +28,12 @@ function areasOf(kind: string): string[] {
   return ["classroom"];
 }
 
+/**
+ * The modules whose saves can change what the session says: the menu and buttons (permissions), the person's name and role, the school's
+ * name and stage. It is read again after one of these, so the top bar follows too.
+ */
+const SESSION_AREAS = new Set(["permissions", "staff", "academics", "profile", "onboarding", "role-change", "tenants"]);
+
 const clip = (text: string, max = 90) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /**
@@ -55,8 +61,7 @@ export function useLiveNotifications() {
       onDataChanged: (areas, mine) => {
         const stale = staleForAreas(areas);
         queue.add(mine ? stale.filter(([slice]) => !savedHereJustNow(slice)) : stale);
-        // What this person may do (the menu, the buttons) can change with these.
-        if (areas.some((area) => area === "permissions" || area === "staff")) void readSessionAgain();
+        if (areas.some((area) => SESSION_AREAS.has(area))) void readSessionAgain();
       },
       onUnread: (unread, readId) => dispatch(setUnread(unread, readId)),
       onReconnect: () => {

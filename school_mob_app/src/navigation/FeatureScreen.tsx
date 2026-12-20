@@ -27,6 +27,7 @@ const SCREEN_FEATURES: Record<string, string[]> = {
   ClassTimetable: ['timetable'],
   ExamTimetable: ['exams'],
   ExamMarks: ['exams'],
+  Marksheet: ['exams'],
   ClassTestMarks: ['classTests'],
   AddClassTest: ['classTests'],
   AttendanceDay: ['studentAttendance'],

@@ -13,7 +13,7 @@ import { ReviewService } from "../../tenants/services/review.service";
 import { createTenant } from "../../tenants/services/tenantFactory";
 import { User } from "../../users/models/User";
 import { Teacher } from "../models/Teacher";
-import { acceptLoginInvite, emailOf } from "../../../test/logins";
+import { acceptLoginInvite, emailOf, postStaff } from "../../../test/logins";
 
 /**
  * A teacher who teaches in English Medium and Hindi Medium is one person with one login. They have a record on each side (their classes,
@@ -394,5 +394,20 @@ describe("Reset login on a school with two mediums (2026-12-01)", () => {
     expect(again.status).toBe(200);
     expect(again.body.data.tenant.mediums).toHaveLength(2);
     expect(await User.countDocuments({ role: "teacher" })).toBe(1);
+  });
+});
+
+describe("stopping a staff member teaching (2026-12-20)", () => {
+  it("is refused while their login teaches on the other medium too", async () => {
+    const s = await school();
+    const made = await postStaff(s.token, { name: "Meena Singh", role: "librarian", alsoTeacher: true, login: { username: "two_sides", password: TEACHER_PASSWORD } });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const teacherId = (await request(app).get(api).set(auth(s.token))).body.data.items[0].id as string;
+    expect((await addTo(s.token, teacherId, s.hindi)).status).toBe(201);
+
+    const res = await request(app).patch(`/api/v1/staff/members/${made.body.data.id}`).set(auth(s.token)).send({ alsoTeacher: false });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.code).toBe("TEACHES_ELSEWHERE");
+    expect((await Teacher.findOne({ _id: teacherId, tenantId: s.tenantId }).lean())!.isActive).toBe(true);
   });
 });

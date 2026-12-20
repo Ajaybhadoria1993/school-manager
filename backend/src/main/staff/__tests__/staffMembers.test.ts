@@ -447,7 +447,7 @@ describe("Reset login for staff (2026-12-01)", () => {
     expect((await StaffMember.findOne({ _id: id, tenantId: s.tenantId }).lean())?.email).toBe(NEW);
   });
 
-  it("changes nothing when it is refused: another staff member's email, no login, an inactive person; the administrator's alone; 404 for another school's", async () => {
+  it("changes nothing when it is refused: another staff member's email, no login, an inactive person; needs logins.reset; 404 for another school's", async () => {
     const { s, id } = await school();
     await add(s.token, { name: "Ravi", role: "management", email: "ravi@school.example" });
     const taken = await reset(s.token, id, { email: "ravi@school.example" });
@@ -458,8 +458,8 @@ describe("Reset login for staff (2026-12-01)", () => {
     const noLogin = await oldWithoutLogin(s.tenantId, { email: "old@school.example", name: "Old One", nameKey: "old one" });
     expect((await reset(s.token, noLogin)).body.code).toBe("INVALID_STATE");
 
-    const principal = await addColleague(s.tenantId, "principal");
-    expect((await reset(principal, id)).status).toBe(403);
+    const accountant = await addColleague(s.tenantId, "accountant");
+    expect((await reset(accountant, id)).status).toBe(403);
     const other = await createSchool("Moonrise Public School");
     expect((await reset(other.token, id)).status).toBe(404);
 

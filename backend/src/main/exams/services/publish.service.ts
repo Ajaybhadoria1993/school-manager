@@ -51,6 +51,11 @@ export class PublishService {
     return writes;
   }
 
+  /** Refused unless the caller may look at this class's report cards (and so its marksheets). */
+  static async mayLook(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }): Promise<void> {
+    await PublishService.mayAct(tenantId, caller, unit, "read");
+  }
+
   private static async open(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }, want: Want = "publish") {
     // 404 first: an exam or a class that is not this school's is said so before who may.
     const exam = await ExamService.find(tenantId, examId);

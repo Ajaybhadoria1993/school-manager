@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
 import store from "../../../redux/store";
 import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { Sidebar } from "../Sidebar";
+import { fakeApi } from "../../../test/fakeApi";
 
 /**
  * The menu stands under headings (2026-11-29). Timetable is one expandable row under Academics, with School timings and Class timetables
@@ -57,6 +58,11 @@ describe("the menu: its headings in order, with every page one click away (2026-
     expect(headings()).toEqual(["Main", "People", "Academics", "Attendance & leave", "Finance & transport", "Office", "School setup", "Account"]);
   });
 
+  it("has no Settings: it is in the account menu at the top (2026-12-20)", () => {
+    openMenu("/dashboard");
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+  });
+
   it("has no folding Manage school row: its pages are plain links under their headings", () => {
     openMenu("/dashboard");
     expect(screen.queryByRole("button", { name: "Manage school" })).not.toBeInTheDocument();
@@ -69,6 +75,26 @@ describe("the menu: its headings in order, with every page one click away (2026-
       expect(link).toHaveAttribute("href", href);
       expect(link.closest("[inert]"), name).toBeNull();
     }
+  });
+});
+
+describe("the menu: what waits for the platform team (2026-12-20)", () => {
+  it("counts the role change requests beside Role changes, and the schools beside Schools", async () => {
+    fakeApi({
+      "GET /tenants/counts": () => ({ pending: 3 }),
+      "GET /tenants/role-changes": () => ({ items: [{ id: "r1" }, { id: "r2" }] }),
+    });
+    signIn("super_admin");
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Sidebar mobileOpen={false} onClose={() => {}} />
+        </MemoryRouter>
+      </Provider>
+    );
+    await waitFor(() => expect(screen.getByRole("link", { name: /Role changes/ })).toHaveTextContent("2"));
+    expect(screen.getByRole("link", { name: /Schools/ })).toHaveTextContent("3");
+    vi.unstubAllGlobals();
   });
 });
 

@@ -22,3 +22,7 @@ export const selectSchoolSchema = z.object({
   device,
 });
 export type SelectSchoolInput = z.infer<typeof selectSchoolSchema>;
+
+/** Moving to another school from inside the app: who is asking is the session, so only the school is named. */
+export const switchSchoolSchema = selectSchoolSchema.pick({ tenantId: true, device: true });
+export type SwitchSchoolInput = z.infer<typeof switchSchoolSchema>;

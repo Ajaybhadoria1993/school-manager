@@ -9,7 +9,7 @@ export const fillInApi = {
     (unwrap<AdmitSettings>((await authedApi.get('/students/settings')).data))
       .customFields ?? [],
   /** The student's change, the parents' changes, then the new parent: the first that fails stops the rest and is said. */
-  async save(studentId: string, sent: FillRequests) {
+  async save(studentId: string, sent: FillRequests, familyRelation = '') {
     if (sent.patch) {
       await authedApi.patch(`/students/${studentId}`, sent.patch);
     }
@@ -20,7 +20,7 @@ export const fillInApi = {
       await authedApi.patch(`/students/guardians/${g.id}`, g.body);
     }
     if (sent.add) {
-      await authedApi.post(`/students/${studentId}/guardians`, sent.add);
+      await authedApi.post(`/students/${studentId}/guardians`, familyRelation ? { ...sent.add, familyRelation } : sent.add);
     }
   },
 };

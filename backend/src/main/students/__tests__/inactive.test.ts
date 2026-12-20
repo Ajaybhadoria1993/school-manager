@@ -101,7 +101,8 @@ describe("marking students inactive", () => {
     const kabir = await admit(s, "Kabir", { rollNumber: 1, ...sameFather(asha) });
     expect((await get(s.token, `/${kabir.id}`)).body.data.siblings).toEqual([]);
     const lookup = await post(s.token, "/guardians/lookup", { mobile: "9876543210" });
-    expect(lookup.body.data.guardian.children.map((c: { name: string }) => c.name)).toEqual(["Kabir Verma"]);
+    // The number's lookup still names the one who left, as inactive: the relation is asked of them too.
+    expect(lookup.body.data.guardian.children).toMatchObject([{ name: "Asha Verma", inactive: true }, { name: "Kabir Verma" }]);
   });
 
   it("moves many at once, and says how many it could not (not found, another school's, already inactive)", async () => {

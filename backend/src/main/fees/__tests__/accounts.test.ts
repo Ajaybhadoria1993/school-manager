@@ -438,6 +438,15 @@ describe("an earlier day (2026-12-07, owner: the accountant enters only today, t
     expect((await account(s.token, asha.id)).totals.paid).toBe(150);
   });
 
+  it("lets the accountant choose one once the school gives them that box", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const accountant = await addColleague(s.tenantId, "accountant");
+    const given = await request(app).put("/api/v1/permissions/accountant").set(auth(s.token)).send({ permissions: ["students.view", "fees.backdate"] });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    expect((await pay(accountant, asha.id, 100, { paidOn: day(-1) })).status).toBe(201);
+  });
+
   it("lets the school admin and the principal choose an earlier day", async () => {
     const s = await feeSchool();
     const asha = await admit(s.token, s.c1, "Asha");

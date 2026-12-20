@@ -272,14 +272,17 @@ describe("changing who also teaches", () => {
     const id = made._id.toString();
     expect((await patch(s.token, id, { alsoTeacher: true })).body.data).toMatchObject({ alsoTeacher: true, isTeacher: true });
     expect((await teachers(s.token)).map((t) => [t.name, t.login])).toEqual([["Ravi Menon", null]]);
-    expect((await patch(s.token, id, { alsoTeacher: false })).body.code).toBe("STILL_A_TEACHER");
+    // The main admin can switch it off again (2026-12-20); on again, they have their record back.
+    expect((await patch(s.token, id, { alsoTeacher: false })).body.data).toMatchObject({ alsoTeacher: false, isTeacher: false });
+    expect(await teachers(s.token)).toEqual([]);
+    await patch(s.token, id, { alsoTeacher: true });
     await giveLoginAndAccept(s.token, `${api}/${id}`, PASSWORD);
     expect((await request(app).get(`${api}/${id}`).set(auth(s.token))).body.data).toMatchObject({ isTeacher: true, status: "active" });
     expect((await login("ravi@school.example")).body.data.user.role).toBe("teacher");
     expect((await teachers(s.token)).map((t) => [t.name, t.login?.email])).toEqual([["Ravi Menon", "ravi@school.example"]]);
   });
 
-  it("for a person who has a login it can be switched on (they become a teacher at once and sign in as one), but not off: they are made inactive as a teacher instead", async () => {
+  it("for a person who has a login it can be switched on (they become a teacher at once and sign in as one), and off again by the main admin (2026-12-20)", async () => {
     const { s, id, email } = await receptionist();
     const maths = await addSubject(s.token, "Mathematics");
     const on = await patch(s.token, id, { alsoTeacher: true, subjectIds: [maths] });
@@ -289,8 +292,8 @@ describe("changing who also teaches", () => {
     expect((await login(email)).body.data.user.role).toBe("teacher");
     expect((await Teacher.findOne({ tenantId: s.tenantId }).lean())?.subjectIds.map(String)).toEqual([maths]);
     const off = await patch(s.token, id, { alsoTeacher: false });
-    expect(off.status).toBe(409);
-    expect(off.body.code).toBe("STILL_A_TEACHER");
+    expect(off.status).toBe(200);
+    expect((await User.findOne({ email }).lean())?.role).toBe("receptionist");
   });
 
   it("a change of name, mobile, designation or subjects reaches their teacher record too", async () => {

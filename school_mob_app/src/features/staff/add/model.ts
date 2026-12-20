@@ -8,6 +8,7 @@ import { nationalNumber } from '@/features/teachers/add/model';
 
 /** The roles of the website's list (FrontEnd-React/src/constants/staffMembers.ts STAFF_ROLES), Other last. */
 export const STAFF_ROLES: { id: string; label: string }[] = [
+  { id: 'owner', label: 'Owner' },
   { id: 'chairman', label: 'Chairman' },
   { id: 'director', label: 'Director' },
   { id: 'principal', label: 'Principal' },
@@ -32,11 +33,14 @@ export const STAFF_ROLES: { id: string; label: string }[] = [
 ];
 
 /** The people who run the school (the server's LEADER_ROLES): what one may do is chosen while they are added. */
-export const LEADER_ROLES: readonly string[] = ['chairman', 'director', 'principal', 'vice_principal'];
+export const LEADER_ROLES: readonly string[] = ['owner', 'chairman', 'director', 'principal', 'vice_principal'];
 
 /** GET /staff/members/leader-options: who the person signed in may add of them, and what they may give. */
 export interface LeaderOptions {
-  roles: { key: string; label: string }[];
+  /** `above`: a post above the main admin's own (asked before adding one). */
+  roles: { key: string; label: string; above?: boolean }[];
+  /** The main admin's own post; null for anyone else. */
+  adminPost?: string | null;
   groups: { key: string; label: string; items: { key: string; label: string }[] }[];
   full: boolean;
   /** They have the subscription themselves, so they may give it. */
@@ -57,6 +61,11 @@ const needs = (key: string): string | null => {
     'years.manage': 'classes.view',
     'fees.collect': 'fees.view',
     'events.collect': 'events.view',
+    'promotion.approve': 'promotion.manage',
+    'payroll.undo': 'payroll.manage',
+    'staff.status': 'staff.edit',
+    'staff.teaching': 'staff.edit',
+    'fees.backdate': 'fees.collect',
   };
   if (needed[key]) {
     return needed[key];
@@ -69,13 +78,25 @@ export function toggleAccess(list: string[], key: string, on: boolean, all: stri
   const next = new Set(list);
   if (on) {
     next.add(key);
-    const needed = needs(key);
-    if (needed) {
-      next.add(needed);
+    // A key added here is visited too, so what it needs comes with it.
+    for (const wanted of next) {
+      const needed = needs(wanted);
+      if (needed && all.includes(needed)) {
+        next.add(needed);
+      }
     }
   } else {
     next.delete(key);
-    all.filter(k => needs(k) === key).forEach(k => next.delete(k));
+    // And what stood on one of those cleared goes with it.
+    for (let gone = true; gone; ) {
+      gone = false;
+      for (const k of next) {
+        const needed = needs(k);
+        if (needed && all.includes(needed) && !next.has(needed)) {
+          gone = next.delete(k);
+        }
+      }
+    }
   }
   return all.filter(k => next.has(k));
 }

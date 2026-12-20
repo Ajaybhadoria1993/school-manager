@@ -124,6 +124,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
       title={day ? `Change ${day.title}` : "Special day"}
       icon={CalendarClock}
       size="lg"
+      wide
       busy={busy}
       onClose={onClose}
       footer={
@@ -193,7 +194,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
         </ToggleRow>
         {hasClasses && (
           <>
-            <DayFigures slots={rows} />
+            <DayFigures compact slots={rows} />
             <DayFields adaptive showEnd idPrefix="special" name="Special day" value={setup} onChange={edit(setSetup)} />
           </>
         )}

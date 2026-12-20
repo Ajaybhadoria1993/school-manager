@@ -2,28 +2,21 @@ import { useCallback, useEffect, useRef } from "react";
 import { authApi } from "../redux/api/authApi";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { profileLoaded } from "../redux/slices/authSlice";
-import type { AuthUser } from "../types";
 
 /** The least time between two looks at the session, whatever the window does. */
 const EVERY_MS = 15_000;
 
 /**
- * What the person may do, to tell a change: what works on the whole school too, since a staff member who also teaches can be given a key their
- * teacher's list already has (2026-11-26).
- */
-const signature = (u: Pick<AuthUser, "role" | "permissions" | "schoolPermissions" | "holdsClass"> | null | undefined, off: string[] | undefined) =>
-  JSON.stringify([u?.role, u?.permissions ?? null, u?.schoolPermissions ?? null, u?.holdsClass ?? false, off ?? []]);
-
-/**
- * Reads the session once more and stores it only when what the person may do changed. For the window being opened again (below) and for
- * the live line, when the school changes Permissions or a staff record (hooks/useLiveNotifications.ts).
+ * Reads the session once more and stores it only when something in it changed: what the person may do, and what the screens show of them and
+ * of their school (name, role, the school's name). For the window being opened again (below) and for the live line, when somebody changes
+ * any of it (hooks/useLiveNotifications.ts).
  */
 export function useReadSessionAgain() {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const tenant = useAppSelector((state) => state.auth.tenant);
   const seen = useRef<string>("");
-  seen.current = signature(user, tenant?.disabledFeatures);
+  seen.current = JSON.stringify([user, tenant]);
   const signedIn = !!user && user.role !== "super_admin";
   const allowed = useRef(signedIn);
   allowed.current = signedIn;
@@ -32,7 +25,7 @@ export function useReadSessionAgain() {
     if (!allowed.current) return;
     try {
       const res = await dispatch(authApi.endpoints.getMe.initiate(undefined, { forceRefetch: true, subscribe: false })).unwrap();
-      if (signature(res.data.user, res.data.tenant?.disabledFeatures) !== seen.current) dispatch(profileLoaded(res.data));
+      if (JSON.stringify([res.data.user, res.data.tenant]) !== seen.current) dispatch(profileLoaded(res.data));
     } catch {
       // A session that is over was already ended by the request layer; a server that cannot be reached is tried again next time.
     }

@@ -62,7 +62,7 @@ Design notes of each: [academic years](docs/academic-years.md), [students](docs/
   admin. **Send back with a reason** keeps everything they entered; they see the reason, fix it, and resubmit
   (it shows as *Resubmitted*). A decision can only be taken once, on a school that is waiting.
 - **Suspend / reactivate** an approved school from the same page (or `POST /tenants/:id/suspend` with a reason, and
-  `POST /tenants/:id/reactivate`). Suspending locks everyone at the school out at once (sign-in, open sessions and
+  `POST /tenants/:id/reactivate`). Suspending signs everyone at the school out at once, on the web, the staff app and the parent app (their open screens are told, their phones stop ringing), and locks them out (sign-in, open sessions and
   refresh), deletes their saved sign-ins so they sign in afresh after reactivation, and emails the administrator the
   reason. Nothing is deleted. The Schools list has a *Suspended* tab, and a suspended school shows as *Suspended*, not
   *Approved*. Only the latest suspension is kept (who, when, why, and when it was lifted).

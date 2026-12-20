@@ -101,6 +101,8 @@ export type RootRoutes = {
     sectionId: string | null;
     label: string;
   };
+  /** A class's marks on the school's marksheet template, child by child (features/exams). */
+  Marksheet: { classId: string; sectionId: string | null; label: string };
   /** Who changed what and when, for the page it was opened from (features/history). */
   History: HistoryScope;
   /** The school's attendance QR, scanned with the camera (2026-12-08). */

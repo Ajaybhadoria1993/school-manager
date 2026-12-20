@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { CheckCheck, CircleAlert, ClipboardList, Hourglass, Rocket, Save, Send, Undo2, X } from "lucide-react";
-import { STUDENT_APPROVERS } from "../../constants/students";
 import { useGetAcademicYearsQuery } from "../../redux/api/academicsApi";
 import {
   useCancelPromotionMutation,
@@ -17,6 +16,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { plural, sectionedName } from "../../utils/academics";
 import { istDay } from "../../utils/students";
+import { canOnSchool } from "../../utils/permissions";
 import type { Promotion, PromotionChange, PromotionEntry, PromotionOutcome } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { PendingResults } from "../../components/students/promotion/PendingResults";
@@ -54,7 +54,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
  * promoted yet is listed on top.
  */
 export default function PromotionPage() {
-  const role = useAppSelector((state) => state.auth.user?.role);
+  const user = useAppSelector((state) => state.auth.user);
   const yearsRes = useGetAcademicYearsQuery();
   const years = yearsRes.data?.data ?? [];
   const next = years.find((y) => y.status === "pending");
@@ -73,7 +73,7 @@ export default function PromotionPage() {
     <div className="space-y-6">
       <StudentFormHeader title={title} subtitle="Who goes to which class when the year ends." crumbs={[{ label: "Academic years", to: "/school/academic-years" }]} />
 
-      <PendingResults mayEnter={!!role && (STUDENT_APPROVERS as readonly string[]).includes(role)} />
+      <PendingResults mayEnter={canOnSchool(user, "promotion.approve")} />
 
       {yearsRes.isLoading || (next && promotionRes.isLoading) ? (
         <div className="space-y-4" aria-busy="true">
@@ -127,15 +127,14 @@ export default function PromotionPage() {
           {problem && <p className="font-semibold text-danger">{problem}</p>}
         </StudentsNotice>
       ) : (
-        <PromotionList key={promotion.id} promotion={promotion} startsOn={coming.startDate} role={role} />
+        <PromotionList key={promotion.id} promotion={promotion} startsOn={coming.startDate} mayApprove={canOnSchool(user, "promotion.approve")} />
       )}
     </div>
   );
 }
 
-function PromotionList({ promotion, startsOn, role }: { promotion: Promotion; startsOn: string; role: string | undefined }) {
+function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promotion; startsOn: string; mayApprove: boolean }) {
   const { push } = useToast();
-  const mayApprove = !!role && (STUDENT_APPROVERS as readonly string[]).includes(role);
   const [update, { isLoading: saving }] = useUpdatePromotionMutation();
   const [submit, { isLoading: sending }] = useSubmitPromotionMutation();
   const [cancel] = useCancelPromotionMutation();
