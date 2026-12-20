@@ -209,7 +209,7 @@ describe("the phone's page", () => {
 describe("a chosen file", () => {
   it("is a picture or a small PDF, nothing else", async () => {
     await expect(prepareDiaryFile(new File(["words"], "a.txt", { type: "text/plain" }))).rejects.toThrow("Only a JPG, PNG, WebP or PDF file can be attached.");
-    await expect(prepareDiaryFile(new File([new Uint8Array(2 * 1024 * 1024 + 1)], "a.pdf", { type: "application/pdf" }))).rejects.toThrow("bigger than 2 MB");
+    await expect(prepareDiaryFile(new File([new Uint8Array(10 * 1024 * 1024 + 1)], "a.pdf", { type: "application/pdf" }))).rejects.toThrow("bigger than 10 MB");
     expect((await prepareDiaryFile(picture())).name).toBe("page.jpg");
   });
 

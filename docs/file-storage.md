@@ -3,6 +3,20 @@
 Photos, documents, resumes, logos, diary and syllabus pictures and pickup photos can be kept in MongoDB (as before) or in a private
 Cloudflare R2 bucket. Built 2026-12-20.
 
+## Compression
+
+| File | Made smaller where | Limit |
+|---|---|---|
+| Picture (photo, logo, document, diary, syllabus) | in the browser, or by the app's picker, before it is sent | as each screen says |
+| PDF | on the server, with Ghostscript (`backend/src/utils/compressPdf.ts`; installed by `deploy/Dockerfile.api`) | chosen up to 10 MB, kept within 2 MB |
+| Word, Excel | not compressed | 2 MB, 5 MB |
+
+A PDF is left as it is when it is 300 KB or smaller, digitally signed, locked with a password, or broken. On a computer without
+Ghostscript (a developer's Windows) every PDF is left as it is. Files saved before 2026-12-20 are not compressed again.
+
+Every upload shows a loader with its percent: `FrontEnd-React/src/components/ui/UploadProgress.tsx` and
+`school_mob_app/src/shared/ui/UploadProgress.tsx`.
+
 ## The switch
 
 | `FILE_STORAGE` | A new file is written |

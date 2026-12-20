@@ -1,11 +1,12 @@
-/** The most the server takes for a resume. */
-export const MAX_RESUME_BYTES = 2 * 1024 * 1024;
+import { MAX_FILE_BYTES, MAX_PDF_BYTES } from "./fileLimits";
+
 export const RESUME_ACCEPT = ".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 /** What is wrong with a chosen file before it is sent, or null. (The server looks inside it too.) */
 export function resumeProblem(file: { name: string; size: number }): string | null {
   if (!/\.(pdf|docx?)$/i.test(file.name)) return "The resume must be a PDF or Word file.";
-  if (file.size > MAX_RESUME_BYTES) return "The resume is bigger than 2 MB. Choose a smaller file.";
+  const limit = /\.pdf$/i.test(file.name) ? MAX_PDF_BYTES : MAX_FILE_BYTES;
+  if (file.size > limit) return `The resume is bigger than ${limit / (1024 * 1024)} MB. Choose a smaller file.`;
   return null;
 }
 

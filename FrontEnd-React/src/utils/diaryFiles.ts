@@ -1,8 +1,8 @@
 import type { DiaryPart } from "../types";
+import { MAX_FILE_BYTES, MAX_PDF_BYTES } from "./fileLimits";
 import { shrinkPicture } from "./image";
 
 /** The server's limits (backend: classroom/services/diaryFiles.ts). */
-export const MAX_DIARY_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_FILES_PER_PART = 3;
 export const DIARY_FILE_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
@@ -16,17 +16,17 @@ export const PART_WORD: Record<DiaryPart, string> = { taught: "class work", home
 export const chipClass = "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground";
 export const fileWord = (file: { contentType: string }) => (file.contentType === "application/pdf" ? "PDF" : "Photo");
 
-const tooBig = (what: string) => new Error(`The ${what} is bigger than ${MAX_DIARY_FILE_BYTES / (1024 * 1024)} MB. Choose a smaller file.`);
+const tooBig = (what: string, bytes: number) => new Error(`The ${what} is bigger than ${bytes / (1024 * 1024)} MB. Choose a smaller file.`);
 
 /** A chosen file, ready to send: a picture is drawn smaller first. Throws an Error whose message is for the person. */
 export async function prepareDiaryFile(file: File): Promise<File> {
   if (file.type === "application/pdf") {
-    if (file.size > MAX_DIARY_FILE_BYTES) throw tooBig("PDF");
+    if (file.size > MAX_PDF_BYTES) throw tooBig("PDF", MAX_PDF_BYTES);
     return file;
   }
   if (!PICTURES.includes(file.type)) throw new Error("Only a JPG, PNG, WebP or PDF file can be attached.");
   const small = await shrinkPicture(file, LONGEST_SIDE, "image/jpeg", 0.82);
-  if (small.size > MAX_DIARY_FILE_BYTES) throw tooBig("photo");
+  if (small.size > MAX_FILE_BYTES) throw tooBig("photo", MAX_FILE_BYTES);
   return small === file ? file : new File([small], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
 }
 

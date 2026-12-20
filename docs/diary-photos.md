@@ -14,7 +14,7 @@ then optional: a photo alone is enough. Built 2026-12-04, modelled on the "Manua
 | **Scan from phone** | A QR code; the phone that scans it sends one picture, and it appears on the computer |
 
 The photo waits in the window until **Save**. Up to 3 files for each half. A picture is made smaller in the browser (1600 px, JPEG); a PDF
-or picture over 2 MB is refused. Saved ones show as **Photo 1** buttons and are fetched only when opened.
+or picture over 2 MB is refused (a PDF up to 10 MB is taken and compressed: docs/file-storage.md). Saved ones show as **Photo 1** buttons and are fetched only when opened.
 
 ## Who sees them
 

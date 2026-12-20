@@ -19,7 +19,7 @@ import { useDownloadSheetMutation } from "../../redux/api/studentsApi";
 import type { Teacher } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
-import { DOCUMENT_ACCEPT, documentForm } from "../../utils/documents";
+import { DOCUMENT_ACCEPT, documentForm, documentTooBig } from "../../utils/documents";
 import { MAX_PHOTO_BYTES, photoForm, shrinkPhoto } from "../../utils/image";
 import { RESUME_ACCEPT, resumeForm, resumeProblem } from "../../utils/resume";
 import { AskDialog } from "../students/form/AskDialog";
@@ -112,7 +112,7 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
 
   async function sendDocument(key: string, label: string, chosen: File, side: Side) {
     const body = await documentForm(chosen);
-    if (!body) return setProblem(`${label}: the file is bigger than 2 MB. Choose a smaller file.`);
+    if (!body) return setProblem(documentTooBig(label, chosen));
     await run(
       runKey(key, side),
       async () => {

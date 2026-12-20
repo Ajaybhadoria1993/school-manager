@@ -1,6 +1,7 @@
 import { Linking } from 'react-native';
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import { withProgress } from '@/core/network/uploadProgress';
 import type { PickedResume } from '@/core/device/resume';
 import type { ClassItem } from '@/features/students/model';
 
@@ -45,10 +46,13 @@ export const inquiryApi = {
       name: file.name,
       type: file.type,
     } as unknown as Blob);
-    await authedApi.put(`/inquiries/people/${id}/resume`, form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      // A file on a slow line.
-      timeout: 120_000,
-    });
+    await withProgress(onUploadProgress =>
+      authedApi.put(`/inquiries/people/${id}/resume`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress,
+        // A file on a slow line.
+        timeout: 120_000,
+      }),
+    );
   },
 };

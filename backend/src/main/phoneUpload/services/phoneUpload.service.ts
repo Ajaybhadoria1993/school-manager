@@ -2,7 +2,8 @@ import { FEATURE_OFF, isFeatureOff } from "../../features/services/featureAccess
 import { createHash, randomBytes } from "crypto";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { diaryFileName, diaryFileType } from "../../classroom/services/diaryFiles";
+import { compressPdf } from "../../../utils/compressPdf";
+import { diaryFileName, diaryFileType, MAX_DIARY_FILE_BYTES, TOO_BIG } from "../../classroom/services/diaryFiles";
 import { fileBytes } from "../../storage/storedFiles";
 import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
 import { Tenant } from "../../tenants/models/Tenant";
@@ -76,8 +77,10 @@ export class PhoneUploadService {
     const found = await PhoneUploadService.byLink(link);
     if (found.status !== "waiting") throw USED();
     if (await isFeatureOff(found.tenantId, "photoUpload")) throw FEATURE_OFF();
-    const buffer = file?.buffer ?? Buffer.alloc(0);
-    const contentType = diaryFileType(buffer);
+    const sent = file?.buffer ?? Buffer.alloc(0);
+    const contentType = diaryFileType(sent);
+    const buffer = contentType === "application/pdf" ? await compressPdf(sent) : sent;
+    if (buffer.length > MAX_DIARY_FILE_BYTES) throw TOO_BIG();
     // One file a code: the status is part of the filter, so of two sends at once only one is taken.
     const taken = await PhoneUpload.updateOne(
       { _id: found._id, tenantId: found.tenantId, status: "waiting" },

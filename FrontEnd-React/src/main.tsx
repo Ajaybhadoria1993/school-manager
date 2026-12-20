@@ -4,6 +4,7 @@ import { Provider } from "react-redux";
 import { RouterProvider } from "react-router";
 
 import { ToastProvider } from "./components/ui/toast-context";
+import { UploadProgress } from "./components/ui/UploadProgress";
 import store from "./redux/store";
 import { router } from "./routes/AppRoutes";
 import "./index.css";
@@ -26,6 +27,7 @@ createRoot(document.getElementById("root")!).render(
     <Provider store={store}>
       <ToastProvider>
         <RouterProvider router={router} />
+        <UploadProgress />
       </ToastProvider>
     </Provider>
   </StrictMode>,

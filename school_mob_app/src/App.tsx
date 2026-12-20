@@ -8,6 +8,7 @@ import { hideNativeSplash } from '@/core/services/splash';
 import { useSession } from '@/core/session/sessionStore';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { ToastHost } from '@/shared/ui/toast';
+import { UploadProgress } from '@/shared/ui/UploadProgress';
 
 setSessionEndedHandler(reason => useSession.getState().end(reason));
 
@@ -29,6 +30,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <RootNavigator />
         <ToastHost />
+        <UploadProgress />
       </QueryClientProvider>
     </SafeAreaProvider>
   );

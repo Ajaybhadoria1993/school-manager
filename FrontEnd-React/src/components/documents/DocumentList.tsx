@@ -8,7 +8,7 @@ import { useGetDocumentsQuery, useRemoveDocumentMutation, useUploadDocumentMutat
 import { useDownloadSheetMutation } from "../../redux/api/studentsApi";
 import type { DocumentsBase, PersonDocument } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { DOCUMENT_ACCEPT, documentForm } from "../../utils/documents";
+import { DOCUMENT_ACCEPT, documentForm, documentTooBig } from "../../utils/documents";
 import { cn } from "../../utils/helpers";
 import { AskDialog } from "../students/form/AskDialog";
 import { Choose, DocumentRows, iconButton, type Side } from "../students/profile/ProfileParts";
@@ -64,7 +64,7 @@ export function DocumentList({ base, personName, mayChange, mayRemove, mayOpenFi
 
   async function send(key: string, label: string, chosen: File, side: Side) {
     const body = await documentForm(chosen);
-    if (!body) return setProblem(`${label}: the file is bigger than 2 MB. Choose a smaller file.`);
+    if (!body) return setProblem(documentTooBig(label, chosen));
     await run(
       runKey(key, side),
       async () => {

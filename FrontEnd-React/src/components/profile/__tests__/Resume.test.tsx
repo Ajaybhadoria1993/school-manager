@@ -35,11 +35,12 @@ afterEach(() => {
 });
 
 describe("the rules of a resume file", () => {
-  it("a PDF or Word file up to 2 MB", () => {
+  it("a PDF up to 10 MB, a Word file up to 2 MB", () => {
     for (const name of ["cv.pdf", "CV.PDF", "cv.doc", "cv.docx"]) expect(resumeProblem({ name, size: 100 }), name).toBeNull();
     expect(resumeProblem({ name: "cv.png", size: 100 })).toBe("The resume must be a PDF or Word file.");
     expect(resumeProblem({ name: "cv", size: 100 })).toBe("The resume must be a PDF or Word file.");
-    expect(resumeProblem({ name: "cv.pdf", size: 2 * 1024 * 1024 + 1 })).toBe("The resume is bigger than 2 MB. Choose a smaller file.");
+    expect(resumeProblem({ name: "cv.pdf", size: 10 * 1024 * 1024 + 1 })).toBe("The resume is bigger than 10 MB. Choose a smaller file.");
+    expect(resumeProblem({ name: "cv.docx", size: 2 * 1024 * 1024 + 1 })).toBe("The resume is bigger than 2 MB. Choose a smaller file.");
   });
 
   it("says a size as people read it", () => {
