@@ -8,6 +8,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.mongo
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?}
@@ -17,15 +18,19 @@ services:
     # No ports on purpose: only the API can reach the database.
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      # Each check starts a new mongosh, so it is rare once the database is up and quick only while it starts.
+      interval: 60s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+      start_interval: 5s
 
   api:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.api
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       NODE_ENV: production
       # The database is marked with this, and a server of another kind refuses it (docs/test-server.md).
@@ -83,6 +88,7 @@ services:
         # Google Analytics of the website and help guide only (not the app). The id is public: it is in every page.
         NEXT_PUBLIC_GA_ID: ${GA_ID:-G-XW721QFFHX}
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       DOMAIN: ${DOMAIN:?}
     # "edge" is only so that Caddy can reach the test server's web container (docs/test-server.md).
