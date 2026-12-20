@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { hideUpload, useUpload } from '@/core/network/uploadProgress';
 import { colors, tones } from '@/core/theme/theme';
 import { AppText } from './AppText';
+import { KeyboardRoom } from './KeyboardRoom';
 
 const SIZE = 96;
 const RADIUS = 38;
@@ -50,50 +51,52 @@ function Loader({
   return (
     // The back button takes the loader away; the upload itself goes on.
     <Modal transparent animationType="fade" onRequestClose={hideUpload}>
-      <View style={styles.scrim}>
-        <View
-          style={styles.card}
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={WORDS[stage]}
-          accessibilityValue={{ min: 0, max: 100, now: percent }}
-        >
-          <View style={styles.ring}>
-            <Svg width={SIZE} height={SIZE} style={styles.filled}>
-              <Circle
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={RADIUS}
-                stroke={colors.border}
-                strokeWidth={8}
-                fill="none"
-              />
-              <Circle
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={RADIUS}
-                stroke={colour}
-                strokeWidth={8}
-                strokeLinecap="round"
-                strokeDasharray={AROUND}
-                strokeDashoffset={AROUND * (1 - percent / 100)}
-                fill="none"
-              />
-            </Svg>
-            {!done && (
-              <Animated.View
-                style={[styles.spinner, { transform: [{ rotate }] }]}
-              >
-                <View style={styles.dot} />
-              </Animated.View>
-            )}
-            <AppText size={20} weight={700}>
-              {`${percent}%`}
-            </AppText>
+      <KeyboardRoom>
+        <View style={styles.scrim}>
+          <View
+            style={styles.card}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={WORDS[stage]}
+            accessibilityValue={{ min: 0, max: 100, now: percent }}
+          >
+            <View style={styles.ring}>
+              <Svg width={SIZE} height={SIZE} style={styles.filled}>
+                <Circle
+                  cx={SIZE / 2}
+                  cy={SIZE / 2}
+                  r={RADIUS}
+                  stroke={colors.border}
+                  strokeWidth={8}
+                  fill="none"
+                />
+                <Circle
+                  cx={SIZE / 2}
+                  cy={SIZE / 2}
+                  r={RADIUS}
+                  stroke={colour}
+                  strokeWidth={8}
+                  strokeLinecap="round"
+                  strokeDasharray={AROUND}
+                  strokeDashoffset={AROUND * (1 - percent / 100)}
+                  fill="none"
+                />
+              </Svg>
+              {!done && (
+                <Animated.View
+                  style={[styles.spinner, { transform: [{ rotate }] }]}
+                >
+                  <View style={styles.dot} />
+                </Animated.View>
+              )}
+              <AppText size={20} weight={700}>
+                {`${percent}%`}
+              </AppText>
+            </View>
+            <AppText weight={600}>{WORDS[stage]}</AppText>
           </View>
-          <AppText weight={600}>{WORDS[stage]}</AppText>
         </View>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }
