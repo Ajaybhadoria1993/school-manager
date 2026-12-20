@@ -14,6 +14,7 @@ import type { DocumentListInput } from "../schemas/students.schemas";
 import { currentClassNameOf } from "./classNames";
 import { StudentSettingsService } from "./settings.service";
 import { STUDENT_NOT_FOUND } from "./shared";
+import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/storedFiles";
 
 /** One kind of document of the school's list. */
 export interface DocumentKind {
@@ -161,11 +162,8 @@ export class StudentFileService {
     const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
     if (await StudentFile.exists(where)) await StudentFileService.unlock(tenantId, caller, studentId, key, side, kind.label);
     const label = side === "back" ? `${kind.label} back` : kind.label;
-    await StudentFile.updateOne(
-      where,
-      { $set: { side, data: file, contentType, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: caller ? asId(caller.userId) : null } },
-      { upsert: true }
-    );
+    const fields = { side, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: caller ? asId(caller.userId) : null };
+    await putRecordFile(StudentFile, where, "student-file", tenantId, { data: file, contentType }, fields);
     return StudentFileService.profile(tenantId, studentId);
   }
 
@@ -185,7 +183,7 @@ export class StudentFileService {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const found = await StudentFile.findOne({ tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) }).lean();
     if (!found) throw ApiError.notFound("No file has been uploaded for this document", "DOCUMENT_NOT_FOUND");
-    return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
+    return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
   }
 
   /** Deleting a side given is locked as replacing it is. */
@@ -195,7 +193,7 @@ export class StudentFileService {
     if (await StudentFile.exists(where)) {
       const label = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key)?.label ?? "This document";
       await StudentFileService.unlock(tenantId, caller, studentId, key, side, label);
-      await StudentFile.deleteOne(where);
+      await deleteFileRecords(StudentFile, where);
     }
     return StudentFileService.profile(tenantId, studentId);
   }

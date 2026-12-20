@@ -13,7 +13,7 @@ import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import { FeeReminder } from "../models/FeeReminder";
 import { rupees, sumOf, type LineView } from "./accountCalc";
 import { runningYear, syncAccounts } from "./accountSync";
-import { figureOf } from "./accountView";
+import { FIGURE_FIELDS, figureOf } from "./accountView";
 import { FeeReminderService } from "./feeReminder.service";
 
 /** Reminders go between 9 in the morning and 10 at night in India: a server that comes up late does not ring anyone at night. */
@@ -71,27 +71,33 @@ export class FeeReminderJob {
     if (!beforeDays && !everyDays) return;
 
     // Earlier years' dues are asked for too.
-    const accounts = await FeeAccount.find({ tenantId: school }).lean<IFeeAccount[]>();
-    if (accounts.length === 0) return;
+    const [studentIds, yearIds] = await Promise.all([FeeAccount.distinct("studentId", { tenantId: school }), FeeAccount.distinct("academicYearId", { tenantId: school })]);
+    if (studentIds.length === 0) return;
     // An earlier year's fee says its year: "Instalment 1 of 2" is otherwise on both.
-    const years = await AcademicYear.find({ tenantId: school, _id: { $in: accounts.map((a) => a.academicYearId) } }).select("name").lean();
+    const years = await AcademicYear.find({ tenantId: school, _id: { $in: yearIds } }).select("name").lean();
     const yearName = new Map(years.filter((y) => !y._id.equals(year._id)).map((y) => [y._id.toString(), y.name]));
     const named = (account: IFeeAccount, lines: LineView[]) => {
       const other = yearName.get(account.academicYearId.toString());
       return other ? lines.map((l) => ({ ...l, name: `${l.name} (${other})` })) : lines;
     };
-    const students = await Student.find({ tenantId: school, status: "active", _id: { $in: accounts.map((a) => a.studentId) } })
+    const students = await Student.find({ tenantId: school, status: "active", _id: { $in: studentIds } })
       .select("firstName lastName admissionDate")
       .sort({ firstName: 1, lastName: 1 })
       .lean();
-    const accountsOf = new Map<string, IFeeAccount[]>();
-    for (const account of accounts) {
+    // One account at a time, keeping only the fees still unpaid: the school's whole fee history does not have to be in memory.
+    const studentById = new Map(students.map((s) => [s._id.toString(), s]));
+    const unpaidOf = new Map<string, LineView[]>();
+    const accounts = FeeAccount.find({ tenantId: school }).select(FIGURE_FIELDS).lean<IFeeAccount>().cursor({ batchSize: 200 });
+    for await (const account of accounts as AsyncIterable<IFeeAccount>) {
       const key = account.studentId.toString();
-      accountsOf.set(key, [...(accountsOf.get(key) ?? []), account]);
+      const student = studentById.get(key);
+      if (!student) continue;
+      const unpaid = named(account, figureOf(account, student, date).lines).filter((l) => l.due > 0);
+      if (unpaid.length > 0) unpaidOf.set(key, [...(unpaidOf.get(key) ?? []), ...unpaid]);
     }
 
     const found = students.flatMap((student) => {
-      const lines = (accountsOf.get(student._id.toString()) ?? []).flatMap((a) => named(a, figureOf(a, student, date).lines)).filter((l) => l.due > 0);
+      const lines = unpaidOf.get(student._id.toString()) ?? [];
       const soon = beforeDays ? lines.filter((l) => l.status === "upcoming" && daysBetween(date, l.dueDate) === beforeDays) : [];
       const owed = lines.filter((l) => l.status !== "upcoming");
       // Counted from the due date, or from the day the fee was written when that is later.

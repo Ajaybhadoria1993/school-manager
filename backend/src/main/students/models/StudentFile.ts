@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 export const FILE_SIDES = ["front", "back"] as const;
 export type FileSide = (typeof FILE_SIDES)[number];
@@ -21,7 +22,9 @@ export interface IStudentFile {
   contentType: string;
   /** In bytes. */
   size: number;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   uploadedBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -35,7 +38,7 @@ const studentFileSchema = new Schema<IStudentFile>(
     fileName: { type: String, required: true, maxlength: 140 },
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

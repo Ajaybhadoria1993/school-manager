@@ -348,6 +348,17 @@ describe("a student's fee account", () => {
       expect(dialog.queryByRole("region", { name: "After this payment" })).not.toBeInTheDocument();
     });
 
+    it("calls a demand draft not cleared a demand draft, never a cheque", async () => {
+      const waiting: FeeAccount = {
+        ...ACCOUNT,
+        totals: { ...ACCOUNT.totals, pending: 2000 },
+        payments: [payment("p3", "2026-2027/0003", 2000, { mode: "dd", reference: "DD-7", status: "pending", clearance: { status: "pending", on: null, by: null }, lines: [] })],
+      };
+      open("/fees/students/s1", { "GET /fees/students/s1": () => waiting });
+      await screen.findByRole("table", { name: "Receipts" });
+      expect(card("Still to pay")).toHaveTextContent("₹2,000 by demand draft, not cleared");
+    });
+
     it("shows a cheque not cleared, and lets the school mark it cleared or bounced with a charge", async () => {
       const waiting: FeeAccount = {
         ...ACCOUNT,

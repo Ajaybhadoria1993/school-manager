@@ -111,7 +111,7 @@ describe("the receipt on the screen", () => {
     const account = {
       ...ACCOUNT,
       years: [...ACCOUNT.years, { id: "y0", name: "2025-2026", due: 3000 }],
-      coming: { ...ACCOUNT.coming, due: 18000, now: 13000, cheques: [{ number: "2026-2027/0002", amount: 2000 }] },
+      coming: { ...ACCOUNT.coming, due: 18000, now: 13000, cheques: [{ number: "2026-2027/0002", amount: 2000, mode: "cheque" }] },
     };
     render(<ReceiptSheet account={account} payment={payment("p1", "2026-2027/0001", 5000)} />);
     expect(screen.getByText("Also to pay for 2025-2026: ₹3,000")).toBeInTheDocument();

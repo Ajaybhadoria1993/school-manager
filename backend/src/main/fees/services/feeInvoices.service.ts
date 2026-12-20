@@ -1,4 +1,4 @@
-import { MODE_LABELS, type StoredMode } from "../constants";
+import { MODE_LABELS, startCapital, waitingWords, type StoredMode } from "../constants";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { letterhead, note, pairs, pdfBuffer, pdfDay, poweredBy, rs, rupeesInWords, signature, stamp, table } from "../../../utils/pdf/pdfKit";
@@ -13,6 +13,7 @@ import { sumOf } from "./accountCalc";
 import { accountDto, type AccountDto } from "./accountView";
 import type { FeeYear } from "./accountSync";
 import { accountOf, studentOf } from "./studentFees.service";
+import { fileBytes } from "../../storage/storedFiles";
 
 /** A paper made for download or sharing: the file's name and its bytes. */
 export interface PdfFile {
@@ -31,8 +32,8 @@ const schoolOf = (dto: AccountDto, logo?: Buffer) => ({ name: dto.school.name, a
 /** The school's logo for a paper (another medium shows the school's one logo). A WebP cannot be drawn on a PDF, so it is left out. */
 async function logoOf(school: Types.ObjectId): Promise<Buffer | undefined> {
   const tenant = await Tenant.findById(school).select("parentTenantId").lean();
-  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data contentType").lean();
-  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? Buffer.from(logo.data.buffer) : undefined;
+  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data storageKey contentType").lean();
+  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? fileBytes(logo.storageKey, logo.data) : undefined;
 }
 
 const STATUS_TEXT: Record<string, string> = { paid: "Paid", upcoming: "To come", due: "Due", late: "Overdue" };
@@ -80,7 +81,7 @@ async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: s
       [
         ...payment.lines.map((l) => [l.fromAdvance ? `${l.name} (from advance)` : l.name, l.off ? rs(l.off) : "", rs(l.amount)]),
         // A cheque puts its money on the fees when it is cleared; what is on no fee is kept as advance.
-        ...(payment.status === "pending" ? [["Goes on the fees when the cheque is cleared", "", rs(payment.amount)]] : []),
+        ...(payment.status === "pending" ? [[`Goes on the fees when the ${waitingWords([payment.mode])} is cleared`, "", rs(payment.amount)]] : []),
         ...(payment.advance > 0 ? [["Kept as advance", "", rs(payment.advance)]] : []),
       ],
       ["Total received", "", rs(payment.amount)]
@@ -114,7 +115,7 @@ async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: s
     if (now > 0) note(doc, `Due now: ${rs(now)}`);
     if (next) note(doc, `Next payment: ${rs(next.amount)} by ${pdfDay(next.date)} (${next.names.join(", ")})`);
     if (!now && !next) note(doc, "No further amount is due");
-    if (cheques.length) note(doc, `Cheques not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rs(c.amount)}`).join(", ")}`, true);
+    if (cheques.length) note(doc, `${startCapital(waitingWords(cheques.map((c) => c.mode), true))} not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rs(c.amount)}`).join(", ")}`, true);
     if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
     signature(doc, "Parent's signature", "Accountant / authorised signatory");
     poweredBy(doc);
@@ -198,7 +199,7 @@ export async function feeBillPdf(school: Types.ObjectId, studentId: string, year
       );
     }
     const waiting = dto.payments.filter((p) => p.status === "pending");
-    if (waiting.length) note(doc, `Cheques not cleared yet: ${waiting.map((p) => `${p.number} ${rs(p.amount)}`).join(", ")}`, true);
+    if (waiting.length) note(doc, `${startCapital(waitingWords(waiting.map((p) => p.mode), true))} not cleared yet: ${waiting.map((p) => `${p.number} ${rs(p.amount)}`).join(", ")}`, true);
     if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
     note(doc, `To pay now: ${rs(dto.totals.dueNow)}`);
   });
@@ -206,7 +207,7 @@ export async function feeBillPdf(school: Types.ObjectId, studentId: string, year
 }
 
 /**
- * The receipt on WhatsApp, sent the moment the school takes a payment or marks a cheque cleared (docs/whatsapp.md). Returns at once; the
+ * The receipt on WhatsApp, sent the moment the school takes a payment or marks a cheque or draft cleared (docs/whatsapp.md). Returns at once; the
  * account is read and the PDF drawn behind the request, and only for a school that may send.
  */
 export function sendReceiptOnWhatsApp(school: Types.ObjectId, studentId: string, paymentId: string): void {
@@ -224,6 +225,7 @@ export function sendReceiptOnWhatsApp(school: Types.ObjectId, studentId: string,
       dueNow: now,
       next,
       pending: sumOf(cheques),
+      pendingModes: cheques.map((c) => c.mode),
       // A wrong receipt cancelled while this was waiting (a slow upload, Meta busy) must not reach the parent as money received.
       stands: async () => !!(await FeeAccount.exists({ tenantId: school, payments: { $elemMatch: { _id: paymentId, cancelled: null } } })),
       file: () => drawReceipt(school, dto, paymentId),

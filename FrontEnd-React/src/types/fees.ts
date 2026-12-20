@@ -294,7 +294,7 @@ export interface FeeAccount {
   /** Every year this student has fees in, newest first, with what is still unpaid. */
   years: { id: string; name: string; due: number }[];
   /** What the family is still asked for over every session; a fee of another session says which. */
-  coming: { due: number; now: number; next: { date: string; amount: number; names: string[] } | null; cheques: { number: string; amount: number }[] };
+  coming: { due: number; now: number; next: { date: string; amount: number; names: string[] } | null; cheques: { number: string; amount: number; mode: string }[] };
   today: string;
   classId: string;
   type: StudentType;

@@ -13,6 +13,7 @@ import { StudentService } from "../../students/services/student.service";
 import { User } from "../../users/models/User";
 import type { ListStudentsQuery } from "../../students/schemas/students.schemas";
 import type { PickupRegisterQuery, PickupStudentsQuery, ReleaseStudentInput } from "../schemas/studentPickup.schemas";
+import { fileBytes, withKeptFiles } from "../../storage/storedFiles";
 
 const missingStudent = () => ApiError.notFound("This active student is not in the current academic year.", "PICKUP_STUDENT_NOT_FOUND");
 const noYear = () => ApiError.conflict("Set up the school's current academic year before recording pickups.", "NO_ACTIVE_YEAR");
@@ -143,19 +144,17 @@ export class StudentPickupService {
     ]);
     if (!klass || !actor) throw missingStudent();
 
-    let photoData: Buffer | null = null;
-    let photoContentType: string | null = null;
+    const pictures: { data: Buffer; contentType: string }[] = [];
     if (photo) {
       const detected = pictureType(photo.buffer);
       if (!detected || !["image/jpeg", "image/png", "image/webp"].includes(detected)) {
         throw ApiError.badRequest("The pickup photo must be a JPG, PNG or WebP image.", "PICKUP_PHOTO_TYPE", [{ path: "photo", message: "Choose a JPG, PNG or WebP image." }]);
       }
-      photoData = photo.buffer;
-      photoContentType = detected;
+      pictures.push({ data: photo.buffer, contentType: detected });
     }
     const now = indiaNow();
     try {
-      const row = await StudentPickup.create({
+      const row = await withKeptFiles("pickup-photo", school, pictures, ([picture]) => StudentPickup.create({
         tenantId: school,
         academicYearId,
         academicYearName: year.name,
@@ -173,12 +172,13 @@ export class StudentPickupService {
         relation: input.relation,
         mobile: input.mobile ?? null,
         note: input.note ?? null,
-        photo: photoData,
-        photoContentType,
+        photo: picture?.data ?? null,
+        photoKey: picture?.storageKey ?? null,
+        photoContentType: picture?.contentType ?? null,
         releasedAt: now.at,
         releasedBy: new Types.ObjectId(userId),
         releasedByName: actor.name,
-      });
+      }));
       return recordDto(row, row.sectionId ? await Section.countDocuments({ tenantId: school, classId: row.classId, academicYearId: row.academicYearId }) : 0);
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {
@@ -223,8 +223,8 @@ export class StudentPickupService {
   }
 
   static async photo(tenantId: string, id: string) {
-    const row = await StudentPickup.findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) }).select("+photo photoContentType studentName").lean();
-    if (!row?.photo || !row.photoContentType) throw ApiError.notFound("There is no pickup photo for this register entry.", "PICKUP_PHOTO_NOT_FOUND");
-    return { buffer: Buffer.from((row.photo as unknown as { buffer: Uint8Array }).buffer), contentType: row.photoContentType, name: row.studentName };
+    const row = await StudentPickup.findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) }).select("+photo photoKey photoContentType studentName").lean();
+    if (!row?.photoContentType || (!row.photo && !row.photoKey)) throw ApiError.notFound("There is no pickup photo for this register entry.", "PICKUP_PHOTO_NOT_FOUND");
+    return { buffer: await fileBytes(row.photoKey, row.photo), contentType: row.photoContentType, name: row.studentName };
   }
 }

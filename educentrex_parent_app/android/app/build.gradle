@@ -30,8 +30,8 @@ android {
         applicationId "com.educentrex.parent"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 3
+        versionName "1.0.2"
         manifestPlaceholders = [appCleartext: "false"]
         // react-native-config reads BuildConfig from this package.
         resValue "string", "build_config_package", "com.educentrex.parent"

@@ -4,6 +4,7 @@ import { isUnusableTemplate, isWhatsAppConfigured, sendWhatsAppDocument, sendWha
 import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
+import { waitingWords } from "../../fees/constants";
 import { WHATSAPP_TEMPLATES } from "../constants";
 import { WhatsAppAccessService } from "./whatsappAccess.service";
 
@@ -63,18 +64,20 @@ export interface ReceiptMessage {
   /** What is due now, and the next date: day "2027-01-10". */
   dueNow: number;
   next: { date: string; amount: number } | null;
-  /** Cheques not cleared yet: still counted as due, so the message says they are in hand. */
+  /** Cheques and drafts not cleared yet: still counted as due, so the message says they are in hand. */
   pending: number;
+  /** How each of them was paid, to name them rightly. */
+  pendingModes: string[];
   /** Draws the receipt. */
   file: () => Promise<{ filename: string; pdf: Buffer }>;
 }
 
 /** "Rs 5,000 now, then Rs 5,000 by 10 Jan 2027". */
-function nextText({ dueNow, next, pending }: Pick<ReceiptMessage, "dueNow" | "next" | "pending">): string {
+function nextText({ dueNow, next, pending, pendingModes }: Pick<ReceiptMessage, "dueNow" | "next" | "pending" | "pendingModes">): string {
   const now = dueNow > 0 ? `Rs ${amountText(dueNow)} now` : "";
   const later = next ? `Rs ${amountText(next.amount)} by ${longDay(next.date)}` : "";
   const asked = [now, later].filter(Boolean).join(", then ") || "No further amount is due";
-  return pending > 0 ? `${asked} (cheque of Rs ${amountText(pending)} not cleared yet)` : asked;
+  return pending > 0 ? `${asked} (${waitingWords(pendingModes)} of Rs ${amountText(pending)} not cleared yet)` : asked;
 }
 
 /** The newer template; the older one when Meta cannot use it (not approved yet), so the parent still hears. */

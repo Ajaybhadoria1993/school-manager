@@ -19,6 +19,7 @@ import { StaffMediumService } from "./staffMedium.service";
 import { StaffTeacher, type TeachingPerson } from "./staffTeacher.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
 import { TeacherService } from "./teacher.service";
+import { deleteFileRecords } from "../../storage/storedFiles";
 
 export interface StaffMemberDto {
   id: string;
@@ -289,8 +290,8 @@ export class StaffMemberService {
     if (member.userId) throw BAD_STATE(`${member.name} has a login: make them inactive instead.`);
     await StaffMember.deleteOne({ _id: member._id, tenantId });
     // Their photo goes with them (a teacher record they have keeps its own).
-    await PersonPhoto.deleteOne({ tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
-    await PersonDocument.deleteMany({ tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
+    await deleteFileRecords(PersonPhoto, { tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
+    await deleteFileRecords(PersonDocument, { tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
   }
 
   /**

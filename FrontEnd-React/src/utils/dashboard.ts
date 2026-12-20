@@ -26,7 +26,7 @@ export function attentionItem(kind: AttentionKind, count: number, manages: boole
     case "fees_late":
       return { text: `${count} ${one ? "student has" : "students have"} late fees · ${rupees(amount)}`, to: "/fees/students?show=late", tone: "danger" };
     case "cheques_pending":
-      return { text: `${count} ${one ? "cheque is" : "cheques are"} waiting to clear · ${rupees(amount)}`, to: "/fees/students", tone: "warning" };
+      return { text: `${count} ${one ? "cheque or demand draft is" : "cheques or demand drafts are"} waiting to clear · ${rupees(amount)}`, to: "/fees/students", tone: "warning" };
     case "followups_due":
       return { text: `${count} admission ${one ? "inquiry needs" : "inquiries need"} a follow-up call`, to: "/inquiries", tone: "info" };
     case "salary_pending":

@@ -1,7 +1,7 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router } from "express";
 import { requireAuth } from "../../../../middleware/auth";
 import { trackingPingLimiter } from "../../../../middleware/rateLimit";
-import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
+import { requirePermission, requireSchoolPermission, requireWhen } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { addRider, listRiders, myBus, removeRider, searchStudents } from "../../controllers/riders.controller";
 import { driverPing, driverSession, driverToday, driverStop, endTrip, getLive, getSpeeding, handoverRide, issueKey, myTrip, pauseTrip, resumeTrip, revokeKey, startTrip, takeBackRide } from "../../controllers/tracking.controller";
@@ -86,7 +86,7 @@ router.get("/tracking/speeding", see, validate(speedingQuerySchema, "query"), ge
 
 router.get("/drivers", see, validate(listCrewQuerySchema, "query"), listCrew);
 // A login is a staff record: ticking it needs "add staff" as well as managing transport.
-const addStaffToo = (req: Request, res: Response, next: NextFunction) => (req.validatedBody && (req.validatedBody as { giveLogin?: boolean }).giveLogin ? requirePermission("staff.add")(req, res, next) : next());
+const addStaffToo = requireWhen((req) => Boolean((req.validatedBody as { giveLogin?: boolean } | undefined)?.giveLogin), requirePermission("staff.add"));
 router.post("/drivers", change, validate(createCrewSchema), addStaffToo, createCrew);
 router.patch("/drivers/:id", change, validate(idParamSchema, "params"), validate(updateCrewSchema), updateCrew);
 router.delete("/drivers/:id", change, validate(idParamSchema, "params"), deleteCrew);

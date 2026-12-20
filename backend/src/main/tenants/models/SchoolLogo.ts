@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 /**
  * A school's logo, one per school. Kept apart from the school's own record, which is read on nearly every request, so the picture is only
@@ -8,7 +9,9 @@ import { tenantScope } from "../plugins/tenantScope";
 export interface ISchoolLogo {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   contentType: string;
   createdAt: Date;
   updatedAt: Date;
@@ -16,7 +19,7 @@ export interface ISchoolLogo {
 
 const schoolLogoSchema = new Schema<ISchoolLogo>(
   {
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     contentType: { type: String, required: true },
   },
   { timestamps: true }

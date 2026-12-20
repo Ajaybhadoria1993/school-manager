@@ -13,7 +13,7 @@ import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { ClassTest, DiaryEntry, Syllabus, type IClassTest } from "../models/ClassWork";
 import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
-import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
+import { DIARY_FILE_NOT_FOUND, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery, UpdateTestInput } from "../schemas/classroom.schemas";
 import { readDay } from "../../timetable/services/arrangement.service";
@@ -28,6 +28,7 @@ import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
 import type { Caller } from "./leave.service";
+import { deleteFileRecords, fileBytes, withKeptFiles } from "../../storage/storedFiles";
 
 const TEST_NOT_FOUND = () => ApiError.notFound("Test not found", "TEST_NOT_FOUND");
 
@@ -157,31 +158,35 @@ export class WorkService {
     if (written && editsOf(open, written).editsLeft === 0) throw DIARY_LOCKED();
     const homeworkChanged = input.homework !== (written?.homework ?? "") || [...added, ...removed].some((f) => f.part === "homework");
     if (!open && homeworkChanged) throw HOMEWORK_CLOSED();
-    // A photo given is locked (docs/requests.md): taking it off takes the school admin or a request the admin accepted, one per photo.
-    await ChangeRequestService.unlockAll(tenantId, caller, removed.map((f) => ({ kind: "diary_photo", targetId: f._id.toString(), part: "photo" })), "This photo");
     const user = await User.findById(caller.userId).select("name").lean();
-    const before = await DiaryEntry.findOneAndUpdate(
-      // A change still counts only while one is left (two saves at once cannot both take the last).
-      written ? { ...place, editCount: written.editCount === undefined ? { $exists: false } : written.editCount } : place,
-      {
-        ...(written ? { $inc: { editCount: 1 } } : {}),
-        $set: {
-          academicYearId: unit.yearId,
-          taught: input.taught,
-          homework: input.homework,
-          writtenBy: { name: user?.name ?? "The school", role: caller.role },
-          ...(input.chapterId === undefined ? {} : { chapterId: input.chapterId ? new Types.ObjectId(input.chapterId) : null }),
+    // The new photos are stored first, so a storage failure changes nothing; they are taken out again if the diary is not written.
+    const before = await withKeptFiles("diary", tenantId, added, async (kept) => {
+      // A photo given is locked (docs/requests.md): taking it off takes the school admin or a request the admin accepted, one per photo.
+      await ChangeRequestService.unlockAll(tenantId, caller, removed.map((f) => ({ kind: "diary_photo", targetId: f._id.toString(), part: "photo" })), "This photo");
+      const entry = await DiaryEntry.findOneAndUpdate(
+        // A change still counts only while one is left (two saves at once cannot both take the last).
+        written ? { ...place, editCount: written.editCount === undefined ? { $exists: false } : written.editCount } : place,
+        {
+          ...(written ? { $inc: { editCount: 1 } } : {}),
+          $set: {
+            academicYearId: unit.yearId,
+            taught: input.taught,
+            homework: input.homework,
+            writtenBy: { name: user?.name ?? "The school", role: caller.role },
+            ...(input.chapterId === undefined ? {} : { chapterId: input.chapterId ? new Types.ObjectId(input.chapterId) : null }),
+          },
         },
-      },
-      { upsert: true, new: false }
-    )
-      .lean()
-      // Another save came in between: the entry is no longer the one this save was checked against.
-      .catch((e: { code?: number }) => {
-        throw e.code === 11000 ? DIARY_LOCKED() : e;
-      });
-    if (added.length > 0) await DiaryFile.insertMany(added.map((f) => ({ ...place, ...f, academicYearId: unit.yearId })));
-    if (removed.length > 0) await DiaryFile.deleteMany({ ...place, _id: { $in: removed.map((f) => f._id) } });
+        { upsert: true, new: false }
+      )
+        .lean()
+        // Another save came in between: the entry is no longer the one this save was checked against.
+        .catch((e: { code?: number }) => {
+          throw e.code === 11000 ? DIARY_LOCKED() : e;
+        });
+      if (kept.length > 0) await DiaryFile.insertMany(kept.map((f) => ({ ...place, ...f, academicYearId: unit.yearId })));
+      return entry;
+    });
+    if (removed.length > 0) await deleteFileRecords(DiaryFile, { ...place, _id: { $in: removed.map((f) => f._id) } });
     const earlierChapter = before?.chapterId?.toString() ?? null;
     const chapterId = input.chapterId === undefined ? earlierChapter : input.chapterId;
     const chapter = numberedChapter(plan?.chapters, chapterId);
@@ -486,7 +491,7 @@ export class WorkService {
       sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null,
     }).lean();
     if (!found) throw DIARY_FILE_NOT_FOUND();
-    return { buffer: diaryBytes(found.data), fileName: found.fileName, contentType: found.contentType };
+    return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
   }
 
   /** The child's coming tests and their results (marks, percentage), with the average of the results. */

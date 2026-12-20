@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { pictureType } from "../../onboarding/services/onboarding.service";
 import { documentType } from "../../profile/services/resume.service";
+import { fileBytes } from "../../storage/storedFiles";
 import { resolveUnit } from "../../timetable/services/unit";
 import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
 import { accessTo, helperUnits, sameUnit, teacherOfUser, worksOnAllClasses } from "./access";
@@ -33,8 +34,6 @@ export function diaryFileName(original: string): string {
   const plain = (utf8.includes("�") ? original : utf8).split(/[\\/]/).pop() ?? "";
   return plain.replace(/[\u0000-\u001f<>:"|?*]+/g, " ").trim().slice(-120) || "photo";
 }
-
-export const diaryBytes = (data: unknown) => Buffer.from((data as unknown as { buffer: Uint8Array }).buffer);
 
 /** One file as the diary's reads show it (never its bytes). */
 export interface DiaryFileInfo {
@@ -70,5 +69,5 @@ export async function diaryFile(tenantId: string, caller: Caller, id: string) {
     // Throws NOT_YOUR_CLASS for anyone who neither holds the class nor teaches there.
     if (!helps) await accessTo(tenantId, caller, await resolveUnit(tenantId, found.classId.toString(), found.sectionId?.toString() ?? null), [], toDay(found.date));
   }
-  return { buffer: diaryBytes(found.data), fileName: found.fileName, contentType: found.contentType };
+  return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
 }

@@ -10,6 +10,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.mongo
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${SERVICE_PASSWORD_MONGOROOT}
@@ -20,9 +21,12 @@ services:
     # No ports and not on "edge": only the test API can reach this database.
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      # Each check starts a new mongosh, so it is rare once the database is up and quick only while it starts.
+      interval: 60s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+      start_interval: 5s
     mem_limit: 1g
 
   test-api:
@@ -30,6 +34,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.api
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       NODE_ENV: production
       APP_ENV: test
@@ -64,6 +69,7 @@ services:
         VITE_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
         VITE_GOOGLE_MAP_ID: ${GOOGLE_MAP_ID:-}
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       API_UPSTREAM: test-api:5000
     networks:

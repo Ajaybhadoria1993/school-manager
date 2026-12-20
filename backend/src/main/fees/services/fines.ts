@@ -62,7 +62,9 @@ export async function finesAfterSync(school: Types.ObjectId, year: FeeYear, stud
   const rule = await lateFineRule(school);
   const filter = { tenantId: school, academicYearId: year._id, studentId: { $in: [...studentIds] } };
   if (!rule && !(await FeeAccount.exists({ ...filter, "lines.kind": "fine" }))) return;
-  const accounts = await FeeAccount.find(filter).lean<(IFeeAccount & { __v: number })[]>();
+  const accounts = await FeeAccount.find(filter)
+    .select("studentId lines discount settlement waivedFines payments.paidOn payments.cancelled payments.clearance payments.allocations __v")
+    .lean<(IFeeAccount & { __v: number })[]>();
   const students = await Student.find({ tenantId: school, _id: { $in: accounts.map((a) => a.studentId) } }).select("admissionDate").lean();
   const joined = new Map(students.map((s) => [s._id.toString(), s]));
   const writes: Parameters<typeof FeeAccount.bulkWrite>[0] = [];

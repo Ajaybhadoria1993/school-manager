@@ -17,9 +17,11 @@
     "migrate:exam-publish": "tsx src/scripts/migrateExamPublish.ts",
     "migrate:cut-periods": "tsx src/scripts/migrateCutPeriods.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:contracts": "vitest run -c vitest.contracts.config.mts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@types/bcrypt": "^6.0.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/compression": "^1.8.1",

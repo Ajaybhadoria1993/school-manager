@@ -103,6 +103,15 @@ describe("the receipt", () => {
     expect(text).toContain(rs(5000));
   });
 
+  it("calls a demand draft not cleared yet a demand draft, never a cheque", async () => {
+    const s = await withStudent();
+    const draft = await pay(s.token, s.asha.id, 5000, { mode: "dd", reference: "000456" });
+    const { text } = await receiptPdf(s.token, draft.body.data.receiptId);
+    expect(text).toContain("Goes on the fees when the demand draft is cleared");
+    expect(text).toContain("Demand drafts not cleared yet (not counted as paid)");
+    expect(text).not.toMatch(/cheque/i);
+  });
+
   it("names the file after the admission number when the name has no English letters", async () => {
     const s = await feeSchool();
     const child = await admit(s.token, s.c1, "आशा", day(-140), { lastName: "वर्मा" });

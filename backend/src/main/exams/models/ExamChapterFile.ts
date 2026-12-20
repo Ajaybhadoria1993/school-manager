@@ -1,5 +1,6 @@
 import { Schema, model, type Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 /**
  * A photo (or PDF) of the syllabus of one paper for one class (2026-12-10, the owner: "photo bhi click krne ka option do"). The class's chapters
@@ -15,7 +16,9 @@ export interface IExamChapterFile {
   contentType: string;
   /** In bytes. */
   size: number;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -28,7 +31,7 @@ const examChapterFileSchema = new Schema<IExamChapterFile>(
     fileName: { type: String, required: true, maxlength: 140 },
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
   },
   { timestamps: true }
 );

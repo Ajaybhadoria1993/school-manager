@@ -54,6 +54,13 @@ describe("the day book", () => {
     expect(book.cashInHand).toBe(3500);
   });
 
+  it("names a demand draft in words once it is cleared", async () => {
+    const draft = (await pay(school.token, student, 1000, { mode: "dd", reference: "DD1" })).body.data.receiptId as string;
+    await feePost(school.token, `/students/${student}/payments/${draft}/clear`);
+    const book = (await get(school.token, `/day-book${RANGE()}`)).body.data;
+    expect(book.byMode).toContainEqual({ mode: "dd", label: "Demand draft", in: 1000, out: 0 });
+  });
+
   it("reads only the days asked", async () => {
     expect((await get(school.token, `/day-book${RANGE(day(-10), day(-5))}`)).body.data).toMatchObject({ count: 0, totals: { in: 0, out: 0 } });
   });

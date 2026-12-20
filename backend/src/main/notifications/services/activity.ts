@@ -95,8 +95,8 @@ const RULES: Rule[] = [
   // Fees
   at("POST", "/fees/students/:id/payments", "took a fee payment", feesPage, { studentInPath: true, detail: rupees }),
   at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/cancel", "cancelled a fee receipt", feesPage, { studentInPath: true }),
-  at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/clear", "marked a cheque cleared", feesPage, { studentInPath: true }),
-  at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/bounce", "marked a cheque bounced", feesPage, { studentInPath: true }),
+  at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/clear", "marked a cheque or demand draft cleared", feesPage, { studentInPath: true }),
+  at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/bounce", "marked a cheque or demand draft bounced", feesPage, { studentInPath: true }),
   at("PUT", "/fees/students/:id/fines/[a-f\\d]{24}/waive", "let a late fine go", feesPage, { studentInPath: true }),
   at("POST", "/fees/students/:id/refunds", "gave a fee refund", feesPage, { studentInPath: true, detail: rupees }),
   at("POST", "/fees/students/:id/refunds/[a-f\\d]{24}/cancel", "cancelled a fee refund", feesPage, { studentInPath: true }),

@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { deleteFileRecords } from "../../storage/storedFiles";
 import { ExamChapterFile } from "../models/ExamChapterFile";
 import { MAX_CHAPTER_FILES } from "../models/ExamChapters";
 
@@ -30,5 +31,5 @@ export const pickFiles = (infos: Map<string, ChapterFileInfo>, ids: readonly Typ
 export async function dropFiles(school: Types.ObjectId, before: readonly Types.ObjectId[], now: readonly Types.ObjectId[]): Promise<void> {
   const kept = new Set(now.map(String));
   const gone = before.filter((id) => !kept.has(id.toString()));
-  if (gone.length > 0) await ExamChapterFile.deleteMany({ tenantId: school, _id: { $in: gone } });
+  if (gone.length > 0) await deleteFileRecords(ExamChapterFile, { tenantId: school, _id: { $in: gone } });
 }

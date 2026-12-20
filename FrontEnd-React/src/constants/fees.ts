@@ -50,3 +50,13 @@ export const PAYMENT_MODES: readonly { value: PaymentMode; label: string }[] = [
 export const modeLabel = (mode: StoredMode) => (mode === "advance" ? "Advance" : (PAYMENT_MODES.find((m) => m.value === mode)?.label ?? mode));
 /** Paid by cheque or demand draft: counted only when the school marks it cleared (2026-12-07, owner). */
 export const CLEARED_LATER: readonly PaymentMode[] = ["cheque", "dd"];
+export const startCapital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+/** What waits to be cleared, in words: "cheque", "demand draft" or both (`many` for a list's heading). */
+export const waitingWords = (modes: readonly string[], many = false) => {
+  const s = many ? "s" : "";
+  if (!modes.includes("dd")) return `cheque${s}`;
+  return modes.includes("cheque") ? `cheque${s} and demand draft${s}` : `demand draft${s}`;
+};
+/** The same, for the receipts of an account that are still waiting. */
+export const waitingIn = (payments: readonly { status: string; mode: string }[], many = false) =>
+  waitingWords(payments.filter((p) => p.status === "pending").map((p) => p.mode), many);

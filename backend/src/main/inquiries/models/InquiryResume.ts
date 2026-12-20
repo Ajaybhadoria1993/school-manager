@@ -1,12 +1,15 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 /** The file of the resume a person who came left with the desk (PersonInquiry), kept apart so a list never reads it. One per person. */
 export interface IInquiryResume {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
   inquiryId: Types.ObjectId;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   contentType: string;
   fileName: string;
 }
@@ -14,7 +17,7 @@ export interface IInquiryResume {
 const inquiryResumeSchema = new Schema<IInquiryResume>(
   {
     inquiryId: { type: Schema.Types.ObjectId, ref: "PersonInquiry", required: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     contentType: { type: String, required: true },
     fileName: { type: String, required: true },
   },

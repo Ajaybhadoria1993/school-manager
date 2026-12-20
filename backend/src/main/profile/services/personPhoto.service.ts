@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { dataUrlOf } from "../../documents/services/photo.service";
 import { pictureType } from "../../onboarding/services/onboarding.service";
 import { StaffMember } from "../../staff/models/StaffMember";
+import { deleteFileRecords, putRecordFile } from "../../storage/storedFiles";
 import { Teacher } from "../../staff/models/Teacher";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { PersonPhoto, type PhotoOwnerType } from "../models/PersonPhoto";
@@ -71,7 +72,7 @@ export class PersonPhotoService {
   static async get(owners: PhotoOwner[]): Promise<{ photo: string | null }> {
     for (const owner of owners) {
       const found = await PersonPhoto.findOne(owner).lean();
-      if (found) return { photo: dataUrlOf(found) };
+      if (found) return { photo: await dataUrlOf(found) };
     }
     return { photo: null };
   }
@@ -80,12 +81,12 @@ export class PersonPhotoService {
     if (!file || file.length === 0) throw bad("PHOTO_MISSING", "Choose a photo.");
     const contentType = pictureType(file);
     if (!contentType) throw bad("PHOTO_NOT_IMAGE", "The photo must be a PNG, JPG or WebP picture.");
-    for (const owner of owners) await PersonPhoto.updateOne(owner, { $set: { data: file, contentType } }, { upsert: true });
+    for (const owner of owners) await putRecordFile(PersonPhoto, owner, "person-photo", owner.tenantId, { data: file, contentType });
     return PersonPhotoService.get(owners);
   }
 
   static async remove(owners: PhotoOwner[]): Promise<{ photo: null }> {
-    for (const owner of owners) await PersonPhoto.deleteOne(owner);
+    for (const owner of owners) await deleteFileRecords(PersonPhoto, owner);
     return { photo: null };
   }
 }

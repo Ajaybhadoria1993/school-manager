@@ -3,6 +3,10 @@
 Express + TypeScript + Mongoose, multi-tenant (one school = one tenant). Tests: `npm test` (needs the Docker MongoDB, which
 runs on its own `school_erp_test` database), `npm run typecheck`.
 
+- **`npm run test:contracts`** (no database, a few seconds; GitHub runs it) compares the API's routes and their guards, the database's
+  shape and the error codes with the lists in `src/contracts/__tests__/__snapshots__`. A clean-up must leave them as they are. A change
+  that is meant (a new route, field or code): run it with `-- -u`, read the difference and commit it with the change.
+
 - **A school's data never leaks to another school.** A model that holds a school's records applies the `tenantScope` plugin
   (`src/main/tenants/plugins/tenantScope.ts`); every query on it filters by `tenantId` (from `req.user.tenantId`, never the
   request) or it throws. `ALL_TENANTS` is the deliberate opt-out for work that spans schools. Full rules and the new-module
@@ -32,5 +36,8 @@ runs on its own `school_erp_test` database), `npm run typecheck`.
   a new role (reception) is one line. **404 before 400**: a route with a record id and a body checks that the record is the caller's school's
   (a small middleware such as `studentExists`) before `validate(body)`. A lookup by a personal identifier (a mobile number) is a POST with
   a body, never a query string. Forms' messages are written once in the module's schemas; the frontend repeats the same words.
+- **Uploaded files go through `src/main/storage/storedFiles.ts`** (`putRecordFile`, `withKeptFiles`, `fileBytes`, `deleteFileRecords`), since
+  a file may be in MongoDB or in Cloudflare R2. A file model spreads `storedFileFields`; never read `data` or delete such a record directly.
+  `docs/file-storage.md`.
 - **No transactions** (standalone MongoDB): a request that writes several records checks everything first, then only adds, undoes what it
   made if a later step fails, and lets unique indexes settle races. Example: `students/services/admission.service.ts`, `docs/students.md`.

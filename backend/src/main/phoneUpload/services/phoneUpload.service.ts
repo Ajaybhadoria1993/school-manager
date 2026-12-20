@@ -2,7 +2,8 @@ import { FEATURE_OFF, isFeatureOff } from "../../features/services/featureAccess
 import { createHash, randomBytes } from "crypto";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { diaryBytes, diaryFileName, diaryFileType } from "../../classroom/services/diaryFiles";
+import { diaryFileName, diaryFileType } from "../../classroom/services/diaryFiles";
+import { fileBytes } from "../../storage/storedFiles";
 import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
 import { Tenant } from "../../tenants/models/Tenant";
 import { PhoneUpload } from "../models/PhoneUpload";
@@ -46,7 +47,7 @@ export class PhoneUploadService {
   static async file(tenantId: string, userId: string, id: string) {
     const found = await PhoneUpload.findOne({ ...PhoneUploadService.mine(tenantId, userId, id), status: "uploaded" }).lean();
     if (!found?.data) throw GONE();
-    return { buffer: diaryBytes(found.data), fileName: found.fileName!, contentType: found.contentType! };
+    return { buffer: await fileBytes(null, found.data), fileName: found.fileName!, contentType: found.contentType! };
   }
 
   /** Closing the window kills the code; closing it twice is fine. */
