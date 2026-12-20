@@ -57,6 +57,22 @@ export function requireAny(...checks: RequestHandler[]) {
   };
 }
 
+/** Every one of the checks, in order: the first refusal is the answer. */
+export function requireAll(...checks: RequestHandler[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const run = (index: number): void => {
+      if (index === checks.length) return next();
+      checks[index](req, res, (err?: unknown) => (err ? next(err) : run(index + 1)));
+    };
+    run(0);
+  };
+}
+
+/** A check only for the requests that `when` picks out (a form with a certain box ticked); every other request passes. */
+export function requireWhen(when: (req: Request) => boolean, check: RequestHandler) {
+  return (req: Request, res: Response, next: NextFunction) => (when(req) ? check(req, res, next) : next());
+}
+
 /** The school's subscription: its administrator, and whoever of the people who run the school was given it (not by full access alone). */
 export const requireSubscriber = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   const user = req.user;

@@ -1,5 +1,6 @@
 # Quick checks on every push to the test and live branches: does the code still compile and build?
-# The tests are not run here; the owner asks for the full run (TESTING.md).
+# The full tests are not run here; the owner asks for that run (TESTING.md). Only the backend's fast "nothing was lost" tests are
+# (backend/src/contracts: routes and guards, database shape, error codes).
 name: checks
 
 on:
@@ -22,6 +23,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:contracts
       - run: npm run build
 
   web:

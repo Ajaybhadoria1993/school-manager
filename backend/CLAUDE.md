@@ -3,6 +3,10 @@
 Express + TypeScript + Mongoose, multi-tenant (one school = one tenant). Tests: `npm test` (needs the Docker MongoDB, which
 runs on its own `school_erp_test` database), `npm run typecheck`.
 
+- **`npm run test:contracts`** (no database, a few seconds; GitHub runs it) compares the API's routes and their guards, the database's
+  shape and the error codes with the lists in `src/contracts/__tests__/__snapshots__`. A clean-up must leave them as they are. A change
+  that is meant (a new route, field or code): run it with `-- -u`, read the difference and commit it with the change.
+
 - **A school's data never leaks to another school.** A model that holds a school's records applies the `tenantScope` plugin
   (`src/main/tenants/plugins/tenantScope.ts`); every query on it filters by `tenantId` (from `req.user.tenantId`, never the
   request) or it throws. `ALL_TENANTS` is the deliberate opt-out for work that spans schools. Full rules and the new-module

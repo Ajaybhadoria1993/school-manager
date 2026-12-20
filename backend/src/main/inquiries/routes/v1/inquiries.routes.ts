@@ -45,10 +45,8 @@ router.use(requireAuth, yearView);
 const see = requireSchoolPermission("inquiries.view");
 const mayWrite = requireSchoolPermission("inquiries.manage");
 /** The school admin and the principal only read: the desk (the receptionist, or whoever the school ticks) writes. */
-const manage = [
-  (req: Request, _res: Response, next: NextFunction) => (req.user && FULL_ACCESS_ROLES.includes(req.user.role) ? next(ApiError.forbidden("Inquiries are written by the reception; you can read them", "INQUIRIES_READ_ONLY")) : next()),
-  mayWrite,
-];
+const notTheHeads = (req: Request, _res: Response, next: NextFunction) => (req.user && FULL_ACCESS_ROLES.includes(req.user.role) ? next(ApiError.forbidden("Inquiries are written by the reception; you can read them", "INQUIRIES_READ_ONLY")) : next());
+const manage = [notTheHeads, mayWrite];
 
 // Teachers, staff and anyone else who came: before "/:id", which would take "people" for an id.
 const person = [validate(idParamSchema, "params"), personExists];

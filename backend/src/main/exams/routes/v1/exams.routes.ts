@@ -1,7 +1,7 @@
 import { refuseFilesWhenOff } from "../../../features/services/featureAccess.service";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requireAny, requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
+import { requireAll, requireAny, requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { chapterFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
@@ -121,7 +121,7 @@ router.get("/:id/results/students", readers, validate(examIdParamSchema, "params
 const reportPeople = [requireRole("teacher", "school_admin", "principal"), classReaders];
 // Looking is wider than publishing (2026-12-18, the owner: staff may see which class's children got which marks): also whoever the school lets read all the results
 // (exams.manage: a staff member, a Coordinator). The service lets them read every class and only read.
-const reportLookers = requireAny(readers, (req, res, next) => reportPeople[0](req, res, (err?: unknown) => (err ? next(err) : reportPeople[1](req, res, next))));
+const reportLookers = requireAny(readers, requireAll(...reportPeople));
 router.get("/:id/class-report-cards", reportLookers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), previewClassReportCards);
 router.post("/:id/publish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), publishClassReports);
 router.post("/:id/unpublish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), unpublishClassReports);
