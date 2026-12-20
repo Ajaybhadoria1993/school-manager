@@ -225,6 +225,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                             onChange={(e) => set({ marks: markText(e.target.value), absent: false })}
                           />
                           <span className="text-foreground-muted">{`/ ${outOk ? out : "–"}`}</span>
+                          {/* The grade behind the number, while the number is the saved one. */}
+                          {s.grade && entry.marks === savedOf(s).marks && !entry.absent && <span className="font-semibold text-foreground">{`Grade ${s.grade}`}</span>}
                         </span>
                       </td>
                       <td className="px-4 py-2">

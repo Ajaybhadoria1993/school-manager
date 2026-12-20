@@ -41,6 +41,8 @@ export interface ReportSubject {
   percent: number | null;
   grade: string | null;
   passed: boolean | null;
+  /** The grade the teacher gave instead of marks: shown in place of the number. */
+  given?: string;
 }
 
 export interface ReportCard {

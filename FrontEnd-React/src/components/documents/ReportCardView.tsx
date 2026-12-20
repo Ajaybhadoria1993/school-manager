@@ -97,10 +97,11 @@ export function ReportCardView({ card }: { card: ReportCard }) {
                 <th scope="row" style={{ background: "transparent" }}>
                   {r.subject}
                 </th>
-                <td className={r.passed === false ? "num fail" : "num"}>{r.absent ? "Absent" : r.marks === null ? "-" : num(r.marks)}</td>
+                <td className={r.passed === false ? "num fail" : "num"}>{r.absent ? "Absent" : (r.given ?? (r.marks === null ? "-" : num(r.marks)))}</td>
                 <td className="num">{r.percent === null ? "-" : r.outOf}</td>
-                <td className="num">{r.percent === null ? "-" : r.percent}</td>
-                <td>{r.grade ?? "-"}</td>
+                {/* A grade given has no per cent of its own to show. */}
+                <td className="num">{r.percent === null || r.given ? "-" : r.percent}</td>
+                <td>{r.given ?? r.grade ?? "-"}</td>
               </tr>
             ))
           )}
