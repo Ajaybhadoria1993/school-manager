@@ -16,7 +16,7 @@ const DAY_MS = 86_400_000;
 export const MAX_RANGE_DAYS = 366;
 const MAX_ENTRIES = 5000;
 
-export const MODE_LABELS: Record<string, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", demand_draft: "Demand draft", card: "Card", online: "Online transfer", bank_transfer: "Bank transfer" };
+export const MODE_LABELS: Record<string, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", dd: "Demand draft", card: "Card", online: "Online transfer", bank_transfer: "Bank transfer" };
 
 export type EntryType = "fee" | "refund" | "expense" | "salary" | "event";
 export interface Entry {
