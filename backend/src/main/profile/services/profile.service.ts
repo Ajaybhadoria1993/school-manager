@@ -5,6 +5,9 @@ import { Teacher, type ITeacher } from "../../staff/models/Teacher";
 import { staffRoleLabel } from "../../staff/constants";
 import { StaffMemberService } from "../../staff/services/staffMember.service";
 import { TeacherService } from "../../staff/services/teacher.service";
+import { StaffSettingsService } from "../../staff/services/staffSettings.service";
+import { TeacherSettingsService } from "../../staff/services/teacherSettings.service";
+import type { CustomFieldDef } from "../../students/constants";
 import { assertAdminMobileFree } from "../../tenants/services/phoneRules";
 import { User } from "../../users/models/User";
 import type { OwnProfileInput } from "../schemas/profile.schemas";
@@ -31,7 +34,19 @@ export interface OwnProfile {
   experienceYears: number | null;
   /** What the school decides: shown, not changed here. Null for a login only. */
   job: { employeeCode: string | null; designation: string | null; joiningDate: string | null } | null;
+  /** The school's own fields the school asks of them, with their answers (null: not answered). Read here; the school changes them. */
+  ownFields: OwnField[];
 }
+
+export interface OwnField {
+  key: string;
+  label: string;
+  type: CustomFieldDef["type"];
+  value: string | number | boolean | null;
+}
+
+const answered = (fields: CustomFieldDef[], custom: Record<string, string | number | boolean> | undefined): OwnField[] =>
+  fields.filter((f) => f.mode !== "hidden").map((f) => ({ key: f.key, label: f.label, type: f.type, value: custom?.[f.key] ?? null }));
 
 const NOT_FOUND = () => ApiError.notFound("Your account was not found", "NOT_FOUND");
 const wrong = (path: string, message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path, message }]);
@@ -61,7 +76,11 @@ export class ProfileService {
   static async get(tenantId: string, userId: string): Promise<OwnProfile> {
     const { user, member, teacher } = await personOf(tenantId, userId);
     const record = member ?? teacher;
+    // Someone who is both (a staff member who teaches) has the fields of both.
+    const [staffSettings, teacherSettings] = await Promise.all([member ? StaffSettingsService.get(tenantId) : null, teacher ? TeacherSettingsService.get(tenantId) : null]);
+    const ownFields = [...answered(staffSettings?.customFields ?? [], member?.custom), ...answered(teacherSettings?.customFields ?? [], teacher?.custom)];
     return {
+      ownFields,
       kind: record ? "member" : "account",
       teaches: !!teacher,
       name: record?.name ?? user.name,

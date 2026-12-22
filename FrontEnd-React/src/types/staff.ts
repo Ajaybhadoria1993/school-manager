@@ -1,5 +1,6 @@
 /** The shapes of the Staff (teachers) API (backend/src/main/staff). */
 import type { CustomFieldDef } from "../constants/studentFields";
+import type { StaffFieldRules } from "../constants/staffFields";
 import type { TeacherFieldRules } from "../constants/teacherFields";
 import type { ExportColumn } from "./students";
 
@@ -263,6 +264,18 @@ export interface TeacherSettings {
 }
 
 /** What `PUT /staff/teachers/settings` takes: any of the three (the usual details not sent stay as they are; null columns = the usual layout). */
+/** Staff > Manage fields: what Add staff asks of each usual detail, and the school's own fields. */
+export interface StaffSettings {
+  fields: StaffFieldRules;
+  customFields: CustomFieldDef[];
+}
+
+export interface UpdateStaffSettingsInput {
+  fields?: Partial<StaffFieldRules>;
+  /** The whole list: a field left out is deleted. */
+  customFields?: CustomFieldDef[];
+}
+
 export interface UpdateTeacherSettingsInput {
   fields?: Partial<TeacherFieldRules>;
   /** The whole list of the school's own fields (one left out is deleted). */
@@ -308,6 +321,8 @@ export interface StaffMember {
   login: TeacherLogin | null;
   /** Only in the answer that sent an invitation. */
   invite?: LoginInvite;
+  /** The answers to the school's own fields, by their `c_` key. */
+  custom?: Record<string, string | number | boolean>;
 }
 
 /** Everything, or the boxes left ticked. */
@@ -351,6 +366,8 @@ export interface StaffMemberInput {
   designation?: string | null;
   employeeCode?: string | null;
   joiningDate?: string | null;
+  /** Answers to the school's own fields; null clears one. */
+  custom?: Record<string, string | number | boolean | null>;
 }
 
 export interface StaffMemberQuery {
@@ -362,4 +379,6 @@ export interface StaffMemberQuery {
 export interface StaffMemberList {
   items: StaffMember[];
   counts: Record<StaffMemberStatus, number>;
+  /** Of the people who are here (never an inactive one), whatever the filters are. */
+  summary: { alsoTeach: number; withoutLogin: number };
 }

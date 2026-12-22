@@ -32,6 +32,7 @@ export interface IStaffMember {
   permissions: string[];
   /** A leader who may see the school's subscription and pay for it: asked by itself, never part of "full" (2026-12-14). */
   canSubscribe: boolean;
+  custom: Record<string, string | number | boolean>;
   /** Their Teacher record, once they have a login and teach. */
   teacherId: Types.ObjectId | null;
   /** The Teacher record of someone who was stopped from teaching (2026-12-20): kept, and used again if they teach again. */
@@ -67,6 +68,8 @@ const staffMemberSchema = new Schema<IStaffMember>(
     accessMode: { type: String, enum: ACCESS_MODES, default: null },
     permissions: { type: [String], default: [] },
     canSubscribe: { type: Boolean, default: false },
+    /** The answers to the school's own fields (`StaffSettings.customFields`), by their `c_` key. */
+    custom: { type: Schema.Types.Mixed, default: {} },
     gender: { type: String, enum: TEACHER_GENDERS, default: null },
     dateOfBirth: { type: Date, default: null },
     address: {

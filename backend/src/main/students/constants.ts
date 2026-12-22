@@ -160,10 +160,17 @@ export type FieldMode = (typeof FIELD_MODES)[number];
  * said when a needed detail is missing, in the form and by the server.
  */
 export const STUDENT_FORM_FIELDS = [
+  // 2026-12-22 (the owner): only the first name and the class are always needed; a school that is still collecting its data switches the
+  // rest off or to optional. A new school starts with these needed, as before.
+  { key: "lastName", label: "Last name", group: "Student", default: "required", message: "Enter the last name" },
+  { key: "gender", label: "Gender", group: "Student", default: "required", message: "Choose the gender" },
+  { key: "dateOfBirth", label: "Date of birth", group: "Student", default: "required", message: "Choose the date of birth" },
   { key: "admissionDate", label: "Admission date", group: "Student", default: "hidden", message: "Choose the admission date" },
   { key: "category", label: "Category", group: "Student", default: "required", message: "Choose the category" },
   { key: "bloodGroup", label: "Blood group", group: "Student", default: "optional", message: "Choose the blood group" },
   { key: "house", label: "House", group: "Student", default: "optional", message: "Enter the house" },
+  { key: "guardianName", label: "Parent's name", group: "Parents", default: "required", message: "Add a parent: enter the name" },
+  { key: "guardianMobile", label: "Parent's mobile number", group: "Parents", default: "required", message: "Enter the mobile number" },
   { key: "secondParent", label: "Both parents (father and mother)", group: "Parents", default: "required", message: "Add both parents: the father and the mother (a name is enough for the one without a mobile number)" },
   { key: "guardianOccupation", label: "Parent's occupation", group: "Parents", default: "required", message: "Enter the occupation" },
   { key: "addressLine1", label: "House and street", group: "Address", default: "required", message: "Enter the street address" },
@@ -203,18 +210,13 @@ export const DEFAULT_FIELD_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f
 export const LENIENT_FIELD_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f) => [f.key, "optional"])) as FieldRules;
 
 /**
- * Details no school can change, whatever it chooses on the Export screen: the address is always needed (house and street, city, state
- * and PIN code), and so is the previous school's name for a student of Class 1 to 12 (`needsForClass`: before Class 1 it is optional).
+ * Details no school can change: none since 2026-12-22 (the owner: only the name is always needed). The address and the previous school's
+ * name used to be here; the previous school's name is still needed only for a student of Class 1 to 12 when the school says so
+ * (`needsForClass`: before Class 1 it is optional).
  */
-export const FIXED_RULES = {
-  addressLine1: "required",
-  addressCity: "required",
-  addressState: "required",
-  addressPincode: "required",
-  previousSchoolName: "required",
-} as const satisfies Partial<Record<FormFieldKey, FieldMode>>;
-/** Details that are always asked (a school may make them needed or optional, never not asked). */
-export const ALWAYS_ASKED_RULES: readonly FormFieldKey[] = ["category"];
+export const FIXED_RULES = {} as const satisfies Partial<Record<FormFieldKey, FieldMode>>;
+/** Details that are always asked (a school may make them needed or optional, never not asked). None since 2026-12-22. */
+export const ALWAYS_ASKED_RULES: readonly FormFieldKey[] = [];
 /** The previous school's boxes: needed (when the school says so) only for a student of Class 1 to 12. */
 export const PREVIOUS_SCHOOL_RULES: readonly FormFieldKey[] = ["previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber"];
 

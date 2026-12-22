@@ -50,10 +50,15 @@ describe("the Add student form, step by step, as the form shows it", () => {
     const steps = formSteps(draft());
     expect(row(steps.personal.fixed, "firstName")).toMatchObject({ control: "always", asked: true, mandatory: true, movable: false });
     expect(row(steps.academic.fixed, "rollNumber")).toMatchObject({ control: "always", asked: true, mandatory: false });
-    expect(row(steps.personal.fixed, "addressLine1")).toMatchObject({ control: "fixed", asked: true, mandatory: true });
-    expect(row(steps.academic.fixed, "previousSchoolName")).toMatchObject({ control: "fixed", note: "Mandatory from Class 1" });
-    // The category is always asked: only its Mandatory is the school's.
-    expect(row(steps.personal.fixed, "category")).toMatchObject({ control: "mandatory", asked: true, mandatory: true });
+    // Only the first name (and the class) is always there; the last name, gender, birthday, category, address and previous school are the
+    // school's to ask or need (2026-12-22, the owner).
+    for (const id of ["lastName", "gender", "dateOfBirth", "category", "addressLine1", "addressCity", "addressState", "addressPincode"]) {
+      expect(row(steps.personal.fixed, id), id).toMatchObject({ control: "asked", asked: true, mandatory: true });
+    }
+    expect(row(steps.academic.fixed, "previousSchoolName")).toMatchObject({ control: "asked", note: "Needed only from Class 1" });
+    // A parent is always asked: only the name's and the mobile number's Mandatory is the school's.
+    expect(row(steps.parents.fixed, "guardianName")).toMatchObject({ control: "mandatory", asked: true, mandatory: true });
+    expect(row(steps.parents.fixed, "guardianMobile")).toMatchObject({ control: "mandatory", asked: true, mandatory: true });
     expect(row(steps.parents.fixed, "secondParent")).toMatchObject({ control: "mandatory", mandatory: true });
     // The school decides about these.
     expect(row(steps.personal.fixed, "addressArea")).toMatchObject({ control: "asked", asked: true, mandatory: true });

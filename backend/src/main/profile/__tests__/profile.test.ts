@@ -132,6 +132,30 @@ describe("a staff member's own details", () => {
   });
 });
 
+describe("the school's own fields on a person's own details", () => {
+  const PAN = { key: "c_pan00001", label: "PAN number", type: "text", options: [], mode: "optional" };
+  const SIZE = { key: "c_size0001", label: "Shoe size", type: "number", options: [], mode: "optional" };
+  const OLD = { key: "c_old00001", label: "Old field", type: "text", options: [], mode: "hidden" };
+  const rules = (token: string, group: "teachers" | "members", customFields: object[]) => request(app).put(`/api/v1/staff/${group}/settings`).set(auth(token)).send({ customFields });
+  const answer = (token: string, group: "teachers" | "members", id: string, custom: object) => request(app).patch(`/api/v1/staff/${group}/${id}`).set(auth(token)).send({ custom });
+
+  it("come with their answers, a teacher's and a staff member's; a field the school does not ask is left out", async () => {
+    const s = await school();
+    expect((await rules(s.token, "teachers", [PAN, SIZE, OLD])).status).toBe(200);
+    expect((await rules(s.token, "members", [{ ...PAN, key: "c_aadh0001", label: "Aadhaar card number" }])).status).toBe(200);
+    expect((await answer(s.token, "teachers", s.meena, { c_pan00001: "ABCDE1234F", c_old00001: "seen by nobody" })).status).toBe(200);
+    expect((await answer(s.token, "members", s.rita, { c_aadh0001: "123412341234" })).status).toBe(200);
+
+    expect((await mine(s.tokens.meena)).body.data.ownFields).toEqual([
+      { key: "c_pan00001", label: "PAN number", type: "text", value: "ABCDE1234F" },
+      { key: "c_size0001", label: "Shoe size", type: "number", value: null },
+    ]);
+    expect((await mine(s.ritaToken)).body.data.ownFields).toEqual([{ key: "c_aadh0001", label: "Aadhaar card number", type: "text", value: "123412341234" }]);
+    // The administrator has a login only.
+    expect((await mine(s.token)).body.data.ownFields).toEqual([]);
+  });
+});
+
 describe("who has personal details", () => {
   it("not a parent, and nobody who is not signed in", async () => {
     const s = await school();

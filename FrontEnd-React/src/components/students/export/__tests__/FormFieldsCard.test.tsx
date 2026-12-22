@@ -88,14 +88,24 @@ describe("the Add student form, as Manage fields shows it", () => {
     expect(within(first).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(first).getByText("Always")).toBeInTheDocument();
     expect(within(rowOf("Academic", "rollNumber")).getByText("Optional")).toBeInTheDocument();
-    // The address: always asked and mandatory.
-    expect(within(rowOf("Personal info", "addressLine1")).queryByRole("switch")).not.toBeInTheDocument();
-    expect(within(rowOf("Personal info", "addressLine1")).getByText("Mandatory")).toBeInTheDocument();
-    expect(within(rowOf("Academic", "previousSchoolName")).getByText("Mandatory from Class 1")).toBeInTheDocument();
-    // The category is always asked: only its Mandatory is a switch.
-    const category = rowOf("Personal info", "category");
-    expect(within(category).queryByRole("switch", { name: "Category asked" })).not.toBeInTheDocument();
-    expect(within(category).getByRole("switch", { name: "Category mandatory" })).toBeChecked();
+    // Only the first name and the class are always (2026-12-22): the address, the previous school, the category and the basics have both switches.
+    for (const [step, id, name] of [
+      ["Personal info", "addressLine1", "House and street"],
+      ["Personal info", "lastName", "Last name"],
+      ["Personal info", "gender", "Gender"],
+      ["Personal info", "dateOfBirth", "Date of birth"],
+      ["Personal info", "category", "Category"],
+      ["Academic", "previousSchoolName", "Previous school's name"],
+    ] as const) {
+      const row = rowOf(step, id);
+      expect(within(row).getByRole("switch", { name: `${name} asked` }), name).toBeChecked();
+      expect(within(row).getByRole("switch", { name: `${name} mandatory` }), name).toBeChecked();
+    }
+    expect(within(rowOf("Academic", "previousSchoolName")).getByText("Needed only from Class 1")).toBeInTheDocument();
+    // A parent is always asked ("Asked", not "Always"): only the name's and the number's Mandatory is a switch.
+    expect(within(rowOf("Parents", "guardianName")).queryByRole("switch", { name: /asked/ })).not.toBeInTheDocument();
+    expect(within(rowOf("Parents", "guardianName")).getByText("Asked")).toBeInTheDocument();
+    expect(within(rowOf("Parents", "guardianMobile")).getByRole("switch", { name: "Mobile number mandatory" })).toBeChecked();
     // Both parents: only Mandatory.
     expect(within(rowOf("Parents", "secondParent")).getByRole("switch", { name: /Both parents.* mandatory/ })).toBeChecked();
   });

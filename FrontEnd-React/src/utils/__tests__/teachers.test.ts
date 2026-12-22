@@ -31,11 +31,9 @@ describe("the steps of Add teacher", () => {
 });
 
 describe("what is wrong with a teacher form", () => {
-  it("asks for the name, the gender and the mobile number of a teacher who is added, and no username or password", () => {
+  it("asks for the name (2026-12-22: no gender, no mobile number) and, with login access ticked, the email", () => {
     expect(teacherProblems(emptyTeacherForm(), { login: true })).toEqual({
       name: "Enter the teacher's name",
-      gender: "Choose the gender",
-      mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9",
       email: "Enter the email: the login invitation is sent to it",
     });
   });
@@ -53,8 +51,14 @@ describe("what is wrong with a teacher form", () => {
     expect(teacherProblems(filled({ giveLogin: false }), { login: true })).toEqual({});
   });
 
-  it("leaves the gender out when asked to (a teacher who is changed, not added), but still needs the mobile of one with a login", () => {
-    expect(Object.keys(teacherProblems({ ...emptyTeacherForm(), giveLogin: false }, { login: true, requireGender: false })).sort()).toEqual(["mobile", "name"]);
+  it("needs only the name of a teacher with a login too: a mobile number that is given must still be right", () => {
+    expect(Object.keys(teacherProblems({ ...emptyTeacherForm(), giveLogin: false }, { login: true }))).toEqual(["name"]);
+    expect(teacherProblems({ ...emptyTeacherForm(), name: "Meena Singh", mobile: "123", giveLogin: false }, { login: true })).toEqual({ mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9" });
+  });
+
+  it("asks for the mobile number and the gender once the school makes them mandatory (Manage fields)", () => {
+    const rules = { ...DEFAULT_TEACHER_RULES, mobile: "required", gender: "required" } as const;
+    expect(teacherProblems({ ...emptyTeacherForm(), name: "Meena Singh", giveLogin: false }, { login: true, rules })).toEqual({ mobile: "Enter the mobile number", gender: "Choose the gender" });
   });
 
   it("asks only for the name of a teacher who is changed and has no login", () => {
@@ -93,7 +97,7 @@ describe("what is wrong with a teacher form", () => {
 
   it("says which step a wrong box is on", () => {
     const problems = teacherProblems(emptyTeacherForm(), { login: true });
-    expect(problemKeysOf(problems, "personal")).toEqual(["name", "gender", "mobile", "email"]);
+    expect(problemKeysOf(problems, "personal")).toEqual(["name", "email"]);
     expect(problemKeysOf(problems, "job")).toEqual([]);
     expect(problemKeysOf(teacherProblems(filled({ giveLogin: true }), { login: true }), "personal")).toEqual(["email"]);
   });
@@ -156,7 +160,7 @@ describe("a teacher opened for changing", () => {
   it("never asks for login access: an older teacher with no email can still be saved (the change form checks a teacher who has a login)", () => {
     const form = formFromTeacher({ ...MEENA, gender: "Female", email: null });
     expect(form.giveLogin).toBe(false);
-    expect(teacherProblems(form, { login: true, requireGender: false }).email).toBeUndefined();
+    expect(teacherProblems(form, { login: true }).email).toBeUndefined();
   });
 });
 

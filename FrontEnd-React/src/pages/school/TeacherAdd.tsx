@@ -263,7 +263,6 @@ export default function TeacherAddPage() {
           <>
             <PersonalFields
               form={form}
-              needed
               loginAccess
               uploads={
                 <>

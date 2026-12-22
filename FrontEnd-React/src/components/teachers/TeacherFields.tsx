@@ -19,8 +19,7 @@ import { SubjectChips } from "./SubjectChips";
 
 /**
  * The boxes of a teacher, one card for each kind of detail. Add teacher puts them on its steps, Change teacher puts the first three on
- * one page. A box shows the star when it is needed and "(optional)" when it is not; `needed` says which of the two a box is on the
- * form that shows it (a teacher who is added needs a gender and a mobile number, one who is only changed does not). `loginAccess` (Add
+ * one page. Only the name is needed (2026-12-22): the gender and the mobile number are optional boxes. `loginAccess` (Add
  * teacher): the "Give login access" box under the details; ticked, the email box is shown and needed (the invitation goes to it).
  * `lockedEmail` (Change teacher): their login's password is set, so the email box is off.
  */
@@ -30,7 +29,7 @@ export const TEACHER_GRID = "grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3"
 
 const twoDigits = onlyDigits(2);
 
-export function PersonalFields({ form, needed, genderNeeded = needed, index = 0, loginAccess = false, lockedEmail = false, uploads }: { form: TeacherForm; needed: boolean; genderNeeded?: boolean; index?: number; loginAccess?: boolean; lockedEmail?: boolean; /** The photo and the resume, at the top of the first card. */ uploads?: React.ReactNode }) {
+export function PersonalFields({ form, index = 0, loginAccess = false, lockedEmail = false, uploads }: { form: TeacherForm; index?: number; loginAccess?: boolean; lockedEmail?: boolean; /** The photo and the resume, at the top of the first card. */ uploads?: React.ReactNode }) {
   const { values, rules } = form;
   const loginEmail = loginAccess && values.giveLogin;
   const born = birthDateRange(todayInIndia());
@@ -43,7 +42,8 @@ export function PersonalFields({ form, needed, genderNeeded = needed, index = 0,
           <Field id={teacherFieldId("name")} label="Name" error={form.errorOf("name")}>
             <Input {...form.bind("name")} maxLength={TEACHER_LIMITS.name} autoComplete="off" placeholder="For example Meena Singh" />
           </Field>
-          <Field id={teacherFieldId("gender")} label="Gender" optional={!genderNeeded} error={form.errorOf("gender")}>
+          {rules.gender !== "hidden" && (
+          <Field id={teacherFieldId("gender")} label="Gender" optional={rules.gender !== "required"} error={form.errorOf("gender")}>
             <ChipPicker
               label="Gender"
               value={values.gender}
@@ -54,6 +54,7 @@ export function PersonalFields({ form, needed, genderNeeded = needed, index = 0,
               }}
             />
           </Field>
+          )}
           {rules.dateOfBirth !== "hidden" && (
           <Field id={teacherFieldId("dateOfBirth")} label="Date of birth" optional={rules.dateOfBirth !== "required"} error={form.errorOf("dateOfBirth")}>
             <DateBox
@@ -68,9 +69,11 @@ export function PersonalFields({ form, needed, genderNeeded = needed, index = 0,
             />
           </Field>
           )}
-          <Field id={teacherFieldId("mobile")} label="Mobile number" optional={!needed} error={form.errorOf("mobile")}>
+          {rules.mobile !== "hidden" && (
+          <Field id={teacherFieldId("mobile")} label="Mobile number" optional={rules.mobile !== "required"} error={form.errorOf("mobile")}>
             <Input {...form.bind("mobile", mobileDigits)} icon={Phone} prefix="+91" type="tel" inputMode="numeric" autoComplete="off" placeholder="98765 43210" />
           </Field>
+          )}
           {(rules.email !== "hidden" || loginEmail) && (
             <Field id={teacherFieldId("email")} label="Email" optional={rules.email !== "required" && !loginEmail} error={form.errorOf("email")} hint={lockedEmail ? EMAIL_LOCKED_HINT : undefined}>
               <Input {...form.bind("email")} icon={Mail} type="email" maxLength={254} autoComplete="off" placeholder="meena@example.com" disabled={lockedEmail} />

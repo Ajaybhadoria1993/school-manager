@@ -14,6 +14,13 @@ export interface Subject {
   sections: number;
 }
 
+/** A class with the subjects it studies (its sections together): the Subjects page. */
+export interface ClassSubjects {
+  id: string;
+  name: string;
+  subjects: Omit<Subject, "sections">[];
+}
+
 export interface SubjectInput {
   name: string;
   code?: string | null;

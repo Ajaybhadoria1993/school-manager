@@ -17,6 +17,7 @@ import {
   STUDENT_SHEET_COLUMNS,
   type CustomFieldDef,
   type ExportColumnKey,
+  type FormFieldKey,
   type SchoolNeeds,
   type SheetColumnKey,
   type SheetColumnKind,
@@ -27,7 +28,7 @@ import { Student } from "../models/Student";
 import type { ExportStudentsQuery } from "../schemas/students.schemas";
 import { ageOn, todayInIndia } from "../schemas/students.schemas";
 import { CapacityService } from "./capacity.service";
-import { escapeRegex, NO_ACTIVE_YEAR } from "./shared";
+import { escapeRegex, NO_ACTIVE_YEAR, parentOf } from "./shared";
 import { StudentSettingsService } from "./settings.service";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { seatedIn } from "../../academics/services/viewedYear";
@@ -171,7 +172,11 @@ function templateColumns(needs: SchoolNeeds): TemplateColumn[] {
     // Both parents: the father's name is needed as much as the mother's.
     return key === "fatherName" && needs.rules.secondParent === "required" ? ("secondParent" as const) : undefined;
   };
+  // The last name, gender and birthday are green only while the school needs them (2026-12-22: only the name and the class are always needed).
+  const basics: Partial<Record<SheetColumnKey, FormFieldKey>> = { lastName: "lastName", gender: "gender", dateOfBirth: "dateOfBirth" };
   const listed = STUDENT_SHEET_COLUMNS.map((c): TemplateColumn => {
+    const basic = basics[c.key];
+    if (basic && needs.rules[basic] !== "required") return { ...c, kind: "optional", note: c.note.replace(/^Required\.\s*/, "Optional. ") };
     const rule = needed(c.key);
     if (!rule) return c;
     const note = PREVIOUS_SCHOOL_RULES.includes(rule) ? `Needed for Class 1 to 12; optional before Class 1. ${c.note}` : `Required. ${c.note.replace(/^Optional\.\s*/, "")}`;
@@ -383,7 +388,10 @@ export class SpreadsheetService {
       const father = linkOf(["Father"]);
       const mother = linkOf(["Mother"]);
       const other = linkOf(["Guardian", "Other"]);
-      const g = (link: typeof father) => (link ? guardianById.get(link.guardianId.toString()) : undefined);
+      const g = (link: typeof father) => {
+        const shared = link ? guardianById.get(link.guardianId.toString()) : undefined;
+        return shared ? parentOf(link, shared) : undefined;
+      };
       const primary = s.guardians.find((link) => link.isPrimary);
       const values: ExportRow = {
         admissionNumber: s.admissionNumber,
@@ -407,7 +415,7 @@ export class SpreadsheetService {
         guardianName: g(other)?.name ?? "",
         guardianMobile: g(other)?.mobile ?? "",
         guardianRelation: other?.relation ?? "",
-        parentEmail: (primary && guardianById.get(primary.guardianId.toString())?.email) ?? "",
+        parentEmail: g(primary)?.email ?? "",
         address: s.address?.line1 ?? "",
         area: s.address?.line2 ?? "",
         city: s.address?.city ?? "",

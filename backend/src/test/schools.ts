@@ -23,13 +23,26 @@ async function signIn(email: string): Promise<string> {
   return login.body.data.accessToken as string;
 }
 
+/** What every admission needed before 2026-12-22, when no detail but the name could be left to the school: tests that are about other rules start from it. */
+const CLASSIC_NEEDED: string[] = [
+  "lastName",
+  "gender",
+  "dateOfBirth",
+  "guardianName",
+  "guardianMobile",
+  "addressLine1",
+  "addressCity",
+  "addressState",
+  "addressPincode",
+  "previousSchoolName",
+];
 /**
- * What the admission form of a test school needs: the address, as the software asked before each school could choose; every other
+ * What the admission form of a test school needs: the details every admission had to have before each school could choose (name, gender, birthday, a parent with a mobile number, the address, the previous school); every other
  * detail optional. The tests of the students module are about its rules, not about a school's choices, so they start from this;
  * `studentFields: "default"` gives a school the defaults a new school really gets (Manage school > Students > Fields).
  */
 export const CLASSIC_STUDENT_FIELDS = Object.fromEntries(
-  STUDENT_FORM_FIELDS.map((f) => [f.key, ["addressLine1", "addressCity", "addressState", "addressPincode"].includes(f.key) ? "required" : "optional"])
+  STUDENT_FORM_FIELDS.map((f) => [f.key, CLASSIC_NEEDED.includes(f.key) ? "required" : "optional"])
 ) as FieldRules;
 
 /** An approved school with one person of the given role, signed in. */

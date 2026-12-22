@@ -295,7 +295,9 @@ export class SchoolEventsService {
         const s = studentOf.get(r.studentId);
         if (!s) return [];
         const links = [...s.guardians].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
-        const parent = links.map((l) => guardianOf.get(l.guardianId.toString())).find((g) => !!g);
+        const firstLink = links.find((l) => guardianOf.has(l.guardianId.toString()));
+        const found = firstLink ? guardianOf.get(firstLink.guardianId.toString()) : undefined;
+        const parent = found ? { ...found, name: firstLink?.name || found.name } : undefined;
         return [{ ...r, name: `${s.firstName} ${s.lastName ?? ""}`.trim(), admissionNumber: s.admissionNumber, classLabel: labels.get(r.studentId) ?? "", left: s.status !== "active", guardian: parent ? { name: parent.name, mobile: parent.mobile ?? null } : null, mobiles: links.map((l) => guardianOf.get(l.guardianId.toString())?.mobile ?? "") }];
       })
       .filter((r) => !q.classId || r.classId === q.classId)

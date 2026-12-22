@@ -23,6 +23,8 @@ import {
   getTeacher,
   getTeacherClasses,
   getStaffMember,
+  getStaffSettings,
+  updateStaffSettings,
   getTeacherSettings,
   getTeacherSummary,
   giveStaffLogin,
@@ -59,6 +61,7 @@ import {
   setClassTeacherSchema,
   setHelperTeacherSchema,
   updateStaffMemberSchema,
+  updateStaffSettingsSchema,
   updateTeacherSchema,
   updateTeacherSettingsSchema,
 } from "../../schemas/staff.schemas";
@@ -96,6 +99,9 @@ router.put("/teachers/:id/bus", changeTeachers, validate(idParamSchema, "params"
 router.get("/members/:id/bus", changeStaff, validate(idParamSchema, "params"), staffMemberExists, getStaffBus);
 router.put("/members/:id/bus", changeStaff, validate(idParamSchema, "params"), staffMemberExists, validate(personBusSchema), putStaffBus);
 router.get("/members/leader-options", requirePermission("staff.add", "staff.edit"), getLeaderOptions);
+// The school's own fields for its staff (Staff > Manage fields; before ":id").
+router.get("/members/settings", requirePermission("staff.view", "staff.add", "staff.edit"), getStaffSettings);
+router.put("/members/settings", requirePermission("staff.settings"), validate(updateStaffSettingsSchema), updateStaffSettings);
 router.get("/members/:id", seeStaff, validate(idParamSchema, "params"), getStaffMember);
 router.patch("/members/:id", editStaff, validate(idParamSchema, "params"), staffMemberExists, validate(updateStaffMemberSchema), updateStaffMember);
 // Give login access (2026-11-26): their email becomes the login, Pending until they choose a password from the invitation; again = the invitation again.

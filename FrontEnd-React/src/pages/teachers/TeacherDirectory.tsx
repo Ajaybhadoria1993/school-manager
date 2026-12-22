@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCan } from "../../hooks/useCan";
-import { BookX, FileUp, FilterX, Mail, Pencil, Phone, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
+import { BookOpen, BookX, FileUp, FilterX, Mail, Pencil, Phone, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
 import { STUDENT_PAGE_SIZES } from "../../constants/students";
 import { DESIGNATIONS } from "../../constants/teachers";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -10,9 +10,9 @@ import { useGetSubjectsQuery, useGetTeacherSummaryQuery, useGetTeachersQuery } f
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { formatMobile } from "../../utils/students";
+import { formatDay } from "../../utils/academicYear";
 import type { Teacher, TeacherQuery } from "../../types";
 import { StatTile } from "../../components/dashboard/school/StatTile";
-import { CHIP, ChipLine } from "../../components/teachers/ChipLine";
 import { ExportTeachersButton } from "../../components/teachers/ExportTeachersButton";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
@@ -52,53 +52,6 @@ function StatusPill({ active }: { active: boolean }) {
   );
 }
 
-/** What they can teach: the first three, then "+N" (the whole list on hover). */
-function CanTeach({ names }: { names: string[] }) {
-  if (names.length === 0) return <span className="text-foreground-muted">—</span>;
-  const shown = names.slice(0, 3).join(", ");
-  return (
-    <span title={names.join(", ")} className="text-foreground">
-      {shown}
-      {names.length > 3 && <span className="font-semibold text-foreground-muted"> +{names.length - 3}</span>}
-    </span>
-  );
-}
-
-/** How many subjects a row names when it is only one class. */
-const SUBJECTS_SHOWN = 3;
-
-/** "Art, English, Hindi +2": the first few, then how many more. */
-const some = (names: string[], most: number, between: string) => `${names.slice(0, most).join(", ")}${names.length > most ? `${between}+${names.length - most}` : ""}`;
-
-/**
- * Whose class teacher they are, on a line of its own, and under it the classes they were given, side by side (2026-12-13, the owner: the
- * reference, then "show the class teacher and fill the blank space"): "Class 1 - EVS" ... then "+N more" (the rest on hover; the row opens
- * the teacher's page, which has them all). Always one line, so every row is the same height (ChipLine).
- */
-function Classes({ teacher: t }: { teacher: Teacher }) {
-  const alone = t.assignments.length === 1;
-  const named = t.assignments.map((a) => ({
-    key: `${a.academicYear.id}:${a.classId}:${a.sectionId ?? "-"}`,
-    text: `${a.label} - ${some(a.subjectNames, alone ? SUBJECTS_SHOWN : 1, " ")}`,
-    title: `${a.label} - ${a.subjectNames.join(", ")}`,
-  }));
-  return (
-    <div className="flex h-[3.75rem] min-w-[18rem] flex-col items-start justify-center gap-2">
-      {t.classTeacherOf.length > 0 && (
-        <span title={`Class teacher - ${t.classTeacherOf.join(", ")}`} className={cn(CHIP, "max-w-full gap-1.5 border border-success-line bg-success-soft text-success")}>
-          <UserRoundCheck className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">Class teacher - {t.classTeacherOf.join(", ")}</span>
-        </span>
-      )}
-      {named.length === 0 ? (
-        <span className="whitespace-nowrap text-foreground-muted">{t.classTeacherOf.length > 0 ? "No subject assigned yet" : "Nothing assigned yet"}</span>
-      ) : (
-        <ChipLine chips={named} label={`Classes of ${t.name}`} />
-      )}
-    </div>
-  );
-}
-
 /**
  * The one control on a row: a pencil that opens Change teacher. Week, Give classes, Has left and Bring back are on the teacher's own page
  * (a row opens it), so the list stays quiet and never grows wider than the screen.
@@ -115,12 +68,12 @@ function EditPencil({ teacher }: { teacher: Teacher }) {
 }
 
 /**
- * One teacher: who they are, how to reach them, what they can teach and their classes, and one pencil. The columns give way as the screen
- * narrows (Can teach below 1536px, Contact below 1280px: the mobile then goes under the name, Classes below 1024px; on a phone the pencil
- * too: a row still opens the teacher, and a teacher who has left says so under the name). The login, the days off and whether they teach
- * are on the teacher's own page, so the table keeps to what a school reads at a glance.
+ * One teacher: who they are, how to reach them, when they joined, their date of birth and qualification (2026-12-22, the owner), and one
+ * pencil. The columns give way as the screen narrows (Contact below 1280px: the mobile then goes under the name; the three details below
+ * 1024px; on a phone the pencil too: a row still opens the teacher, and a teacher who has left says so under the name). Their subjects,
+ * classes, login and days off are on the teacher's own page.
  */
-function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName: Map<string, string> }) {
+function TeacherRow({ teacher: t }: { teacher: Teacher }) {
   const navigate = useNavigate();
   const about = t.designation;
   // The list a teacher was opened from: its tab (the teachers who left are the Inactive tab of the same page).
@@ -181,11 +134,20 @@ function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName
           <span className="text-foreground-muted">—</span>
         )}
       </td>
-      <td className="hidden min-w-[13rem] max-w-[16rem] px-4 py-3 align-middle 2xl:table-cell">
-        <CanTeach names={t.subjectIds.map((id) => subjectName.get(id) ?? "A subject")} />
+      <td className="hidden whitespace-nowrap px-4 py-3 align-middle lg:table-cell">
+        {t.joiningDate ? <span className="text-foreground">{formatDay(t.joiningDate)}</span> : <span className="text-foreground-muted">—</span>}
       </td>
-      <td className="hidden px-4 py-3 align-middle lg:table-cell">
-        <Classes teacher={t} />
+      <td className="hidden whitespace-nowrap px-4 py-3 align-middle lg:table-cell">
+        {t.dateOfBirth ? <span className="text-foreground">{formatDay(t.dateOfBirth)}</span> : <span className="text-foreground-muted">—</span>}
+      </td>
+      <td className="hidden max-w-[16rem] px-4 py-3 align-middle lg:table-cell">
+        {t.qualification ? (
+          <span title={t.qualification} className="block truncate text-foreground">
+            {t.qualification}
+          </span>
+        ) : (
+          <span className="text-foreground-muted">—</span>
+        )}
       </td>
       <td className="hidden w-14 py-3 pl-2 pr-4 text-right align-middle sm:table-cell">
         <EditPencil teacher={t} />
@@ -227,7 +189,6 @@ export default function TeacherDirectoryPage() {
   const summary = useGetTeacherSummaryQuery().data?.data;
   const subjects = useGetSubjectsQuery("active").data?.data.items ?? [];
   const classes = useGetStructureQuery().data?.data.classes ?? [];
-  const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
 
   // The search box waits until typing stops (300 ms), so a burst of typing is one request; Back shows what the address says.
   const [text, setText] = useState(q);
@@ -279,6 +240,13 @@ export default function TeacherDirectoryPage() {
         crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
         actions={
           <>
+            {/* The school's subjects (2026-12-22, owner: "I do not know which subjects my school has"): the page the timetable keeps them on. */}
+            {can("timetable.edit") && (
+              <Link to="/school/timetable/subjects" state={cameFrom("/teachers", "Teachers")} className={outlineLink}>
+                <BookOpen className="size-4" aria-hidden />
+                Subjects
+              </Link>
+            )}
             {/* Like the students' header: Export (the list as Excel), Bulk upload (the teachers a school already has, from Excel), Add teacher. */}
             {can("teachers.export") && <ExportTeachersButton query={query} base="/teachers" />}
             {!readOnly && can("teachers.add") && (
@@ -370,11 +338,14 @@ export default function TeacherDirectoryPage() {
                   <th scope="col" className={cn(TH, "hidden xl:table-cell")}>
                     Contact
                   </th>
-                  <th scope="col" className={cn(TH, "hidden 2xl:table-cell")}>
-                    Can teach
+                  <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
+                    Joining date
                   </th>
-                  <th scope="col" className={cn(TH, "hidden w-full lg:table-cell")}>
-                    Classes & subjects
+                  <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
+                    Date of birth
+                  </th>
+                  <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
+                    Qualification
                   </th>
                   <th scope="col" className={cn(TH, "hidden w-14 pr-4 text-right sm:table-cell")}>
                     Action
@@ -383,7 +354,7 @@ export default function TeacherDirectoryPage() {
               </thead>
               <tbody>
                 {shown.map((t) => (
-                  <TeacherRow key={t.id} teacher={t} subjectName={subjectName} />
+                  <TeacherRow key={t.id} teacher={t} />
                 ))}
               </tbody>
             </table>

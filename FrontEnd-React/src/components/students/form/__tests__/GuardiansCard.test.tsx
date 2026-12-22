@@ -271,6 +271,28 @@ describe("a number another student already has", () => {
     expect(input("familyRelation")).toHaveValue("Nephew");
   });
 
+  it("Yes shows the parent's saved details in the boxes for this child to change, with no Use as is / Update details", async () => {
+    const user = await found();
+    expect(box("name")).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Yes" }));
+    expect(input("name")).toHaveValue("Suresh Verma");
+    expect(input("occupation")).toHaveValue("Farmer");
+    expect(screen.queryByRole("radio", { name: "Use as is" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Update details" })).not.toBeInTheDocument();
+  });
+
+  it("a relative's child keeps its own father: the admission sends the typed name for the shared number (2026-12-22)", () => {
+    const base = emptyStudentForm({ ...DEFAULT_FIELD_RULES, secondParent: "optional" });
+    const guardian = { ...base.guardians[0], mobile: "9876543210", relation: "Father" as const, match: WITH_CHILD, sibling: true, familyRelation: "Brother", name: "Mahesh Verma", occupation: "Farmer" };
+    const values = { ...base, guardians: [guardian] };
+    expect(checkStudentForm(values, { classHasSections: false, admissionDateRequired: false })["guardians.0.name"]).toBeUndefined();
+    const sent = toAdmission(values, { allowOverCapacity: false, confirmNotDuplicate: false }).guardians[0];
+    expect(sent).toMatchObject({ guardianId: "g-suresh", updateDetails: false, name: "Mahesh Verma", mobile: "9876543210" });
+    // Related but the name is emptied: the child needs a name of its own like any new parent.
+    const emptied = { ...values, guardians: [{ ...guardian, name: "" }] };
+    expect(checkStudentForm(emptied, { classHasSections: false, admissionDateRequired: false })["guardians.0.name"]).toBeTruthy();
+  });
+
   it("another number forgets the answer", async () => {
     const user = await found();
     await user.click(screen.getByRole("radio", { name: "Yes" }));

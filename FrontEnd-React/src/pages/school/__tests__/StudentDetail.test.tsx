@@ -342,6 +342,8 @@ describe("what a student still lacks (an upload brings students with only a name
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     expect(screen.queryByText(/Enter the name|Enter the guardian/)).not.toBeInTheDocument();
+    // The parent's change is sent with this student, so the server keeps it for this child when the parent has other children.
+    expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ studentId: "s1", occupation: "Farmer" });
   });
 });
 

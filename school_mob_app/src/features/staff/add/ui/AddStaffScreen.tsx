@@ -21,6 +21,7 @@ import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { OwnFieldBox } from '@/features/teachers/add/ui/OwnFieldBox';
 import { personBusApi } from '@/features/personbus/api';
 import { PersonBusFields } from '@/features/personbus/ui/PersonBusFields';
 import { staffAddApi, type AddedStaff, type StaffSetup } from '../api';
@@ -34,7 +35,10 @@ import {
   toggleAccess,
   MAX_ROLE_OTHER,
   STAFF_ROLES,
+  staffModeOf,
+  staffOwnAsked,
   toInput,
+  type StaffDetail,
   type StaffProblems,
   type StaffValues,
 } from '../model';
@@ -115,10 +119,15 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       });
     }
   };
-  const problem = (key: keyof StaffValues) => problems[key] ?? null;
+  const problem = (key: string) => problems[key] ?? null;
+  // What the school asks (Staff > Manage fields): a detail not asked has no box, a mandatory one has the star.
+  const shown = (d: StaffDetail) => staffModeOf(setup.settings, d) !== 'hidden';
+  const star = (label: string, d: StaffDetail) =>
+    staffModeOf(setup.settings, d) === 'required' ? `${label} *` : label;
+  const own = staffOwnAsked(setup.settings);
 
   function submit() {
-    const wrong = check(values);
+    const wrong = check(values, setup.settings);
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
       setFormError(WRONG);
@@ -142,7 +151,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     setFormError(null);
     try {
       const done = await staffAddApi.add(
-        toInput(values, setup.named, setup.leaders),
+        toInput(values, setup.named, setup.leaders, setup.settings),
       );
       if (bus.on && bus.routeId) {
         // The person is added already; a bus that did not save is said, and set from their row.
@@ -246,31 +255,38 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       <View style={styles.body}>
         <SectionTitle title="Staff member" />
         {text('Name *', 'name', { autoCapitalize: 'words', maxLength: 100 })}
-        {text(
-          'Mobile number *',
-          'mobile',
-          { keyboardType: 'number-pad', maxLength: 10 },
-          true,
-        )}
+        {shown('mobile') &&
+          text(
+            star('Mobile number', 'mobile'),
+            'mobile',
+            { keyboardType: 'number-pad', maxLength: 10 },
+            true,
+          )}
+        {shown('gender') && (
         <ChoiceField
-          label="Gender"
+          label={star('Gender', 'gender')}
           value={values.gender}
           options={GENDERS}
           clearable
           error={problem('gender')}
           onChange={id => set({ gender: id }, 'gender')}
         />
+        )}
+        {shown('dateOfBirth') && (
         <DateField
-          label="Date of birth"
+          label={star('Date of birth', 'dateOfBirth')}
           value={values.dateOfBirth}
           error={problem('dateOfBirth')}
           onChange={d => set({ dateOfBirth: d }, 'dateOfBirth')}
         />
-        {text(values.giveLogin ? 'Email *' : 'Email', 'email', {
-          keyboardType: 'email-address',
-          autoCapitalize: 'none',
-          maxLength: 254,
-        })}
+        )}
+        {/* A login is the email: its box stays while one is being given. */}
+        {(shown('email') || values.giveLogin) &&
+          text(values.giveLogin ? 'Email *' : star('Email', 'email'), 'email', {
+            keyboardType: 'email-address',
+            autoCapitalize: 'none',
+            maxLength: 254,
+          })}
         <ToggleRow
           label="Give login access"
           value={values.giveLogin}
@@ -310,17 +326,36 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
             onChange={ids => set({ subjectIds: ids }, 'subjectIds')}
           />
         )}
-        {text('Designation', 'designation', { maxLength: 60 })}
-        {text('Employee code', 'employeeCode', {
-          autoCapitalize: 'characters',
-          maxLength: 20,
-        })}
-        <DateField
-          label="Joining date"
-          value={values.joiningDate}
-          error={problem('joiningDate')}
-          onChange={d => set({ joiningDate: d }, 'joiningDate')}
-        />
+        {shown('designation') &&
+          text(star('Designation', 'designation'), 'designation', {
+            maxLength: 60,
+          })}
+        {shown('employeeCode') &&
+          text(star('Employee code', 'employeeCode'), 'employeeCode', {
+            autoCapitalize: 'characters',
+            maxLength: 20,
+          })}
+        {shown('joiningDate') && (
+          <DateField
+            label={star('Joining date', 'joiningDate')}
+            value={values.joiningDate}
+            error={problem('joiningDate')}
+            onChange={d => set({ joiningDate: d }, 'joiningDate')}
+          />
+        )}
+        {own.length > 0 && <SectionTitle title="Your own fields" />}
+        {own.map(f => (
+          <OwnFieldBox
+            key={f.key}
+            field={f}
+            value={values.own[f.key]}
+            error={problem(`custom.${f.key}`)}
+            onChange={v => {
+              set({ own: { ...values.own, [f.key]: v } });
+              setProblems(p => ({ ...p, [`custom.${f.key}`]: undefined }));
+            }}
+          />
+        ))}
 
         {access && (
           <>
@@ -366,23 +401,33 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           }}
         />
 
-        <SectionTitle title="Address" />
-        {text('House and street', 'addressLine1', { maxLength: 200 })}
-        {text('City or village', 'city', { maxLength: 80 })}
+        {(shown('address') ||
+          shown('city') ||
+          shown('state') ||
+          shown('pincode')) && <SectionTitle title="Address" />}
+        {shown('address') &&
+          text(star('House and street', 'address'), 'addressLine1', {
+            maxLength: 200,
+          })}
+        {shown('city') &&
+          text(star('City or village', 'city'), 'city', { maxLength: 80 })}
+        {shown('state') && (
         <ChoiceField
-          label="State"
+          label={star('State', 'state')}
           value={values.state}
           options={STATES.map(id => ({ id, label: id }))}
           clearable
           error={problem('state')}
           onChange={id => set({ state: id }, 'state')}
         />
-        {text(
-          'PIN code',
-          'pincode',
-          { keyboardType: 'number-pad', maxLength: 6 },
-          true,
         )}
+        {shown('pincode') &&
+          text(
+            star('PIN code', 'pincode'),
+            'pincode',
+            { keyboardType: 'number-pad', maxLength: 6 },
+            true,
+          )}
       </View>
       <View style={styles.actions}>
         <AppButton

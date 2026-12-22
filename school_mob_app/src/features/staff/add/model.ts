@@ -4,7 +4,53 @@
  * is on (it is their login, and an invitation goes to it); what else is filled must be right. The server says the same and has the last word.
  */
 import { isPersonName, nameLettersMessage } from '@/shared/rules/personName';
-import { nationalNumber } from '@/features/teachers/add/model';
+import { nationalNumber, ownAnswers, ownProblems } from '@/features/teachers/add/model';
+import type {
+  CustomFieldDef,
+  FieldMode,
+} from '@/features/students/admit/model';
+
+/** The usual details the school decides about (Staff > Manage fields; the website's constants/staffFields.ts). */
+export type StaffDetail =
+  | 'mobile'
+  | 'gender'
+  | 'dateOfBirth'
+  | 'email'
+  | 'address'
+  | 'city'
+  | 'state'
+  | 'pincode'
+  | 'designation'
+  | 'employeeCode'
+  | 'joiningDate';
+
+export interface StaffSettings {
+  fields: Partial<Record<StaffDetail, FieldMode>>;
+  customFields: CustomFieldDef[];
+}
+
+export const staffModeOf = (
+  settings: StaffSettings | null | undefined,
+  detail: StaffDetail,
+): FieldMode => settings?.fields[detail] ?? 'optional';
+
+export const staffOwnAsked = (settings: StaffSettings | null | undefined) =>
+  (settings?.customFields ?? []).filter(f => f.mode !== 'hidden');
+
+/** The box of each, and what is said when a mandatory one is empty (the server's words). */
+const NEEDED: Record<StaffDetail, [keyof StaffValues, string]> = {
+  mobile: ['mobile', 'Enter the mobile number'],
+  gender: ['gender', 'Choose the gender'],
+  dateOfBirth: ['dateOfBirth', 'Enter the date of birth'],
+  email: ['email', 'Enter the email'],
+  address: ['addressLine1', 'Enter the house and street'],
+  city: ['city', 'Enter the city or village'],
+  state: ['state', 'Choose the state'],
+  pincode: ['pincode', 'Enter the PIN code'],
+  designation: ['designation', 'Enter the designation'],
+  employeeCode: ['employeeCode', 'Enter the employee code'],
+  joiningDate: ['joiningDate', 'Enter the joining date'],
+};
 
 /** The roles of the website's list (FrontEnd-React/src/constants/staffMembers.ts STAFF_ROLES), Other last. */
 export const STAFF_ROLES: { id: string; label: string }[] = [
@@ -129,9 +175,13 @@ export interface StaffValues {
   access: string[] | null;
   /** The Subscription tick, asked by itself: off until turned on. */
   subscription: boolean;
+  /** The school's own fields, by key. */
+  own: Record<string, string | boolean>;
 }
 
-export type StaffProblems = Partial<Record<keyof StaffValues, string>>;
+/** By box; the school's own fields by `custom.<key>`. */
+export type StaffProblems = Partial<Record<keyof StaffValues, string>> &
+  Record<string, string | undefined>;
 
 export const emptyStaff = (): StaffValues => ({
   name: '',
@@ -154,6 +204,7 @@ export const emptyStaff = (): StaffValues => ({
   joiningDate: '',
   access: null,
   subscription: false,
+  own: {},
 });
 
 /** The key of a role the school named (the server's namedRoleKey). */
@@ -175,8 +226,11 @@ const yearAhead = () =>
     .toISOString()
     .slice(0, 10);
 
-/** What is wrong, by box, in the server's words. */
-export function check(v: StaffValues): StaffProblems {
+/** What is wrong, by box, in the server's words. `settings`: what the school asks. */
+export function check(
+  v: StaffValues,
+  settings?: StaffSettings | null,
+): StaffProblems {
   const problems: StaffProblems = {};
   if (!v.name.trim()) {
     problems.name = 'Enter the name';
@@ -194,9 +248,7 @@ export function check(v: StaffValues): StaffProblems {
       problems.roleOther = `Keep the role's name under ${MAX_ROLE_OTHER} characters`;
     }
   }
-  if (!v.mobile.trim()) {
-    problems.mobile = 'Enter the mobile number';
-  } else if (!isMobile(nationalNumber(v.mobile))) {
+  if (v.mobile.trim() && !isMobile(nationalNumber(v.mobile))) {
     problems.mobile =
       'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
@@ -223,6 +275,17 @@ export function check(v: StaffValues): StaffProblems {
   if (v.pincode && !/^\d{6}$/.test(v.pincode)) {
     problems.pincode = 'PIN code is 6 digits';
   }
+  for (const detail of Object.keys(NEEDED) as StaffDetail[]) {
+    const [key, message] = NEEDED[detail];
+    if (
+      staffModeOf(settings, detail) === 'required' &&
+      !String(v[key] ?? '').trim() &&
+      !problems[key]
+    ) {
+      problems[key] = message;
+    }
+  }
+  Object.assign(problems, ownProblems(staffOwnAsked(settings), v.own));
   return problems;
 }
 
@@ -233,7 +296,9 @@ export function toInput(
   v: StaffValues,
   named: { key: string; label: string }[],
   leaders?: LeaderOptions | null,
+  settings?: StaffSettings | null,
 ) {
+  const own = ownAnswers(staffOwnAsked(settings), v.own);
   const picked = named.find(r => r.key === v.role);
   const role = picked ? 'other' : v.role;
   let access:
@@ -251,6 +316,8 @@ export function toInput(
   }
   return {
     ...(access ? { access } : {}),
+    // Sent whenever the school has fields of its own, so that the server holds the mandatory ones.
+    ...(staffOwnAsked(settings).length > 0 ? { custom: own } : {}),
     name: v.name.trim(),
     role,
     roleOther: picked
@@ -278,7 +345,10 @@ export function toInput(
 }
 
 /** The box a server message points at. */
-export function keyOfPath(path: string): keyof StaffValues | null {
+export function keyOfPath(path: string): string | null {
+  if (path.startsWith('custom.')) {
+    return path;
+  }
   const named: Record<string, keyof StaffValues> = {
     'address.line1': 'addressLine1',
     'address.city': 'city',
@@ -288,5 +358,5 @@ export function keyOfPath(path: string): keyof StaffValues | null {
   if (named[path]) {
     return named[path];
   }
-  return path in emptyStaff() ? (path as keyof StaffValues) : null;
+  return path in emptyStaff() ? path : null;
 }

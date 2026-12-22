@@ -120,6 +120,11 @@ const MAX_AGE = 25;
 
 /** The details a school may switch on or off, with the words said when a needed one is empty (the server's words). */
 const NEED: Record<string, string> = {
+  lastName: 'Enter the last name',
+  gender: 'Choose the gender',
+  dateOfBirth: 'Choose the date of birth',
+  guardianName: 'Add a parent: enter the name',
+  guardianMobile: 'Enter the mobile number',
   admissionDate: 'Choose the admission date',
   category: 'Choose the category',
   bloodGroup: 'Choose the blood group',
@@ -281,6 +286,24 @@ export const answeredElsewhere = (guardians: Draft[], index: number) => {
 };
 
 /** A number another student has: it is taken only for a relative of that child (the website's words). */
+/**
+ * A parent the school has, with children here, and this child is a relative of theirs: the number is shared, but this child keeps its own
+ * father or mother. The boxes hold the parent's saved details to be changed; what differs is saved for this child only.
+ */
+export const ownDetails = (guardians: Draft[], index: number) => {
+  const g = guardians[index];
+  return !!g.match?.children.length && (g.sibling === true || answeredElsewhere(guardians, index));
+};
+
+/** A place for a parent with nothing typed in it. */
+export const isBlankGuardian = (g: Draft) =>
+  !g.match &&
+  !g.name.trim() &&
+  !g.mobile &&
+  !g.alternateMobile &&
+  !g.email.trim() &&
+  !g.occupation.trim();
+
 export const childrenOf = (match: GuardianMatch) =>
   match.children.map(c => (c.inactive ? `${c.name} (inactive)` : c.name)).join(', ');
 export const numberTaken = (match: GuardianMatch) =>
@@ -423,16 +446,22 @@ export function effectiveRules(
   rules: Record<string, FieldMode>,
   className: string | null | undefined,
 ): Record<string, FieldMode> {
-  const next: Record<string, FieldMode> = {
-    ...rules,
-    addressLine1: 'required',
-    addressCity: 'required',
-    addressState: 'required',
-    addressPincode: 'required',
-    previousSchoolName: 'required',
-  };
-  if (next.category === 'hidden' || !next.category) {
-    next.category = 'optional';
+  // 2026-12-22 (the owner): only the first name and the class are always needed. A school that has not said anything about these
+  // (a server older than this) keeps them needed, as before.
+  const next: Record<string, FieldMode> = { ...rules };
+  for (const key of [
+    'lastName',
+    'gender',
+    'dateOfBirth',
+    'guardianName',
+    'guardianMobile',
+    'addressLine1',
+    'addressCity',
+    'addressState',
+    'addressPincode',
+    'previousSchoolName',
+  ]) {
+    next[key] ??= 'required';
   }
   if (!className || classNumber(className) === null) {
     for (const key of [
@@ -736,19 +765,24 @@ export function check(
   };
 
   put('firstName', nameProblem(v.firstName, 'first name', 50));
-  put('lastName', nameProblem(v.lastName, 'last name', 50));
-  if (!v.gender) {
+  // The last name, gender and birthday are checked when typed, and asked when the school needs them.
+  if (tidy(v.lastName) || needs('lastName')) {
+    put('lastName', nameProblem(v.lastName, 'last name', 50));
+  }
+  if (!v.gender && needs('gender')) {
     put('gender', 'Choose the gender');
   }
-  put(
-    'dateOfBirth',
-    dayProblem(
-      v.dateOfBirth,
-      'date of birth',
-      today,
-      'The date of birth cannot be in the future',
-    ),
-  );
+  if (v.dateOfBirth || needs('dateOfBirth')) {
+    put(
+      'dateOfBirth',
+      dayProblem(
+        v.dateOfBirth,
+        'date of birth',
+        today,
+        'The date of birth cannot be in the future',
+      ),
+    );
+  }
   put(
     'admissionDate',
     dayProblem(
@@ -795,7 +829,14 @@ export function check(
 
   const mobiles = new Set<string>();
   const parents = new Set<string>();
+  // A place for a parent with nothing typed in it is no parent (it is not sent), unless the school needs a parent.
+  const unused = (g: Draft) => !needs('guardianName') && isBlankGuardian(g);
+  const used = v.guardians.filter(g => !unused(g));
+  const primaryOne = used.find(g => g.isPrimary) ?? used[0];
   v.guardians.forEach((g, i) => {
+    if (unused(g)) {
+      return;
+    }
     const at = (f: string) => `guardians.${i}.${f}`;
     if (g.relation === 'Father' || g.relation === 'Mother') {
       if (parents.has(g.relation)) {
@@ -816,7 +857,7 @@ export function check(
         put(at('mobile'), 'Two guardians cannot have the same mobile number');
       }
       mobiles.add(g.mobile);
-    } else if (g.isPrimary) {
+    } else if (g === primaryOne && needs('guardianMobile')) {
       put(at('mobile'), 'Enter the mobile number');
     }
     if (!g.relation) {
@@ -829,7 +870,7 @@ export function check(
         put(at('familyRelation'), 'Choose the relation');
       }
     }
-    if (g.match) {
+    if (g.match && !ownDetails(v.guardians, i)) {
       return;
     }
     put(at('name'), nameProblem(g.name, "guardian's name", 80, 2));
@@ -854,8 +895,8 @@ export function check(
       put(at('occupation'), NEED.guardianOccupation);
     }
   });
-  if (needs('secondParent') && v.guardians.length > 0) {
-    const relations = new Set(v.guardians.map(g => g.relation));
+  if (needs('secondParent') && used.length > 0) {
+    const relations = new Set(used.map(g => g.relation));
     if (!relations.has('Father') || !relations.has('Mother')) {
       put('guardians', NEED.secondParent);
     }
@@ -907,6 +948,8 @@ export function check(
       !needs(key) ||
       key === 'guardianOccupation' ||
       key === 'secondParent' ||
+      key === 'guardianName' ||
+      key === 'guardianMobile' ||
       key === 'admissionDate'
     ) {
       continue;
@@ -994,8 +1037,8 @@ export function toAdmission(
     ...(Object.keys(answers).length > 0 ? { custom: answers } : {}),
     firstName: v.firstName,
     lastName: v.lastName,
-    gender: v.gender,
-    dateOfBirth: v.dateOfBirth,
+    gender: v.gender || undefined,
+    dateOfBirth: v.dateOfBirth || undefined,
     admissionDate: v.admissionDate || undefined,
     address: Object.values(address).some(Boolean) ? address : undefined,
     bloodGroup: v.bloodGroup || undefined,
@@ -1010,13 +1053,27 @@ export function toAdmission(
     rollNumber: v.rollNumber.trim() ? Number(v.rollNumber) : undefined,
     studentType: v.studentType,
     familyRelation: v.guardians.find(g => g.match && g.sibling && g.familyRelation?.trim())?.familyRelation?.trim(),
-    guardians: v.guardians.map(g => {
+    // A place for a parent with nothing typed in it is no parent; with none marked, the first of the others is the primary one.
+    guardians: v.guardians
+      .map((g, i) => ({ g, i }))
+      .filter(({ g }) => !isBlankGuardian(g))
+      .map(({ g, i }, n, kept) => {
       const base = {
         relation: g.relation,
-        isPrimary: g.isPrimary,
+        isPrimary: g.isPrimary || (n === 0 && !kept.some(k => k.g.isPrimary)),
         mobile: g.mobile || undefined,
       };
+      const typed = {
+        name: g.name,
+        alternateMobile: g.alternateMobile || undefined,
+        email: orUndefined(g.email),
+        occupation: orUndefined(g.occupation),
+      };
       if (g.match) {
+        // A relative's child keeps its own parent details: sent as typed, the server saves only what differs from the shared parent.
+        if (ownDetails(v.guardians, i)) {
+          return { ...base, guardianId: g.match.id, updateDetails: false, ...typed };
+        }
         return {
           ...base,
           guardianId: g.match.id,
@@ -1024,13 +1081,7 @@ export function toAdmission(
           name: g.match.name,
         };
       }
-      return {
-        ...base,
-        name: g.name,
-        alternateMobile: g.alternateMobile || undefined,
-        email: orUndefined(g.email),
-        occupation: orUndefined(g.occupation),
-      };
+      return { ...base, ...typed };
     }),
     ...flags,
   };

@@ -65,6 +65,8 @@ export interface StudentGuardianDto {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
+  /** This child has details of their own for this parent (another name than the number's parent): a change to them is for this child only. */
+  own: boolean;
 }
 
 /** Another child of one of this student's guardians. */
@@ -257,17 +259,53 @@ export const fullName = (s: Pick<IStudent, "firstName" | "lastName">) => `${s.fi
 /** "asha verma": what the search and the duplicate check compare. */
 export const nameKeyOf = (firstName: string, lastName: string) => `${firstName} ${lastName}`.trim().toLowerCase().replace(/\s+/g, " ");
 
-export const toGuardianDto = (g: IGuardian, link: { relation: Relation; isPrimary: boolean }): StudentGuardianDto => ({
-  id: g._id.toString(),
-  name: g.name,
-  relation: link.relation,
-  isPrimary: link.isPrimary,
-  mobile: g.mobile ?? null,
-  mobileVerified: !!g.mobileVerifiedAt,
-  alternateMobile: g.alternateMobile ?? null,
-  email: g.email ?? null,
-  occupation: g.occupation ?? null,
-});
+/** The details a child can hold of their own parent (the number, the login, is always the shared parent's). */
+export const OWN_PARENT_KEYS = ["name", "occupation", "email", "alternateMobile"] as const;
+export type OwnParentKey = (typeof OWN_PARENT_KEYS)[number];
+type OwnOf = Partial<Record<OwnParentKey, string | null>>;
+
+/** A parent as THIS child has them: the child's own details where the link holds them, the shared parent's for the rest. */
+export function parentOf<G extends Pick<IGuardian, OwnParentKey>>(link: OwnOf | undefined, guardian: G): G {
+  if (!link) return guardian;
+  return {
+    ...guardian,
+    name: link.name || guardian.name,
+    occupation: link.occupation || guardian.occupation,
+    email: link.email || guardian.email,
+    alternateMobile: link.alternateMobile || guardian.alternateMobile,
+  };
+}
+
+/** The father's, mother's... name for this child (the link's own when it has one). */
+export const parentNameOf = (link: OwnOf | undefined, guardian: { name: string }) => link?.name || guardian.name;
+
+/** The details a request gives for a parent already in the school, kept on the link only where they differ from the shared parent's. */
+export function ownDetailsOf(given: OwnOf, guardian: Pick<IGuardian, OwnParentKey>): Partial<Record<OwnParentKey, string>> {
+  const own: Partial<Record<OwnParentKey, string>> = {};
+  for (const key of OWN_PARENT_KEYS) {
+    const value = (given[key] ?? "").trim().replace(/\s+/g, " ");
+    const saved = (guardian[key] ?? "").trim();
+    if (!value || value.toLowerCase() === saved.toLowerCase()) continue;
+    own[key] = key === "email" ? value.toLowerCase() : value;
+  }
+  return own;
+}
+
+export const toGuardianDto = (g: IGuardian, link: { relation: Relation; isPrimary: boolean } & OwnOf): StudentGuardianDto => {
+  const view = parentOf(link, g);
+  return {
+    id: g._id.toString(),
+    name: view.name,
+    relation: link.relation,
+    isPrimary: link.isPrimary,
+    mobile: g.mobile ?? null,
+    mobileVerified: !!g.mobileVerifiedAt,
+    alternateMobile: view.alternateMobile ?? null,
+    email: view.email ?? null,
+    occupation: view.occupation ?? null,
+    own: OWN_PARENT_KEYS.some((key) => !!link[key]),
+  };
+};
 
 /** "Class 5" for a class with one section or none, "Class 5A" when it has more (`sectionedName`, academics/sectionName.ts). */
 export const placeTitle = (className: string, sectionName: string | null, sectionCount: number) => sectionedName(className, sectionName, sectionCount);

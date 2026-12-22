@@ -186,7 +186,9 @@ export class StudentStatusService {
     return {
       items: students.map((s) => {
         const place = places.get(s._id.toString());
-        const parent = parents.get(s.guardians.find((g) => g.isPrimary)?.guardianId.toString() ?? "");
+        const primaryLink = s.guardians.find((g) => g.isPrimary);
+        const shared = parents.get(primaryLink?.guardianId.toString() ?? "");
+        const parent = shared ? { ...shared, name: primaryLink?.name || shared.name } : undefined;
         return {
           id: s._id.toString(),
           name: fullName(s),

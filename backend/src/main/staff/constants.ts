@@ -56,7 +56,7 @@ export interface TeacherSheetColumn {
 /** The columns of the teachers sample file, in order. */
 export const TEACHER_SHEET_COLUMNS: readonly TeacherSheetColumn[] = [
   { key: "name", header: "Name", kind: "required", width: 26, note: "The teacher's full name." },
-  { key: "mobile", header: "Mobile", kind: "required", width: 16, note: "10 digits, starting with 6, 7, 8 or 9. Every teacher gets a login, which needs it." },
+  { key: "mobile", header: "Mobile", kind: "optional", width: 16, note: "10 digits, starting with 6, 7, 8 or 9. Can be left empty and filled in later." },
   { key: "gender", header: "Gender", kind: "optional", width: 11, note: "Male, Female or Other." },
   { key: "dateOfBirth", header: "Date of Birth", kind: "optional", width: 14, note: "DD-MM-YYYY. The teacher must be 18 to 75 years old." },
   { key: "email", header: "Email", kind: "optional", width: 28, note: "One email can belong to one login only." },
@@ -74,10 +74,12 @@ export const TEACHER_SHEET_COLUMNS: readonly TeacherSheetColumn[] = [
 ];
 
 /**
- * The usual details of a teacher the school decides about (Teacher > Manage fields): needed, optional or not asked. The name, the mobile
- * number (the login needs it) and the gender are always asked, so they are not here. Each is also a column of the Excel under the same key.
+ * The usual details of a teacher the school decides about (Teacher > Manage fields): needed, optional or not asked. Only the name is always
+ * asked (2026-12-22: the mobile number and the gender became details like the rest). Each is also a column of the Excel under the same key.
  */
 export const TEACHER_DETAILS = [
+  { key: "mobile", label: "Mobile number" },
+  { key: "gender", label: "Gender" },
   { key: "dateOfBirth", label: "Date of birth" },
   { key: "email", label: "Email" },
   { key: "address", label: "House and street" },
@@ -104,7 +106,7 @@ export interface TeacherExportColumn {
   /** The heading a new school's file has. */
   heading: string;
   group: string;
-  /** In every export (the name and the mobile number: the upload needs them). */
+  /** In every export (the name: the upload needs it). */
   locked?: true;
   /** Only says more about the teacher: an upload does not read it. */
   extra?: true;
@@ -112,7 +114,7 @@ export interface TeacherExportColumn {
 
 export const TEACHER_EXPORT_COLUMNS: readonly TeacherExportColumn[] = [
   { key: "name", heading: "Name", group: "Personal", locked: true },
-  { key: "mobile", heading: "Mobile", group: "Personal", locked: true },
+  { key: "mobile", heading: "Mobile", group: "Personal" },
   { key: "gender", heading: "Gender", group: "Personal" },
   { key: "dateOfBirth", heading: "Date of Birth", group: "Personal" },
   { key: "email", heading: "Email", group: "Personal" },
@@ -167,6 +169,30 @@ export const MAX_TEACHER_EXPORT_PREVIEW_ROWS = 10;
 
 /** The names a school's own field may not take: the columns of the sample file, and the ones of the export that only say more. */
 export const TEACHER_FIELD_NAMES: readonly string[] = [...TEACHER_SHEET_COLUMNS.map((c) => c.header), "Username", "Password", "Login", "Status", "Class teacher of", "Classes given"];
+
+/**
+ * The usual details of a staff member the school decides about (Staff > Manage fields): needed, optional or not asked. The name and the
+ * role are always asked (2026-12-22: the mobile number became a detail like the rest).
+ */
+export const STAFF_DETAILS = [
+  { key: "mobile", label: "Mobile number" },
+  { key: "gender", label: "Gender" },
+  { key: "dateOfBirth", label: "Date of birth" },
+  { key: "email", label: "Email" },
+  { key: "address", label: "House and street" },
+  { key: "city", label: "City or village" },
+  { key: "state", label: "State" },
+  { key: "pincode", label: "PIN code" },
+  { key: "designation", label: "Designation" },
+  { key: "employeeCode", label: "Employee code" },
+  { key: "joiningDate", label: "Joining date" },
+] as const;
+export type StaffDetailKey = (typeof STAFF_DETAILS)[number]["key"];
+export const STAFF_DETAIL_KEYS: readonly string[] = STAFF_DETAILS.map((d) => d.key);
+export type StaffFieldRules = Record<StaffDetailKey, FieldMode>;
+export const DEFAULT_STAFF_RULES: StaffFieldRules = Object.fromEntries(STAFF_DETAILS.map((d) => [d.key, "optional"])) as StaffFieldRules;
+/** The names a school's own field of its staff cannot take. */
+export const STAFF_FIELD_NAMES: readonly string[] = [...STAFF_DETAILS.map((d) => d.label), "Name", "Mobile", "Mobile number", "Role", "Subjects", "Username", "Password", "Login", "Status"];
 
 /** The posts of an Indian school, which the sample file's Designation column suggests (the same list as Add teacher; anything else may be typed). */
 export const TEACHER_DESIGNATIONS = [

@@ -336,9 +336,11 @@ export class ImportService {
       if (guardian.guardianId || !guardian.mobile) continue;
       const existing = await Guardian.findOne({ tenantId: school, mobile: guardian.mobile }).select("name occupation").lean();
       if (!existing) continue;
-      student.guardians[index] = { ...guardian, guardianId: existing._id.toString(), updateDetails: false, name: existing.name };
-      occupations.set(index, existing.occupation ?? null);
-      const otherName = tidy(guardian.name).toLowerCase() !== existing.name.toLowerCase() ? ` The name in the file (${guardian.name}) is not used.` : "";
+      // The number is one parent record (the login), the shared parent is never changed by a file; a name or detail in the file that is not
+      // theirs is this child's own (another father on a relative's number, 2026-12-22): the admission keeps it on the child's link.
+      student.guardians[index] = { ...guardian, guardianId: existing._id.toString(), updateDetails: false, name: tidy(guardian.name) || existing.name };
+      occupations.set(index, tidy(guardian.occupation ?? "") || (existing.occupation ?? null));
+      const otherName = tidy(guardian.name) && tidy(guardian.name).toLowerCase() !== existing.name.toLowerCase() ? ` ${guardian.name} is kept as this child's own ${guardian.relation.toLowerCase()}.` : "";
       warnings.push(`${existing.name} (${guardian.mobile}) is already in your school: linked as saved.${otherName}`);
       const others = await Student.find({ tenantId: school, "guardians.guardianId": existing._id }).select("firstName lastName").limit(3).lean();
       for (const other of others) if (!siblings.includes(fullName(other))) siblings.push(fullName(other));

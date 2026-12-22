@@ -47,7 +47,7 @@ describe("the details of a teacher: needed, optional or not asked", () => {
     const s = await createSchool("Sunrise Public School");
     const first = (await getSettings(s.token)).body.data;
     expect(Object.keys(first.fields).sort()).toEqual(
-      ["address", "city", "dateOfBirth", "designation", "email", "employeeCode", "employmentType", "experienceYears", "joiningDate", "pincode", "qualification", "state", "subjects"].sort()
+      ["address", "city", "dateOfBirth", "designation", "email", "employeeCode", "employmentType", "experienceYears", "gender", "joiningDate", "mobile", "pincode", "qualification", "state", "subjects"].sort()
     );
     expect(Object.values(first.fields).every((mode) => mode === "optional")).toBe(true);
     expect(first.exportIsDefault).toBe(true);
@@ -64,11 +64,11 @@ describe("the details of a teacher: needed, optional or not asked", () => {
 
   it("refuses a detail that is not the school's to change, or a need that is none, each with its own sentence", async () => {
     const s = await createSchool("Sunrise Public School");
-    const bad = await putSettings(s.token, { fields: { name: "hidden", mobile: "optional", dateOfBirth: "sometimes" } });
+    const bad = await putSettings(s.token, { fields: { name: "hidden", username: "optional", dateOfBirth: "sometimes" } });
     expect(bad.status).toBe(400);
     const by = Object.fromEntries(details(bad).map((d) => [d.path, d.message]));
     expect(by["fields.name"]).toBe("This detail cannot be changed");
-    expect(by["fields.mobile"]).toBe("This detail cannot be changed");
+    expect(by["fields.username"]).toBe("This detail cannot be changed");
     expect(by["fields.dateOfBirth"]).toContain("needed, optional or not asked");
   });
 
@@ -100,11 +100,11 @@ describe("the Excel's columns", () => {
     expect(back.body.data.exportIsDefault).toBe(true);
   });
 
-  it("keep the Name and the Mobile in every export, and refuse a column that is none, twice, or without a heading", async () => {
+  it("keep the Name in every export, and refuse a column that is none, twice, or without a heading", async () => {
     const s = await createSchool("Sunrise Public School");
     const lacking = await putSettings(s.token, { exportColumns: [{ key: "email", heading: "Email" }] });
     expect(lacking.status).toBe(400);
-    expect(details(lacking).map((d) => d.message).join(" ")).toContain("Name and Mobile are in every export");
+    expect(details(lacking).map((d) => d.message).join(" ")).toContain("Name is in every export");
 
     const bad = await putSettings(s.token, {
       exportColumns: [
@@ -165,6 +165,16 @@ describe("the Excel's columns", () => {
 });
 
 describe("a needed detail on Add teacher and Change teacher", () => {
+  it("holds Add teacher to the mobile number and the gender once the school makes them needed (2026-12-22: only the name is always needed)", async () => {
+    const s = await createSchool("Sunrise Public School");
+    expect((await add(s.token, { name: "Name Only" })).status).toBe(201);
+    await putSettings(s.token, { fields: { mobile: "required", gender: "required" } });
+    const refused = await add(s.token, { name: "Meena Singh" });
+    expect(refused.status).toBe(400);
+    expect(details(refused)).toEqual(expect.arrayContaining([{ path: "mobile", message: "Enter the mobile number" }, { path: "gender", message: "Choose the gender" }]));
+    expect((await add(s.token, { name: "Meena Singh", mobile: "9876543210", gender: "Female" })).status).toBe(201);
+  });
+
   it("must be answered when a teacher is added, each missing one named by its box", async () => {
     const s = await createSchool("Sunrise Public School");
     await putSettings(s.token, { fields: { dateOfBirth: "required", address: "required", subjects: "required", employmentType: "required" } });

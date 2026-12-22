@@ -8,7 +8,7 @@ import { Student } from "../models/Student";
 import { MAX_GUARDIANS } from "../constants";
 import type { AddGuardianInput, UpdateGuardianInput } from "../schemas/students.schemas";
 import { StudentService } from "./student.service";
-import { fullName, GUARDIAN_NOT_FOUND, invalid, placesOf, STUDENT_NOT_FOUND, type GuardianMatchDto } from "./shared";
+import { fullName, GUARDIAN_NOT_FOUND, invalid, OWN_PARENT_KEYS, ownDetailsOf, placesOf, STUDENT_NOT_FOUND, type GuardianMatchDto, type OwnParentKey } from "./shared";
 
 const MOBILE_TAKEN = () =>
   ApiError.conflict("Another guardian in your school has this mobile number.", "GUARDIAN_MOBILE_TAKEN", [
@@ -63,7 +63,8 @@ export class GuardianService {
       // The student may have gained a parent a moment ago: the link is only added to a list that still has room, and the first one is primary.
       const added = await Student.updateOne(
         { _id: student._id, tenantId: school, "guardians.guardianId": { $ne: guardianId }, [`guardians.${MAX_GUARDIANS - 1}`]: { $exists: false } },
-        { $push: { guardians: { guardianId, relation: input.relation, isPrimary: student.guardians.length === 0 } } }
+        // A parent already in the school is linked as saved, but this child keeps its own name and details where they differ.
+        { $push: { guardians: { guardianId, relation: input.relation, isPrimary: student.guardians.length === 0, ...(same ? ownDetailsOf(input, same) : {}) } } }
       );
       if (added.modifiedCount === 0) throw ApiError.conflict("Someone changed this student's parents a moment ago. Open the student and try again.", "ALREADY_EXISTS");
       if (same && input.familyRelation) await Student.updateOne({ _id: student._id, tenantId: school }, { $set: { familyRelation: input.familyRelation } });
@@ -135,14 +136,44 @@ export class GuardianService {
     };
   }
 
+  /** The parent has other children than this one (so the details a child gives are kept for that child alone). */
+  private static async hasOtherChildren(school: Types.ObjectId, guardian: IGuardian, studentId: string): Promise<boolean> {
+    const student = await Student.exists({ _id: studentId, tenantId: school, "guardians.guardianId": guardian._id });
+    if (!student) throw STUDENT_NOT_FOUND();
+    return !!(await Student.exists({ tenantId: school, _id: { $ne: student._id }, "guardians.guardianId": guardian._id }));
+  }
+
+  /** What this child holds of their own for the parent: the values that differ from the shared parent's; one that is the same, or emptied, is let go. */
+  private static async setOwn(school: Types.ObjectId, studentId: string, guardian: IGuardian, details: Partial<Record<OwnParentKey, string | null>>) {
+    const set: Record<string, unknown> = {};
+    for (const key of OWN_PARENT_KEYS) {
+      if (details[key] === undefined) continue;
+      const value = details[key]?.trim() || null;
+      const same = value === null || value.toLowerCase() === (guardian[key] ?? "").toLowerCase();
+      set[`guardians.$[mine].${key}`] = same ? null : value;
+    }
+    if (Object.keys(set).length === 0) return;
+    await Student.updateOne({ _id: studentId, tenantId: school }, { $set: set }, { arrayFilters: [{ "mine.guardianId": guardian._id }] });
+  }
+
   /**
-   * Changes a guardian's own details (for every child they are linked to). A new mobile number must not be another guardian's
+   * Changes a guardian's own details (for every child they are linked to, unless the change is made from the page of a child whose number
+   * has other children: then the name, email and occupation are that child's alone). A new mobile number must not be another guardian's
    * (the database refuses it), and it is no longer verified: the number is what the parent will sign in to the parent app with.
    */
   static async update(tenantId: string, id: string, input: UpdateGuardianInput): Promise<GuardianMatchDto> {
     const school = new Types.ObjectId(tenantId);
     const current = await Guardian.findOne({ _id: id, tenantId: school }).lean();
     if (!current) throw GUARDIAN_NOT_FOUND();
+
+    // From a child's page, when the number has other children (a relative's, maybe with other parents): the name, email and occupation are
+    // this child's own and the others are not touched. The number is the parent's: it is changed below, for every child.
+    const { studentId, ...details } = input;
+    if (studentId && (await GuardianService.hasOtherChildren(school, current, studentId))) {
+      await GuardianService.setOwn(school, studentId, current, details);
+      input = details.mobile !== undefined ? { mobile: details.mobile } : {};
+      if (Object.keys(input).length === 0) return GuardianService.withChildren(school, current);
+    }
 
     const mobile = input.mobile ?? current.mobile;
     const alternate = input.alternateMobile !== undefined ? input.alternateMobile : current.alternateMobile;

@@ -339,7 +339,7 @@ export class StudentService {
     // Natural order for names: "Class 2" before "Class 10", "ADM-2026-0009" before "ADM-2026-0010".
     // How many sections each class has this year: a class with one is shown without its section's name.
     const sectionsOfClass = sectionCounts(await Section.find({ tenantId: school, academicYearId: year._id }).select("classId").lean());
-    const [result] = await Enrolment.aggregate<{ items: (ListRow & { primaryLink?: { relation: string } })[]; total: { n: number }[] }>(
+    const [result] = await Enrolment.aggregate<{ items: (ListRow & { primaryLink?: { relation: string; name?: string | null } })[]; total: { n: number }[] }>(
       pipeline
     ).collation({ locale: "en", numericOrdering: true });
     const total = result?.total[0]?.n ?? 0;
@@ -373,7 +373,7 @@ export class StudentService {
         primaryGuardian: row.primary
           ? {
               id: row.primary._id.toString(),
-              name: row.primary.name,
+              name: row.primaryLink?.name || row.primary.name,
               relation: (row.primaryLink?.relation ?? "Guardian") as Relation,
               mobile: row.primary.mobile ?? null,
             }

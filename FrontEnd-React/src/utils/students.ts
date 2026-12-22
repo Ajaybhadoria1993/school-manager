@@ -394,7 +394,19 @@ export function pathsToFill(missing: string[], v: StudentFormValues, custom: Cus
 }
 
 /** The box whose rule a guardian follows: a parent the school has, kept as they are, has nothing to check but the relation. */
-export const keepsDetails = (g: GuardianDraft) => !!g.match && g.choice === "use";
+export const keepsDetails = (guardians: GuardianDraft[], index: number) => {
+  const g = guardians[index];
+  return !!g.match && g.choice === "use" && !ownDetails(guardians, index);
+};
+
+/**
+ * A parent the school has, with children here, and this child is a relative of theirs: the number is shared, but this child keeps its own
+ * father or mother. The boxes show the parent's saved details to be changed; what differs is saved for this child only.
+ */
+export const ownDetails = (guardians: GuardianDraft[], index: number) => {
+  const g = guardians[index];
+  return !!g.match?.children.length && (g.sibling === true || answeredElsewhere(guardians, index));
+};
 
 /** A father's and a mother's number find the same children: the question answered on one card is not asked again on the other. */
 export const answeredElsewhere = (guardians: GuardianDraft[], index: number) => {
@@ -442,9 +454,12 @@ export function checkStudentForm(
   // A detail that was given cannot be emptied, and an admission asks for all of them.
   const neverGiven = (value: string, before: string | undefined) => !!options.saved && !tidy(value) && !tidy(before ?? "");
   put("firstName", studentNameProblem(v.firstName, "first name", 50));
-  if (!neverGiven(v.lastName, options.saved?.lastName)) put("lastName", studentNameProblem(v.lastName, "last name", 50));
-  if (!v.gender && !neverGiven(v.gender, options.saved?.gender)) put("gender", MESSAGES.gender);
-  if (!neverGiven(v.dateOfBirth, options.saved?.dateOfBirth)) put("dateOfBirth", dayProblem(v.dateOfBirth, "date of birth", MESSAGES.bornInFuture, today));
+  // Only the first name and the class are always needed (2026-12-22): the last name, gender and birthday are checked when typed, and asked
+  // when the school needs them. A saved one cannot be emptied (the server keeps it).
+  const asksFor = (key: FormFieldKey) => needs(key) || !!options.saved;
+  if (tidy(v.lastName) || (!neverGiven(v.lastName, options.saved?.lastName) && asksFor("lastName"))) put("lastName", studentNameProblem(v.lastName, "last name", 50));
+  if (!v.gender && !neverGiven(v.gender, options.saved?.gender) && asksFor("gender")) put("gender", MESSAGES.gender);
+  if (v.dateOfBirth || (!neverGiven(v.dateOfBirth, options.saved?.dateOfBirth) && asksFor("dateOfBirth"))) put("dateOfBirth", dayProblem(v.dateOfBirth, "date of birth", MESSAGES.bornInFuture, today));
   else put("dateOfBirth", undefined);
   // An admission may leave it empty (the server takes today) unless the school needs it; a saved student keeps one.
   put("admissionDate", dayProblem(v.admissionDate, "admission date", MESSAGES.admittedInFuture, today, options.admissionDateRequired || needs("admissionDate")));
@@ -463,15 +478,20 @@ export function checkStudentForm(
     put("rollNumber", MESSAGES.rollNumberNeeded);
   }
 
-  const primaries = v.guardians.filter((g) => g.isPrimary).length;
-  if (primaries !== 1) put("guardians", MESSAGES.onePrimary);
+  // An admission's place for a parent with nothing typed in it is no parent (it is not sent), unless the school needs a parent.
+  const unused = (g: GuardianDraft) => !options.saved && !needs("guardianName") && isBlankGuardian(g);
+  const used = v.guardians.filter((g) => !unused(g));
+  const primaries = used.filter((g) => g.isPrimary).length;
+  // An admission with none marked takes the first parent as the primary one (`toAdmission`).
+  if (options.saved ? primaries !== 1 : primaries > 1) put("guardians", MESSAGES.onePrimary);
+  const primaryOne = used.find((g) => g.isPrimary) ?? used[0];
   const mobiles = new Set<string>();
   // A child has one father and one mother (an admission only: a saved student's page does not refuse what an older record has).
   const parentsSeen = new Set<string>();
   v.guardians.forEach((g, i) => {
     const at = (field: string) => `guardians.${i}.${field}`;
     // A place the edit form offers for a parent the student lacks: nothing typed in it, nothing to check.
-    if (options.saved && !g.id && isBlankGuardian(g)) return;
+    if (unused(g) || (options.saved && !g.id && isBlankGuardian(g))) return;
     if (!options.saved && (g.relation === "Father" || g.relation === "Mother")) {
       if (parentsSeen.has(g.relation)) put(at("relation"), onlyOne(g.relation));
       parentsSeen.add(g.relation);
@@ -480,7 +500,7 @@ export function checkStudentForm(
       if (!isIndianMobile(g.mobile)) put(at("mobile"), MESSAGES.mobile);
       else if (mobiles.has(g.mobile)) put(at("mobile"), MESSAGES.sameMobile);
       mobiles.add(g.mobile);
-    } else if (g.isPrimary && !neverGiven(g.mobile, options.saved?.guardians.find((s) => s.id === g.id && g.id)?.mobile)) {
+    } else if ((options.saved ? g.isPrimary : g === primaryOne && needs("guardianMobile")) && !neverGiven(g.mobile, options.saved?.guardians.find((s) => s.id === g.id && g.id)?.mobile)) {
       put(at("mobile"), MESSAGES.mobileMissing);
     }
     if (!g.relation) put(at("relation"), MESSAGES.relation);
@@ -488,7 +508,7 @@ export function checkStudentForm(
       if (g.sibling !== true) put(at("mobile"), g.sibling === false ? numberTaken(g.match) : MESSAGES.sibling);
       else if (!tidy(g.familyRelation ?? "")) put(at("familyRelation"), MESSAGES.familyRelation);
     }
-    if (keepsDetails(g)) return;
+    if (keepsDetails(v.guardians, i)) return;
     put(at("name"), nameProblem(g.name, "guardian's name", 80));
     if (g.alternateMobile) {
       if (!isIndianMobile(g.alternateMobile)) put(at("alternateMobile"), MESSAGES.mobile);
@@ -500,8 +520,8 @@ export function checkStudentForm(
     const emptied = !options.saved || !!tidy(savedOccupation ?? "");
     if (needs("guardianOccupation") && emptied && !tidy(g.occupation)) put(at("occupation"), ruleMessage("guardianOccupation"));
   });
-  if (needs("secondParent") && !options.saved && v.guardians.length > 0) {
-    const relations = new Set(v.guardians.map((g) => g.relation));
+  if (needs("secondParent") && !options.saved && used.length > 0) {
+    const relations = new Set(used.map((g) => g.relation));
     if (!relations.has("Father") || !relations.has("Mother")) put("guardians", ruleMessage("secondParent"));
   }
 
@@ -640,10 +660,16 @@ export function toAdmission(v: StudentFormValues, flags: { allowOverCapacity: bo
     sectionId: v.sectionId || null,
     rollNumber: v.rollNumber.trim() ? Number(v.rollNumber) : undefined,
     studentType: v.studentType,
-    guardians: v.guardians.map((g) => {
-      const base = { relation: g.relation as Relation, isPrimary: g.isPrimary, mobile: g.mobile || undefined };
+    // A place for a parent with nothing typed in it is no parent; with none marked, the first of the others is the primary one.
+    guardians: v.guardians
+      .map((g, gi) => ({ g, gi }))
+      .filter(({ g }) => !isBlankGuardian(g))
+      .map(({ g, gi }, n, kept) => {
+      const base = { relation: g.relation as Relation, isPrimary: g.isPrimary || (n === 0 && !kept.some((k) => k.g.isPrimary)), mobile: g.mobile || undefined };
       const details = { alternateMobile: g.alternateMobile || undefined, email: orUndefined(g.email), occupation: orUndefined(g.occupation) };
       if (g.match) {
+        // A relative's child keeps its own parent details: they are sent as typed, the server saves only what differs from the shared parent.
+        if (ownDetails(v.guardians, gi)) return { ...base, guardianId: g.match.id, updateDetails: false, name: g.name, ...details };
         const update = g.choice === "update";
         return { ...base, guardianId: g.match.id, updateDetails: update, name: update ? g.name : g.match.name, ...(update ? details : {}) };
       }

@@ -3,7 +3,7 @@ import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { validate } from "../../../../middleware/validate";
-import { assignAllotmentTeacher, createSubject, getAllotments, listSubjects, quickAddSubjects, saveAllotments, saveUnitTeachers, subjectExists, updateSubject } from "../../controllers/subjects.controller";
+import { assignAllotmentTeacher, createSubject, getAllotments, listSubjects, quickAddSubjects, saveAllotments, saveUnitTeachers, subjectExists, subjectsByClass, updateSubject } from "../../controllers/subjects.controller";
 import { SUBJECT_READERS, SUBJECT_WRITERS } from "../../constants";
 import {
   assignTeacherSchema,
@@ -25,6 +25,8 @@ router.use(requireAuth, yearView);
 
 // The list of subjects is also what Add and Change staff offer a staff member who teaches.
 router.get("/", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view", "staff.add", "staff.edit"), validate(listSubjectsQuerySchema, "query"), listSubjects);
+// Every class with the subjects it studies, for the Subjects page (read only).
+router.get("/by-class", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view"), subjectsByClass);
 // What one class (or section) studies: the subjects, the periods a week and the teacher of each.
 router.get("/allotments", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view"), validate(unitQuerySchema, "query"), getAllotments);
 

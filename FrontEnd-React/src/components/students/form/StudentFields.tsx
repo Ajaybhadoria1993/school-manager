@@ -49,28 +49,35 @@ export function StudentFields({
         <Field id={fieldId("firstName")} label="First name" error={form.errorOf("firstName")}>
           <Input {...form.bind("firstName")} maxLength={50} autoComplete="off" placeholder="For example Asha" />
         </Field>
-        <Field id={fieldId("lastName")} label="Last name" error={form.errorOf("lastName")}>
-          <Input {...form.bind("lastName")} maxLength={50} autoComplete="off" placeholder="For example Verma" />
-        </Field>
-        <Field id={fieldId("gender")} label="Gender" error={form.errorOf("gender")}>
-          <Select
-            id={fieldId("gender")}
-            value={values.gender}
-            options={GENDERS}
-            placeholder="Select gender"
-            invalid={!!form.errorOf("gender")}
-            onChange={(g) => {
-              form.set("gender", g);
-              form.touch("gender");
-            }}
-          />
-        </Field>
+        {asks(form.rules, "lastName") && (
+          <Field id={fieldId("lastName")} label="Last name" optional={mayLeave(form.rules, "lastName")} error={form.errorOf("lastName")}>
+            <Input {...form.bind("lastName")} maxLength={50} autoComplete="off" placeholder="For example Verma" />
+          </Field>
+        )}
+        {asks(form.rules, "gender") && (
+          <Field id={fieldId("gender")} label="Gender" optional={mayLeave(form.rules, "gender")} error={form.errorOf("gender")}>
+            <Select
+              id={fieldId("gender")}
+              value={values.gender}
+              options={GENDERS}
+              placeholder="Select gender"
+              invalid={!!form.errorOf("gender")}
+              onChange={(g) => {
+                form.set("gender", g);
+                form.touch("gender");
+              }}
+            />
+          </Field>
+        )}
 
-        <Field id={fieldId("dateOfBirth")} label="Date of birth" error={form.errorOf("dateOfBirth")} hint={`${MIN_AGE} to ${MAX_AGE} years old.`}>
-          <Input {...form.bind("dateOfBirth")} type="date" icon={CalendarDays} max={today} min="1990-01-01" />
-        </Field>
+        {asks(form.rules, "dateOfBirth") && (
+          <Field id={fieldId("dateOfBirth")} label="Date of birth" optional={mayLeave(form.rules, "dateOfBirth")} error={form.errorOf("dateOfBirth")} hint={`${MIN_AGE} to ${MAX_AGE} years old.`}>
+            <Input {...form.bind("dateOfBirth")} type="date" icon={CalendarDays} max={today} min="1990-01-01" />
+          </Field>
+        )}
         {/* On the admission page's steps the admission date is in the Academic step, so it is left out here. */}
         {admissionDate && <AdmissionDateField form={form} mode={mode} />}
+        {asks(form.rules, "dateOfBirth") && (
         <div>
           <p className="mb-1.5 block text-sm font-semibold text-foreground">Age</p>
           <p
@@ -85,6 +92,7 @@ export function StudentFields({
           </p>
           <p className="mt-1.5 text-xs text-foreground-muted">On the admission date.</p>
         </div>
+        )}
 
         {asks(form.rules, "category") && (
           <Field id={fieldId("category")} label="Category" optional={mayLeave(form.rules, "category")} error={form.errorOf("category")}>

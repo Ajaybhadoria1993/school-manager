@@ -405,7 +405,9 @@ export class StudentFeesService {
       if (!account && previousDue <= 0) return [];
       const totals = account ? account.totals : { total: 0, paid: 0, due: 0, dueNow: 0, late: 0 };
       const links = [...student.guardians].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
-      const guardian = links.map((l) => guardianOf.get(l.guardianId.toString())).find((g) => !!g);
+      const firstLink = links.find((l) => guardianOf.has(l.guardianId.toString()));
+      const found = firstLink ? guardianOf.get(firstLink.guardianId.toString()) : undefined;
+      const guardian = found ? { ...found, name: firstLink?.name || found.name } : undefined;
       return [{ student, account, classId, previousDue, totals, guardian, mobiles: links.map((l) => guardianOf.get(l.guardianId.toString())?.mobile ?? "") }];
     });
 

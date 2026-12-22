@@ -45,6 +45,7 @@ function openPage(extra: Record<string, Handler> = {}, who: "school_admin" | "pr
     [
       { path: "/staff/:id/edit", element: <StaffEditPage /> },
       { path: "/staff", element: <p>All staff</p> },
+      { path: "/staff/:id", element: <p>One staff member</p> },
     ],
     { initialEntries: ["/staff/asha/edit"] }
   );
@@ -84,17 +85,17 @@ describe("Change staff", () => {
     expect(screen.getByLabelText(/^Designation/)).toHaveValue("Front desk");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     // The person, their photo, and the Role list's roles: the ones the school named (2026-11-26) and who may be given (2026-12-14).
-    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/bus-choices", "GET /staff/members/asha", "GET /staff/members/asha/bus", "GET /staff/members/asha/photo", "GET /staff/members/leader-options"]));
+    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/bus-choices", "GET /staff/members/asha", "GET /staff/members/asha/bus", "GET /staff/members/asha/photo", "GET /staff/members/leader-options", "GET /staff/members/settings"]));
   });
 
-  it("saves in one request without any login, goes back to Staff, and says it is saved", async () => {
+  it("saves in one request without any login, goes back to the person, and says it is saved", async () => {
     const { calls, router, user } = openPage();
     const name = await screen.findByLabelText(/^Name/);
     await user.clear(name);
     await user.type(name, "Asha R. Rao");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
-    expect(router.state.location.pathname).toBe("/staff");
+    await screen.findByText("One staff member");
+    expect(router.state.location.pathname).toBe("/staff/asha");
     expect(writes(calls)).toHaveLength(1);
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/staff/members/asha", body: { name: "Asha R. Rao", role: "receptionist" } });
     expect(writes(calls)[0].body).not.toHaveProperty("login");
@@ -107,7 +108,7 @@ describe("Change staff", () => {
     await user.clear(email);
     await user.type(email, "Asha.New@School.Example");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(writes(calls)[0].body).toMatchObject({ email: "asha.new@school.example" });
   });
 
@@ -117,7 +118,7 @@ describe("Change staff", () => {
     expect(screen.getByText("Their password is set: the login email cannot be changed")).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Name/), " Devi");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(writes(calls)[0].body).toMatchObject({ name: "Asha Rao Devi", email: "asha@school.example" });
   });
 
@@ -132,7 +133,7 @@ describe("Change staff", () => {
     expect(screen.getByLabelText(/^Email/)).toHaveValue("");
     await user.type(name, " Devi");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(writes(calls)[0].body).toMatchObject({ name: "Asha Rao Devi", email: null });
   });
 
@@ -185,7 +186,7 @@ describe("Change staff: the role's name and teaching (2026-11-08)", () => {
     await user.clear(box);
     await user.type(box, "Sports coach");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(writes(calls)[0].body).toMatchObject({ role: "other", roleOther: "Sports coach" });
   });
 
@@ -202,7 +203,7 @@ describe("Change staff: the role's name and teaching (2026-11-08)", () => {
     await user.click(also);
     await user.click(await screen.findByRole("button", { name: "English" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(writes(calls)[0].body).toMatchObject({ alsoTeacher: true, subjectIds: ["english"] });
   });
 
@@ -239,7 +240,7 @@ describe("Change staff: the role's name and teaching (2026-11-08)", () => {
     expect(ask).toHaveTextContent("left without a teacher");
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(ask).getByRole("button", { name: "Stop teaching" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(writes(calls)[0].body).toMatchObject({ alsoTeacher: false, subjectIds: [] });
   });
 

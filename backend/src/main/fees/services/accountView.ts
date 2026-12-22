@@ -139,7 +139,7 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
       admissionDate: dayOf(student.admissionDate),
       guardians: links.flatMap((link) => {
         const g = guardianOf.get(link.guardianId.toString());
-        return g ? [{ name: g.name, relation: link.relation, mobile: g.mobile ?? null }] : [];
+        return g ? [{ name: link.name || g.name, relation: link.relation, mobile: g.mobile ?? null }] : [];
       }),
     },
     school: header,

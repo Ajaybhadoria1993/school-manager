@@ -61,6 +61,32 @@ describe("a number whose only child has left", () => {
   });
 });
 
+describe("making active keeps each child's own parent name (2026-12-22)", () => {
+  it("Aman has Ravi, Kabir was added on the number as Suresh: coming back with the relation, each keeps his own father", async () => {
+    const s = await ready();
+    const aman = await admit(s, "Aman", "Male");
+    await post(s.token, "/deactivate", { ids: [aman.id], reason: "Left" });
+    const kabir = await admit(s, "Kabir", "Male", { name: "Suresh Verma", guardianId: aman.guardians[0].id });
+    const res = await post(s.token, "/reactivate", { ids: [aman.id], relations: [{ studentId: aman.id, familyRelation: "Cousin brother" }] });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await get(s.token, `/${aman.id}`)).body.data.guardians).toMatchObject([{ name: "Ravi Verma" }]);
+    expect((await get(s.token, `/${kabir.id}`)).body.data.guardians).toMatchObject([{ name: "Suresh Verma", own: true }]);
+  });
+
+  it("the one who comes back on a number of his own takes his own father with him, not the other child's", async () => {
+    const s = await ready();
+    const aman = await admit(s, "Aman", "Male");
+    const kabir = await admit(s, "Kabir", "Male", { name: "Suresh Verma", guardianId: aman.guardians[0].id });
+    // (Kabir needs his relation to Aman at admission: the same-number rule asks it, so say it here too.)
+    await post(s.token, "/deactivate", { ids: [kabir.id], reason: "Left" });
+    const res = await post(s.token, "/reactivate", { ids: [kabir.id], relations: [{ studentId: kabir.id, mobile: "9811122233" }] });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await get(s.token, `/${kabir.id}`)).body.data.guardians).toMatchObject([{ name: "Suresh Verma", mobile: "9811122233" }]);
+    expect((await Guardian.findOne({ tenantId: s.tenantId, mobile: "9811122233" }).lean())!.name).toBe("Suresh Verma");
+    expect((await get(s.token, `/${aman.id}`)).body.data.guardians).toMatchObject([{ name: "Ravi Verma", mobile: "9876543210" }]);
+  });
+});
+
 describe("making active a student whose parent's number another student now has", () => {
   it("is refused until the relation or another number is given; nothing changes", async () => {
     const { s, aman } = await twoOnOneNumber();

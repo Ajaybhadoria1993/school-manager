@@ -2,6 +2,7 @@ import { isPersonName, nameLettersMessage } from "./personName";
 import type { LeaderOptions, StaffAccess, StaffMember, StaffMemberInput, TeacherGender } from "../types";
 import { MAX_ROLE_OTHER } from "../constants/staffMembers";
 import { STATES } from "../constants/schoolOptions";
+import type { StaffDetailKey, StaffFieldRules } from "../constants/staffFields";
 import { TEACHER_LIMITS } from "../constants/teachers";
 import { ageOn, todayInIndia } from "./students";
 import { MESSAGES, nationalNumber } from "./teachers";
@@ -76,8 +77,26 @@ export const emptyStaffForm = (): StaffFormValues => ({
 const isRealDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value && Number(value.slice(0, 4)) >= 1900;
 const daysFromNow = (days: number) => new Date(new Date(`${todayInIndia()}T00:00:00.000Z`).getTime() + days * 86400000).toISOString().slice(0, 10);
 
-/** What is wrong with the form, by box, in the server's words. `editing`: login access is not asked (the Staff list gives it). */
-export function staffProblems(v: StaffFormValues, options: { editing?: boolean } = {}): StaffProblems {
+/** The box of each usual detail the school decides about, and what is said when a mandatory one is empty (the server's words). */
+const DETAIL_BOXES: Record<StaffDetailKey, [StaffFormKey, string]> = {
+  mobile: ["mobile", "Enter the mobile number"],
+  gender: ["gender", "Choose the gender"],
+  dateOfBirth: ["dateOfBirth", "Enter the date of birth"],
+  email: ["email", "Enter the email"],
+  address: ["addressLine1", "Enter the house and street"],
+  city: ["city", "Enter the city or village"],
+  state: ["state", "Choose the state"],
+  pincode: ["pincode", "Enter the PIN code"],
+  designation: ["designation", "Enter the designation"],
+  employeeCode: ["employeeCode", "Enter the employee code"],
+  joiningDate: ["joiningDate", "Enter the joining date"],
+};
+
+/**
+ * What is wrong with the form, by box, in the server's words. `editing`: login access is not asked (the Staff list gives it). `rules`: what
+ * the school asks (Staff > Manage fields): a mandatory detail left empty is said.
+ */
+export function staffProblems(v: StaffFormValues, options: { editing?: boolean; rules?: StaffFieldRules } = {}): StaffProblems {
   const problems: StaffProblems = {};
   if (v.name.trim() === "") problems.name = "Enter the name";
   else if (!isPersonName(v.name)) problems.name = nameLettersMessage("name");
@@ -87,9 +106,11 @@ export function staffProblems(v: StaffFormValues, options: { editing?: boolean }
     if (written === "") problems.roleOther = "Enter the role's name";
     else if (written.length > MAX_ROLE_OTHER) problems.roleOther = `Keep the role's name under ${MAX_ROLE_OTHER} characters`;
   }
+  for (const [key, [box, message]] of Object.entries(DETAIL_BOXES)) {
+    if (options.rules?.[key as StaffDetailKey] === "required" && String(v[box] ?? "").trim() === "") problems[box] = message;
+  }
   if (v.email.trim() !== "" && (!isEmail(v.email) || v.email.trim().length > 254)) problems.email = "Enter a valid email address";
   if (!options.editing && v.giveLogin && v.email.trim() === "") problems.email = MESSAGES.loginEmail;
-  if (!options.editing && v.mobile.trim() === "") problems.mobile = "Enter the mobile number";
   if (v.mobile.trim() !== "" && !isIndianMobile(nationalNumber(v.mobile))) problems.mobile = "Enter a 10-digit mobile number starting with 6, 7, 8 or 9";
   if (v.dateOfBirth !== "") {
     if (!isRealDay(v.dateOfBirth)) problems.dateOfBirth = "Choose a valid date of birth";

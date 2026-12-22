@@ -23,7 +23,7 @@ import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
-import { TeacherProfileCard } from "../../components/teachers/TeacherProfileCard";
+import { TeacherProfileCard } from "../../components/people/PersonProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";

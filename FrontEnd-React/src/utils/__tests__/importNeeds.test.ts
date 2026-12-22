@@ -37,9 +37,9 @@ describe("the columns a file gets for what the school made mandatory", () => {
     expect(columns("11 Biology")).toContain("previousSchool");
   });
 
-  it("adds nothing the school made optional (the address and the previous school's name stay: no school can switch them off)", () => {
+  it("adds nothing the school made optional (the address and the previous school's name too, since 2026-12-22)", () => {
     const optional = Object.fromEntries(Object.keys(DEFAULT_FIELD_RULES).map((key) => [key, "optional"])) as FieldRules;
-    expect(columnsToAdd(autoMap(BASIC), [{ cells: ASHA }], CLASSES, false, { rules: optional, custom: [] })).toEqual(["address", "city", "state", "pincode", "previousSchool"]);
+    expect(columnsToAdd(autoMap(BASIC), [{ cells: ASHA }], CLASSES, false, { rules: optional, custom: [] })).toEqual([]);
   });
 
   it("adds a mandatory field of the school's own, for its classes only", () => {

@@ -243,7 +243,14 @@ const routes: RouteObject[] = [
           // Staff: the people who work for the school without teaching (a role each, with a username and password the school makes).
           {
             element: <PermissionRoute keys={["staff.view"]} />,
-            children: [{ path: "staff", ...lazyRoute(() => import("../pages/staff/StaffDirectory")) }],
+            children: [
+              { path: "staff", ...lazyRoute(() => import("../pages/staff/StaffDirectory")) },
+              { path: "staff/:id", ...lazyRoute(() => import("../pages/staff/StaffDetail")) },
+            ],
+          },
+          {
+            element: <PermissionRoute keys={["staff.settings"]} />,
+            children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "staff/fields", ...lazyRoute(() => import("../pages/staff/StaffFields")) }] }],
           },
           {
             element: <PermissionRoute keys={["staff.add"]} />,

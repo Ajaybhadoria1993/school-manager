@@ -49,6 +49,7 @@ import {
   isMobile,
   keysInStep,
   answeredElsewhere,
+  ownDetails,
   childrenOf,
   newGuardian,
   numberTaken,
@@ -581,33 +582,40 @@ function Form({
         'firstName',
         { autoCapitalize: 'words', maxLength: 50 },
       )}
-      {text(
-        'Last name *',
-        'lastName',
-        values.lastName,
-        t => set({ lastName: t }),
-        'lastName',
-        { autoCapitalize: 'words', maxLength: 50 },
+      {asks('lastName') &&
+        text(
+          'Last name',
+          'lastName',
+          values.lastName,
+          t => set({ lastName: t }),
+          'lastName',
+          { autoCapitalize: 'words', maxLength: 50 },
+        )}
+      {asks('gender') && (
+        <ChoiceField
+          label={star('Gender', 'gender')}
+          value={values.gender}
+          options={choices(GENDERS)}
+          clearable={mode('gender') !== 'required'}
+          error={err('gender')}
+          onChange={id => {
+            set({ gender: id });
+            clear('gender');
+          }}
+        />
       )}
-      <ChoiceField
-        label="Gender *"
-        value={values.gender}
-        options={choices(GENDERS)}
-        error={err('gender')}
-        onChange={id => {
-          set({ gender: id });
-          clear('gender');
-        }}
-      />
-      <DateField
-        label="Date of birth *"
-        value={values.dateOfBirth}
-        error={err('dateOfBirth')}
-        onChange={d => {
-          set({ dateOfBirth: d });
-          clear('dateOfBirth');
-        }}
-      />
+      {asks('dateOfBirth') && (
+        <DateField
+          label={star('Date of birth', 'dateOfBirth')}
+          value={values.dateOfBirth}
+          error={err('dateOfBirth')}
+          onChange={d => {
+            set({ dateOfBirth: d });
+            clear('dateOfBirth');
+          }}
+        />
+      )}
+      {asks('category') && (
       <ChoiceField
         label={star('Category', 'category')}
         value={values.category}
@@ -619,15 +627,17 @@ function Form({
           clear('category');
         }}
       />
-      <SectionTitle title="Address" />
-      {text(
-        'House and street',
-        'addressLine1',
-        values.address.line1,
-        t => set({ address: { ...values.address, line1: t } }),
-        'address.line1',
-        { maxLength: 200 },
       )}
+      <SectionTitle title="Address" />
+      {asks('addressLine1') &&
+        text(
+          'House and street',
+          'addressLine1',
+          values.address.line1,
+          t => set({ address: { ...values.address, line1: t } }),
+          'address.line1',
+          { maxLength: 200 },
+        )}
       {asks('addressArea') &&
         text(
           'Area or landmark',
@@ -637,35 +647,40 @@ function Form({
           'address.line2',
           { maxLength: 200 },
         )}
-      {text(
-        'City or village',
-        'addressCity',
-        values.address.city,
-        t => set({ address: { ...values.address, city: t } }),
-        'address.city',
-        { maxLength: 80 },
+      {asks('addressCity') &&
+        text(
+          'City or village',
+          'addressCity',
+          values.address.city,
+          t => set({ address: { ...values.address, city: t } }),
+          'address.city',
+          { maxLength: 80 },
+        )}
+      {asks('addressState') && (
+        <ChoiceField
+          label={star('State', 'addressState')}
+          value={values.address.state}
+          options={choices(STATES)}
+          clearable={mode('addressState') !== 'required'}
+          error={err('address.state')}
+          onChange={id => {
+            set({ address: { ...values.address, state: id } });
+            clear('address.state');
+          }}
+        />
       )}
-      <ChoiceField
-        label="State *"
-        value={values.address.state}
-        options={choices(STATES)}
-        error={err('address.state')}
-        onChange={id => {
-          set({ address: { ...values.address, state: id } });
-          clear('address.state');
-        }}
-      />
-      {text(
-        'PIN code',
-        'addressPincode',
-        values.address.pincode,
-        t =>
-          set({
-            address: { ...values.address, pincode: t.replace(/\D/g, '') },
-          }),
-        'address.pincode',
-        { keyboardType: 'number-pad', maxLength: 6 },
-      )}
+      {asks('addressPincode') &&
+        text(
+          'PIN code',
+          'addressPincode',
+          values.address.pincode,
+          t =>
+            set({
+              address: { ...values.address, pincode: t.replace(/\D/g, '') },
+            }),
+          'address.pincode',
+          { keyboardType: 'number-pad', maxLength: 6 },
+        )}
       {placed('personal')}
     </>
   );
@@ -724,14 +739,15 @@ function Form({
         />
       )}
       <SectionTitle title="Previous school" />
-      {text(
-        'School name',
-        'previousSchoolName',
-        values.previousSchool.name,
-        t => set({ previousSchool: { ...values.previousSchool, name: t } }),
-        'previousSchool.name',
-        { maxLength: 150 },
-      )}
+      {asks('previousSchoolName') &&
+        text(
+          'School name',
+          'previousSchoolName',
+          values.previousSchool.name,
+          t => set({ previousSchool: { ...values.previousSchool, name: t } }),
+          'previousSchool.name',
+          { maxLength: 150 },
+        )}
       {asks('previousSchoolLastClass') &&
         text(
           'Last class there',
@@ -781,11 +797,72 @@ function Form({
     try {
       const found = await admitApi.lookup(mobile);
       if (found) {
-        setGuardian(i, { match: found, lookedUp: mobile, name: found.name });
+        setGuardian(i, {
+          match: found,
+          lookedUp: mobile,
+          name: found.name,
+          alternateMobile: found.alternateMobile ?? '',
+          email: found.email ?? '',
+          occupation: found.occupation ?? '',
+        });
       }
     } catch {
       // The admission asks again: a parent already in the school is told then.
     }
+  };
+
+  /** A parent's Name, Alternate mobile, Email and Occupation: for a new parent, or for a relative's child that keeps its own parent. */
+  const detailBoxes = (g: Draft, i: number) => {
+    const at_ = (f: string) => `guardians.${i}.${f}`;
+    return (
+      <>
+      <AppTextInput
+        label={star('Name', 'guardianName')}
+        value={g.name}
+        autoCapitalize="words"
+        maxLength={80}
+        error={err(at_('name'))}
+        onChangeText={t => {
+          setGuardian(i, { name: t });
+          clear(at_('name'));
+        }}
+      />
+      <AppTextInput
+        label="Alternate mobile"
+        value={g.alternateMobile}
+        keyboardType="number-pad"
+        maxLength={10}
+        error={err(at_('alternateMobile'))}
+        onChangeText={t => {
+          setGuardian(i, { alternateMobile: t.replace(/\D/g, '') });
+          clear(at_('alternateMobile'));
+        }}
+      />
+      <AppTextInput
+        label="Email"
+        value={g.email}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        error={err(at_('email'))}
+        onChangeText={t => {
+          setGuardian(i, { email: t.toLowerCase() });
+          clear(at_('email'));
+        }}
+      />
+      {asks('guardianOccupation') && (
+        <AppTextInput
+          label={star('Occupation', 'guardianOccupation')}
+          value={g.occupation}
+          maxLength={60}
+          error={err(at_('occupation'))}
+          onChangeText={t => {
+            setGuardian(i, { occupation: t });
+            clear(at_('occupation'));
+          }}
+        />
+      )}
+      </>
+    );
   };
 
   const guardian = (g: Draft, i: number) => {
@@ -820,7 +897,7 @@ function Form({
           }}
         />
         <AppTextInput
-          label="Mobile number *"
+          label={g.isPrimary ? star('Mobile number', 'guardianMobile') : 'Mobile number'}
           value={g.mobile}
           keyboardType="number-pad"
           maxLength={10}
@@ -831,7 +908,7 @@ function Form({
               mobile,
               sibling: undefined,
               familyRelation: undefined,
-              ...(g.match && mobile !== g.match.mobile ? { match: null } : {}),
+              ...(g.match && mobile !== g.match.mobile ? { match: null, name: '', alternateMobile: '', email: '', occupation: '' } : {}),
             });
             clear(at_('mobile'));
             if (isMobile(mobile) && mobile !== g.lookedUp) {
@@ -853,7 +930,7 @@ function Form({
               {g.match.children.length
                 ? `Parent of ${g.match.children
                     .map(c => c.name)
-                    .join(', ')}. Their details are kept as they are.`
+                    .join(', ')}.`
                 : 'Their details are kept as they are.'}
             </AppText>
             {g.match.children.length > 0 && !answeredElsewhere(values.guardians, i) && (
@@ -882,58 +959,13 @@ function Form({
             <AppButton
               title="Not this person"
               ghost
-              onPress={() => setGuardian(i, { match: null, name: '', sibling: undefined, familyRelation: undefined })}
+              onPress={() =>
+                setGuardian(i, { match: null, name: '', alternateMobile: '', email: '', occupation: '', sibling: undefined, familyRelation: undefined })
+              }
             />
           </View>
-        ) : (
-          <>
-            <AppTextInput
-              label="Name *"
-              value={g.name}
-              autoCapitalize="words"
-              maxLength={80}
-              error={err(at_('name'))}
-              onChangeText={t => {
-                setGuardian(i, { name: t });
-                clear(at_('name'));
-              }}
-            />
-            <AppTextInput
-              label="Alternate mobile"
-              value={g.alternateMobile}
-              keyboardType="number-pad"
-              maxLength={10}
-              error={err(at_('alternateMobile'))}
-              onChangeText={t => {
-                setGuardian(i, { alternateMobile: t.replace(/\D/g, '') });
-                clear(at_('alternateMobile'));
-              }}
-            />
-            <AppTextInput
-              label="Email"
-              value={g.email}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              error={err(at_('email'))}
-              onChangeText={t => {
-                setGuardian(i, { email: t.toLowerCase() });
-                clear(at_('email'));
-              }}
-            />
-            {asks('guardianOccupation') && (
-              <AppTextInput
-                label={star('Occupation', 'guardianOccupation')}
-                value={g.occupation}
-                maxLength={60}
-                error={err(at_('occupation'))}
-                onChangeText={t => {
-                  setGuardian(i, { occupation: t });
-                  clear(at_('occupation'));
-                }}
-              />
-            )}
-          </>
-        )}
+        ) : null}
+        {(!g.match || ownDetails(values.guardians, i)) && detailBoxes(g, i)}
         {i > 0 && (
           <ToggleRow
             label="Primary contact"

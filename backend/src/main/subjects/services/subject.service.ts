@@ -3,6 +3,8 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { viewedYear } from "../../academics/services/viewedYear";
 import { isDuplicateKey } from "../../academics/services/shared";
+import { SchoolClass } from "../../academics/models/SchoolClass";
+import { NOT_INACTIVE } from "../../academics/models/status";
 import { ExamPaper } from "../../exams/models/ExamPaper";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
@@ -68,7 +70,40 @@ async function sectionCounts(tenantId: string): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r._id.toString(), r.n]));
 }
 
+/** One class and the subjects it studies (its sections together, each subject once). */
+export interface ClassSubjectsDto {
+  id: string;
+  name: string;
+  subjects: Omit<SubjectDto, "sections">[];
+}
+
 export class SubjectService {
+  /** Every active class with what it studies in the open years: the Subjects page reads all of it at once. */
+  static async byClass(tenantId: string): Promise<{ classes: ClassSubjectsDto[] }> {
+    const school = new Types.ObjectId(tenantId);
+    const years = await openYearIds(tenantId);
+    const [classes, pairs, subjects] = await Promise.all([
+      SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1 }).lean(),
+      years.length === 0 ? [] : Allotment.aggregate<{ _id: { classId: Types.ObjectId; subjectId: Types.ObjectId } }>([{ $match: { tenantId: school, academicYearId: { $in: years } } }, { $group: { _id: { classId: "$classId", subjectId: "$subjectId" } } }]),
+      Subject.find({ tenantId: school }).lean(),
+    ]);
+    const subjectOf = new Map(subjects.map((s) => [s._id.toString(), s]));
+    const idsOf = new Map<string, Set<string>>();
+    for (const { _id } of pairs) idsOf.set(_id.classId.toString(), (idsOf.get(_id.classId.toString()) ?? new Set()).add(_id.subjectId.toString()));
+    return {
+      classes: classes
+        .sort((a, b) => a.order - b.order || byName(a, b))
+        .map((c) => ({
+          id: c._id.toString(),
+          name: c.name,
+          subjects: [...(idsOf.get(c._id.toString()) ?? [])]
+            .flatMap((id) => (subjectOf.has(id) ? [subjectOf.get(id)!] : []))
+            .map((s) => ({ id: s._id.toString(), name: s.name, code: s.code ?? null, category: s.category, isActive: s.isActive }))
+            .sort(byName),
+        })),
+    };
+  }
+
   static async list(tenantId: string, query: ListSubjectsQuery): Promise<{ items: SubjectDto[] }> {
     const filter: Record<string, unknown> = { tenantId: new Types.ObjectId(tenantId) };
     if (query.status !== "all") filter.isActive = query.status === "active";

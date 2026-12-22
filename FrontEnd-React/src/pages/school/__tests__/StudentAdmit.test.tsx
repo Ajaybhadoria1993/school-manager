@@ -188,8 +188,8 @@ describe("Add student is filled in steps, like the school's onboarding", () => {
     expect(current()).toContain("Academic");
   });
 
-  it("a class from Class 1 needs the school it comes from (the step says so), Nursery would not", async () => {
-    school({}, withRules(LENIENT_RULES));
+  it("a class from Class 1 needs the school it comes from when the school says so (the step says so), Nursery would not", async () => {
+    school({}, withRules({ ...LENIENT_RULES, previousSchoolName: "required" }));
     const { user } = openPage();
     await addStudent();
     await personal(user);

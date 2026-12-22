@@ -1,3 +1,4 @@
+import type { CustomFieldType } from "../constants/studentFields";
 /** The signed-in person's own details (docs/profiles.md; the server's OwnProfile). */
 export interface MyProfile {
   /** `member`: a teacher or a staff member; `account`: a login only (the school's administrator). */
@@ -18,6 +19,8 @@ export interface MyProfile {
   experienceYears: number | null;
   /** What the school decides: shown, not changed. Null for a login only. */
   job: { employeeCode: string | null; designation: string | null; joiningDate: string | null } | null;
+  /** The school's own fields it asks of them, with their answers (null: not answered). */
+  ownFields?: { key: string; label: string; type: CustomFieldType; value: string | number | boolean | null }[];
 }
 
 /** The boxes `PUT /profile` takes; only the ones that changed are sent. "" empties a box. */

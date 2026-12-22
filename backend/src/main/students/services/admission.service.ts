@@ -16,7 +16,7 @@ import { assertRollNumberFree, assertSeat, resolvePlacement, rollNumberTaken, se
 import { raiseSeats, type SeatRaise } from "./seatRaise";
 import { staffWardOf } from "./staffWard";
 import { assertNotActiveElsewhere } from "./oneSchool";
-import { aadhaarTaken, formNumberTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
+import { aadhaarTaken, formNumberTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, ownDetailsOf, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
 
 /** How many admission numbers to try when one is somehow taken already (a counter restored from an old backup, say). */
@@ -69,7 +69,7 @@ export const fatherKey = (name: string | null | undefined): string | null => {
 
 /** Why a student is taken as the one being admitted. */
 type SameChild = { student: Pick<IStudentLean, "_id" | "firstName" | "lastName" | "admissionNumber" | "dateOfBirth" | "status">; why: "father" | "class" | "mobile" };
-type IStudentLean = { _id: Types.ObjectId; firstName: string; lastName: string; admissionNumber: string; dateOfBirth: Date | null; status: string; guardians: { guardianId: Types.ObjectId; relation: string }[] };
+type IStudentLean = { _id: Types.ObjectId; firstName: string; lastName: string; admissionNumber: string; dateOfBirth: Date | null; status: string; guardians: { guardianId: Types.ObjectId; relation: string; name?: string | null }[] };
 
 /**
  * The same child admitted again (the owner, 2026-12-17: the same name is fine, the same name with the same father is the same child, a file
@@ -85,7 +85,8 @@ async function findSameChild(school: Types.ObjectId, yearId: Types.ObjectId, nam
   const names = new Map((await Guardian.find({ tenantId: school, _id: { $in: links } }).select("name").lean()).map((g) => [g._id.toString(), fatherKey(g.name)]));
   const fatherOf = (c: IStudentLean) => {
     const link = c.guardians.find((g) => g.relation === "Father");
-    return link ? (names.get(link.guardianId.toString()) ?? null) : null;
+    // The father this child was admitted with (their own name for him when the number is shared with a relative), else the number's parent.
+    return link ? (fatherKey(link.name) ?? names.get(link.guardianId.toString()) ?? null) : null;
   };
   const mine = fatherKey(fatherName);
   if (mine) {
@@ -312,7 +313,10 @@ export class AdmissionService {
           guardianId = (await Guardian.create({ tenantId: school, ...newGuardian(entry) }))._id;
           madeGuardians.push(guardianId);
         }
-        links.push({ guardianId, relation: entry.relation, isPrimary: entry.isPrimary });
+        // A parent the school already had, with details of their own for this child (another father on a relative's number): kept on the link,
+        // the shared parent is never changed by it (unless "update details" was chosen).
+        const own = existing && !entry.updateDetails ? ownDetailsOf(entry, existing) : {};
+        links.push({ guardianId, relation: entry.relation, isPrimary: entry.isPrimary, ...own });
       }
 
       const student = {

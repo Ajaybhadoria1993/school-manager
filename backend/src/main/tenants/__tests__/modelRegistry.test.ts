@@ -52,6 +52,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   PersonPhoto: "a person's face is theirs, the same every session, like their teacher or staff record",
   PersonDocument: "a teacher's or a staff member's joining papers are the person's, the same every session",
   TeacherResume: "a teacher's resume is about the person, who is the same every session",
+  StaffSettings: "the school's own fields for its staff are its way of keeping people's records: they do not change with a session",
   TeacherSettings: "the school's own fields for its teachers (a PAN number, a blood group...) are its way of keeping people's records: they do not change with the session",
   Teacher: "the same person every year; what they teach in a year is an Allotment and the periods they take are in that year's timetable",
   StaffMember: "a person who works for the school without teaching (receptionist, management...) is the same person every year; their login and role last across sessions",

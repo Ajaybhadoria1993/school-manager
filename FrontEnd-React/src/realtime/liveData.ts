@@ -58,7 +58,7 @@ const letters = every(lettersApi, "Letters", "Letter", "MyLetters", "LetterTempl
 const onboarding = every(onboardingApi, "Onboarding");
 const permissions = every(permissionsApi, "Permissions", "RoleChoices");
 const profile = every(profileApi, "Profile");
-const staff = every(staffApi, "StaffMember", "StaffMediums");
+const staff = every(staffApi, "StaffMember", "StaffMediums", "StaffSettings");
 // The lists a student's form picks from: the school's buses and staff.
 const choices = every(studentsApi, "Choices");
 // The main admin's own role: asked at the school, answered by the platform team.

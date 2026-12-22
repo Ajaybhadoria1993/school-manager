@@ -16,6 +16,7 @@ import { postNumbers, type PostNumber } from "./leaderPosts";
 import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { loginFollows } from "./personSides";
 import { StaffMediumService } from "./staffMedium.service";
+import { StaffSettingsService } from "./staffSettings.service";
 import { StaffTeacher, type TeachingPerson } from "./staffTeacher.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
 import { TeacherService } from "./teacher.service";
@@ -48,6 +49,8 @@ export interface StaffMemberDto {
   login: TeacherLoginDto | null;
   /** Their number when more than one holds their post ("Director 2 of 3"); null otherwise. */
   postNumber: { n: number; of: number } | null;
+  /** The answers to the school's own fields, by their `c_` key. */
+  custom: Record<string, string | number | boolean>;
 }
 
 const day = (date: Date | null | undefined) => (date ? date.toISOString().slice(0, 10) : null);
@@ -74,7 +77,7 @@ function duplicateOf(err: unknown): ApiError {
   return "email" in pattern ? EMAIL_IN_USE() : CODE_IN_USE();
 }
 
-type Like = Pick<IStaffMember, "_id" | "name" | "role" | "roleOther" | "alsoTeacher" | "subjectIds" | "teacherId" | "email" | "mobile" | "gender" | "dateOfBirth" | "address" | "designation" | "employeeCode" | "joiningDate" | "status" | "accessMode" | "permissions" | "canSubscribe">;
+type Like = Pick<IStaffMember, "_id" | "name" | "role" | "roleOther" | "alsoTeacher" | "subjectIds" | "teacherId" | "email" | "mobile" | "gender" | "dateOfBirth" | "address" | "designation" | "employeeCode" | "joiningDate" | "status" | "accessMode" | "permissions" | "canSubscribe" | "custom">;
 
 export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null, post?: PostNumber): StaffMemberDto => ({
   id: m._id.toString(),
@@ -99,6 +102,7 @@ export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null, 
     : null,
   login,
   postNumber: post ? { n: post.n, of: post.of } : null,
+  custom: m.custom ?? {},
 });
 
 /** The details a login and a Teacher record are made from. */
@@ -115,7 +119,7 @@ export class StaffMemberService {
   }
 
   /** Everyone the school has added (the tab, role and search narrow it), and how many are in each status whatever the narrowing. */
-  static async list(tenantId: string, query: ListStaffMembersQuery): Promise<{ items: StaffMemberDto[]; counts: Record<StaffMemberStatus, number> }> {
+  static async list(tenantId: string, query: ListStaffMembersQuery): Promise<{ items: StaffMemberDto[]; counts: Record<StaffMemberStatus, number>; summary: { alsoTeach: number; withoutLogin: number } }> {
     const school = new Types.ObjectId(tenantId);
     const filter: Record<string, unknown> = { tenantId: school };
     if (query.status !== "all") filter.status = query.status;
@@ -125,15 +129,19 @@ export class StaffMemberService {
       const named = await User.find({ tenantId: school, username: pattern }).select("_id").lean();
       filter.$or = [{ nameKey: pattern }, { email: pattern }, { mobile: pattern }, { employeeCode: pattern }, ...(named.length > 0 ? [{ userId: { $in: named.map((u) => u._id) } }] : [])];
     }
-    const [members, grouped] = await Promise.all([
+    // The cards on top of the list count the people who are here (never an inactive person), whatever the filters are.
+    const here = { tenantId: school, status: { $ne: "inactive" as const } };
+    const [members, grouped, alsoTeach, withoutLogin] = await Promise.all([
       StaffMember.find(filter).lean(),
       StaffMember.aggregate<{ _id: StaffMemberStatus; n: number }>([{ $match: { tenantId: school } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+      StaffMember.countDocuments({ ...here, alsoTeacher: true }),
+      StaffMember.countDocuments({ ...here, userId: null }),
     ]);
     const counts = { active: 0, invited: 0, inactive: 0 };
     for (const g of grouped) counts[g._id] = g.n;
     const [logins, posts] = await Promise.all([StaffMemberService.loginsOf(members), postNumbers(tenantId)]);
     const items = members.map((m) => toStaffMemberDto(m, m.userId ? (logins.get(m.userId.toString()) ?? null) : null, posts.get(m._id.toString()))).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-    return { items, counts };
+    return { items, counts, summary: { alsoTeach, withoutLogin } };
   }
 
   static async get(tenantId: string, id: string): Promise<StaffMemberDto> {
@@ -184,6 +192,7 @@ export class StaffMemberService {
     if ((await StaffMember.countDocuments({ tenantId })) >= MAX_STAFF_MEMBERS) {
       throw ApiError.conflict(`A school can have up to ${MAX_STAFF_MEMBERS} staff members.`, "LIMIT_REACHED");
     }
+    const answers = await StaffSettingsService.check(tenantId, input, "admit");
     const email = input.email ?? null;
     const giveLogin = input.giveLogin === true;
     if (email && (await StaffMember.exists({ tenantId, email }))) throw EMAIL_IN_USE();
@@ -212,6 +221,7 @@ export class StaffMemberService {
       accessMode: chosen?.accessMode ?? null,
       permissions: chosen?.permissions ?? [],
       canSubscribe: chosen?.canSubscribe ?? false,
+      custom: answers.set,
     };
     const made = await StaffMemberService.makeAccount(tenantId, details, giveLogin);
     let member;
@@ -312,6 +322,7 @@ export class StaffMemberService {
     const accessMode = !LEADER_ROLES.includes(nextRole) ? null : (chosen?.accessMode ?? current.accessMode ?? null);
     const permissions = accessMode !== "chosen" ? [] : (chosen?.permissions ?? current.permissions ?? []);
     const canSubscribe = accessMode !== null && (chosen?.canSubscribe ?? current.canSubscribe ?? false);
+    const answers = await StaffSettingsService.check(tenantId, input, "change");
     // The login repeats the email: a login that is the email cannot lose it, one whose password is set keeps it, and it must be free before
     // the staff member is changed.
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
@@ -362,9 +373,11 @@ export class StaffMemberService {
     for (const [part, value] of Object.entries(input.address ?? {})) if (value !== undefined) set[`address.${part}`] = value;
     if (input.isActive !== undefined) set.status = input.isActive ? "active" : "inactive";
     if (stopping) Object.assign(set, { teacherId: null, formerTeacherId: current.teacherId });
+    for (const [key, value] of Object.entries(answers.set)) set[`custom.${key}`] = value;
+    const unset = Object.fromEntries(answers.clear.map((key) => [`custom.${key}`, 1]));
     let updated;
     try {
-      updated = await StaffMember.findOneAndUpdate({ _id: id, tenantId }, { $set: set }, { new: true });
+      updated = await StaffMember.findOneAndUpdate({ _id: id, tenantId }, { $set: set, ...(answers.clear.length > 0 ? { $unset: unset } : {}) }, { new: true });
     } catch (err) {
       if (isDuplicateKey(err)) throw duplicateOf(err);
       throw err;

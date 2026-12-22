@@ -8,13 +8,14 @@ import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import { readSheet } from "../../students/services/sheetReader";
 import { MAX_TEACHER_EXPORT_PREVIEW_ROWS, MAX_TEACHER_IMPORT_ROWS, STAFF_WRITERS } from "../constants";
 import { LoginResetService } from "../services/loginReset.service";
-import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, SetHelperTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
+import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, UpdateStaffSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, SetHelperTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
 import { Leaders } from "../services/leaders.service";
 import { TeacherExportService } from "../services/teacherExport.service";
 import { TeacherImportService } from "../services/teacherImport.service";
 import { TeacherService } from "../services/teacher.service";
+import { StaffSettingsService } from "../services/staffSettings.service";
 import { TeacherSettingsService } from "../services/teacherSettings.service";
 import { TeacherSheetService } from "../services/teacherSheet.service";
 
@@ -142,6 +143,15 @@ export const getTeacherSettings = asyncHandler(async (req: Request, res: Respons
 
 export const updateTeacherSettings = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await TeacherSettingsService.update(tenantOf(req), req.user?.userId ?? null, body<UpdateTeacherSettingsInput>(req)), "Fields saved");
+});
+
+/** How the school keeps its staff's details: what Add staff needs, and its own fields. */
+export const getStaffSettings = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StaffSettingsService.get(tenantOf(req)));
+});
+
+export const updateStaffSettings = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StaffSettingsService.update(tenantOf(req), req.user?.userId ?? null, body<UpdateStaffSettingsInput>(req)), "Fields saved");
 });
 
 // ---- Staff members: the people who work for the school without teaching -------------------------------------------------------------

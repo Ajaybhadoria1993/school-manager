@@ -161,7 +161,7 @@ export function EditStudentForm({
 
     for (const { g, i, changes } of guardianEdits) {
       try {
-        const res = await updateGuardian({ id: g.id!, ...changes, refresh: false }).unwrap();
+        const res = await updateGuardian({ id: g.id!, studentId: student.id, ...changes, refresh: false }).unwrap();
         savedGuardians.push({ ...res.data, mobileChanged: changes.mobile !== undefined });
         for (const child of res.data.children) if (child.id !== student.id) others.add(child.id);
         form.rebase([`guardians.${i}`]);

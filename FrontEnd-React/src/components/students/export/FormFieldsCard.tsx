@@ -49,9 +49,9 @@ export function FormFieldsCard({ draft, onChange, defaultOpen = true }: { draft:
   const askedCell = (row: FormRow) => {
     if (row.control !== "asked" || !row.detail) {
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground-muted" title="Always asked">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground-muted" title={row.control === "mandatory" ? "Add student always asks it: you choose whether it is mandatory" : "Always asked"}>
           <Lock className="size-3" aria-hidden />
-          Always
+          {row.control === "mandatory" ? "Asked" : "Always"}
         </span>
       );
     }

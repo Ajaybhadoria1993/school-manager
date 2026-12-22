@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, LeaderOptions, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, TeacherMedium } from "../../types";
+import type { ApiResponse, LeaderOptions, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, StaffSettings, TeacherMedium, UpdateStaffSettingsInput } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -10,7 +10,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const staffApi = createApi({
   reducerPath: "staffApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StaffMember", "StaffMediums"],
+  tagTypes: ["StaffMember", "StaffMediums", "StaffSettings"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -35,6 +35,23 @@ export const staffApi = createApi({
     updateStaffMember: build.mutation<ApiResponse<StaffMember>, { id: string } & Partial<Omit<StaffMemberInput, "giveLogin">> & { isActive?: boolean }>({
       query: ({ id, ...body }) => ({ url: `/staff/members/${id}`, method: "PATCH", body }),
       invalidatesTags: ["StaffMember"],
+    }),
+    // The school's own fields for its staff (one read, kept until they are changed).
+    getStaffSettings: build.query<ApiResponse<StaffSettings>, void>({
+      query: () => "/staff/members/settings",
+      providesTags: ["StaffSettings"],
+    }),
+    updateStaffSettings: build.mutation<ApiResponse<StaffSettings>, UpdateStaffSettingsInput>({
+      query: (body) => ({ url: "/staff/members/settings", method: "PUT", body }),
+      // The answer is the settings as they are now: it is put into the read, so the forms follow at once.
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(staffApi.util.updateQueryData("getStaffSettings", undefined, () => data));
+        } catch {
+          // The page shows the reason.
+        }
+      },
     }),
     // Where a staff member works, in a school with more than one medium, and adding them to another with the login they have.
     getStaffMediums: build.query<ApiResponse<{ items: TeacherMedium[] }>, string>({
@@ -65,6 +82,8 @@ export const staffApi = createApi({
 
 export const {
   useGetStaffMembersQuery,
+  useGetStaffSettingsQuery,
+  useUpdateStaffSettingsMutation,
   useGetLeaderOptionsQuery,
   useGetStaffMemberQuery,
   useCreateStaffMemberMutation,

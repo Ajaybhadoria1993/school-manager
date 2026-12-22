@@ -267,3 +267,33 @@ describe("which unit it is about", () => {
     expect((await request(app).get(`${api}?classId=nope`).set(auth(r.token))).status).toBe(400);
   });
 });
+
+describe("the subjects of every class, in one read (Subjects page, 2026-12-22)", () => {
+  const byClass = (token: string) => request(app).get("/api/v1/subjects/by-class").set(auth(token));
+  const listed = (res: request.Response) => (res.body.data.classes as { name: string; subjects: { name: string }[] }[]).map((c) => `${c.name}: ${c.subjects.map((s) => s.name).join(", ") || "-"}`);
+
+  it("lists each class with the subjects it studies, once each even when its sections do, and a class with none", async () => {
+    const r = await ready();
+    await saveAllotments(r.token, r.a, [{ subjectId: r.subjects.maths, periodsPerWeek: 6 }, { subjectId: r.subjects.english, periodsPerWeek: 5 }]);
+    await saveAllotments(r.token, r.b, [{ subjectId: r.subjects.maths, periodsPerWeek: 6 }, { subjectId: r.subjects.hindi, periodsPerWeek: 4 }]);
+    const res = await byClass(r.token);
+    expect(res.status).toBe(200);
+    expect(listed(res)).toEqual(expect.arrayContaining(["Class 5: English, Hindi, Mathematics", "Class 1: -"]));
+    expect(res.body.data.classes).toHaveLength(2);
+  });
+
+  it("another school's classes are not seen, and a class without sections shows its own subjects", async () => {
+    const r = await ready();
+    await saveAllotments(r.token, r.one, [{ subjectId: r.subjects.french, periodsPerWeek: 3 }]);
+    const other = await timetableSchool("Moonrise Public School");
+    expect(await byClass(other.token).then((x) => x.body.data.classes)).toEqual([]);
+    expect(listed(await byClass(r.token))).toContain("Class 1: French");
+  });
+
+  it("is read by a teacher, not by the accountant, and needs a sign-in", async () => {
+    const r = await ready();
+    expect((await request(app).get("/api/v1/subjects/by-class")).status).toBe(401);
+    expect((await byClass(await addColleague(r.tenantId, "teacher"))).status).toBe(200);
+    expect((await byClass(await addColleague(r.tenantId, "accountant"))).status).toBe(403);
+  });
+});

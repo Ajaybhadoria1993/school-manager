@@ -42,7 +42,7 @@ export function defaultLayout(custom: CustomFieldDef[]): ITeacherExportColumn[] 
   return [...usual, ...own, ...extras];
 }
 
-/** The columns that are in every export: the name and the mobile number, and the column of every detail or own field made needed. */
+/** The columns that are in every export: the name, and the column of every detail or own field made needed. */
 export const neededColumns = (rules: TeacherFieldRules, custom: CustomFieldDef[]): string[] => [
   ...LOCKED_TEACHER_COLUMNS,
   ...TEACHER_DETAILS.filter((d) => rules[d.key] === "required").map((d) => d.key as string),
@@ -70,6 +70,8 @@ const sameColumns = (a: ITeacherExportColumn[], b: ITeacherExportColumn[]) => JS
 
 /** How a usual detail is read from what Add teacher or Change teacher sends, and what is said when a needed one is empty. */
 const PROBES: Record<TeacherDetailKey, { path: string; present: (i: DetailInput) => boolean; value: (i: DetailInput) => unknown; message: string }> = {
+  mobile: { path: "mobile", present: (i) => i.mobile !== undefined, value: (i) => i.mobile, message: "Enter the mobile number" },
+  gender: { path: "gender", present: (i) => i.gender !== undefined, value: (i) => i.gender, message: "Choose the gender" },
   dateOfBirth: { path: "dateOfBirth", present: (i) => i.dateOfBirth !== undefined, value: (i) => i.dateOfBirth, message: "Enter the date of birth" },
   email: { path: "email", present: (i) => i.email !== undefined, value: (i) => i.email, message: "Enter the email" },
   address: { path: "address.line1", present: (i) => i.address?.line1 !== undefined, value: (i) => i.address?.line1, message: "Enter the house and street" },
@@ -87,6 +89,8 @@ const PROBES: Record<TeacherDetailKey, { path: string; present: (i: DetailInput)
 
 /** The part of a teacher's input the usual details are read from (the same for a new teacher and for a change). */
 export interface DetailInput {
+  mobile?: unknown;
+  gender?: unknown;
   dateOfBirth?: unknown;
   email?: unknown;
   address?: { line1?: unknown; city?: unknown; state?: unknown; pincode?: unknown };
@@ -97,6 +101,18 @@ export interface DetailInput {
   joiningDate?: unknown;
   employmentType?: unknown;
   subjectIds?: unknown[];
+}
+
+/** Answers that have been judged, tidied for keeping: what is given (`set`) and what is emptied (`clear`). */
+export function cleanAnswers(answers: unknown): CleanAnswers {
+  const given = answers && typeof answers === "object" && !Array.isArray(answers) ? (answers as Record<string, unknown>) : {};
+  const clean: CleanAnswers = { set: {}, clear: [] };
+  for (const [key, value] of Object.entries(given)) {
+    if (empty(value)) clean.clear.push(key);
+    else if (typeof value === "string") clean.set[key] = value.trim().replace(/\s+/g, " ");
+    else clean.set[key] = value as number | boolean;
+  }
+  return clean;
 }
 
 export class TeacherSettingsService {
@@ -193,13 +209,6 @@ export class TeacherSettingsService {
     if (issues.length > 0) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", issues.map((i) => ({ path: i.path.join("."), message: i.message })));
     }
-    const given = answers && typeof answers === "object" && !Array.isArray(answers) ? (answers as Record<string, unknown>) : {};
-    const clean: CleanAnswers = { set: {}, clear: [] };
-    for (const [key, value] of Object.entries(given)) {
-      if (empty(value)) clean.clear.push(key);
-      else if (typeof value === "string") clean.set[key] = value.trim().replace(/\s+/g, " ");
-      else clean.set[key] = value as number | boolean;
-    }
-    return clean;
+    return cleanAnswers(answers);
   }
 }

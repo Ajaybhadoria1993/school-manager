@@ -129,7 +129,7 @@ export class ReceptionDashboardService {
       absent: shown.map((s) => {
         const link = linkOf.get(s.id) ?? null;
         const g = link ? guardianOf.get(link.guardianId.toString()) : undefined;
-        return { id: s.id, name: s.name, admissionNumber: s.admissionNumber, className: s.className, reason: s.reason, parent: link && g ? { name: g.name, relation: link.relation, mobile: g.mobile } : null };
+        return { id: s.id, name: s.name, admissionNumber: s.admissionNumber, className: s.className, reason: s.reason, parent: link && g ? { name: link.name || g.name, relation: link.relation, mobile: g.mobile } : null };
       }),
     };
   }

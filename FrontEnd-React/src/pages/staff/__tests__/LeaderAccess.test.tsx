@@ -60,6 +60,7 @@ function openPage(path: "/staff/new" | "/staff/priya/edit", extra: Record<string
       { path: "/staff/new", element: <StaffAddPage /> },
       { path: "/staff/:id/edit", element: <StaffEditPage /> },
       { path: "/staff", element: <p>All staff</p> },
+      { path: "/staff/:id", element: <p>One staff member</p> },
     ],
     { initialEntries: [path] }
   );
@@ -143,7 +144,7 @@ describe("Change staff: their access", () => {
     expect(box("Add students")).not.toBeChecked();
     await user.click(box("All access"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(write(calls)).toMatchObject({ access: { full: true } });
   });
 
@@ -152,7 +153,7 @@ describe("Change staff: their access", () => {
     await screen.findByRole("checkbox", { name: "See the fees" });
     await user.type(screen.getByLabelText(/^Name/), " K");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(write(calls)).not.toHaveProperty("access");
   });
 });
@@ -185,7 +186,7 @@ describe("the Subscription tick (2026-12-14)", () => {
     await waitFor(() => expect(box(SUBSCRIPTION)).toBeChecked());
     await user.click(box(SUBSCRIPTION));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect((write(calls) as { access: object }).access).toEqual({ full: true, subscription: false });
   });
 

@@ -95,6 +95,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("Settings: the school's own fields on a person's own details", () => {
+  it("are under From your school, with their answers", async () => {
+    openPage("teacher", "/settings", {
+      "GET /profile": () => ({
+        ...TEACHER,
+        ownFields: [
+          { key: "c_aadh0001", label: "Aadhaar card number", type: "text", value: "123412341234" },
+          { key: "c_police001", label: "Police check", type: "yesNo", value: true },
+          { key: "c_medi0001", label: "Medical date", type: "date", value: "2026-04-10" },
+          { key: "c_size0001", label: "Shoe size", type: "number", value: null },
+        ],
+      }),
+    });
+    const school = within(await screen.findByRole("region", { name: "From your school" }));
+    const answerOf = (label: string) => school.getByText(label).nextElementSibling;
+    expect(answerOf("Aadhaar card number")).toHaveTextContent("123412341234");
+    expect(answerOf("Police check")).toHaveTextContent("Yes");
+    expect(answerOf("Medical date")).toHaveTextContent("10 Apr 2026");
+    expect(answerOf("Shoe size")).toHaveTextContent("-");
+  });
+});
+
 describe("Settings: who sees what", () => {
   it("the administrator opens on Personal details; the sections are listed under their headings", async () => {
     const { calls } = openPage("school_admin");

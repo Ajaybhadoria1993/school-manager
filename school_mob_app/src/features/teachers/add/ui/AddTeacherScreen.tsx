@@ -25,6 +25,7 @@ import { showToast } from '@/shared/ui/toast';
 import { personBusApi } from '@/features/personbus/api';
 import { PersonBusFields } from '@/features/personbus/ui/PersonBusFields';
 import { teacherAddApi, type AddedTeacher, type TeacherSetup } from '../api';
+import { OwnFieldBox } from './OwnFieldBox';
 import {
   check,
   DAYS,
@@ -254,17 +255,20 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
         autoCapitalize: 'words',
         maxLength: 100,
       })}
-      <ChoiceField
-        label="Gender *"
-        value={values.gender}
-        options={GENDERS}
-        error={problem('gender')}
-        onChange={id => set({ gender: id }, 'gender')}
-      />
-      {text('Mobile number *', 'mobile', undefined, {
-        keyboardType: 'number-pad',
-        maxLength: 10,
-      })}
+      {shown('gender') && (
+        <ChoiceField
+          label={star('Gender', 'gender')}
+          value={values.gender}
+          options={GENDERS}
+          error={problem('gender')}
+          onChange={id => set({ gender: id }, 'gender')}
+        />
+      )}
+      {shown('mobile') &&
+        text('Mobile number', 'mobile', 'mobile', {
+          keyboardType: 'number-pad',
+          maxLength: 10,
+        })}
       {shown('dateOfBirth') && (
         <DateField
           label={star('Date of birth', 'dateOfBirth')}
@@ -316,58 +320,15 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     </>
   );
 
-  const ownBox = (f: (typeof own)[number]) => {
-    const key = `custom.${f.key}`;
-    const value = values.own[f.key];
-    const put = (v: string | boolean) =>
-      set({ own: { ...values.own, [f.key]: v } }, key);
-    const label = f.mode === 'required' ? `${f.label} *` : f.label;
-    if (f.type === 'yesNo') {
-      return (
-        <ToggleRow
-          key={f.key}
-          label={f.label}
-          value={value === true}
-          onChange={put}
-        />
-      );
-    }
-    if (f.type === 'choice') {
-      return (
-        <ChoiceField
-          key={f.key}
-          label={label}
-          value={String(value ?? '')}
-          options={f.options.map(id => ({ id, label: id }))}
-          clearable={f.mode !== 'required'}
-          error={problem(key)}
-          onChange={put}
-        />
-      );
-    }
-    if (f.type === 'date') {
-      return (
-        <DateField
-          key={f.key}
-          label={label}
-          value={String(value ?? '')}
-          error={problem(key)}
-          onChange={put}
-        />
-      );
-    }
-    return (
-      <AppTextInput
-        key={f.key}
-        label={label}
-        value={String(value ?? '')}
-        onChangeText={put}
-        error={problem(key)}
-        keyboardType={f.type === 'number' ? 'numeric' : 'default'}
-        maxLength={200}
-      />
-    );
-  };
+  const ownBox = (f: (typeof own)[number]) => (
+    <OwnFieldBox
+      key={f.key}
+      field={f}
+      value={values.own[f.key]}
+      error={problem(`custom.${f.key}`)}
+      onChange={v => set({ own: { ...values.own, [f.key]: v } }, `custom.${f.key}`)}
+    />
+  );
 
   const job = (
     <>

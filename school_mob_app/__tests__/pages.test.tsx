@@ -69,7 +69,24 @@ const answers: Record<string, unknown> = {
         login: { pending: false, isActive: true },
         classTeacherOf: ['Class 5'],
         assignments: [{ label: 'Class 5', subjectNames: ['Maths'] }],
+        custom: { c_pan00001: 'ABCDE1234F', c_police001: false },
       },
+    ],
+  },
+  '/staff/teachers/settings': {
+    fields: {},
+    customFields: [
+      { key: 'c_pan00001', label: 'PAN number', type: 'text', options: [], mode: 'required' },
+      { key: 'c_police001', label: 'Police check', type: 'yesNo', options: [], mode: 'optional' },
+      { key: 'c_old00001', label: 'Old field', type: 'text', options: [], mode: 'hidden' },
+    ],
+  },
+  '/staff/members/settings': {
+    fields: {},
+    customFields: [
+      { key: 'c_aadh0001', label: 'Aadhaar card number', type: 'text', options: [], mode: 'optional' },
+      { key: 'c_medi0001', label: 'Medical date', type: 'date', options: [], mode: 'optional' },
+      { key: 'c_size0001', label: 'Shoe size', type: 'number', options: [], mode: 'optional' },
     ],
   },
   '/staff/teachers/summary': {
@@ -87,6 +104,10 @@ const answers: Record<string, unknown> = {
         mobile: '9876500002',
         status: 'active',
         alsoTeacher: false,
+        gender: 'Male',
+        dateOfBirth: '1991-03-05',
+        address: { line1: '12 Gandhi Road', city: 'Shivpuri', state: null, pincode: '473551' },
+        custom: { c_aadh0001: '123412341234', c_medi0001: '2026-04-10' },
       },
     ],
     counts: { active: 1, invited: 0, inactive: 0 },
@@ -722,6 +743,11 @@ const answers: Record<string, unknown> = {
     qualification: null,
     address: { line1: null, city: 'Bhopal', state: null, pincode: null },
     job: null,
+    ownFields: [
+      { key: 'c_aadh0001', label: 'Aadhaar card number', type: 'text', value: '123412341234' },
+      { key: 'c_police001', label: 'Police check', type: 'yesNo', value: true },
+      { key: 'c_size0001', label: 'Shoe size', type: 'number', value: null },
+    ],
   },
 };
 
@@ -999,6 +1025,53 @@ it('lists the students who owe fees under Due', async () => {
   await settle();
   expect(words()).toContain('Riya Sharma');
   expect(words()).toContain('₹2,500 due');
+});
+
+describe("the school's own fields inside a teacher or a staff member (2026-12-21)", () => {
+  const ARGS = { tab: 'active', date: '', from: '', to: '', picked: {}, choice: null, page: 1, search: '' };
+  const linesOf = async (title: string) => {
+    const view = await PAGES[title].load(ARGS);
+    return view.sections.flatMap(s => s.rows).flatMap(r => r.details ?? []);
+  };
+
+  it("a teacher's card shows the fields the school asks, with their answers", async () => {
+    const lines = await linesOf('Teachers');
+    expect(lines).toContainEqual(['PAN number', 'ABCDE1234F']);
+    expect(lines).toContainEqual(['Police check', 'No']);
+    expect(lines.map(([label]) => label)).not.toContain('Old field');
+  });
+
+  it("a staff member's card shows gender, birthday, address and the school's own fields; an unanswered one is a dash", async () => {
+    const lines = await linesOf('Staff');
+    expect(lines).toContainEqual(['Gender', 'Male']);
+    expect(lines).toContainEqual(['Date of birth', '5 Mar 2026'.replace('2026', '1991')]);
+    expect(lines).toContainEqual(['Address', '12 Gandhi Road · Shivpuri · 473551']);
+    expect(lines).toContainEqual(['Aadhaar card number', '123412341234']);
+    expect(lines).toContainEqual(['Medical date', '10 Apr 2026']);
+    expect(lines).toContainEqual(['Shoe size', '-']);
+  });
+
+  it('the list is still shown when the fields cannot be read', async () => {
+    const usual = answers['/staff/members/settings'];
+    const serveUsual = authedApi.defaults.adapter as (c: unknown) => Promise<never>;
+    authedApi.defaults.adapter = async config => {
+      if (String(config.url) === '/staff/members/settings') {
+        throw Object.assign(new Error('Forbidden'), { config, isAxiosError: true });
+      }
+      return serveUsual(config);
+    };
+    const view = await PAGES.Staff.load(ARGS);
+    expect(view.sections[0].rows[0].title).toBe('Suresh Yadav');
+    expect(usual).toBeDefined();
+  });
+
+  it("a person's own details show them too", async () => {
+    await show('Settings');
+    expect(words()).toContain('Aadhaar card number');
+    expect(words()).toContain('123412341234');
+    expect(words()).toMatch(/Police check\nYes/);
+    expect(words()).toMatch(/Shoe size\n-/);
+  });
 });
 
 describe('the Add button beside the title (2026-12-07)', () => {

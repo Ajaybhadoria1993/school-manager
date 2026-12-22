@@ -4,7 +4,7 @@ import { label as subjectLabel } from "../../subjects/schemas/subjects.schemas";
 import { SubjectService } from "../../subjects/services/subject.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { MAX_TEACHER_SUBJECTS } from "../constants";
-import { createTeacherSchema, NEEDS_MOBILE_MESSAGE, type ImportTeachersInput } from "../schemas/staff.schemas";
+import { createTeacherSchema, type ImportTeachersInput } from "../schemas/staff.schemas";
 import { TeacherSettingsService } from "./teacherSettings.service";
 import { assertOneSchool } from "./oneSchool";
 import { TeacherService } from "./teacher.service";
@@ -72,8 +72,8 @@ export class TeacherImportService {
     // The boxes, like Add teacher's. A row makes no login (2026-11-26): the school gives one later, by email, from the teacher's page.
     const parsed = createTeacherSchema.safeParse({ ...row.teacher, subjectIds: [], giveLogin: false });
     if (!parsed.success) errors.push(...fromIssues(parsed.error.issues));
-    // The mobile number is how a file's teacher is known again (a repeated file adds nobody twice), so every row needs one.
-    if (parsed.success && !parsed.data.mobile) errors.push({ path: "mobile", message: NEEDS_MOBILE_MESSAGE });
+    // Only the name is needed (2026-12-22, the owner: the school's data comes first, the details later). A row without a mobile number
+    // is made; a repeated file then adds it again, as only a mobile number or an employee code tells a teacher apart.
     if (!parsed.success || errors.length > 0) return refused(errors);
     const teacher = parsed.data;
 
