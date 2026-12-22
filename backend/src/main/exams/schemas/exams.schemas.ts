@@ -218,6 +218,16 @@ export const publishReportsSchema = z.object({
 });
 export type PublishReportsInput = z.infer<typeof publishReportsSchema>;
 
+/** Sending children's results to the parents' app (2026-12-22), and taking them back: the children of the class (section) chosen. */
+export const releaseSchema = publishReportsSchema.extend({
+  studentIds: z.array(z.string().regex(OBJECT_ID, "Invalid id")).min(1, "Choose at least one child").max(500, "Choose up to 500 children"),
+  /** The school's decision to send a child whose fees are due. */
+  allowDues: z.boolean().default(false),
+});
+export type ReleaseInput = z.infer<typeof releaseSchema>;
+export const withdrawReleaseSchema = releaseSchema.omit({ allowDues: true });
+export type WithdrawReleaseInput = z.infer<typeof withdrawReleaseSchema>;
+
 /** The class teacher's remark on one child's report card: the words of the school's own remark (up to 300 letters, no < or >); empty takes it away. */
 export const classRemarkSchema = publishReportsSchema.extend({
   studentId: z.string({ required_error: "Choose a child" }).regex(OBJECT_ID, "Invalid id"),
@@ -231,24 +241,10 @@ export type ClassRemarkInput = z.infer<typeof classRemarkSchema>;
 
 const MARK_STEP = "Marks are whole or half marks";
 /** Marks of the children of one class or section in one paper: a number, or absent. A child left out keeps what they had; marks and no absence, or neither, clears them. */
-/** A grade a teacher may give where marks would be: A to D, with or without + (2026-12-20). */
-const GRADE = "A grade is A, B, C or D, with or without +";
-const gradeName = z.string({ invalid_type_error: GRADE }).regex(/^[A-D]\+?$/, GRADE);
+/** A grade given where marks would be: one of the school's own (services/grading.ts says which). */
+const GRADE = "Choose one of the school's grades";
+const gradeName = z.string({ invalid_type_error: GRADE }).trim().min(1, GRADE).max(12, GRADE);
 const lineMarks = z.number({ invalid_type_error: "Enter the marks" }).min(0, "Marks cannot be below 0").multipleOf(0.5, MARK_STEP).nullable();
-const percentage = z.number({ invalid_type_error: "Enter a percentage" }).min(0, "0 to 100").max(100, "0 to 100");
-
-export const gradeScaleSchema = z.object({
-  grades: z
-    .array(z.object({ name: gradeName, from: percentage, to: percentage }).refine((g) => g.from < g.to, { message: "The first number must be the smaller one", path: ["to"] }))
-    .max(8, "Too many grades")
-    .superRefine((grades, ctx) => {
-      if (new Set(grades.map((g) => g.name)).size !== grades.length) ctx.addIssue({ code: "custom", message: "A grade is written once" });
-      const sorted = [...grades].sort((a, b) => a.from - b.from);
-      if (sorted.some((g, i) => i > 0 && g.from < sorted[i - 1].to)) ctx.addIssue({ code: "custom", message: "Two ranges cover the same numbers" });
-    }),
-});
-export type GradeScaleInput = z.infer<typeof gradeScaleSchema>;
-
 export const saveExamMarksSchema = z.object({
   classId,
   sectionId: z.string().regex(OBJECT_ID, "Choose a section").nullable().optional(),

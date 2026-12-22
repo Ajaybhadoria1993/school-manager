@@ -647,3 +647,68 @@ The owner's flow: the subject's teacher puts a test on a day for a class; the pa
   away, set a new one). Old tests keep `marksChanges: 0`: the first change to their marks counts as change one, so they too get two.
 * Tests: `backend/src/main/classroom/__tests__/classTestRules.test.ts` (26: events, days-off list, the marks rule, the details lock), `exams/__tests__/daysOff.test.ts` and `pastDays.test.ts` (updated: items carry
   `message`, a held test is closed); web `pages/exams/__tests__/ClassTestsPage.test.tsx` and `utils/__tests__/classTests.test.ts`; app `__tests__/exampapers.test.tsx` ("2026-12-18").
+
+## The marksheet template from the exam timetable, and the filled sheets on the website (2026-12-21)
+
+The owner's ask: the marks a teacher enters must print on the school's own marksheet, and the template should be fillable from the exam timetable.
+
+* **Fill from exam timetable** (Settings > Marksheet template, `utils/marksheetFill.ts`): the chosen exams become columns and their subjects become lines, with the papers' maximum marks. It only adds
+  and fills empty boxes; what the school wrote stays; nothing is stored until Save. Classes of the template with different maxima take the highest; a paper with none takes 100. A subject with several
+  lines takes the split of another column with the same total, else the whole maximum goes on the first line and a note says so. `GET /documents/marksheet` carries `timetable`.
+* **One box per line on the website** (Result > My subjects, and the marks window of a class): the same rules as the phone app (`utils/examMarks.ts`). Only the children whose boxes changed are sent.
+  A sheet already saved as one number keeps one number.
+* **Marksheets** (Result: the class teacher's My class, and the school's class page): every child on the template, one A4 page each, with what has no column or line named above the sheets.
+* **Marks never drop off a sheet** (`exams/services/marksheets.service.ts`): a renamed or merged line, or a "-" box, shows the whole marks on the subject's first line. Renaming an exam or a subject renames
+  it on the templates (`documents/services/marksheetNames.ts`). Two columns cannot take the same exam. A sheet entered line by line keeps its own out-of when the paper's maximum is changed.
+* **Not done:** "Promoted to" is never filled (the school's decision, no rule for it).
+* Tests: `backend/src/main/exams/__tests__/examMarksheetBreak.test.ts`; web `utils/__tests__/marksheetFill.test.ts`, `utils/__tests__/examMarks.test.ts`, `pages/exams/__tests__/MyResultPage.test.tsx`,
+  `components/settings/__tests__/MarksheetTab.test.tsx`.
+
+## The school's grades, and what teachers fill (2026-12-22)
+
+The owner: "school admin grades decide kare ki uske rules kya honge ... teacher us pattern ko follow karke marks bhare; aur yeh option bhi ho ki marks bharna hai ya grades".
+
+* **One scale for a school:** the one in Documents > Grading (`documents/settings` `gradeBands`, names up to 12 letters). The report cards, the marksheets and the grades teachers choose all use it. The teacher's
+  own ranges of 2026-12-20 (`GradeScale`, A to D) are gone; `PUT /exams/grade-scale` answers `409 GRADES_BY_SCHOOL` for an app from before.
+* **Teachers fill in exam marks** (same panel, `marksEntry`): marks only, grades only, or the teacher chooses (the default). A subject the marksheet template marks "G" is always a grade.
+  The sheet says it (`give`: `marks`, `grades`, `either`) with the scale, and the server holds it: `409 GRADE_NOT_ALLOWED`, `MARKS_NOT_ALLOWED`, `GRADE_NOT_SET` (not one of the school's).
+* **What is saved already stands.** A rule or a scale changed later applies to boxes filled or changed from then on.
+* A grade counts as the middle of its range, of what the box is out of (to the nearest half); with the usual scale A1 (91-100) is 95.5%.
+* Class tests are not touched. An installed staff app from before still offers A+ to D: a name the school does not have is refused, so it needs the new app.
+* Tests: `backend/src/main/exams/__tests__/examGrades.test.ts`; web `MyResultPage.test.tsx`, `examMarks.test.ts`, `DocumentsMore.test.tsx`; app `__tests__/examgrades.test.tsx`.
+
+## Who takes which subject (2026-12-22)
+
+The class's subject list (Timetable & teachers) says what a class studies, with **choices** ("Third language": Sanskrit or French). Until now nothing said
+which child took which, so every child was on every sheet, and a class with a choice could not publish without marking half of it absent in the other.
+
+* **Student subjects** (the class's Timetable & teachers page for the school; **My class** for the class teacher): a dropdown per choice (one of them, Both,
+  None, Not chosen yet) and, for a subject only some children take, a tick per child. The school, whoever may change students and the class teacher set it; a
+  helper teacher reads it. API `GET/PUT /subjects/choices`; model `SubjectChoice`, one per child and year, only where something differs from "everything".
+* **The rule** is in one place, `subjects/services/choices.ts`: a child does not take a subject that another section of the class studies and theirs does not;
+  else what was said for the child; else not the other subjects of a choice they made; else they take it. With nothing recorded nothing changes.
+* **What follows it:** exam marks sheets (and refused saves, `SUBJECT_NOT_TAKEN`), class tests, teacher and class results, Publish (waits only for the
+  subjects each child takes), report cards, rank, the promotion pass list, admit cards, marksheets on the template (the child's lines only), the parent's
+  exams, tests and exam week, and the exam timetable.
+* **Marks are never lost:** a child who was given marks in a subject and then leaves it stays on that paper and card until the marks are cleared. An absence
+  alone of a subject they do not take counts for nothing (it is what teachers used to enter to finish a sheet).
+* **Exam timetable:** two papers of one class may be at the same time when no child takes both (the two subjects of a choice once everyone has chosen, or two
+  sections' own subjects). A choice that would seat a child in two coming papers is refused (`CHOICE_CLASH`).
+* **Year by year:** choices are of one academic year and are not carried to the next; a new student takes everything (and is "not chosen yet") until said.
+
+Not built (ask when wanted): choosing subjects at admission or on the student's page; importing choices from Excel; a parent or student choosing from the
+app; carrying choices over at year rollover; the class teacher setting them from the phone app.
+
+## Default marksheet template, and Send to parent app (2026-12-22)
+
+* **No saved template is no error any more.** A class marksheet with no template of the school uses the built-in **default** ("Term wise", `DEFAULT_TEMPLATE` in
+  `documents/marksheet.constants.ts`, the same as the web's `MARKSHEET_DEFAULT`; a drift test keeps them equal). A subject whose name is not in the default shows in
+  `missing` (use "Math", or save the school's own template). Marks entry stays one box per subject until the school saves a template (its Written / Oral lines come from the template).
+* **Parents do not see a child's result until the school sends it** (the owner: "bydefault jab tak school publish nahi chahta parent nahi dekh sakta"). Publish (class teacher or
+  school) marks the class `ExamPublish.byChild = true` and rings nobody. **Send to parent app** (school admin and principal only; web Result > open a class > *Send to parent app*)
+  lists every child with what is **due now** on their fees (`fees/services/standing.ts`, overdue plus due today). The school ticks the children and sends: `POST /exams/:id/release`
+  `{ classId, sectionId, studentIds, allowDues }`. A child owing fees is refused `409 FEES_DUE` unless `allowDues: true` (the school's own decision, saved as `withDues`).
+  Each newly sent child's parents get the "results are out" bell; later mark changes ring only released children (`onlyChildren`). `POST /exams/:id/release/withdraw` takes a child back,
+  `GET /exams/:id/release` reads the sheet. Record: `ExamRelease` (one per exam + child, `withdrawnAt` when taken back). Taking the whole class back hides every child again.
+* **Classes published before this rule** (`byChild` false) stay visible to every parent until the school takes the class back (`everyoneSees`; sending is refused `OPEN_TO_ALL`).
+* **Who fills marks is unchanged:** the class teacher fills only their own subject; subject teachers theirs; school and staff with `exams.manage` any (the owner decided against an "all subjects" permission).

@@ -10,6 +10,7 @@ import { useAppDispatch } from "../../redux/hooks";
 import type { MarksSheet, TeacherMarksheet } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
+import { NO_LINES, isFilled, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, type Entry } from "../../utils/examMarks";
 import { RESULT_TABLE, isHalfMark, matchesStudent, weekdayDay } from "../../utils/exams";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -18,14 +19,15 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { LineBox } from "./LineBox";
+import { NotListedNote } from "./NotListedNote";
+import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
 import { StudentSearch } from "./StudentSearch";
 
-type Entry = { marks: string; absent: boolean };
 /** What the teacher has typed in one marksheet and not saved yet. */
 type Draft = { outOf?: string; rows: Record<string, Entry> };
 
 const keyOf = (s: TeacherMarksheet) => `${s.paperId}:${s.classId}:${s.sectionId ?? "none"}`;
-const savedOf = (s: MarksSheet["students"][number]): Entry => ({ marks: s.marks === null ? "" : String(s.marks), absent: s.absent });
 const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 
 /**
@@ -94,22 +96,42 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
 
   const stands = (s: TeacherMarksheet) => (!s.held ? "not held yet" : drafts[keyOf(s)] ? "not saved" : `${s.marked} of ${s.children} entered`);
 
+  // The boxes of each child, from the school's marksheet template; none: one box. A sheet with lines is out of what they add up to.
+  const lines = sheet?.lines ?? NO_LINES;
+  const lined = lines.length > 0;
+  // Marks or grades: the school's rule, or the teacher's pick for this sheet.
+  const [picked, setPicked] = useState<Record<string, Way>>({});
+  const { way, picks, grades } = wayOf(sheet, picked[key]);
+  const byGrade = way === "grades";
+  const savedOf = (s: MarksSheet["students"][number]) => savedEntry(s, lines);
   const savedOutOf = sheet?.maxMarks == null ? "" : String(sheet.maxMarks);
-  const outText = draft?.outOf ?? savedOutOf;
+  const outText = lined ? String(outOfLines(lines)) : (draft?.outOf ?? savedOutOf);
   const out = Number(outText);
   const outOk = outText !== "" && Number.isInteger(out) && out >= 1 && out <= 1000;
   const entryOf = (s: MarksSheet["students"][number]) => draft?.rows[s.id] ?? savedOf(s);
   const students = sheet?.students ?? [];
-  const typed = students.map(entryOf).filter((e) => !e.absent && e.marks !== "");
+  const typed = lined ? [] : students.map(entryOf).filter((e) => !e.absent && e.marks !== "");
   const odd = typed.some((e) => Number.isNaN(Number(e.marks)) || !isHalfMark(Number(e.marks)));
   const over = outOk && typed.some((e) => Number(e.marks) > out);
   const editable = !!sheet?.held && sheet.canWrite;
   const outLocked = !lock.decides && (sheet?.marked ?? 0) > 0;
   const childTarget = (id: string) => ({ kind: "marks" as const, targetId: chosen.paperId, part: id });
-  const dirty = outText !== savedOutOf || students.some((s) => entryOf(s).marks !== savedOf(s).marks || entryOf(s).absent !== savedOf(s).absent);
+  const dirty = (!lined && outText !== savedOutOf) || students.some((s) => JSON.stringify(entryOf(s)) !== JSON.stringify(savedOf(s)));
   // An out-of by itself has nothing to be kept on: there must be a mark or an absence, now or before.
-  const something = (sheet?.marked ?? 0) > 0 || typed.length > 0 || students.some((s) => entryOf(s).absent);
-  const wrong = !editable ? null : !outOk ? (outText === "" ? "Write what the paper is out of" : "Out of is a whole number from 1 to 1000") : odd ? "Marks are whole or half marks" : over ? `Marks are out of ${out}` : null;
+  const something = (sheet?.marked ?? 0) > 0 || students.some((s) => isFilled(entryOf(s)));
+  const wrong = !editable
+    ? null
+    : lined
+      ? linesProblem(lines, students.filter((s) => sendOf(s, entryOf(s), lines)).map(entryOf))
+      : !outOk
+        ? outText === ""
+          ? "Write what the paper is out of"
+          : "Out of is a whole number from 1 to 1000"
+        : odd
+          ? "Marks are whole or half marks"
+          : over
+            ? `Marks are out of ${out}`
+            : null;
 
   function send() {
     if (!sheet || wrong) return;
@@ -123,10 +145,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
       const saved = await save({
         ...unit,
         maxMarks: out,
-        marks: sheet.students.map((s) => {
-          const e = entryOf(s);
-          return { studentId: s.id, marks: e.absent || e.marks === "" ? null : Number(e.marks), absent: e.absent };
-        }),
+        marks: sheet.students.flatMap((s) => sendOf(s, entryOf(s), lines) ?? []),
       }).unwrap();
       // The saved sheet is put in place before the typing is let go, so the boxes never blink back to what was there.
       await dispatch(examsApi.util.upsertQueryData("getMarksSheet", unit, saved));
@@ -156,8 +175,13 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
           <Select id="result-sheet" value={key} onChange={choose} options={sheets.map((s) => ({ value: keyOf(s), label: `${s.label} · ${s.subject.name} · ${shortDay(s.date)} · ${stands(s)}` }))} />
         </Field>
         <Field id="result-out-of" label="Out of" quiet className="w-24">
-          <Input id="result-out-of" inputMode="numeric" disabled={!editable || outLocked} value={outText} onChange={(e) => keep({ rows: draft?.rows ?? {}, outOf: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+          <Input id="result-out-of" inputMode="numeric" disabled={!editable || outLocked || lined} value={outText} onChange={(e) => keep({ rows: draft?.rows ?? {}, outOf: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
         </Field>
+        {picks && editable && (
+          <Field id="result-way" label="Fill in" quiet className="w-32">
+            <Select id="result-way" value={way} onChange={(v) => setPicked((all) => ({ ...all, [key]: v as Way }))} options={WAYS} />
+          </Field>
+        )}
         <StudentSearch value={search} onChange={setSearch} className="w-full sm:w-56" />
         {sheet && !sheet.held && <p className="pb-2.5 text-sm font-semibold text-foreground-muted">{`Marks are entered from ${weekdayDay(sheet.date)}`}</p>}
         {editable && (
@@ -176,6 +200,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
         )}
       </div>
 
+      {sheet && <NotListedNote sheet={sheet} />}
+
       {!sheet ? (
         res.error && !res.isFetching ? (
           <Card className="px-5 py-8 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the marks."}</Card>
@@ -183,7 +209,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
           <Skeleton className="h-64 rounded-2xl" />
         )
       ) : sheet.students.length === 0 ? (
-        <Card className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">{`No children in ${sheet.label} yet`}</Card>
+        <Card className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">{sheet.skipped ? `No child of ${sheet.label} takes ${sheet.subject.name}` : `No children in ${sheet.label} yet`}</Card>
       ) : shown.length === 0 ? (
         <Card className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">No student on this marksheet matches that</Card>
       ) : (
@@ -194,7 +220,15 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                 <tr className="text-xs font-bold uppercase tracking-wide text-foreground-muted">
                   <th scope="col" className="w-24 px-5 py-3">Roll no.</th>
                   <th scope="col" className="px-4 py-3">Student</th>
-                  <th scope="col" className="w-56 px-4 py-3">Marks obtained</th>
+                  {lined ? (
+                    lines.map((line) => (
+                      <th key={line.name} scope="col" className="w-36 px-4 py-3">
+                        {line.max === null ? `${line.name} (grade)` : `${line.name} / ${line.max}`}
+                      </th>
+                    ))
+                  ) : (
+                    <th scope="col" className="w-56 px-4 py-3">{byGrade ? "Grade" : "Marks obtained"}</th>
+                  )}
                   <th scope="col" className="w-28 px-4 py-3">Absent</th>
                 </tr>
               </thead>
@@ -202,7 +236,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                 {shown.map((s) => {
                   const entry = entryOf(s);
                   const set = (next: Entry) => keep({ outOf: draft?.outOf, rows: { ...draft?.rows, [s.id]: next } });
-                  const tooMany = !entry.absent && entry.marks !== "" && outOk && Number(entry.marks) > out;
+                  const tooMany = !lined && !entry.absent && entry.marks !== "" && outOk && Number(entry.marks) > out;
                   const state = lock.stateOf(childTarget(s.id), !!s.locked);
                   const open = mayChangeNow(state);
                   return (
@@ -212,7 +246,35 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                         <span className="block font-semibold text-foreground">{s.name}</span>
                         <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
                         {editable && !open && <LockedActions state={state} target={childTarget(s.id)} label={`Marks of ${s.name}`} />}
+                        {savedAsOneNumber(s, lines) && <span className="block text-xs font-semibold text-foreground-muted">{`Saved as one number: ${s.marks}`}</span>}
                       </td>
+                      {lined &&
+                        lines.map((line, i) => (
+                          <td key={line.name} className="px-4 py-2">
+                            <LineBox
+                              line={line}
+                              grades={grades}
+                              asGrade={byGrade}
+                              label={`${line.name} of ${s.name}`}
+                              disabled={!editable || !open || entry.absent}
+                              value={entry.parts?.[i] ?? { marks: "", grade: null }}
+                              onChange={(box) => set({ ...entry, parts: lines.map((_, k) => (k === i ? box : (entry.parts?.[k] ?? { marks: "", grade: null }))) })}
+                            />
+                          </td>
+                        ))}
+                      {!lined && byGrade && (
+                        <td className="px-4 py-2">
+                          <LineBox
+                            line={{ name: "", max: null }}
+                            grades={grades}
+                            label={`Grade of ${s.name}`}
+                            disabled={!editable || !open || entry.absent}
+                            value={{ marks: entry.marks, grade: entry.grade ?? null }}
+                            onChange={(box) => set({ marks: box.marks, grade: box.grade, absent: false })}
+                          />
+                        </td>
+                      )}
+                      {!lined && !byGrade && (
                       <td className="px-4 py-2">
                         <span className="flex items-center gap-2">
                           <Input
@@ -229,6 +291,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                           {s.grade && entry.marks === savedOf(s).marks && !entry.absent && <span className="font-semibold text-foreground">{`Grade ${s.grade}`}</span>}
                         </span>
                       </td>
+                      )}
                       <td className="px-4 py-2">
                         <input
                           type="checkbox"
@@ -236,7 +299,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                           className="size-4 accent-primary"
                           disabled={!editable || !open}
                           checked={entry.absent}
-                          onChange={(e) => set({ marks: "", absent: e.target.checked })}
+                          // Unticked again, the boxes are empty: what was saved comes back only with a reload.
+                          onChange={(e) => set({ ...savedEntry({ marks: null, absent: e.target.checked }, lines) })}
                         />
                       </td>
                     </tr>

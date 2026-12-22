@@ -9,6 +9,7 @@ import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
+import { onPaper, takersOf } from "../../subjects/services/choices";
 import { resolveUnit, sectionedName, shownName, shownUnits, type Unit } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { Exam } from "../models/Exam";
@@ -17,7 +18,7 @@ import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { EXAM_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
 import { LIVE } from "./live";
 import { ExamPublish } from "../models/ExamPublish";
-import { PUBLISHED, stateOf, type ReportStateDto } from "./published";
+import { PUBLISHED, sentCounts, stateOf, unitKey, type ReportStateDto } from "./published";
 
 /**
  * Result (2026-12-04): a teacher's marksheets (one per paper and class of a subject they teach), and for the school how each class did and every
@@ -59,7 +60,8 @@ export interface ClassResultDto {
   classId: string;
   sectionId: string | null;
   label: string;
-  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; marked: number }[];
+  /** `takers`: how many of the children are on the paper (they take its subject, or were given marks in it); `marked`: how many of those have a result. */
+  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; marked: number; takers: number }[];
   students: {
     id: string;
     name: string;
@@ -70,6 +72,8 @@ export interface ClassResultDto {
     total: number | null;
     outOf: number;
     percent: number | null;
+    /** The papers (by id) of subjects this child does not take: nothing is waited for in them. */
+    notTaking?: string[];
   }[];
 }
 
@@ -120,10 +124,16 @@ export class ResultsService {
       return found;
     };
 
-    const sheets = await Promise.all(
-      wanted.map(async ({ paper, c }): Promise<TeacherSheetDto> => {
+    // Each sheet lists only the children who take its subject; a sheet nobody takes is not one of the teacher's.
+    const seated = await Promise.all(wanted.map(({ c }) => unitOf(c.classId, c.sectionId)));
+    const takers = await takersOf(school, yearId!, [...new Set(seated.flatMap((u) => [...u.ids]))]);
+    const made = await Promise.all(
+      wanted.map(async ({ paper, c }): Promise<TeacherSheetDto | null> => {
         const { label, ids } = await unitOf(c.classId, c.sectionId);
-        const rows = marks.filter((m) => m.paperId.equals(paper._id) && sameUnit(m, c) && ids.has(m.studentId.toString()));
+        const ofPaper = new Map(marks.filter((m) => m.paperId.equals(paper._id)).map((m) => [m.studentId.toString(), m]));
+        const on = new Set([...ids].filter((id) => onPaper(takers, id, paper.subjectId.toString(), ofPaper.get(id))));
+        if (ids.size > 0 && on.size === 0) return null;
+        const rows = marks.filter((m) => m.paperId.equals(paper._id) && sameUnit(m, c) && on.has(m.studentId.toString()));
         return {
           paperId: paper._id.toString(),
           classId: c.classId,
@@ -135,11 +145,12 @@ export class ResultsService {
           topic: paper.topic ?? null,
           held: toDay(paper.date) <= today,
           maxMarks: ownOutOf(rows) ?? paper.maxMarks ?? null,
-          children: ids.size,
+          children: on.size,
           marked: rows.length,
         };
       })
     );
+    const sheets = made.filter((s): s is TeacherSheetDto => s !== null);
     return { exam: { id: exam._id.toString(), name: exam.name }, sheets, heldClasses: mine?.classes.filter((c) => c.post).length ?? 0 };
   }
 
@@ -150,6 +161,7 @@ export class ResultsService {
   static async school(tenantId: string, examId: string, canPublish = false): Promise<{ classes: ClassSummaryDto[] }> {
     const read = await ResultsService.read(tenantId, examId);
     const records = await ExamPublish.find({ tenantId: asId(tenantId), examId: asId(examId), ...PUBLISHED }).lean();
+    const sent = await sentCounts(asId(tenantId), asId(examId));
     const classes = read.units
       .filter((u) => read.papers.some((p) => takes(p, u.classId)))
       .map((unit): ClassSummaryDto => {
@@ -161,10 +173,10 @@ export class ResultsService {
           label: result.label,
           students: result.students.length,
           subjects: result.papers.length,
-          done: result.students.length === 0 ? 0 : result.papers.filter((p) => p.marked === result.students.length).length,
+          done: result.students.length === 0 ? 0 : result.papers.filter((p) => p.marked === p.takers).length,
           average: percents.length === 0 ? null : Math.round(percents.reduce((a, b) => a + b, 0) / percents.length),
           highest: percents.length === 0 ? null : Math.max(...percents),
-          report: stateOf(result, records.find((r) => r.classId.toString() === unit.classId && (r.sectionId?.toString() ?? null) === unit.sectionId), canPublish),
+          report: stateOf(result, records.find((r) => r.classId.toString() === unit.classId && (r.sectionId?.toString() ?? null) === unit.sectionId), canPublish, sent.get(unitKey(unit)) ?? 0),
         };
       });
     return { classes };
@@ -185,13 +197,14 @@ export class ResultsService {
     const read = await ResultsService.read(tenantId, examId, [...new Set(held.map((c) => c.classId))]);
     // Where the report cards stand for each class (2026-12-17): what is still to come, and published or not. Only the class teacher (not a helper) publishes.
     const records = await ExamPublish.find({ tenantId: school, examId: exam._id, ...PUBLISHED }).lean();
+    const sent = await sentCounts(school, exam._id);
     const classes = read.units
       .filter((u) => held.some((c) => c.classId === u.classId && c.sectionId === u.sectionId) && read.papers.some((p) => takes(p, u.classId)))
       .map((unit) => {
         const result = ResultsService.classOf(read, unit);
         const post = held.find((c) => c.classId === unit.classId && c.sectionId === unit.sectionId)?.post;
         const record = records.find((r) => r.classId.toString() === unit.classId && (r.sectionId?.toString() ?? null) === unit.sectionId);
-        return { ...result, report: stateOf(result, record, post === "class_teacher" || post === "mother_teacher") };
+        return { ...result, report: stateOf(result, record, post === "class_teacher" || post === "mother_teacher", sent.get(unitKey(unit)) ?? 0) };
       });
     return { exam: { id: exam._id.toString(), name: exam.name }, classes };
   }
@@ -244,7 +257,8 @@ export class ResultsService {
       ExamMark.find({ tenantId: school, examId: exam._id, studentId: { $in: seats.map((s) => s.studentId) } }).lean(),
     ]);
     const resultOf = new Map(marks.map((m) => [`${m.paperId.toString()}:${m.studentId.toString()}`, m]));
-    return { papers, nameOf, units, marks, seats, studentOf: new Map(students.map((s) => [s._id.toString(), s])), resultOf, today: todayInIndia() };
+    const takers = await takersOf(school, yearId, seats.map((s) => s.studentId));
+    return { takers, papers, nameOf, units, marks, seats, studentOf: new Map(students.map((s) => [s._id.toString(), s])), resultOf, today: todayInIndia() };
   }
 
   private static classOf(read: Awaited<ReturnType<typeof ResultsService.read>>, unit: Unit): ClassResultDto {
@@ -255,15 +269,18 @@ export class ResultsService {
         return s ? [{ id: s._id.toString(), name: fullName(s), admissionNumber: s.admissionNumber, rollNumber: e.rollNumber ?? null }] : [];
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-    const ids = new Set(children.map((c) => c.id));
-    const papers = read.papers.filter((p) => takes(p, unit.classId));
+    // Who is on each paper; a paper none of these children is on is not this class's (another section's subject).
+    const rowOf = (p: IExamPaper, childId: string) => read.resultOf.get(`${p._id.toString()}:${childId}`);
+    const on = (p: IExamPaper, childId: string) => onPaper(read.takers, childId, p.subjectId.toString(), rowOf(p, childId));
+    const papers = read.papers.filter((p) => takes(p, unit.classId) && (children.length === 0 || children.some((c) => on(p, c.id))));
     const sections = read.units.filter((u) => u.classId === unit.classId && u.sectionId !== null).length;
     return {
       classId: unit.classId,
       sectionId: unit.sectionId,
       label: unit.sectionName ? sectionedName(unit.className, unit.sectionName, sections) : unit.className,
       papers: papers.map((p) => {
-        const rows = read.marks.filter((m) => m.paperId.equals(p._id) && ids.has(m.studentId.toString()));
+        const taking = new Set(children.filter((c) => on(p, c.id)).map((c) => c.id));
+        const rows = read.marks.filter((m) => m.paperId.equals(p._id) && taking.has(m.studentId.toString()));
         return {
           id: p._id.toString(),
           subject: { id: p.subjectId.toString(), name: read.nameOf(p) },
@@ -271,18 +288,20 @@ export class ResultsService {
           held: toDay(p.date) <= read.today,
           maxMarks: ownOutOf(rows.filter((m) => sameUnit(m, unit))) ?? p.maxMarks ?? null,
           marked: rows.length,
+          takers: taking.size,
         };
       }),
       // A child's results are read by child, so one who changed section keeps them.
       students: children.map((child) => {
+        const notTaking = papers.filter((p) => !on(p, child.id)).map((p) => p._id.toString());
         const results = papers.map((p) => {
-          const row = read.resultOf.get(`${p._id.toString()}:${child.id}`);
+          const row = on(p, child.id) ? rowOf(p, child.id) : undefined;
           return row ? { marks: row.absent ? null : row.marks, absent: row.absent, outOf: row.outOf ?? p.maxMarks ?? null, ...(row.grade ? { grade: row.grade } : {}) } : null;
         });
         const counted = results.flatMap((r) => (r && r.outOf && (r.absent || r.marks !== null) ? [{ marks: r.marks ?? 0, outOf: r.outOf }] : []));
         const total = counted.reduce((sum, r) => sum + r.marks, 0);
         const outOf = counted.reduce((sum, r) => sum + r.outOf, 0);
-        return { ...child, results, total: counted.length === 0 ? null : total, outOf, percent: outOf > 0 ? percentOf(total, outOf) : null };
+        return { ...child, results, total: counted.length === 0 ? null : total, outOf, percent: outOf > 0 ? percentOf(total, outOf) : null, ...(notTaking.length > 0 ? { notTaking } : {}) };
       }),
     };
   }

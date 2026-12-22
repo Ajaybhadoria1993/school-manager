@@ -65,14 +65,16 @@ describe("attendance before a child joined", () => {
 
 describe("a holiday declared over a taken day", () => {
   it("is not counted in anyone's tally, and counts again when the holiday is taken off", async () => {
-    await save(day(-2), [{ studentId: s.asha.id, status: "absent" }, { studentId: s.kabir.id, status: "present" }]);
+    // Attendance is not taken on a Sunday: two days back, or the Saturday before it.
+    const taken = schoolDayOnOrBefore(day(-2));
+    await save(taken, [{ studentId: s.asha.id, status: "absent" }, { studentId: s.kabir.id, status: "present" }]);
     expect((await register()).summary.absent).toBe(1);
-    const holiday = await call("post", s.tokens.admin, "/classroom/calendar", { title: "Rain", kind: "holiday", startDate: day(-2) });
+    const holiday = await call("post", s.tokens.admin, "/classroom/calendar", { title: "Rain", kind: "holiday", startDate: taken });
     expect(holiday.status).toBe(201);
     const after = await register();
     expect(after.summary).toMatchObject({ present: 0, absent: 0, percent: null });
     expect(after.students[0].tally.days).toBe(0);
-    const month = (await call("get", s.tokens.ravi, `/parent/children/${s.asha.id}/attendance?month=${day(-2).slice(0, 7)}`)).body.data;
+    const month = (await call("get", s.tokens.ravi, `/parent/children/${s.asha.id}/attendance?month=${taken.slice(0, 7)}`)).body.data;
     expect(month.year.days).toBe(0);
     expect(month.days).toEqual([]);
     await request(app).delete(`/api/v1/classroom/calendar/${holiday.body.data.id}`).set(auth(s.tokens.admin));

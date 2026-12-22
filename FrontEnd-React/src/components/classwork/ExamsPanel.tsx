@@ -8,8 +8,13 @@ import { Button as HeroButton } from "@heroui/react";
 import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useGetClassExamsQuery, useGetMarksSheetQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
+import { NO_LINES, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf } from "../../utils/examMarks";
 import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
 import type { ClassPaper } from "../../types";
+import { LineBox } from "../exams/LineBox";
+import { NotListedNote } from "../exams/NotListedNote";
+import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
+import { Select } from "../ui/Select";
 import { STATUS_LOOK } from "../exams/look";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
@@ -38,12 +43,21 @@ function MarksDialog({
   const res = useGetMarksSheetQuery({ paperId: paper.id, classId, sectionId });
   const [save] = useSaveExamMarksMutation();
   const sheet = res.data?.data;
-  const [marks, setMarks] = useMarksDraft(sheet?.students);
+  // The boxes of each child, from the school's marksheet template; none: one box.
+  const lines = sheet?.lines ?? NO_LINES;
+  const lined = lines.length > 0;
+  // Marks or grades: the school's rule, or the teacher's pick.
+  const [picked, setPicked] = useState<Way | undefined>(undefined);
+  const { way, picks, grades } = wayOf(sheet, picked);
+  const byGrade = way === "grades";
+  const [marks, setMarks] = useMarksDraft(sheet?.students, lines);
   const { busy, error, run } = useSave(() => undefined);
-  const entered = Object.values(marks).filter((m) => !m.absent && m.marks !== "");
-  const max = sheet?.maxMarks ?? paper.maxMarks ?? 0;
+  const entered = lined ? [] : Object.values(marks).filter((m) => !m.absent && m.marks !== "");
+  const max = lined ? outOfLines(lines) : (sheet?.maxMarks ?? paper.maxMarks ?? 0);
   const over = entered.some((m) => Number(m.marks) > max);
   const odd = !over && entered.some((m) => Number.isNaN(Number(m.marks)) || !isHalfMark(Number(m.marks)));
+  const changed = (sheet?.students ?? []).flatMap((s) => (marks[s.id] && sendOf(s, marks[s.id], lines) ? [marks[s.id]] : []));
+  const lineProblem = lined ? linesProblem(lines, changed) : null;
   const editable = !!sheet?.canWrite;
   // A child's marks entered are locked (docs/requests.md): changed only with a request the school admin accepted.
   const lock = useChangeLock(!!sheet?.students.some((s) => s.locked));
@@ -51,7 +65,7 @@ function MarksDialog({
   const openFor = (s: { id: string; locked?: boolean }) => mayChangeNow(lock.stateOf({ kind: "marks", targetId: paper.id, part: s.id }, !!s.locked));
 
   function send() {
-    if (!sheet || over || odd) return;
+    if (!sheet || over || odd || lineProblem) return;
     confirm.ask("these marks", saveNow, true);
   }
 
@@ -63,10 +77,7 @@ function MarksDialog({
           paperId: paper.id,
           classId,
           sectionId,
-          marks: sheet.students.map((s) => {
-            const m = marks[s.id] ?? { marks: "", absent: false };
-            return { studentId: s.id, marks: m.absent || m.marks === "" ? null : Number(m.marks), absent: m.absent };
-          }),
+          marks: sheet.students.flatMap((s) => sendOf(s, marks[s.id] ?? savedEntry(s, lines), lines) ?? []),
         }).unwrap()
       ).data;
       lock.refresh();
@@ -106,33 +117,65 @@ function MarksDialog({
       ) : (
         <>
           <p className="text-sm text-foreground-muted">
-            {sheet.exam.name} · {weekdayDay(sheet.date)} · Out of {sheet.maxMarks}
+            {sheet.exam.name} · {weekdayDay(sheet.date)} · Out of {lined ? max : sheet.maxMarks}
           </p>
+          {picks && editable && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-foreground-muted">Fill in</span>
+              <Select aria-label="Fill in" className="w-32" value={way} onChange={(v) => setPicked(v as Way)} options={WAYS} />
+            </div>
+          )}
+          <NotListedNote sheet={sheet} />
           <ul className="divide-y divide-border rounded-xl border border-border">
             {sheet.students.map((s) => {
-              const m = marks[s.id] ?? { marks: "", absent: false };
+              const m = marks[s.id] ?? savedEntry(s, lines);
               const target = { kind: "marks" as const, targetId: paper.id, part: s.id };
               const open = openFor(s);
               return (
-                <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0 truncate text-sm font-semibold text-foreground">{s.name}</span>
                   {editable && !open && <LockedActions state={lock.stateOf(target, true)} target={target} label={`Marks of ${s.name}`} />}
-                  <span className="flex items-center gap-3">
-                    <input
+                  <span className="flex flex-wrap items-center justify-end gap-3">
+                    {savedAsOneNumber(s, lines) && <span className="text-xs font-semibold text-foreground-muted">{`Saved as one number: ${s.marks}`}</span>}
+                    {lines.map((line, i) => (
+                      <span key={line.name} className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-foreground-muted">{line.max === null ? line.name : `${line.name} / ${line.max}`}</span>
+                        <LineBox
+                          line={line}
+                          grades={grades}
+                          asGrade={byGrade}
+                          label={`${line.name} of ${s.name}`}
+                          disabled={!editable || !open || m.absent}
+                          value={m.parts?.[i] ?? { marks: "", grade: null }}
+                          onChange={(box) => setMarks((all) => ({ ...all, [s.id]: { ...m, parts: lines.map((_, k) => (k === i ? box : (m.parts?.[k] ?? { marks: "", grade: null }))) } }))}
+                        />
+                      </span>
+                    ))}
+                    {!lined && byGrade && (
+                      <LineBox
+                        line={{ name: "", max: null }}
+                        grades={grades}
+                        label={`Grade of ${s.name}`}
+                        disabled={!editable || !open || m.absent}
+                        value={{ marks: m.marks, grade: m.grade ?? null }}
+                        onChange={(box) => setMarks((all) => ({ ...all, [s.id]: { marks: box.marks, grade: box.grade, absent: false } }))}
+                      />
+                    )}
+                    {!lined && !byGrade && <input
                       aria-label={`Marks of ${s.name}`}
                       inputMode="decimal"
                       disabled={!editable || !open || m.absent}
                       value={m.marks}
-                      onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
+                      onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: markText(e.target.value), absent: m.absent } }))}
                       className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
-                    />
+                    />}
                     <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
                       <input
                         type="checkbox"
                         aria-label={`${s.name} was absent`}
                         disabled={!editable || !open}
                         checked={m.absent}
-                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))}
+                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: savedEntry({ marks: null, absent: e.target.checked }, lines) }))}
                         className="size-4 accent-primary"
                       />
                       Absent
@@ -144,6 +187,7 @@ function MarksDialog({
           </ul>
           {over && <p className="text-sm font-semibold text-danger">Marks are out of {max}</p>}
           {odd && <p className="text-sm font-semibold text-danger">Marks are whole or half marks</p>}
+          {lineProblem && <p className="text-sm font-semibold text-danger">{lineProblem}</p>}
           <ModalError message={error?.message ?? null} />
           {confirm.dialog}
         </>

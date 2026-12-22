@@ -1,4 +1,5 @@
 import { Schema, model, Types } from "mongoose";
+import { MAX_EXAM_NAME } from "../../exams/constants";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
 import { MARKSHEET_FIELD_KEYS, MARKSHEET_FIELD_SIZES, MARKSHEET_SUMMARY_KEYS } from "../marksheet.constants";
 
@@ -42,7 +43,7 @@ const once = { _id: false };
 const studentField = new Schema({ key: { type: String, enum: MARKSHEET_FIELD_KEYS, required: true }, label: { type: String, required: true, trim: true, maxlength: 40 }, size: { type: String, enum: MARKSHEET_FIELD_SIZES, default: "half" } }, once);
 /** A part of the sheet the school can leave out: null is left out. */
 const optional = { type: String, default: null, trim: true, maxlength: 40 };
-const column = new Schema({ label: { type: String, required: true, trim: true, maxlength: 30 }, counts: { type: Number, default: 100 }, exam: { type: String, default: null, trim: true, maxlength: 60 } }, once);
+const column = new Schema({ label: { type: String, required: true, trim: true, maxlength: 30 }, counts: { type: Number, default: 100 }, exam: { type: String, default: null, trim: true, maxlength: MAX_EXAM_NAME } }, once);
 const part = new Schema({ name: { type: String, default: "", trim: true, maxlength: 20 }, cells: { type: [Schema.Types.Mixed], default: [] } }, once);
 const subject = new Schema({ name: { type: String, required: true, trim: true, maxlength: 60 }, parts: { type: [part], default: [] } }, once);
 const summaryLine = new Schema({ key: { type: String, enum: MARKSHEET_SUMMARY_KEYS, required: true }, label: { type: String, required: true, trim: true, maxlength: 40 } }, once);

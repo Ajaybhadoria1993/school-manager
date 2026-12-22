@@ -634,3 +634,37 @@ export interface MyWeek {
   /** `published` false: the class's periods are not shown until the school publishes its timetable. */
   classes: { classId: string; sectionId: string | null; label: string; subjects: string[]; periods: number; published: boolean }[];
 }
+
+/** Who takes which subject of one class (2026-12-22). */
+export interface ChoiceSubject {
+  id: string;
+  name: string;
+  /** The choice it is one of ("Third language"); null for a subject of the class. */
+  group: string | null;
+}
+
+export interface ChoiceStudent {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  rollNumber: number | null;
+  takes: string[];
+  chosen: string[];
+  notTaking: string[];
+  pending: string[];
+  /** Subjects with marks of theirs this year. */
+  marked: string[];
+}
+
+export interface SubjectChoices {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  canWrite: boolean;
+  subjects: ChoiceSubject[];
+  students: ChoiceStudent[];
+}
+
+export interface SaveChoicesInput extends UnitRef {
+  students: { studentId: string; takes: string[]; notTaking: string[] }[];
+}

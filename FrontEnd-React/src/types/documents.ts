@@ -85,10 +85,14 @@ export interface GradeBand {
   grade: string;
 }
 
+/** What teachers fill in exam marks: numbers, the school's grades, or whichever the teacher picks. */
+export type MarksEntry = "marks" | "grades" | "teacher";
+
 /** How the school grades (`/documents/settings`). `isDefault`: the school has not saved its own, it has the usual scale. */
 export interface DocumentSettings {
   passPercent: number;
   gradeBands: GradeBand[];
+  marksEntry?: MarksEntry;
   showRank: boolean;
   principalName: string | null;
   isDefault: boolean;

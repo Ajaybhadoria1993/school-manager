@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { renameExamOnTemplates } from "../../documents/services/marksheetNames";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -217,6 +218,8 @@ export class ExamService {
         updated.schoolEnd !== current.schoolEnd ||
         (updated.reportBefore ?? null) !== (current.reportBefore ?? null);
       if (differs) Notify.examChanged(tenantId, actorId, factsOf(dto));
+      // The marksheet templates take an exam's marks by its name: they follow it.
+      if (updated.name !== current.name) await renameExamOnTemplates(tenantId, current.name, updated.name);
       return dto;
     } catch (err) {
       if (isDuplicateKey(err)) throw EXISTS(input.name ?? current.name);

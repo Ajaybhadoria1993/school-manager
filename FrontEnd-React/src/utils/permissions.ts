@@ -28,6 +28,17 @@ export function can(user: AuthUser | null | undefined, ...keys: string[]): boole
   return keys.some((key) => list.includes(key));
 }
 
+/**
+ * Approving the promotion list: the school admin by right, and anyone the school admin ticked "Approve or reject the promotion list" for (2026-12-22, the owner:
+ * "school admin hi top"). The principal is not let in by full access. The server checks the same.
+ */
+export function mayApprovePromotion(user: AuthUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role === "school_admin") return true;
+  if (user.role === "principal") return false;
+  return canOnSchool(user, "promotion.approve");
+}
+
 /** A login that works on its own classes or children, not on the school. */
 const OWN_ONLY_ROLES: readonly UserRole[] = ["teacher", "parent", "student"];
 

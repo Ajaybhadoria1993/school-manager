@@ -16,7 +16,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { plural, sectionedName } from "../../utils/academics";
 import { istDay } from "../../utils/students";
-import { canOnSchool } from "../../utils/permissions";
+import { mayApprovePromotion } from "../../utils/permissions";
 import type { Promotion, PromotionChange, PromotionEntry, PromotionOutcome } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { PendingResults } from "../../components/students/promotion/PendingResults";
@@ -73,7 +73,7 @@ export default function PromotionPage() {
     <div className="space-y-6">
       <StudentFormHeader title={title} subtitle="Who goes to which class when the year ends." crumbs={[{ label: "Academic years", to: "/school/academic-years" }]} />
 
-      <PendingResults mayEnter={canOnSchool(user, "promotion.approve")} />
+      <PendingResults mayEnter={mayApprovePromotion(user)} />
 
       {yearsRes.isLoading || (next && promotionRes.isLoading) ? (
         <div className="space-y-4" aria-busy="true">
@@ -127,7 +127,7 @@ export default function PromotionPage() {
           {problem && <p className="font-semibold text-danger">{problem}</p>}
         </StudentsNotice>
       ) : (
-        <PromotionList key={promotion.id} promotion={promotion} startsOn={coming.startDate} mayApprove={canOnSchool(user, "promotion.approve")} />
+        <PromotionList key={promotion.id} promotion={promotion} startsOn={coming.startDate} mayApprove={mayApprovePromotion(user)} />
       )}
     </div>
   );

@@ -47,13 +47,20 @@ export function weekOf(day: string): { from: string; to: string } {
   return { from, to: addDays(from, 6) };
 }
 
-/** The exam days of one class in the week that holds `date`. */
-export async function examWeekOf(tenantId: string, yearId: Types.ObjectId, classId: string, date: string): Promise<ExamWeekDto> {
+/** The exam days of one class in the week that holds `date`. `only`: the papers of one child (the ones of the subjects they take). */
+export async function examWeekOf(
+  tenantId: string,
+  yearId: Types.ObjectId,
+  classId: string,
+  date: string,
+  only?: (paper: { _id: Types.ObjectId; subjectId: Types.ObjectId }) => boolean
+): Promise<ExamWeekDto> {
   const { from, to } = weekOf(date);
   const school = asId(tenantId);
-  const papers = await ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId, classIds: asId(classId), date: { $gte: fromDay(from), $lte: fromDay(to) } })
+  const found = await ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId, classIds: asId(classId), date: { $gte: fromDay(from), $lte: fromDay(to) } })
     .sort({ date: 1, start: 1 })
     .lean();
+  const papers = only ? found.filter(only) : found;
   if (papers.length === 0) return { from, to, days: [] };
   const [exams, subjects] = await Promise.all([
     Exam.find({ ...LIVE, tenantId: school, _id: { $in: [...new Set(papers.map((p) => p.examId.toString()))].map(asId) } }).lean(),

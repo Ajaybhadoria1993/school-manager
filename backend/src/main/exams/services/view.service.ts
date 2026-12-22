@@ -8,6 +8,7 @@ import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
+import { onPaper, takersOf } from "../../subjects/services/choices";
 import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
@@ -137,11 +138,11 @@ export class ClassExamsService {
     const mayMark = mayEnterMarks(caller);
     const school = asId(tenantId);
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
-    const [allExams, papers, children, marked, klass] = await Promise.all([
+    const [allExams, papers, children, written, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId }).lean(),
       ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
       childrenOf(tenantId, unit),
-      ExamMark.aggregate<{ _id: Types.ObjectId; n: number; outOf: number | null }>([{ $match: { tenantId: school, academicYearId: unit.yearId, ...place } }, { $group: { _id: "$paperId", n: { $sum: 1 }, outOf: { $max: "$outOf" } } }]),
+      ExamMark.find({ tenantId: school, academicYearId: unit.yearId, ...place }).select("paperId studentId absent outOf").lean(),
       SchoolClass.findOne({ tenantId: school, _id: place.classId }).select("departmentId").lean(),
     ]);
     // An exam for other classes (a department's, some classes') is not this class's (2026-11-26).
@@ -151,10 +152,21 @@ export class ClassExamsService {
       dayOffNames(tenantId, papers.map((p) => ({ date: toDay(p.date), classIds: [unit.classId] }))),
       chaptersFor(school, papers.map((p) => p._id), unit.classId),
     ]);
-    const markedBy = new Map(marked.map((m) => [m._id.toString(), m.n]));
+    // Each paper counts the children who take its subject, and the results written for them.
+    const takers = await takersOf(school, unit.yearId, [...children.map((c) => c.id), ...written.map((m) => m.studentId)]);
+    const rowOf = new Map(written.map((m) => [`${m.paperId.toString()}:${m.studentId.toString()}`, m]));
+    const countsOf = (p: IExamPaper) => {
+      const subjectId = p.subjectId.toString();
+      const paperId = p._id.toString();
+      return {
+        marked: written.filter((m) => m.paperId.equals(p._id) && onPaper(takers, m.studentId.toString(), subjectId, m)).length,
+        children: children.filter((c) => onPaper(takers, c.id, subjectId, rowOf.get(`${paperId}:${c.id}`))).length,
+      };
+    };
     // This class's sheet may be out of something else than the paper (2026-12-04).
     const offOf = new Map(papers.map((p, i) => [p._id.toString(), holidays[i]]));
-    const ownBy = new Map(marked.flatMap((m) => (m.outOf ? [[m._id.toString(), m.outOf] as const] : [])));
+    const ownBy = new Map<string, number>();
+    for (const m of written) if (m.outOf) ownBy.set(m.paperId.toString(), Math.max(m.outOf, ownBy.get(m.paperId.toString()) ?? 0));
     const before = reportBeforeOf(allExams);
     const today = todayInIndia();
     const items = examsWith<ClassPaperDto>(
@@ -164,8 +176,7 @@ export class ClassExamsService {
         maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
         held: toDay(p.date) <= today,
         canWrite: mayMark && (access.all || access.subjects.has(p.subjectId.toString())),
-        marked: markedBy.get(p._id.toString()) ?? 0,
-        children: children.length,
+        ...countsOf(p),
         holiday: offOf.get(p._id.toString()) ?? null,
       })),
       today
@@ -188,8 +199,11 @@ export class ChildExamsService {
     const resultOf = new Map(results.map((r) => [r.paperId.toString(), r]));
     // A parent sees their child's marks only for an exam published for the class (section) the child sits in, or was marked in (2026-12-17), and each result
     // only when the class it was written in is published (2026-12-18).
-    const published = await publishedForChild(school, yearId, place, results);
-    const [allExams, papers, klass] = await Promise.all([
+    const published = await publishedForChild(school, yearId, place, results, student._id);
+    // Only the papers of the subjects the child takes (and any they were given marks in).
+    const takers = await takersOf(school, yearId, [student._id]);
+    const theirs = (p: Pick<IExamPaper, "_id" | "subjectId">) => onPaper(takers, student._id.toString(), p.subjectId.toString(), resultOf.get(p._id.toString()));
+    const [allExams, everyPaper, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(),
       ExamPaper.find({
         ...LIVE,
@@ -200,6 +214,7 @@ export class ChildExamsService {
       }).lean(),
       place ? SchoolClass.findOne({ tenantId: school, _id: asId(place.classId) }).select("departmentId").lean() : null,
     ]);
+    const papers = everyPaper.filter(theirs);
     // Only the exams of the child's class (2026-11-26), and any other the child has a paper or a result in.
     const exams = forClass(allExams, klass, new Set(papers.map((p) => p.examId.toString())));
     const [names, rooms, chapters] = await Promise.all([
@@ -229,7 +244,7 @@ export class ChildExamsService {
       const outOf = counted.reduce((sum, p) => sum + p.maxMarks!, 0);
       return { ...e, published: published.exams.has(e.id), summary: counted.length === 0 ? null : { marks, outOf, percent: percentOf(marks, outOf), papers: counted.length }, seat: seatOf(e.id) };
     });
-    const week = place ? await examWeekOf(tenantId, yearId, place.classId, query.date ?? today) : { ...weekOf(query.date ?? today), days: [] };
+    const week = place ? await examWeekOf(tenantId, yearId, place.classId, query.date ?? today, theirs) : { ...weekOf(query.date ?? today), days: [] };
     return { items, week };
   }
 }

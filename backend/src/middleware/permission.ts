@@ -103,6 +103,23 @@ export function requireSchoolPermission(...keys: string[]) {
 }
 
 /**
+ * For what only the school admin does by right, and gives to others on the Permissions page (2026-12-22, the owner: "school admin hi top, vo jisko de wahi kare"):
+ * approving the promotion list. The principal is not let in by full access here; the school admin, or someone ticked for the key on a school page (a staff
+ * member, or a teacher who is also on the staff), is.
+ */
+export function requireAdminOrGranted(...keys: string[]) {
+  return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+    const user = req.user;
+    if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
+    if (user.role === "school_admin") return next();
+    if (user.role === "principal") throw FORBIDDEN();
+    const { schoolPermissions } = await loadAccess(user);
+    if (!keys.some((k) => schoolPermissions.includes(k))) throw FORBIDDEN();
+    next();
+  });
+}
+
+/**
  * Dismissal is deliberately different from the other school pages: school admins and principals audit the
  * pickup register, but must not release a child. The staff member assigned pickup permission records the
  * handover. This check is also used by the API, so a release URL cannot be called directly by an admin.

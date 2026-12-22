@@ -7,7 +7,6 @@ import { authedApi } from '@/core/network/apiClient';
 import {
   linesProblem,
   savedEntry,
-  scaleProblem,
   sendOf,
   type MarksSheet,
   type MarksStudent,
@@ -162,33 +161,33 @@ describe('the rules of grades and lines', () => {
     expect(savedEntry(child('s1', 'Asha', { marks: 42.5, grade: 'A' }))).toEqual({ marks: '', grade: 'A', absent: false });
   });
 
-  it('refuses ranges that are half written, upside down or overlapping', () => {
-    const r = (name: string, from: string, to: string) => ({ name, from, to });
-    expect(scaleProblem([r('A', '', '')])).toBe('Write the numbers of at least one grade');
-    expect(scaleProblem([r('A', '80', '')])).toBe('A: write both numbers, 0 to 100');
-    expect(scaleProblem([r('A', '90', '80')])).toBe('A: the first number must be the smaller one');
-    expect(scaleProblem([r('A+', '85', '100'), r('A', '80', '90')])).toBe('Two ranges cover the same numbers');
-    expect(scaleProblem([r('A+', '90', '100'), r('A', '80', '90'), r('B', '', '')])).toBeNull();
-  });
 });
 
 describe('entering marks or grades', () => {
-  it('asks what each grade is the first time grade is chosen, and saves it', async () => {
-    served = sheetOf({ scale: [] });
+  it('offers the school’s own grades, whatever they are called', async () => {
+    served = sheetOf({ scale: [{ name: 'Star', from: 75, to: 100 }, { name: 'Good', from: 0, to: 74 }] });
     await show(marksScreen());
     await press('Grade');
-    expect(words()).toContain('Grade ranges');
-    await type('A from', '80');
-    await type('A to', '90');
-    await type('A+ from', '90');
-    await type('A+ to', '100');
-    await press('Save ranges');
-    expect(put('/exams/grade-scale')).toEqual({
-      grades: [
-        { name: 'A+', from: 90, to: 100 },
-        { name: 'A', from: 80, to: 90 },
-      ],
-    });
+    await press('Grade of Asha Verma');
+    expect(words()).toContain('75–100%');
+    await press('Grade Star');
+    await press('Save marks');
+    expect(put('/exams/papers/p1/marks')).toMatchObject({ marks: [{ studentId: 's1', marks: null, grade: 'Star' }] });
+  });
+
+  it('takes grades only where the school says so, and numbers only where it says that', async () => {
+    served = sheetOf({ give: 'grades' });
+    await show(marksScreen());
+    expect(labelled('Grade of Asha Verma').length).toBeGreaterThan(0);
+    expect(box('Marks of Asha Verma')).toBeUndefined();
+    expect(labelled('Grade')).toHaveLength(0);
+    await act(async () => tree.unmount());
+    client.clear();
+
+    served = sheetOf({ give: 'marks' });
+    await show(marksScreen());
+    expect(box('Marks of Asha Verma')).toBeDefined();
+    expect(labelled('Grade of Asha Verma')).toHaveLength(0);
   });
 
   it('gives a child a grade instead of a number', async () => {

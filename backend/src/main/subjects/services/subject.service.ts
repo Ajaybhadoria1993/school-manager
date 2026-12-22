@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { viewedYear } from "../../academics/services/viewedYear";
 import { isDuplicateKey } from "../../academics/services/shared";
+import { renameSubjectOnTemplates } from "../../documents/services/marksheetNames";
 import { ExamPaper } from "../../exams/models/ExamPaper";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
@@ -167,6 +168,8 @@ export class SubjectService {
     try {
       const subject = await Subject.findOneAndUpdate({ _id: id, tenantId }, { $set: changes }, { new: true });
       if (!subject) throw NOT_FOUND();
+      // The marksheet templates take a subject's marks by its name: they follow it.
+      if (subject.name !== current.name) await renameSubjectOnTemplates(tenantId, current.name, subject.name);
       return toSubjectDto(subject, (await sectionCounts(tenantId)).get(id) ?? 0);
     } catch (err) {
       throw SubjectService.explainDuplicate(err, input.name ?? "", input.code ?? null);

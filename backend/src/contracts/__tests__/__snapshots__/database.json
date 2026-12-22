@@ -2257,6 +2257,15 @@
           }
         }
       },
+      "marksEntry": {
+        "type": "String",
+        "enum": [
+          "marks",
+          "grades",
+          "teacher"
+        ],
+        "default": "teacher"
+      },
       "passPercent": {
         "type": "Number",
         "required": true,
@@ -3623,6 +3632,10 @@
         "required": true,
         "ref": "AcademicYear"
       },
+      "byChild": {
+        "type": "Boolean",
+        "default": false
+      },
       "classId": {
         "type": "ObjectId",
         "required": true,
@@ -3673,6 +3686,111 @@
       },
       "updatedAt": {
         "type": "Date"
+      },
+      "withdrawnAt": {
+        "type": "Date",
+        "default": null
+      }
+    }
+  },
+  {
+    "model": "ExamRelease",
+    "collection": "examreleases",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "examId": 1,
+          "classId": 1,
+          "sectionId": 1
+        },
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "examId": 1,
+          "studentId": 1
+        },
+        "unique": true,
+        "name": "one_release_record_per_exam_and_child",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "academicYearId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "AcademicYear"
+      },
+      "classId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "SchoolClass"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "examId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "Exam"
+      },
+      "releasedAt": {
+        "type": "Date",
+        "required": true
+      },
+      "releasedBy": {
+        "type": "Embedded",
+        "required": true,
+        "fields": {
+          "name": {
+            "type": "String",
+            "required": true
+          },
+          "role": {
+            "type": "String",
+            "required": true
+          },
+          "userId": {
+            "type": "ObjectId",
+            "required": true,
+            "ref": "User"
+          }
+        }
+      },
+      "sectionId": {
+        "type": "ObjectId",
+        "ref": "Section",
+        "default": null
+      },
+      "studentId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "Student"
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      },
+      "withDues": {
+        "type": "Number",
+        "min": 0,
+        "default": 0
       },
       "withdrawnAt": {
         "type": "Date",
@@ -4942,71 +5060,6 @@
     }
   },
   {
-    "model": "GradeScale",
-    "collection": "gradescales",
-    "timestamps": true,
-    "optimisticConcurrency": false,
-    "indexes": [
-      {
-        "keys": {
-          "tenantId": 1,
-          "userId": 1
-        },
-        "unique": true,
-        "name": "one_grade_scale_per_person",
-        "background": true
-      }
-    ],
-    "fields": {
-      "__v": {
-        "type": "Number"
-      },
-      "_id": {
-        "type": "ObjectId"
-      },
-      "createdAt": {
-        "type": "Date",
-        "immutable": true
-      },
-      "grades": {
-        "type": "Array",
-        "default": [],
-        "fields": {
-          "from": {
-            "type": "Number",
-            "required": true,
-            "min": 0,
-            "max": 100
-          },
-          "name": {
-            "type": "String",
-            "required": true
-          },
-          "to": {
-            "type": "Number",
-            "required": true,
-            "min": 0,
-            "max": 100
-          }
-        }
-      },
-      "tenantId": {
-        "type": "ObjectId",
-        "required": true,
-        "immutable": true,
-        "ref": "Tenant"
-      },
-      "updatedAt": {
-        "type": "Date"
-      },
-      "userId": {
-        "type": "ObjectId",
-        "required": true,
-        "ref": "User"
-      }
-    }
-  },
-  {
     "model": "Guardian",
     "collection": "guardians",
     "timestamps": true,
@@ -6143,7 +6196,7 @@
           },
           "exam": {
             "type": "String",
-            "maxlength": 60,
+            "maxlength": 80,
             "trim": true,
             "default": null
           },
@@ -10849,6 +10902,71 @@
       "nameKey": {
         "type": "String",
         "required": true
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      }
+    }
+  },
+  {
+    "model": "SubjectChoice",
+    "collection": "subjectchoices",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "academicYearId": 1,
+          "studentId": 1
+        },
+        "unique": true,
+        "name": "one_subject_choice_per_child_and_year",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "academicYearId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "AcademicYear"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "notTaking": {
+        "type": "Array",
+        "default": [],
+        "items": {
+          "type": "ObjectId",
+          "ref": "Subject"
+        }
+      },
+      "studentId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "Student"
+      },
+      "takes": {
+        "type": "Array",
+        "default": [],
+        "items": {
+          "type": "ObjectId",
+          "ref": "Subject"
+        }
       },
       "tenantId": {
         "type": "ObjectId",

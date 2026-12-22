@@ -1,5 +1,5 @@
 import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
-import { CalendarCheck, ChevronDown, Copy, Download, LayoutTemplate, Palette, Printer, RotateCcw, Save, Trash2, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarPlus, ChevronDown, Copy, Download, LayoutTemplate, Palette, Printer, RotateCcw, Save, Trash2, type LucideIcon } from "lucide-react";
 import { MARKSHEET_BLANK, MARKSHEET_COLORS, MARKSHEET_DEFAULT, MARKSHEET_LAYOUTS, MARKSHEET_TEXT_SIZES } from "../../../constants/marksheet";
 import {
   useCreateMarksheetTemplateMutation,
@@ -16,6 +16,7 @@ import { fieldErrorsOf } from "../../../utils/fees";
 import { pdfName } from "../../../utils/downloadPdf";
 import { cn } from "../../../utils/helpers";
 import { draftOf, letterheadOf, templateOf, type TemplateDraft } from "../../../utils/marksheet";
+import { examsToFill, fillFromTimetable, type Filled } from "../../../utils/marksheetFill";
 import { ConfirmModal } from "../../classes/ConfirmModal";
 import { PdfPortal } from "../../documents/PdfPortal";
 import { PrintPortal } from "../../documents/PrintPortal";
@@ -29,6 +30,7 @@ import { MultiSelect, Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
 import { Switch } from "../../ui/Switch";
 import { useToast } from "../../ui/toast-context";
+import { FillFromTimetable } from "./FillFromTimetable";
 import { LayoutCards } from "./LayoutCards";
 import { MarksheetEditor } from "./MarksheetEditor";
 import { SheetStage } from "./SheetStage";
@@ -92,6 +94,8 @@ function Designer({ page }: { page: MarksheetPage }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [leaving, setLeaving] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [filling, setFilling] = useState(false);
+  const [filled, setFilled] = useState<Filled | null>(null);
   const [printing, setPrinting] = useState(false);
   const printed = useCallback(() => setPrinting(false), []);
   const [create, creating] = useCreateMarksheetTemplateMutation();
@@ -115,6 +119,7 @@ function Designer({ page }: { page: MarksheetPage }) {
     const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
     setCurrent(tab.open());
     setErrors({});
+    setFilled(null);
     // An empty one is there to be filled.
     if (tabId === NEW) setView("edit");
   };
@@ -124,6 +129,7 @@ function Designer({ page }: { page: MarksheetPage }) {
   const change = (patch: Partial<TemplateDraft>) => setCurrent((c) => ({ ...c, draft: { ...c.draft, ...patch } }));
 
   function reset() {
+    setFilled(null);
     setErrors({});
     setHead(headBaseline);
     setCurrent((c) => ({ ...c, draft: c.baseline }));
@@ -169,6 +175,7 @@ function Designer({ page }: { page: MarksheetPage }) {
         const { id, ...body } = res.data;
         setCurrent(editing(id, id, body));
       }
+      setFilled(null);
       push("success", "Saved");
     } catch (err) {
       setErrors(fieldErrorsOf(err, getApiError));
@@ -181,6 +188,17 @@ function Designer({ page }: { page: MarksheetPage }) {
 
   const problems = [...new Set(Object.values(errors))];
   const taken = page.templates.filter((t) => t.id !== current.id).flatMap((t) => t.classIds);
+  // The classes this template is for: those chosen; with none, every class that no other template has.
+  const forClasses = current.draft.classIds.length ? current.draft.classIds : page.classes.map((c) => c.id).filter((id) => !taken.includes(id));
+
+  function fill(exams: string[]) {
+    const result = fillFromTimetable(current.draft, page.timetable ?? [], exams, forClasses);
+    setCurrent((c) => ({ ...c, draft: result.draft }));
+    setFilled(result);
+    setFilling(false);
+    setErrors({});
+    setView("edit");
+  }
 
   return (
     // Beside each other they fill the screen: the controls and the sheet scroll by themselves, the page does not.
@@ -233,6 +251,10 @@ function Designer({ page }: { page: MarksheetPage }) {
               placeholder="Choose classes"
             />
           </Field>
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => setFilling(true)}>
+            <CalendarPlus className="size-4" aria-hidden />
+            Fill from exam timetable
+          </Button>
           <Part icon={CalendarCheck} title="Exams" open={examsOpen} onToggle={() => setExamsOpen((v) => !v)}>
             {current.draft.columns.map((c, i) => (
               <Field key={i} id={`ms-exam-${i}`} label={c.label || `Column ${i + 1}`}>
@@ -313,13 +335,29 @@ function Designer({ page }: { page: MarksheetPage }) {
           />
         }
         notice={
-          problems.length > 0 && (
-            <div role="alert" className="border-b border-danger/40 px-4 py-2 text-sm font-medium text-danger">
-              {problems.map((text) => (
-                <p key={text}>{text}</p>
-              ))}
-            </div>
-          )
+          <>
+            {problems.length > 0 && (
+              <div role="alert" className="border-b border-danger/40 px-4 py-2 text-sm font-medium text-danger">
+                {problems.map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+              </div>
+            )}
+            {filled && (
+              <div role="status" className="max-h-40 overflow-y-auto border-b border-border px-4 py-2 text-sm text-foreground">
+                <p className="font-semibold">
+                  {filled.columns.length || filled.subjects.length
+                    ? `Added ${filled.columns.length} ${filled.columns.length === 1 ? "column" : "columns"} and ${filled.subjects.length} ${filled.subjects.length === 1 ? "subject" : "subjects"}. Check the sheet, then press Save.`
+                    : "The template already has these exams and subjects."}
+                </p>
+                {filled.notes.map((note) => (
+                  <p key={note} className="text-foreground-muted">
+                    {note}
+                  </p>
+                ))}
+              </div>
+            )}
+          </>
         }
       >
         {view === "edit" ? (
@@ -329,6 +367,7 @@ function Designer({ page }: { page: MarksheetPage }) {
         )}
       </SheetStage>
 
+      {filling && <FillFromTimetable exams={examsToFill(page.timetable ?? [], forClasses)} onFill={fill} onClose={() => setFilling(false)} />}
       {leaving && (
         <ConfirmModal
           title="Leave without saving?"

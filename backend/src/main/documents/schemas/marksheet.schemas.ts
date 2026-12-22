@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_EXAM_NAME } from "../../exams/constants";
+import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { MARKSHEET_FIELD_KEYS, MARKSHEET_FIELD_SIZES, MARKSHEET_FIELD_STYLES, MARKSHEET_LAYOUTS, MARKSHEET_LIMITS, MARKSHEET_SUMMARY_KEYS, MARKSHEET_TEXT_SIZES } from "../marksheet.constants";
 import { objectId } from "./documents.schemas";
 
@@ -38,7 +40,7 @@ export const marksheetTemplateSchema = z
         z.object({
           label: word("Name this column", 30),
           counts: z.number({ invalid_type_error: "Enter a percentage" }).min(1, "1 to 100 per cent").max(100, "1 to 100 per cent").default(100),
-          exam: orNull(60),
+          exam: orNull(MAX_EXAM_NAME),
         })
       )
       .min(1, "Add at least one column")
@@ -65,6 +67,7 @@ export const marksheetTemplateSchema = z
     });
     if (!listedOnce(v.subjects.map((s) => s.name))) ctx.addIssue({ code: "custom", path: ["subjects"], message: "A subject is listed once" });
     if (!listedOnce(v.columns.map((c) => c.label))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Two columns have the same name" });
+    else if (!listedOnce(v.columns.map((c) => nameKeyOf(c.exam || c.label)))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Two columns take the marks of the same exam" });
   });
 export type MarksheetTemplateInput = z.output<typeof marksheetTemplateSchema>;
 

@@ -3,9 +3,12 @@ import type {
   ApiResponse,
   ChaptersState,
   ClassExams,
+  ClassMarksheets,
   ClassReportCards,
   ClassResult,
   ReportState,
+  ReleaseSheet,
+  SendToParentsInput,
   ClassSummary,
   DutyTeacher,
   Exam,
@@ -36,7 +39,7 @@ import { documentsApi } from "./documentsApi";
 export const examsApi = createApi({
   reducerPath: "examsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results"],
+  tagTypes: ["Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results", "Release"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -175,6 +178,11 @@ export const examsApi = createApi({
       query: (examId) => ({ url: "/exams/teacher/results", params: { examId } }),
       providesTags: ["Results"],
     }),
+    /** A class's children on the school's marksheet template, each with their marks (2026-12-20): the class teacher and the school. */
+    getClassMarksheets: build.query<ApiResponse<ClassMarksheets>, { classId: string; sectionId: string | null }>({
+      query: ({ classId, sectionId }) => ({ url: "/exams/marksheets", params: { classId, sectionId: sectionId ?? "none" } }),
+      providesTags: ["Results"],
+    }),
     /** The marksheets of the classes the signed-in teacher holds. */
     getTeacherClassResults: build.query<ApiResponse<TeacherClassResults>, string>({
       query: (examId) => ({ url: "/exams/teacher/class-results", params: { examId } }),
@@ -188,7 +196,23 @@ export const examsApi = createApi({
     /** Publishes a class's report cards (the parents then see their child's marks), or takes them back. Nothing is deleted. */
     setReportsPublished: build.mutation<ApiResponse<ReportState>, { examId: string; classId: string; sectionId: string | null; published: boolean }>({
       query: ({ examId, published, ...unit }) => ({ url: `/exams/${examId}/${published ? "publish" : "unpublish"}`, method: "POST", body: unit }),
-      invalidatesTags: ["Results"],
+      invalidatesTags: ["Results", "Release"],
+    }),
+    /** The class's children with their fees, and who is sent to the parents' app (the school). */
+    getRelease: build.query<ApiResponse<ReleaseSheet>, { examId: string; classId: string; sectionId: string | null }>({
+      query: ({ examId, classId, sectionId }) => ({ url: `/exams/${examId}/release`, params: { classId, sectionId: sectionId ?? "none" } }),
+      providesTags: ["Release"],
+      keepUnusedDataFor: 0,
+    }),
+    /** Sends these children's results to the parents' app (the class is published with it); a child with fees due needs `allowDues`. */
+    sendToParents: build.mutation<ApiResponse<ReleaseSheet>, SendToParentsInput>({
+      query: ({ examId, ...body }) => ({ url: `/exams/${examId}/release`, method: "POST", body: { allowDues: false, ...body } }),
+      invalidatesTags: ["Release", "Results"],
+    }),
+    /** Takes these children's results back from the parents. Nothing is deleted. */
+    takeBackFromParents: build.mutation<ApiResponse<ReleaseSheet>, Omit<SendToParentsInput, "allowDues">>({
+      query: ({ examId, ...body }) => ({ url: `/exams/${examId}/release/withdraw`, method: "POST", body }),
+      invalidatesTags: ["Release", "Results"],
     }),
     /**
      * The class teacher's remark on one child's report card (the school's own remark, written from her own login). It changes only that card: the open preview is
@@ -254,9 +278,13 @@ export const {
   useGetTeacherExamsQuery,
   useGetTeacherResultsQuery,
   useGetTeacherClassResultsQuery,
+  useGetClassMarksheetsQuery,
   useGetClassReportCardsQuery,
   useSaveClassRemarkMutation,
   useSetReportsPublishedMutation,
+  useGetReleaseQuery,
+  useSendToParentsMutation,
+  useTakeBackFromParentsMutation,
   useGetExamResultsQuery,
   useGetClassResultQuery,
   useSearchExamResultsQuery,

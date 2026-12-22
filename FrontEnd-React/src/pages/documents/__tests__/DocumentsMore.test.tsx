@@ -268,10 +268,13 @@ describe("Documents: admit cards, certificates, grading", () => {
     await user.type(screen.getByLabelText("Grade 9 starts at (%)"), "10");
     await user.type(screen.getByLabelText("Grade 9 name"), "F");
     await user.click(screen.getByRole("switch"));
+    // What teachers fill in exam marks is the school's to say.
+    await user.click(screen.getByRole("button", { name: /Teachers fill in exam marks/ }));
+    await user.click(screen.getByRole("option", { name: "Grades only" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(posted(calls, "PUT", "/documents/settings")).toHaveLength(1));
     const sent = posted(calls, "PUT", "/documents/settings")[0].body as { passPercent: number; gradeBands: unknown[]; showRank: boolean; principalName: string };
-    expect(sent).toMatchObject({ passPercent: 40, showRank: false, principalName: "Dr. R. Sharma" });
+    expect(sent).toMatchObject({ passPercent: 40, showRank: false, principalName: "Dr. R. Sharma", marksEntry: "grades" });
     expect(sent.gradeBands).toHaveLength(9);
     expect(await screen.findByText(/This is the school's own scale/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to the usual grades" }));

@@ -111,7 +111,7 @@ staff **and to the Teacher list** (a teacher gets a school page only when it is 
 | `loginactivity.view` | Login activity |
 | `classtests.view` | every class's class tests (read only) |
 | `requests.decide` | accept / reject change requests (the principal still follows the Requests page's own switch) |
-| `promotion.approve` | approve / reject the promotion list and results waiting |
+| `promotion.approve` | approve / reject the promotion list and results waiting. **School admin only by right (2026-12-22, owner: "school admin hi top, vo jisko de wahi kare")**: the principal prepares and sends the list but is not let in by full access (`requireAdminOrGranted`); a staff member, or a teacher who is also on the staff, can when this is ticked |
 | `logins.reset` | Reset login (another email); refused on someone who can do more than the caller (`ACCESS_MORE_THAN_YOURS`) and on leaders not below them |
 | `school.settings` | Settings > School details, logo, branch details and WhatsApp messages (not adding a branch) |
 | `fees.backdate` | a payment or refund with an earlier date |

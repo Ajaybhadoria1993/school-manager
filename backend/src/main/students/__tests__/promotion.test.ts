@@ -160,13 +160,16 @@ describe("changing the list", () => {
 });
 
 describe("the school admin's approval", () => {
-  it("the principal sends the list for approval, only the school admin approves, and approval enrols the students in the next year", async () => {
+  it("the principal sends the list for approval, only the school admin (or staff ticked for it) approves, and approval enrols the students in the next year", async () => {
     const s = await ready();
     const principal = await addColleague(s.tenantId, "principal");
     const p = (await post(principal, "/promotions", { toAcademicYearId: s.nextId })).body.data as Promotion;
     expect((await post(principal, `/promotions/${p.id}/submit`)).body.data.status).toBe("submitted");
+    // Approving is the school admin's (2026-12-22): not the principal's by full access, and not an accountant's unless the school ticked it.
     expect((await post(principal, `/promotions/${p.id}/approve`)).status).toBe(403);
     expect((await post(principal, `/promotions/${p.id}/reject`, { note: "no" })).status).toBe(403);
+    const accountant = await addColleague(s.tenantId, "accountant");
+    expect((await post(accountant, `/promotions/${p.id}/approve`)).status).toBe(403);
 
     const res = await post(s.token, `/promotions/${p.id}/approve`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -244,6 +247,33 @@ describe("the school admin's approval", () => {
     for (const path of ["submit", "approve", "cancel"]) expect((await post(other.token, `/promotions/${p.id}/${path}`)).status, path).toBe(404);
     expect((await patch(other.token, `/promotions/${p.id}`, { entries: [{ studentId: s.asha, outcome: "leave" }] })).status).toBe(404);
     expect(await PromotionBatch.countDocuments({ tenantId: other.tenantId })).toBe(0);
+  });
+});
+
+describe("who the school admin gives the approval to (2026-12-22)", () => {
+  it("lets a receptionist approve once the Permissions page ticks it, and not before or after", async () => {
+    const s = await ready();
+    const p = await start(s);
+    const reception = await addColleague(s.tenantId, "receptionist");
+    const allow = (permissions: string[]) => request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions });
+    expect((await post(reception, `/promotions/${p.id}/approve`)).status).toBe(403);
+
+    expect((await allow(["students.view", "promotion.manage", "promotion.approve"])).status).toBe(200);
+    const res = await post(reception, `/promotions/${p.id}/approve`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.status).toBe("approved");
+
+    // Taken away again, the same person is refused.
+    expect((await allow(["students.view", "promotion.manage"])).status).toBe(200);
+    expect((await post(reception, `/promotions/${p.id}/reject`, { note: "no" })).status).toBe(403);
+  });
+
+  it("does not let the principal approve by full access, and the school admin is never refused", async () => {
+    const s = await ready();
+    const p = await start(s);
+    const principal = await addColleague(s.tenantId, "principal");
+    expect((await post(principal, `/promotions/${p.id}/approve`)).status).toBe(403);
+    expect((await post(s.token, `/promotions/${p.id}/approve`)).status).toBe(200);
   });
 });
 

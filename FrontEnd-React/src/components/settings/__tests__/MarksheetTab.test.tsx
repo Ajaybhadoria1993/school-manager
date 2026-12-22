@@ -269,3 +269,39 @@ describe("Settings > Marksheet template", () => {
     expect(preview()).not.toHaveTextContent("Circular Road");
   });
 });
+
+describe("Fill from exam timetable", () => {
+  const timetable = [
+    { name: "Half Yearly", full: true, papers: [{ classId: "c1", subject: "Computer", maxMarks: 50 }, { classId: "c2", subject: "GK", maxMarks: 25 }] },
+    { name: "Unit Test 1", full: false, papers: [{ classId: "c1", subject: "Computer", maxMarks: 10 }] },
+  ];
+  const withTimetable = () => ({ ...page([saved]), timetable });
+
+  it("adds the ticked exams of the template's classes to the sheet, says what to check, and saves nothing by itself", async () => {
+    const { calls, user } = openPage({ "GET /documents/marksheet": withTimetable, "PUT /documents/marksheet/templates/m1": (body) => ({ id: "m1", ...(body as object) }) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    await press(user, "Fill from exam timetable");
+    const ask = await screen.findByRole("dialog", { name: "Fill from exam timetable" });
+    // The unit test is there to be added, but is not ticked by itself.
+    expect(within(ask).getByRole("switch", { name: "Half Yearly" })).toBeChecked();
+    expect(within(ask).getByRole("switch", { name: "Unit Test 1" })).not.toBeChecked();
+    await user.click(within(ask).getByRole("button", { name: "Fill" }));
+
+    expect(await screen.findByText(/Added 1 column and 1 subject/)).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+    await press(user, "Save");
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    const body = writes(calls)[0].body as typeof saved;
+    expect(body.columns.at(-1)).toEqual({ label: "Half Yearly", counts: 100 });
+    // Class 1 is this template's: Class 2's GK is not added.
+    expect(body.subjects.map((s) => s.name)).toEqual([...MARKSHEET_DEFAULT.subjects.map((s) => s.name), "Computer"]);
+    expect(body.subjects.at(-1)!.parts[0].cells.at(-1)).toBe(50);
+  });
+
+  it("says when there is no timetable for the classes", async () => {
+    const { user } = openPage({ "GET /documents/marksheet": () => ({ ...page([saved]), timetable: [] }) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    await press(user, "Fill from exam timetable");
+    expect(await screen.findByRole("dialog", { name: "Fill from exam timetable" })).toHaveTextContent("No exam timetable for these classes yet");
+  });
+});

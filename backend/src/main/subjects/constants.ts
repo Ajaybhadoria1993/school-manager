@@ -9,6 +9,12 @@ export const SUBJECT_WRITERS = ["school_admin", "principal"] as const satisfies 
 export const SUBJECT_READERS = ["school_admin", "principal", "teacher"] as const satisfies readonly UserRole[];
 
 /**
+ * Who may ask about, or set, which child takes which subject (2026-12-22). Anyone on the school's side: the service says who of them may (the
+ * school, whoever may change students, the class's own teacher).
+ */
+export const CHOICE_ROLES = ["school_admin", "principal", "teacher", "accountant", "receptionist", "management", "staff"] as const satisfies readonly UserRole[];
+
+/**
  * `academic` is a subject with marks (Maths, Hindi); `activity` is one without (PT, Art, Library, Music). The timetable treats both the
  * same; the report card will list only the first kind with marks.
  */

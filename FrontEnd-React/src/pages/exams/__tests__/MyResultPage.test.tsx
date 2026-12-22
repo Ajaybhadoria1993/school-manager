@@ -309,3 +309,148 @@ describe("a teacher's Result page", () => {
     await waitFor(() => expect(reads(calls)).toContain("GET /exams/teacher/results?examId=e0"));
   });
 });
+
+describe("a subject with lines on the school's marksheet (Written, Oral)", () => {
+  const LINES = [
+    { name: "Written", max: 80 },
+    { name: "Oral", max: 20 },
+  ];
+  const lined = () => marks(FIVE, { lines: LINES, maxMarks: 100 });
+  const at = "/my-results?sheet=p1:c5:none";
+
+  it("gives each child a box for every line, out of what the lines add up to, and sends them line by line", async () => {
+    const { calls, user } = openPage({ at, extra: { "GET /exams/papers/p1/marks": lined, "PUT /exams/papers/p1/marks": lined } });
+    await table();
+    expect(screen.getByRole("columnheader", { name: "Written / 80" })).toBeInTheDocument();
+    expect(outOf()).toHaveValue("100");
+    expect(outOf()).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Written of Asha Verma" }), "60");
+    expect(screen.getByRole("alert")).toHaveTextContent("Fill every box of a child");
+    expect(save()).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Oral of Asha Verma" }), "25");
+    expect(screen.getByRole("alert")).toHaveTextContent("Oral is out of 20");
+    await user.clear(screen.getByRole("textbox", { name: "Oral of Asha Verma" }));
+    await user.type(screen.getByRole("textbox", { name: "Oral of Asha Verma" }), "15");
+    await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    await user.click(save());
+    await yesSave(user);
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
+      maxMarks: 100,
+      marks: [
+        { studentId: "a", marks: null, absent: false, parts: [{ name: "Written", marks: 60, grade: null }, { name: "Oral", marks: 15, grade: null }] },
+        { studentId: "k", marks: null, absent: true },
+      ],
+    });
+  });
+
+  it("the class's marksheets open from My class, with each child's own marks, and say what was left off", async () => {
+    const child = {
+      id: "a",
+      name: "Asha Verma",
+      rollNumber: 1,
+      fields: [{ label: "Student Name", value: "Asha Verma", size: "full" }],
+      sheet: { columns: [{ label: "TERM - I", max: 100 }], rowMax: 100, lines: [{ label: "English Written", cells: ["63"], total: "63" }], graded: [], totalRow: ["63"], percentages: ["79%"], grandTotal: "63", grandPercentage: "79%", groups: [], total: "63", outOf: 80, percent: "79%" },
+      summary: [{ label: "Percentage", value: "79%" }],
+    };
+    const sheets = {
+      label: "Class 5",
+      school: { name: "Demo Public School", address: null, email: null, phone: null, topLine: null, logoUrl: "", session: "2026-2027" },
+      letterhead: { layout: "classic", color: "#1e2a6e", textSize: "medium", title: "REPORT", titleColor: null, showSession: false, fieldStyle: "lines", signaturesInTable: false, watermarkLogo: false, watermarkName: false, name: null, topLine: null, address: null, email: null, phone: null, showLogo: false, signatures: [], footerNote: null },
+      boardLogo: null,
+      template: { id: "t", name: "Term wise", classIds: [], studentFields: [], columns: [{ label: "TERM - I", counts: 100 }], subjects: [], summary: [{ key: "total", label: "Total marks" }], tableTitle: null, totalColumn: null, totalRow: "Total", percentageRow: null, summaryPairs: false },
+      missing: ["Computer"],
+      unplaced: ["Unit Test 1"],
+      students: [child],
+    };
+    const { calls, user } = openPage({
+      extra: {
+        "GET /exams/teacher/results": () => ({ exam: { id: "e1", name: exam.name }, sheets: [FIVE], heldClasses: 1 }),
+        "GET /exams/teacher/class-results": () => ({ exam: { id: "e1", name: exam.name }, classes: [CLASS5] }),
+        "GET /exams/marksheets": () => sheets,
+      },
+    });
+    await user.click(await screen.findByRole("tab", { name: "My class" }));
+    // There before every mark is in: it fills as they come.
+    await user.click(await screen.findByRole("button", { name: "Marksheets" }));
+    const paper = await screen.findByRole("article", { name: "Marksheet of Asha Verma" });
+    expect(within(paper).getByRole("row", { name: /English Written/ })).toHaveTextContent("63");
+    expect(paper).toHaveTextContent("Demo Public School");
+    expect(screen.getByRole("alert")).toHaveTextContent("No line on the template for Computer. No column on the template for Unit Test 1.");
+    expect(calls.some((c) => c.path === "/exams/marksheets")).toBe(true);
+  });
+});
+
+describe("marks or grades, as the school admin chose", () => {
+  const scale = [
+    { name: "Star", from: 75, to: 100 },
+    { name: "Good", from: 0, to: 74 },
+  ];
+  const at = "/my-results?sheet=p1:c5:none";
+  const opened = (over: Partial<MarksSheet>) => {
+    const sheet = () => marks(FIVE, { scale, maxMarks: 100, ...over });
+    return openPage({ at, extra: { "GET /exams/papers/p1/marks": sheet, "PUT /exams/papers/p1/marks": sheet } });
+  };
+  const sent = (calls: { method: string; body?: unknown }[]) => (calls.find((c) => c.method === "PUT")!.body as { marks: unknown[] }).marks;
+  const pick = async (user: ReturnType<typeof userEvent.setup>, box: string, option: string) => {
+    await user.click(screen.getByRole("button", { name: new RegExp(box) }));
+    await user.click(screen.getByRole("option", { name: option }));
+  };
+
+  it("grades only: each child takes one of the school's grades, and there is no box for a number", async () => {
+    const { calls, user } = opened({ give: "grades" });
+    await table();
+    expect(screen.getByRole("columnheader", { name: "Grade" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Marks of Asha Verma" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Fill in/ })).not.toBeInTheDocument();
+    await pick(user, "Grade of Asha Verma", "Star");
+    await user.click(save());
+    await yesSave(user);
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+    expect(sent(calls)[0]).toEqual({ studentId: "a", marks: null, grade: "Star", absent: false });
+  });
+
+  it("marks only: there is no grade to choose", async () => {
+    opened({ give: "marks" });
+    await table();
+    expect(box("Asha Verma")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Grade of/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Fill in/ })).not.toBeInTheDocument();
+  });
+
+  it("the teacher chooses: marks to start with, grades when picked", async () => {
+    const { user } = opened({ give: "either" });
+    await table();
+    expect(box("Asha Verma")).toBeInTheDocument();
+    await pick(user, "Fill in", "Grades");
+    expect(screen.getByRole("button", { name: /Grade of Asha Verma/ })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Marks of Asha Verma" })).not.toBeInTheDocument();
+  });
+
+  it("a number typed over a saved grade says the grade is gone", async () => {
+    const students = [{ id: "a", name: "Asha Verma", admissionNumber: "A1", rollNumber: 1, marks: 88, absent: false, grade: "Star" }];
+    const { calls, user } = opened({ give: "either", students });
+    await table();
+    // A sheet with grades in it opens on grades.
+    expect(screen.getByRole("button", { name: /Grade of Asha Verma/ })).toHaveTextContent("Star");
+    await pick(user, "Fill in", "Marks");
+    await user.clear(box("Asha Verma"));
+    await user.type(box("Asha Verma"), "70");
+    await user.click(save());
+    await yesSave(user);
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+    expect(sent(calls)[0]).toEqual({ studentId: "a", marks: 70, absent: false, grade: null });
+  });
+
+  it("line by line: every line takes a grade when the school gives grades", async () => {
+    const lines = [{ name: "Written", max: 80 }, { name: "Oral", max: 20 }];
+    const { calls, user } = opened({ give: "grades", lines });
+    await table();
+    await pick(user, "Written of Asha Verma", "Star");
+    await pick(user, "Oral of Asha Verma", "Good");
+    await user.click(save());
+    await yesSave(user);
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+    expect(sent(calls)[0]).toMatchObject({ studentId: "a", parts: [{ name: "Written", marks: null, grade: "Star" }, { name: "Oral", marks: null, grade: "Good" }] });
+  });
+});

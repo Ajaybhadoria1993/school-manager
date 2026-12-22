@@ -202,8 +202,8 @@ describe("the school's Result", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // Asha: 130 of 150 = 87%. Kabir: 20 of 50 = 40%. Class 1 has nothing in yet. In the school's class order.
     expect(res.body.data.classes).toEqual([
-      { classId: s.class1.id, sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null, report: { ready: false, waiting: [{ subject: "English", left: 1 }], canPublish: true, published: null } },
-      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87, report: { ready: false, waiting: [{ subject: "Mathematics", left: 1 }], canPublish: true, published: null } },
+      { classId: s.class1.id, sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null, report: { ready: false, waiting: [{ subject: "English", left: 1 }], canPublish: true, published: null, sent: null } },
+      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87, report: { ready: false, waiting: [{ subject: "Mathematics", left: 1 }], canPublish: true, published: null, sent: null } },
     ]);
   });
 
@@ -217,8 +217,8 @@ describe("the school's Result", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.label).toBe("Class 5");
     expect(res.body.data.papers).toEqual([
-      { id: english.id, subject: { id: s.english, name: "English" }, date: PAST, held: true, maxMarks: 20, marked: 2 },
-      { id: maths.id, subject: { id: s.maths, name: "Mathematics" }, date: LATER, held: false, maxMarks: 100, marked: 0 },
+      { id: english.id, subject: { id: s.english, name: "English" }, date: PAST, held: true, maxMarks: 20, marked: 2, takers: 2 },
+      { id: maths.id, subject: { id: s.maths, name: "Mathematics" }, date: LATER, held: false, maxMarks: 100, marked: 0, takers: 2 },
     ]);
     const byName = Object.fromEntries(res.body.data.students.map((c: { name: string }) => [c.name, c]));
     expect(byName["Asha Verma"]).toMatchObject({ results: [{ marks: 18, absent: false, outOf: 20 }, null], total: 18, outOf: 20, percent: 90 });

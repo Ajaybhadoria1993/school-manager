@@ -20,6 +20,9 @@ import {
   getClassExams,
   getClassMarksheets,
   getGradeScale,
+  getRelease,
+  sendToParents,
+  takeBackFromParents,
   saveGradeScale,
   getClassResult,
   searchResults,
@@ -54,7 +57,6 @@ import {
   dutySchema,
   examIdParamSchema,
   fileIdParamSchema,
-  gradeScaleSchema,
   listExamsQuerySchema,
   marksSheetQuerySchema,
   paperIdParamSchema,
@@ -62,6 +64,8 @@ import {
   paperParamsSchema,
   classRemarkSchema,
   publishReportsSchema,
+  releaseSchema,
+  withdrawReleaseSchema,
   resultSearchQuerySchema,
   rollNumbersSchema,
   roomParamsSchema,
@@ -119,9 +123,9 @@ const reportPeople = [requireRole("teacher", "school_admin", "principal"), class
 // Looking is wider than publishing (2026-12-18, the owner: staff may see which class's children got which marks): also whoever the school lets read all the results
 // (exams.manage: a staff member, a Coordinator). The service lets them read every class and only read.
 const reportLookers = requireAny(readers, requireAll(...reportPeople));
-// What a teacher counts each grade as, and a class's marks on the school's marksheet template (2026-12-20). Before "/:id".
+// The school's grades, and a class's marks on the school's marksheet template (2026-12-20). Before "/:id".
 router.get("/grade-scale", markers, getGradeScale);
-router.put("/grade-scale", markers, validate(gradeScaleSchema), saveGradeScale);
+router.put("/grade-scale", markers, saveGradeScale);
 router.get("/marksheets", reportLookers, validate(marksSheetQuerySchema, "query"), getClassMarksheets);
 
 router.get("/", readers, validate(listExamsQuerySchema, "query"), listExams);
@@ -133,6 +137,11 @@ router.get("/:id/results/class", readers, validate(examIdParamSchema, "params"),
 router.get("/:id/results/students", readers, validate(examIdParamSchema, "params"), validate(resultSearchQuerySchema, "query"), searchResults);
 router.get("/:id/class-report-cards", reportLookers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), previewClassReportCards);
 router.post("/:id/publish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), publishClassReports);
+// Sending children's results to the parents' app (2026-12-22): the school only, with each child's fees in front of it. The service says who may (404 before 403).
+const schoolOnly = requireRole("school_admin", "principal");
+router.get("/:id/release", schoolOnly, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getRelease);
+router.post("/:id/release", schoolOnly, validate(examIdParamSchema, "params"), examIsActive, validate(releaseSchema), sendToParents);
+router.post("/:id/release/withdraw", schoolOnly, validate(examIdParamSchema, "params"), examIsActive, validate(withdrawReleaseSchema), takeBackFromParents);
 router.post("/:id/unpublish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), unpublishClassReports);
 router.put("/:id/remarks", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(classRemarkSchema), writeClassRemark);
 router.patch("/:id", writers, validate(examIdParamSchema, "params"), examIsActive, validate(updateExamSchema), updateExam);

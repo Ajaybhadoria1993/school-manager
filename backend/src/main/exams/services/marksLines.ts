@@ -22,6 +22,19 @@ export function columnOfExam(columns: readonly { label: string; exam?: string | 
   return chosen >= 0 ? chosen : columns.findIndex((c) => !c.exam && nameKeyOf(c.label) === key);
 }
 
+/** Whether the class's template takes this subject in this exam as a grade only ("G" in every box it has). */
+export function gradesOnly(template: Pick<IMarksheetTemplate, "columns" | "subjects"> | null, examName: string, subjectName: string): boolean {
+  if (!template) return false;
+  const column = columnOfExam(template.columns, examName);
+  if (column < 0) return false;
+  const subject = template.subjects.find((s) => nameKeyOf(s.name) === nameKeyOf(subjectName));
+  const boxes = (subject?.parts ?? []).map((p) => p.cells[column]).filter((b) => typeof b === "number" || b === "grade");
+  return boxes.length > 0 && boxes.every((b) => b === "grade");
+}
+
+/** What one paper's boxes take: numbers, the school's grades, or whichever the teacher picks. */
+export type Give = "marks" | "grades" | "either";
+
 /**
  * The lines marks are entered on for one subject in one exam, as the class's template has them. A subject with one line in that exam (or with
  * grades only) is entered as one box, out of the paper's own marks: an empty list.

@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, IdCard, ReportCard } from "../../types";
+import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, MarksEntry, IdCard, ReportCard } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
 
@@ -40,7 +40,7 @@ export const documentsApi = createApi({
       query: ({ classId, examId, sectionId }) => ({ url: `/documents/classes/${classId}/admit-cards`, params: { examId, ...(sectionId ? { sectionId } : {}) } }),
       providesTags: ["Documents"],
     }),
-    getMarksheet: build.query<ApiResponse<MarksheetPage>, void>({ query: () => "/documents/marksheet", providesTags: ["Marksheet"] }),
+    getMarksheet: build.query<ApiResponse<MarksheetPage>, void>({ query: () => "/documents/marksheet", providesTags: ["Marksheet"], keepUnusedDataFor: 0 }),
     saveMarksheetLetterhead: build.mutation<ApiResponse<MarksheetLetterhead>, MarksheetLetterhead>({
       query: (body) => ({ url: "/documents/marksheet/letterhead", method: "PUT", body }),
       invalidatesTags: ["Marksheet"],
@@ -74,7 +74,7 @@ export const documentsApi = createApi({
       invalidatesTags: ["Documents"],
     }),
     getDocumentSettings: build.query<ApiResponse<DocumentSettings>, void>({ query: () => "/documents/settings", providesTags: ["Documents"] }),
-    saveDocumentSettings: build.mutation<ApiResponse<DocumentSettings>, { passPercent: number; gradeBands: GradeBand[]; showRank: boolean; principalName: string }>({
+    saveDocumentSettings: build.mutation<ApiResponse<DocumentSettings>, { passPercent: number; gradeBands: GradeBand[]; marksEntry?: MarksEntry; showRank: boolean; principalName: string }>({
       query: (body) => ({ url: "/documents/settings", method: "PUT", body }),
       invalidatesTags: ["Documents"],
     }),

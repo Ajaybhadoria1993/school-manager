@@ -91,4 +91,60 @@ export interface MarksheetPage {
   subjects: string[];
   /** This year's exams, for each column's choice. */
   exams?: string[];
+  /** Their papers. */
+  timetable?: TimetableExam[];
+}
+
+/** One line of a marks table: what is printed under each exam, and in the total column. */
+export interface MarksheetLine {
+  label: string;
+  cells: string[];
+  total: string;
+}
+
+/** A child's marks as printed: the server works them out (GET /exams/marksheets), the preview makes up its own. */
+export interface ChildSheet {
+  columns: { label: string; max: number | null }[];
+  rowMax: number | null;
+  lines: MarksheetLine[];
+  graded: MarksheetLine[];
+  totalRow: (string | number)[];
+  percentages: string[];
+  grandTotal: string | number;
+  grandPercentage: string;
+  /** Columns that count the same per cent, added together first. */
+  groups: { counts: number; labels: string[]; outOf: number; got: string | number; countedOutOf: number; countedGot: string | number }[];
+  total: string | number;
+  outOf: number;
+}
+
+export interface MarksheetChild {
+  id: string;
+  name: string;
+  rollNumber: number | null;
+  fields: { label: string; value: string; size: FieldSize }[];
+  sheet: ChildSheet;
+  summary: { label: string; value: string }[];
+}
+
+/** Every child of a class (section) on the school's template, for the class teacher and the school. */
+export interface ClassMarksheets {
+  label: string;
+  school: MarksheetSchool;
+  letterhead: MarksheetLetterhead;
+  boardLogo: string | null;
+  template: MarksheetTemplate;
+  /** Subjects with a paper that the template has no line for: their marks are on no sheet. */
+  missing: string[];
+  /** Exams with marks in this class that no column of the template takes. */
+  unplaced?: string[];
+  students: MarksheetChild[];
+}
+
+/** This year's exam timetable, to fill a template from: each exam's papers, one per class and subject. */
+export interface TimetableExam {
+  name: string;
+  /** A half-yearly, annual, quarterly or pre-board exam: on a report card unless the school unticks it. */
+  full: boolean;
+  papers: { classId: string; subject: string; maxMarks: number | null }[];
 }

@@ -1,4 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
+import { examsApi } from "./examsApi";
 import type { TeacherMedium,
   ApiResponse,
   ArrangementDay,
@@ -26,6 +27,8 @@ import type { TeacherMedium,
   QuickAddSubjectsResult,
   ReplaceTeacherInput,
   SaveAllotmentsInput,
+  SaveChoicesInput,
+  SubjectChoices,
   SaveUnitTeachersInput,
   Schedule,
   ScheduleInput,
@@ -80,7 +83,7 @@ const refreshSpecial = (dispatch: (action: ReturnType<typeof classroomApi.util.i
 export const timetableApi = createApi({
   reducerPath: "timetableApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings"],
+  tagTypes: ["TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings", "SubjectChoices"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -304,6 +307,26 @@ export const timetableApi = createApi({
       },
     }),
 
+    // ---- Which child takes which subject (2026-12-22) ------------------------------------------------------------------------------
+    getSubjectChoices: build.query<ApiResponse<SubjectChoices>, UnitRef>({
+      query: (unit) => ({ url: "/subjects/choices", params: { classId: unit.classId, sectionId: sectionOf(unit) } }),
+      providesTags: ["SubjectChoices", "Allotment"],
+      keepUnusedDataFor: 0,
+    }),
+    /** Marks sheets and results list children by what they take, so they are read again after a save. */
+    saveSubjectChoices: build.mutation<ApiResponse<SubjectChoices>, SaveChoicesInput>({
+      query: (body) => ({ url: "/subjects/choices", method: "PUT", body }),
+      invalidatesTags: ["SubjectChoices"],
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(examsApi.util.invalidateTags(["MarksSheet", "Results", "ClassExams", "TeacherExams"]));
+        } catch {
+          // The window shows the reason.
+        }
+      },
+    }),
+
     // ---- A class's weekly timetable -------------------------------------------------------------------------------------------------
     // My class's Time table: the published week of the classes the teacher holds a post in, with today's lessons.
     getMyClassTimetable: build.query<ApiResponse<{ items: MyClassTimetable[] }>, void>({
@@ -520,6 +543,8 @@ export const {
   useDeleteScheduleMutation,
   useGetAllotmentsQuery,
   useSaveAllotmentsMutation,
+  useGetSubjectChoicesQuery,
+  useSaveSubjectChoicesMutation,
   useGetGridQuery,
   useGetMyClassTimetableQuery,
   useGetMyWeekQuery,

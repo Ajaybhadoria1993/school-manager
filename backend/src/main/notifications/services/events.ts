@@ -445,11 +445,14 @@ export const Notify = {
       changed: { id: string; name: string; marks: number | null; absent: boolean; grade?: string | null }[];
       /** False until the class's report cards are published (2026-12-17): then the parents hear nothing of marks, the class teacher and the school still do. */
       toParents?: boolean;
+      /** Set once the school sends results child by child (2026-12-22): only the parents of these children hear a mark. */
+      onlyChildren?: string[];
     }
   ) {
     NotificationService.later(tenantId, actorId, async () => {
       const { unit, subjectName, examName } = facts;
-      const parents = facts.toParents === false ? new Map<string, string[]>() : await Audience.parentsOf(tenantId, facts.changed.map((c) => c.id));
+      const heard = facts.changed.map((c) => c.id).filter((id) => !facts.onlyChildren || facts.onlyChildren.includes(id));
+      const parents = facts.toParents === false ? new Map<string, string[]>() : await Audience.parentsOf(tenantId, heard);
       const byId = new Map(facts.changed.map((c) => [c.id, c]));
       const staff = {
         kind: "exam.marks" as const,

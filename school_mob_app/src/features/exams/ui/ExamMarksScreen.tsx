@@ -21,7 +21,6 @@ import { LockedActions } from '@/features/requests/ui/LockedActions';
 import { useChangeLock } from '@/features/requests/useChangeLock';
 import { examsApi } from '../api';
 import {
-  GRADE_NAMES,
   confirmWords,
   isFilled,
   linesProblem,
@@ -36,7 +35,7 @@ import {
   type MarksStudent,
   type SheetRef,
 } from '../model';
-import { GradePicker, GradeRanges } from './GradeWindows';
+import { GradePicker } from './GradeWindows';
 
 export function ExamMarksScreen({
   sheetRef,
@@ -66,13 +65,15 @@ export function ExamMarksScreen({
   const [rows, setRows] = useState<Record<string, Entry>>({});
   const [tried, setTried] = useState(false);
   const [search, setSearch] = useState('');
-  // Number or grade: how the boxes are filled now. A grade already given shows as the grade either way.
-  const [way, setWay] = useState<'number' | 'grade'>('number');
+  // Number or grade, where the school leaves it to the teacher. A grade already given shows as the grade either way.
+  const [chosen, setWay] = useState<'number' | 'grade'>('number');
   const [picking, setPicking] = useState<{ id: string; line: number | null } | null>(null);
-  const [ranges, setRanges] = useState(false);
 
   const lines = sheet?.lines ?? [];
   const scale = sheet?.scale ?? [];
+  // The school admin may have said which of the two it is.
+  const give = sheet?.give ?? 'either';
+  const way = give === 'grades' ? 'grade' : give === 'marks' ? 'number' : chosen;
   const savedOut = sheet?.maxMarks == null ? '' : String(sheet.maxMarks);
   const out = outText ?? savedOut;
   const entryOf = (s: MarksStudent): Entry => rows[s.id] ?? savedEntry(s, lines);
@@ -88,13 +89,6 @@ export function ExamMarksScreen({
             : { ...now, absent: false, parts: (now.parts ?? []).map((p, i) => (i === line ? box : p)) },
       };
     });
-  // The first time grade is chosen, what each grade is has to be said.
-  const choose = (next: 'number' | 'grade') => {
-    setWay(next);
-    if (next === 'grade' && scale.length === 0) {
-      setRanges(true);
-    }
-  };
   const students = sheet?.students ?? [];
   const editable = !!sheet && sheet.held && sheet.canWrite;
   const lock = useChangeLock(students.some(s => s.locked));
@@ -253,14 +247,14 @@ export function ExamMarksScreen({
                 style={[styles.outBox, (!outEditable || lines.length > 0) && styles.off]}
               />
             </View>
-            {editable && (
+            {editable && give === 'either' && (
               <Segments
                 items={[
                   { key: 'number', label: 'Number' },
                   { key: 'grade', label: 'Grade' },
                 ]}
                 value={way}
-                onChange={choose}
+                onChange={setWay}
               />
             )}
             {sheet.entry && (
@@ -297,6 +291,16 @@ export function ExamMarksScreen({
               icon="lock"
             />
           ) : null}
+          {!!sheet.skipped && (
+            <Note
+              text={`${sheet.skipped} of this class ${
+                sheet.skipped === 1 ? 'does' : 'do'
+              } not take ${sheet.subject.name}, so ${
+                sheet.skipped === 1 ? 'is' : 'are'
+              } not listed.`}
+              tone="sky"
+            />
+          )}
           <SearchBox
             value={search}
             onChange={setSearch}
@@ -409,33 +413,14 @@ export function ExamMarksScreen({
           {picked && pickedEntry && (
             <GradePicker
               title={pickedLine === null ? picked.name : `${picked.name} · ${lines[pickedLine].name}`}
-              names={gradeOnlyPicked ? GRADE_NAMES : GRADE_NAMES.filter(n => scale.some(g => g.name === n))}
-              scale={gradeOnlyPicked ? [] : scale}
+              scale={scale}
+              counted={!gradeOnlyPicked}
               value={(pickedLine === null ? pickedEntry.grade : pickedEntry.parts?.[pickedLine]?.grade) ?? null}
               onPick={grade => {
                 write(picked, pickedLine, { marks: '', grade });
                 setPicking(null);
               }}
-              onRanges={
-                gradeOnlyPicked
-                  ? undefined
-                  : () => {
-                      setPicking(null);
-                      setRanges(true);
-                    }
-              }
               onClose={() => setPicking(null)}
-            />
-          )}
-          {ranges && (
-            <GradeRanges
-              scale={scale}
-              onSaved={() => {
-                setRanges(false);
-                void query.refetch();
-                showToast('Grade ranges saved');
-              }}
-              onClose={() => setRanges(false)}
             />
           )}
         </>

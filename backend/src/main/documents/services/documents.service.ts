@@ -19,6 +19,7 @@ import { Guardian } from "../../students/models/Guardian";
 import { Student, type IStudent } from "../../students/models/Student";
 import { fullName, placesOf, placeTitle, type PlaceDto } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
+import { onPaper, takersOf } from "../../subjects/services/choices";
 import { Tenant } from "../../tenants/models/Tenant";
 import { gradeOf, MAX_CLASS_DOCUMENTS } from "../constants";
 import { ReportRemark } from "../models/ReportRemark";
@@ -248,15 +249,20 @@ export class DocumentsService {
    * those papers are out of), best first; children with the same percentage share a place and the next is skipped (1, 2, 2, 4). A child's class is the
    * one they are in now; an absent paper is 0 of its full marks in their total, as everywhere.
    */
-  static async standings(school: Types.ObjectId, examId: Types.ObjectId, classIds: string[], papers: { _id: Types.ObjectId; maxMarks: number | null }[]): Promise<Map<string, { position: number; of: number }>> {
+  static async standings(school: Types.ObjectId, examId: Types.ObjectId, classIds: string[], papers: { _id: Types.ObjectId; academicYearId: Types.ObjectId; subjectId: Types.ObjectId; maxMarks: number | null }[]): Promise<Map<string, { position: number; of: number }>> {
     const out = new Map<string, { position: number; of: number }>();
     if (classIds.length === 0) return out;
     const max = new Map(papers.map((p) => [p._id.toString(), p.maxMarks]));
+    const subjectOfPaper = new Map(papers.map((p) => [p._id.toString(), p.subjectId.toString()]));
     const enrolments = await Enrolment.find({ tenantId: school, status: "active", classId: { $in: classIds.map(asId) } }).select("studentId classId").lean();
     const classOf = new Map(enrolments.map((e) => [e.studentId.toString(), e.classId.toString()]));
     const marks = await ExamMark.find({ tenantId: school, examId, studentId: { $in: enrolments.map((e) => e.studentId) } }).lean();
+    // An absence in a subject the child does not take counts for nothing.
+    const takers = papers.length > 0 ? await takersOf(school, papers[0].academicYearId, enrolments.map((e) => e.studentId)) : null;
     const sums = new Map<string, { got: number; of: number }>();
     for (const m of marks) {
+      const subjectId = subjectOfPaper.get(m.paperId.toString());
+      if (takers && subjectId && !onPaper(takers, m.studentId.toString(), subjectId, m)) continue;
       const outOf = m.outOf ?? max.get(m.paperId.toString());
       if (!outOf || (!m.absent && m.marks === null)) continue;
       const t = sums.get(m.studentId.toString()) ?? { got: 0, of: 0 };
@@ -302,6 +308,7 @@ export class DocumentsService {
     const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
     const paperById = new Map(papers.map((p) => [p._id.toString(), p]));
+    const takers = await takersOf(school, year._id, ids);
 
     // Parents' names for the card, from the guardian links (a guardian's relation is on the link).
     const links = students.flatMap((s) => s.guardians.map((g) => g.guardianId));
@@ -326,7 +333,12 @@ export class DocumentsService {
       const someHidden = mine.length !== written.length;
       // Every subject the exam has a paper in for this child's class, even when no mark is in yet.
       const place = places.get(sid);
-      const classPapers = papers.filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id)));
+      // Only the subjects the child takes (and any they were given marks in).
+      const classPapers = papers.filter(
+        (p) =>
+          ((place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id))) &&
+          onPaper(takers, sid, p.subjectId.toString(), written.find((m) => m.paperId.equals(p._id)))
+      );
       const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean; given: string | null }>();
       for (const p of classPapers) {
         const key = p.subjectId.toString();
@@ -444,6 +456,7 @@ export class DocumentsService {
     const links = students.flatMap((s) => s.guardians.map((g) => g.guardianId));
     const guardians = await Guardian.find({ tenantId: school, _id: { $in: links } }).select("name").lean();
     const guardianName = new Map(guardians.map((g) => [g._id.toString(), g.name]));
+    const takers = await takersOf(school, year._id, ids);
     return students.map((s) => {
       const place = places.get(s._id.toString());
       const father = s.guardians.find((g) => g.relation === "Father");
@@ -465,7 +478,7 @@ export class DocumentsService {
           photo: photos.get(s._id.toString()) ?? null,
         },
         papers: papers
-          .filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false))
+          .filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false) && takers.takes(s._id.toString(), p.subjectId.toString()))
           .map((p) => ({
             date: dayOf(p.date),
             day: WEEKDAYS[p.date.getUTCDay()],

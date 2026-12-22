@@ -4,6 +4,8 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Notify } from "../../notifications/services/events";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Subject } from "../../subjects/models/Subject";
+import { takersOf } from "../../subjects/services/choices";
+import { Enrolment } from "../../students/models/Enrolment";
 import { clockToMinutes, overlaps } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
@@ -315,17 +317,40 @@ export class PaperService {
     );
   }
 
-  /** A class is never in two papers that overlap on one day: not among these rows, and not against any paper of the year (this exam's or another's). */
+  /**
+   * Whether papers of two subjects at one time would seat a child twice. Two subjects nobody takes together (Physics and Biology, chosen
+   * between or studied by different sections: `subjects/services/choices.ts`) may be written at once. A class with no child yet, and the same
+   * subject twice, always clash.
+   */
+  private static async seatsTwice(school: Types.ObjectId, yearId: Types.ObjectId, classIds: string[]) {
+    const seats = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds.map(asId) }, status: "active" }).select("studentId classId").lean();
+    const takers = await takersOf(school, yearId, seats.map((s) => s.studentId));
+    /** The first of `among` where a child takes both: the class, and whether a choice not made yet is why. Null: nobody sits twice. */
+    return (among: string[], a: string, b: string): { classId: string; undecided: boolean } | null => {
+      for (const classId of among) {
+        const children = seats.filter((s) => s.classId.toString() === classId).map((s) => s.studentId.toString());
+        const both = children.filter((id) => takers.takes(id, a) && takers.takes(id, b));
+        if (a !== b && children.length > 0 && both.length === 0) continue;
+        return { classId, undecided: both.some((id) => takers.undecided(id, a) && takers.undecided(id, b)) };
+      }
+      return null;
+    };
+  }
+
+  /** A child is never in two papers that overlap on one day: not among these rows, and not against any paper of the year (this exam's or another's). */
   private static async checkClashes(exam: IExam, classIds: string[], classNames: Map<string, { name: string; order: number }>, rows: Row[], ignore?: Types.ObjectId): Promise<void> {
+    const school = asId(String(exam.tenantId));
+    const twice = await PaperService.seatsTwice(school, exam.academicYearId, classIds);
+    const hint = (undecided: boolean) => (undecided ? ". Say who takes which in Student subjects first" : "");
     const span = (r: Row) => ({ start: r.start, end: r.start + r.duration });
+    const ordered = [...classIds].sort((x, y) => (classNames.get(x)?.order ?? 0) - (classNames.get(y)?.order ?? 0));
     for (let a = 0; a < rows.length; a++) {
       for (let b = a + 1; b < rows.length; b++) {
-        if (rows[a].date === rows[b].date && overlaps(span(rows[a]), span(rows[b]))) {
-          throw ApiError.conflict(`Two papers in this list overlap on ${shortDay(rows[a].date)}: change one of the times`, "PAPER_CLASH");
-        }
+        if (rows[a].date !== rows[b].date || !overlaps(span(rows[a]), span(rows[b]))) continue;
+        const clash = twice(ordered, rows[a].subjectId, rows[b].subjectId);
+        if (clash) throw ApiError.conflict(`Two papers in this list overlap on ${shortDay(rows[a].date)}: change one of the times${hint(clash.undecided)}`, "PAPER_CLASH");
       }
     }
-    const school = asId(String(exam.tenantId));
     const existing = await ExamPaper.find({
       ...LIVE,
       tenantId: school,
@@ -335,18 +360,19 @@ export class PaperService {
       classIds: { $in: classIds.map(asId) },
       ...(ignore ? { _id: { $ne: ignore } } : {}),
     }).lean();
-    const found = existing.find((e) => rows.some((r) => r.date === toDay(e.date) && overlaps(span(r), { start: e.start, end: e.start + e.duration })));
-    if (!found) return;
-    const [subject, exams] = await Promise.all([Subject.findOne({ tenantId: school, _id: found.subjectId }).select("name").lean(), Exam.findOne({ tenantId: school, _id: found.examId }).select("name").lean()]);
-    const wanted = new Set(classIds);
-    const className = found.classIds
-      .map((c) => c.toString())
-      .filter((c) => wanted.has(c))
-      .map((c) => classNames.get(c)!)
-      .sort((x, y) => x.order - y.order)[0]?.name;
-    throw ApiError.conflict(
-      `${className ?? "A class"} already has ${subject?.name ?? "a paper"} from ${clock12(found.start)} to ${clock12(found.start + found.duration)} on ${shortDay(toDay(found.date))} (${exams?.name ?? "another exam"})`,
-      "PAPER_CLASH"
-    );
+    for (const found of existing) {
+      const had = new Set(found.classIds.map((c) => c.toString()));
+      const shared = ordered.filter((c) => had.has(c));
+      for (const row of rows) {
+        if (row.date !== toDay(found.date) || !overlaps(span(row), { start: found.start, end: found.start + found.duration })) continue;
+        const clash = twice(shared, row.subjectId, found.subjectId.toString());
+        if (!clash) continue;
+        const [subject, other] = await Promise.all([Subject.findOne({ tenantId: school, _id: found.subjectId }).select("name").lean(), Exam.findOne({ tenantId: school, _id: found.examId }).select("name").lean()]);
+        throw ApiError.conflict(
+          `${classNames.get(clash.classId)?.name ?? "A class"} already has ${subject?.name ?? "a paper"} from ${clock12(found.start)} to ${clock12(found.start + found.duration)} on ${shortDay(toDay(found.date))} (${other?.name ?? "another exam"})${hint(clash.undecided)}`,
+          "PAPER_CLASH"
+        );
+      }
+    }
   }
 }

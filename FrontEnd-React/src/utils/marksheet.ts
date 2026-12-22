@@ -125,8 +125,9 @@ const percentOf = (got: number, outOf: number) => (outOf ? `${round((got / outOf
  */
 export function sampleSheet(t: MarksheetTemplateBody, blank = false) {
   const all = t.subjects.flatMap((s) => s.parts.map((p) => ({ label: [s.name, p.name].filter(Boolean).join(" "), boxes: p.cells })));
-  const numbered = all.filter((l) => l.boxes.some((b) => typeof b === "number"));
-  const graded = all.filter((l) => !numbered.includes(l));
+  // Lines of grades only follow the total (the server's rule, for a real child).
+  const graded = all.filter((l) => l.boxes.includes("grade") && !l.boxes.some((b) => typeof b === "number"));
+  const numbered = all.filter((l) => !graded.includes(l));
   const columns = t.columns.map((c, col) => {
     const maxes = numbered.map((l) => l.boxes[col]).filter((b): b is number => typeof b === "number");
     const marks = numbered.map((l, i) => {
@@ -145,8 +146,9 @@ export function sampleSheet(t: MarksheetTemplateBody, blank = false) {
   const row = (l: (typeof all)[number], line: number) => ({ label: l.label, cells: t.columns.map((_, col) => cell(l.boxes[col], line, col)) });
   // Each line added across its exams, for the grand total column.
   const rowOutOf = numbered.map((l) => sum(l.boxes.filter((b): b is number => typeof b === "number")));
-  const rowMax = sameOf(rowOutOf);
+  const rowMax = sameOf(rowOutOf.filter((n) => n > 0));
   const rowTotal = (line: number) => {
+    if (!rowOutOf[line]) return "";
     const got = blank ? "" : String(sum(columns.map((c) => c.marks[line])));
     return rowMax === null ? `${got}/${rowOutOf[line]}` : got;
   };
