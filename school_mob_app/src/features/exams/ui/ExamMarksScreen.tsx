@@ -30,6 +30,7 @@ import {
   savedEntry,
   sendOf,
   sheetProblem,
+  withAbsent,
   type Box,
   type Entry,
   type MarksStudent,
@@ -335,12 +336,7 @@ export function ExamMarksScreen({
                       onPress={() =>
                         setRows(r => ({
                           ...r,
-                          [s.id]: {
-                            marks: '',
-                            grade: null,
-                            absent: !e.absent,
-                            ...(lines.length > 0 ? { parts: lines.map(() => ({ marks: '', grade: null })) } : {}),
-                          },
+                          [s.id]: withAbsent(e, !e.absent),
                         }))
                       }
                       disabled={!open}

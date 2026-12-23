@@ -16,6 +16,7 @@ import { EmptyCard } from '@/shared/ui/states';
 import { useExams, useTests } from '../child/api';
 import { ChildPage, Loaded } from '../child/ChildPage';
 import type { ChildExam, ChildSummary, ExamPaper } from '../child/types';
+import { linesText } from './lines';
 
 type View_ = 'dates' | 'marks' | 'tests';
 
@@ -145,7 +146,9 @@ function Marks({ exams }: { exams: ChildExam[] }) {
               <ListRow
                 key={p.id}
                 title={p.subject.name}
-                sub={longDay(p.date)}
+                sub={[longDay(p.date), linesText(p.result!.parts)]
+                  .filter(Boolean)
+                  .join('\n')}
                 right={
                   <Pill
                     text={marksText(p.result!, p.maxMarks)}

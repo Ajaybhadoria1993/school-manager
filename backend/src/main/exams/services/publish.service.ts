@@ -147,11 +147,12 @@ export class PublishService {
   static async unpublish(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }): Promise<ReportStateDto> {
     const { exam, unit } = await PublishService.open(tenantId, caller, examId, input);
     // The class goes dark for the parents; the children it had sent are taken back with it, so publishing again starts from nobody sent.
-    await ExamRelease.updateMany({ tenantId: asId(tenantId), examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, withdrawnAt: null }, { $set: { withdrawnAt: new Date() } });
     await ExamPublish.updateOne(
       { tenantId: asId(tenantId), examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, ...PUBLISHED },
       { $set: { withdrawnAt: new Date() } }
     );
+    // After the class record: if this fails the class is already dark for every parent, never the other way round.
+    await ExamRelease.updateMany({ tenantId: asId(tenantId), examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, withdrawnAt: null }, { $set: { withdrawnAt: new Date() } });
     return PublishService.stateFor(tenantId, examId, unit);
   }
 }

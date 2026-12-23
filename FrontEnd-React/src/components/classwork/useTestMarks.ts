@@ -4,6 +4,10 @@ import { useSave } from "../classes/useSave";
 
 export const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 
+/** What is typed for a child is not what the school has. An absent child is only absent: what is typed in the greyed box does not count. */
+const differs = (m: { marks: string; absent: boolean }, s: { marks: number | null; absent: boolean }) =>
+  m.absent !== s.absent || (!m.absent && m.marks !== (s.marks === null ? "" : String(s.marks)));
+
 /** One class test with its children and their marks as being typed, and the one Save that sends them all (the marks window and the test's page). */
 export function useTestMarks(testId: string) {
   const res = useGetTestQuery(testId);
@@ -15,7 +19,7 @@ export function useTestMarks(testId: string) {
   // Something differs from what the school has: a Save button with nothing to save stays shut.
   const dirty = !!test?.students.some((s) => {
     const m = marks[s.id];
-    return !!m && (m.absent !== s.absent || m.marks !== (s.marks === null ? "" : String(s.marks)));
+    return !!m && (differs(m, s));
   });
 
   // 2026-12-18: marks go in once and may change twice. A child's mark already in is one the school has (a number or absent).
@@ -24,7 +28,7 @@ export function useTestMarks(testId: string) {
   /** Save would change a mark that is already in: it uses one of the changes. */
   const changing = !!test?.students.some((s) => {
     const m = marks[s.id];
-    return entered(s) && !!m && (m.absent !== s.absent || m.marks !== (s.marks === null ? "" : String(s.marks)));
+    return entered(s) && !!m && (differs(m, s));
   });
   /** The marks are final: a child's mark that is in cannot be typed over; one that is still empty can be filled. */
   const frozen = (id: string) => {

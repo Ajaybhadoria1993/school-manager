@@ -11,6 +11,12 @@ const fill = (draft: TemplateDraft, timetable: TimetableExam[], chosen = timetab
 const boxes = (d: TemplateDraft) => d.subjects.map((s) => [s.name, ...s.parts.map((p) => p.cells.join("|"))]);
 
 const HALF = exam("Half Yearly", [paper("Computer", 50), paper("GK", 25)]);
+const split = (subject: string, parts: { name: string; max: number | null }[], classId = "c5") => ({ classId, subject, maxMarks: parts.reduce((a, p) => a + (p.max ?? 0), 0) || null, parts });
+const PARTS = [
+  { name: "Written", max: 40 },
+  { name: "Oral", max: 10 },
+  { name: "Rhymes", max: null },
+];
 
 describe("filling a template from the exam timetable", () => {
   it("makes a column of each exam and a line of each subject, out of the paper's marks", () => {
@@ -152,5 +158,38 @@ describe("filling a template from the exam timetable", () => {
       expect(new Set(taken).size, seen).toBeGreaterThanOrEqual(new Set(columns.map((c) => (c.exam || c.label).toLowerCase())).size + draft.columns.length - columns.length);
       expect(fill(draft, timetable).draft, seen).toEqual(draft);
     }
+  });
+
+  it("makes the lines a subject's paper was split into (Written, Oral, a Rhymes grade) the lines of its subject, each with its own box", () => {
+    const { draft } = fill(empty(), [exam("Term I", [split("English", PARTS), paper("Maths", 50)])]);
+    expect(draft.subjects.find((s) => s.name === "English")?.parts).toEqual([
+      { name: "Written", cells: ["40"] },
+      { name: "Oral", cells: ["10"] },
+      { name: "Rhymes", cells: ["G"] },
+    ]);
+    // A subject no paper splits stays one line.
+    expect(draft.subjects.find((s) => s.name === "Maths")?.parts).toEqual([{ name: "", cells: ["50"] }]);
+    expect(templateOf({ ...draft, name: "x" }).errors).toEqual({});
+  });
+
+  it("has every line of every exam, a box only where that exam has the line, and a paper left whole on the first line", () => {
+    const { draft } = fill(empty(), [exam("Term I", [split("English", PARTS)]), exam("Annual", [paper("English", 100)])]);
+    expect(draft.subjects.find((s) => s.name === "English")?.parts).toEqual([
+      { name: "Written", cells: ["40", "100"] },
+      { name: "Oral", cells: ["10", ""] },
+      { name: "Rhymes", cells: ["G", ""] },
+    ]);
+  });
+
+  it("fills a line the school already has by its name, and leaves the lines it did not name empty", () => {
+    const start = { ...empty(), columns: [{ label: "Term I", counts: "100" }], subjects: [{ name: "English", parts: [{ name: "Written", cells: [""] }, { name: "Oral", cells: [""] }, { name: "Spelling", cells: [""] }] }] };
+    const { draft } = fill(start, [exam("Term I", [split("English", PARTS)])]);
+    expect(draft.subjects[0].parts.map((p) => [p.name, p.cells[0]])).toEqual([["Written", "40"], ["Oral", "10"], ["Spelling", ""]]);
+  });
+
+  it("puts the whole marks on the first line when none of the school's lines is named as the paper's", () => {
+    const start = { ...empty(), columns: [{ label: "Term I", counts: "100" }], subjects: [{ name: "English", parts: [{ name: "Theory", cells: [""] }, { name: "Practical", cells: [""] }] }] };
+    const { draft } = fill(start, [exam("Term I", [split("English", PARTS)])]);
+    expect(draft.subjects[0].parts.map((p) => p.cells[0])).toEqual(["50", ""]);
   });
 });

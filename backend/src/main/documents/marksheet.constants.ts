@@ -65,3 +65,24 @@ export const DEFAULT_TEMPLATE = {
   percentageRow: null as string | null,
   summaryPairs: true,
 };
+
+/**
+ * The default format built from the school's own exams (2026-12-22, the owner: "default template exam marksheet ke hisab se hi bane"): a school that has saved no
+ * template is drawn on the default's look, summary and letterhead, but its **columns are the year's exams that have papers for the class** and its **lines are the
+ * subjects of those papers**, in the school's own words, every box what the paper is out of (a subject with no paper in an exam has no box there). A subject is one
+ * line, or (2026-12-23, the owner: "written, oral, rhymes ... sab dynamic") the lines its papers were split into in the exam timetable, in the order they come.
+ * Each exam counts 100% towards the total, as "Fill from exam timetable" does. So no spelling of an exam or a subject can miss its column or line.
+ */
+export function defaultTemplateFor(
+  columns: readonly { label: string; exam: string | null }[],
+  subjects: readonly { name: string; lines: readonly { name: string; boxes: readonly (Box | null)[] }[] }[]
+): typeof DEFAULT_TEMPLATE {
+  return {
+    ...DEFAULT_TEMPLATE,
+    columns: columns.slice(0, MARKSHEET_LIMITS.columns).map((c) => ({ label: c.label, counts: 100, exam: c.exam })),
+    subjects: subjects.slice(0, MARKSHEET_LIMITS.subjects).map((s) => ({
+      name: s.name,
+      parts: s.lines.slice(0, MARKSHEET_LIMITS.parts).map((l) => ({ name: l.name, cells: l.boxes.slice(0, MARKSHEET_LIMITS.columns) as Box[] })),
+    })),
+  } as unknown as typeof DEFAULT_TEMPLATE;
+}

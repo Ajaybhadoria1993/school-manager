@@ -3,7 +3,7 @@ import { MAX_CHAPTER_FILES, MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE } from "../../students/constants";
-import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPERS_AT_ONCE, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
+import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPER_PARTS, MAX_PAPERS_AT_ONCE, MAX_PART_NAME, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
 
 /** The request shapes of Test & Exam. The rules that need the school's records (inside the year, clashes) are the service's, in the same words. */
 
@@ -106,12 +106,36 @@ const MARKS = "The marks are 1 to 1000";
 const maxMarks = z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable().optional();
 const topic = optionalText(MAX_TOPIC, `The topic is up to ${MAX_TOPIC} letters`);
 
+/**
+ * The lines of a paper (2026-12-23): two or more, each with a name of the school's own and the marks it is out of, or null for a line that takes a grade only.
+ * None (an empty list) is one box. Sent on a change, an empty list takes the lines off; left out, they stay.
+ */
+const NAME_PART = "Name every line";
+const partsOfPaper = z
+  .array(
+    z.object({
+      name: z.string({ required_error: NAME_PART, invalid_type_error: NAME_PART }).trim().min(1, NAME_PART).max(MAX_PART_NAME, `A line's name is up to ${MAX_PART_NAME} letters`),
+      max: z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable(),
+    })
+  )
+  .max(MAX_PAPER_PARTS, `A paper has up to ${MAX_PAPER_PARTS} lines`)
+  .superRefine((lines, ctx) => {
+    if (lines.length === 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Give a paper two lines or more, or none" });
+    const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+    const twice = lines.findIndex((l, i) => lines.findIndex((x) => key(x.name) === key(l.name)) !== i);
+    if (twice >= 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [twice, "name"], message: `${lines[twice].name} is in this paper twice` });
+    const total = lines.reduce((sum, l) => sum + (l.max ?? 0), 0);
+    if (total > 1000) ctx.addIssue({ code: z.ZodIssueCode.custom, message: MARKS });
+  })
+  .optional();
+
 const paperRow = z.object({
   subjectId,
   date: day("Choose the day"),
   startTime: clock("Enter the start time"),
   durationMinutes: duration,
   maxMarks,
+  parts: partsOfPaper,
   topic,
 });
 
@@ -129,6 +153,7 @@ export const updatePaperSchema = z.object({
   startTime: clock("Enter the start time").optional(),
   durationMinutes: duration.optional(),
   maxMarks,
+  parts: partsOfPaper,
   topic,
 });
 export type UpdatePaperInput = z.infer<typeof updatePaperSchema>;

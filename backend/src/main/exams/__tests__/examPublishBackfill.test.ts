@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { Exam } from "../models/Exam";
 import { ExamPublish } from "../models/ExamPublish";
 import { backfillPublishedExams } from "../services/backfillPublish";
 
@@ -58,6 +59,16 @@ describe("the one-off backfill of exams marked before the publishing rule", () =
     const { s, parentSees } = await markedBeforeTheRule();
     await backfillPublishedExams();
     expect((await parentSees(s.tokens.anil, s.mira.id)).published).toBe(false);
+    expect(await ExamPublish.countDocuments({ tenantId: s.tenantId })).toBe(1);
+  });
+
+  it("is not run on a school that already sends results child by child: a class with marks and no record stays hidden (2026-12-22)", async () => {
+    const { s, exam, parentSees } = await markedBeforeTheRule();
+    // Class 1 was published by the new rule; Class 5 - A has marks and no record, as if it was never published.
+    const row = await Exam.findOne({ _id: exam.id, tenantId: s.tenantId }).lean();
+    await ExamPublish.create({ tenantId: s.tenantId, academicYearId: row!.academicYearId, examId: row!._id, classId: s.class1.id, sectionId: null, publishedAt: new Date(), publishedBy: { userId: s.tenantId, name: "Meena", role: "teacher" }, byChild: true });
+    expect((await backfillPublishedExams()).created).toBe(0);
+    expect((await parentSees(s.tokens.ravi, s.asha.id)).published).toBe(false);
     expect(await ExamPublish.countDocuments({ tenantId: s.tenantId })).toBe(1);
   });
 

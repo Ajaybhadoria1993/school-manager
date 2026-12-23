@@ -146,5 +146,5 @@ export interface TimetableExam {
   name: string;
   /** A half-yearly, annual, quarterly or pre-board exam: on a report card unless the school unticks it. */
   full: boolean;
-  papers: { classId: string; subject: string; maxMarks: number | null }[];
+  papers: { classId: string; subject: string; maxMarks: number | null; /** The lines the paper is split into (none: one box). */ parts?: { name: string; max: number | null }[] }[];
 }

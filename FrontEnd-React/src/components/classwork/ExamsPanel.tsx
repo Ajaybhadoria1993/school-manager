@@ -8,7 +8,7 @@ import { Button as HeroButton } from "@heroui/react";
 import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useGetClassExamsQuery, useGetMarksSheetQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
-import { NO_LINES, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf } from "../../utils/examMarks";
+import { NO_LINES, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, withAbsent } from "../../utils/examMarks";
 import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
 import type { ClassPaper } from "../../types";
 import { LineBox } from "../exams/LineBox";
@@ -175,7 +175,7 @@ function MarksDialog({
                         aria-label={`${s.name} was absent`}
                         disabled={!editable || !open}
                         checked={m.absent}
-                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: savedEntry({ marks: null, absent: e.target.checked }, lines) }))}
+                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: withAbsent(all[s.id] ?? savedEntry(s, lines), e.target.checked) }))}
                         className="size-4 accent-primary"
                       />
                       Absent

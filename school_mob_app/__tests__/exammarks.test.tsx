@@ -12,6 +12,7 @@ import {
   isHalfMark,
   nothingChanged,
   sheetProblem,
+  withAbsent,
   type MarksSheet,
 } from '@/features/exams/model';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
@@ -219,6 +220,21 @@ describe('the rules', () => {
     });
   });
 
+  it('Absent ticked and unticked keeps every box as typed, and an absent child is sent as absent only', () => {
+    const typed = {
+      marks: '',
+      absent: false,
+      parts: [
+        { marks: '26', grade: null },
+        { marks: '8', grade: null },
+      ],
+    };
+    const gone = withAbsent(typed, true);
+    expect(gone.absent).toBe(true);
+    expect(gone.parts).toEqual(typed.parts);
+    expect(withAbsent(gone, false)).toEqual(typed);
+  });
+
   it('knows when nothing typed differs from the saved sheet', () => {
     const kids = sheetOf().students.map(s => ({
       ...s,
@@ -309,15 +325,20 @@ describe('entering the marks', () => {
     expect((put()?.body as { maxMarks: number }).maxMarks).toBe(20);
   });
 
-  it('an absent child has no marks: Absent clears what was typed', async () => {
+  it('an absent child is saved as absent only; unticking Absent brings back what was typed (2026-12-23)', async () => {
     await show();
     await type('Marks of Asha Verma', '30');
     await press('Asha Verma was absent');
     expect(box('Marks of Asha Verma').props.value).toBe('');
+    await press('Asha Verma was absent');
+    expect(box('Marks of Asha Verma').props.value).toBe('30');
+    await press('Asha Verma was absent');
     await press('Save marks');
-    expect(
-      (put()?.body as { marks: { absent: boolean }[] }).marks[0].absent,
-    ).toBe(true);
+    const sent = (
+      put()?.body as { marks: { absent: boolean; marks: number | null }[] }
+    ).marks[0];
+    expect(sent.absent).toBe(true);
+    expect(sent.marks).toBeNull();
   });
 });
 

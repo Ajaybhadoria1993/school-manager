@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useAddPapersMutation, useSetPaperActiveMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
@@ -12,6 +12,7 @@ import { shortDay, addDays, DAY_PASSED, dayPassed } from "../../utils/calendar";
 import { todayInIndia } from "../../utils/students";
 import { classDayDefaults, classesOfExam, clock12, comeBy, commonTime, examDates, examDays, minutesOf, sheetDate, sheetDay, sheetNotes, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
+import { MAX_PAPER_PARTS, MAX_PART_NAME, draftPartsOf, partsBody, partsProblem, partsText, totalOfDraft, type DraftPart } from "../../utils/paperParts";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -34,6 +35,8 @@ interface Draft {
   startTime: string;
   endTime: string;
   marks: string;
+  /** The lines the paper is split into (Written, Oral, Rhymes ...): none is one box, the marks above. */
+  parts: DraftPart[];
   topic: string;
 }
 
@@ -121,6 +124,22 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   const today = todayInIndia();
 
   const setDraft = (key: string, next: Partial<Draft>) => setRows((now) => now.map((r) => (r.key === key ? { ...r, draft: { ...r.draft, ...next } } : r)));
+  /** One line of a paper changed, added (`at` past the end) or taken away (`next` null). */
+  const setPart = (key: string, at: number, next: Partial<DraftPart> | null) =>
+    setRows((now) =>
+      now.map((r) => {
+        if (r.key !== key) return r;
+        const parts = r.draft.parts.slice();
+        if (next === null) parts.splice(at, 1);
+        else if (at >= parts.length) parts.push({ name: "", marks: "", grade: false, ...next });
+        else parts[at] = { ...parts[at], ...next };
+        return { ...r, draft: { ...r.draft, parts } };
+      })
+    );
+  /** The marks box turns into two lines to name (a paper split in two): what was in the box becomes the first line's marks. */
+  const splitInLines = (key: string) =>
+    setRows((now) => now.map((r) => (r.key === key ? { ...r, draft: { ...r.draft, parts: [{ name: "", marks: r.draft.marks, grade: false }, { name: "", marks: "", grade: false }] } } : r)));
+  const takeLinesOff = (key: string) => setRows((now) => now.map((r) => (r.key === key ? { ...r, draft: { ...r.draft, parts: [], marks: totalOfDraft(r.draft.parts)?.toString() ?? "" } } : r)));
 
   async function addSubject(key: string, text: string) {
     const wanted = text.trim().replace(/\s+/g, " ");
@@ -144,7 +163,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   function openNew(date: string, times?: { startTime: string; endTime: string }, later = false) {
     setOpened(true);
     setFailed(null);
-    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft: { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", topic: "" } }]);
+    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft: { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", parts: [], topic: "" } }]);
   }
   function openPaper(p: ExamPaper) {
     setOpened(true);
@@ -152,7 +171,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     setRows((now) =>
       now.some((r) => r.paperId === p.id)
         ? now
-        : [...now, { key: p.id, at: p.date, paperId: p.id, draft: { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), topic: p.topic ?? "" } }]
+        : [...now, { key: p.id, at: p.date, paperId: p.id, draft: { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), parts: draftPartsOf(p.parts), topic: p.topic ?? "" } }]
     );
   }
   const discard = (key: string) => setRows((now) => now.filter((r) => r.key !== key));
@@ -216,7 +235,8 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
             : minutes < 5 || minutes > 600
               ? "The time is 5 minutes to 10 hours"
               : undefined,
-      marks: d.marks.trim() !== "" && (!Number.isInteger(Number(d.marks)) || Number(d.marks) < 1 || Number(d.marks) > 1000) ? "The marks are 1 to 1000" : undefined,
+      marks: d.parts.length === 0 && d.marks.trim() !== "" && (!Number.isInteger(Number(d.marks)) || Number(d.marks) < 1 || Number(d.marks) > 1000) ? "The marks are 1 to 1000" : undefined,
+      lines: partsProblem(d.parts),
     };
   };
   const bodyOf = (d: Draft) => ({
@@ -224,7 +244,9 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     date: d.date,
     startTime: d.startTime,
     durationMinutes: minutesOfDraft(d),
-    maxMarks: d.marks.trim() === "" ? null : Number(d.marks),
+    // A paper in lines is out of what they add up to (the server says the same); none sent takes the lines off.
+    maxMarks: d.parts.length > 0 ? totalOfDraft(d.parts) : d.marks.trim() === "" ? null : Number(d.marks),
+    parts: partsBody(d.parts),
     topic: d.topic.trim() || null,
   });
 
@@ -311,8 +333,12 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     const shown = (key: keyof typeof problems) => (tried ? problems[key] : undefined);
     // The row keeps the look of a saved one: the day and date as text (the date changes behind its small calendar icon), the subject in a dropdown, the marks
     // and topic in their boxes. The time is not changed here (2026-12-09, the user: "time change ki zarurat nahi"): a new paper takes the class's time.
+    const lined = draft.parts.length > 0;
+    const total = totalOfDraft(draft.parts);
+    const tiny = "inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-semibold text-foreground-muted transition-colors hover:bg-primary-soft/40 hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
     return (
-      <tr key={row.key} ref={reveal} className="bg-primary-soft/30">
+      <Fragment key={row.key}>
+      <tr ref={reveal} className="bg-primary-soft/30">
         <td>{number}</td>
         <td className="whitespace-nowrap">{draft.date ? sheetDay(draft.date) : "–"}</td>
         <td>
@@ -345,8 +371,18 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
           </td>
         )}
         <td className="w-24">
-          <Input inputMode="numeric" aria-label="Marks" maxLength={4} placeholder="Out of" value={draft.marks} aria-invalid={shown("marks") ? true : undefined} onChange={(e) => setDraft(row.key, { marks: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
-          {shown("marks") && <p className="mt-1 text-xs font-medium text-danger">{shown("marks")}</p>}
+          {lined ? (
+            <span aria-label="Marks" className="block font-semibold">{total ?? "–"}</span>
+          ) : (
+            <>
+              <Input inputMode="numeric" aria-label="Marks" maxLength={4} placeholder="Out of" value={draft.marks} aria-invalid={shown("marks") ? true : undefined} onChange={(e) => setDraft(row.key, { marks: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+              {shown("marks") && <p className="mt-1 text-xs font-medium text-danger">{shown("marks")}</p>}
+              <button type="button" className={cn(tiny, "mt-1")} title="Split this paper into lines of your own: Written, Oral, Rhymes ..." onClick={() => splitInLines(row.key)}>
+                <Plus className="size-3.5" aria-hidden />
+                Lines
+              </button>
+            </>
+          )}
         </td>
         {/* The topic is written in the box it is read in; the box grows with the words, which wrap (the server keeps up to 200 letters). */}
         <td className="min-w-64">
@@ -360,6 +396,42 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
           </span>
         </td>
       </tr>
+      {lined && (
+        <tr className="bg-primary-soft/30">
+          <td colSpan={showTime ? 8 : 7}>
+            <div role="group" aria-label="Lines of this paper" className="space-y-2 py-1">
+              <p className="text-xs text-foreground-muted">The lines of this paper: name each one yourself (Written, Oral, Rhymes ...) and say what it is out of. Tick Grade for a line that gets a grade, not marks.</p>
+              {draft.parts.map((part, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2">
+                  <Input aria-label={`Line ${i + 1} name`} className="w-44" maxLength={MAX_PART_NAME} placeholder="Written" value={part.name} onChange={(e) => setPart(row.key, i, { name: e.target.value })} />
+                  <Input aria-label={`Line ${i + 1} marks`} className="w-24" inputMode="numeric" maxLength={4} placeholder={part.grade ? "Grade" : "Out of"} disabled={part.grade} value={part.grade ? "" : part.marks} onChange={(e) => setPart(row.key, i, { marks: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+                  <label className="flex items-center gap-1.5 text-sm">
+                    <input type="checkbox" className="size-4 accent-primary" aria-label={`Line ${i + 1} takes a grade only`} checked={part.grade} onChange={(e) => setPart(row.key, i, { grade: e.target.checked })} />
+                    Grade only
+                  </label>
+                  <button type="button" aria-label={`Remove line ${i + 1}`} title="Remove this line" className={cn(roundButton, "bg-surface-muted text-foreground-muted hover:bg-border/60 hover:text-foreground")} onClick={() => setPart(row.key, i, null)}>
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                {draft.parts.length < MAX_PAPER_PARTS && (
+                  <button type="button" className={tiny} onClick={() => setPart(row.key, draft.parts.length, {})}>
+                    <Plus className="size-3.5" aria-hidden />
+                    Add line
+                  </button>
+                )}
+                <button type="button" className={tiny} onClick={() => takeLinesOff(row.key)}>
+                  One box, no lines
+                </button>
+                <span className="text-sm font-semibold">Out of {total ?? "–"}</span>
+              </div>
+              {shown("lines") && <p className="text-xs font-medium text-danger">{shown("lines")}</p>}
+            </div>
+          </td>
+        </tr>
+      )}
+      </Fragment>
     );
   };
 
@@ -461,7 +533,10 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
                         {!time && p.reportTime && <span className="block text-xs font-semibold text-primary-deep">{comeBy(p.reportTime)}</span>}
                       </td>
                     )}
-                    <td>{p.maxMarks ?? <span className="text-foreground-muted">–</span>}</td>
+                    <td>
+                      {p.maxMarks ?? <span className="text-foreground-muted">–</span>}
+                      {(p.parts?.length ?? 0) > 0 && <span className="block text-xs font-normal text-foreground-muted">{partsText(p.parts)}</span>}
+                    </td>
                     {/* The topic is behind its button, so a long one never makes the row tall. */}
                     <td className="min-w-32">
                       {p.topic || p.chapters?.some((c) => c.classId === klass.id) ? (

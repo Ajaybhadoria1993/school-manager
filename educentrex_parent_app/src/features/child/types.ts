@@ -153,6 +153,8 @@ export interface ExamPaper {
     percent: number | null;
     /** The grade the teacher gave instead of marks: shown in place of the number. */
     grade?: string;
+    /** The lines the paper was split into, as the teacher gave them (2026-12-23); left out for a paper with one box. */
+    parts?: { name: string; max: number | null; marks: number | null; grade: string | null }[];
   } | null;
 }
 export interface ChildExam {

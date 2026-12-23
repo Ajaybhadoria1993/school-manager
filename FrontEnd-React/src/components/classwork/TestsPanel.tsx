@@ -184,7 +184,7 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held =
                         className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
                       />
                       <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly || frozen(s.id)} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
+                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly || frozen(s.id)} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, absent: e.target.checked } }))} className="size-4 accent-primary" />
                         Absent
                       </label>
                     </span>

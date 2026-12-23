@@ -20,6 +20,7 @@ import { clock12, shortDay } from "./text";
 import { LIVE, inactiveExamIds } from "./live";
 import { DAY_PASSED, dayPassed, daysOffBetween } from "./holidays";
 import { testsOnPaperDays, type TestOnDay } from "./testsOnDay";
+import { samePartsOf, totalOfParts, type PaperPart } from "./paperParts";
 
 type Detail = { path: string; message: string };
 const invalid = (details: Detail[]) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
@@ -59,7 +60,9 @@ export class PaperService {
         date: fromDay(rows[i].date),
         start: rows[i].start,
         duration: rows[i].duration,
-        maxMarks: p.maxMarks ?? null,
+        // A paper in lines is out of what they add up to.
+        maxMarks: p.parts && p.parts.length > 0 ? totalOfParts(p.parts) : (p.maxMarks ?? null),
+        parts: p.parts ?? [],
         topic: p.topic ?? null,
       }))
     );
@@ -87,7 +90,14 @@ export class PaperService {
       start: input.startTime ? clockToMinutes(input.startTime)! : current.start,
       duration: input.durationMinutes ?? current.duration,
     };
-    await PaperService.marksStillFit(tenantId, current, { classIds, subjectId: row.subjectId, date: row.date, maxMarks: input.maxMarks });
+    // A paper in lines is out of what they add up to: sent lines set it; a different number sent for a paper that has lines is refused.
+    const lines = input.parts;
+    const lined = (lines ?? current.parts ?? []).length > 0;
+    const maxMarks = lines && lines.length > 0 ? totalOfParts(lines) : input.maxMarks;
+    if (lines === undefined && lined && input.maxMarks !== undefined && input.maxMarks !== (current.maxMarks ?? null)) {
+      throw invalid([{ path: "maxMarks", message: "This paper is out of what its lines add up to: change the lines" }]);
+    }
+    await PaperService.marksStillFit(tenantId, current, { classIds, subjectId: row.subjectId, date: row.date, maxMarks, parts: lines });
     const classNames = await PaperService.checkClassesAndSubjects(tenantId, exam, classIds, [row.subjectId], (_i, f) => f);
     PaperService.checkRows(exam, [row], (_i, f) => f);
     // A paper that stays on its day may stay there though the day has passed or was declared off since: only a move to a day, and a class
@@ -103,7 +113,8 @@ export class PaperService {
     await PaperService.checkSubjectsOnce(exam, classIds, classNames, [row], current._id);
 
     const set: Record<string, unknown> = { classIds: classIds.map(asId), subjectId: asId(row.subjectId), date: fromDay(row.date), start: row.start, duration: row.duration };
-    if (input.maxMarks !== undefined) set.maxMarks = input.maxMarks;
+    if (maxMarks !== undefined) set.maxMarks = maxMarks;
+    if (lines !== undefined) set.parts = lines;
     if (input.topic !== undefined) set.topic = input.topic;
     const updated = await ExamPaper.findOneAndUpdate({ _id: current._id, tenantId: asId(tenantId), examId: exam._id }, { $set: set }, { new: true }).lean();
     if (!updated) throw PAPER_NOT_FOUND();
@@ -121,6 +132,7 @@ export class PaperService {
       current.duration !== updated.duration ||
       !same(current.topic, updated.topic) ||
       !same(current.maxMarks, updated.maxMarks) ||
+      !samePartsOf(current.parts, updated.parts) ||
       wasClasses.slice().sort().join() !== classIds.slice().sort().join();
     if (differs) {
       const taken = wasClasses.filter((c) => !classIds.includes(c));
@@ -141,11 +153,13 @@ export class PaperService {
   }
 
   /** Marks entered for a paper hold it steady: its subject and the classes that have marks stay, it is not moved to a day that has not come, and it stays out of enough marks. */
-  private static async marksStillFit(tenantId: string, current: IExamPaper, next: { classIds: string[]; subjectId: string; date: string; maxMarks: number | null | undefined }): Promise<void> {
+  private static async marksStillFit(tenantId: string, current: IExamPaper, next: { classIds: string[]; subjectId: string; date: string; maxMarks: number | null | undefined; parts?: PaperPart[] }): Promise<void> {
     const entered = await ExamMark.find({ tenantId: asId(tenantId), paperId: current._id }).select("classId marks outOf").lean();
     if (entered.length === 0) return;
     const held = (what: string) => ApiError.conflict(`Marks are entered for this paper: ${what}`, "PAPER_HAS_MARKS");
     if (next.subjectId !== current.subjectId.toString()) throw held("its subject cannot change");
+    // The lines marks were entered on stay (2026-12-23): changing them would move marks already given.
+    if (next.parts !== undefined && !samePartsOf(current.parts, next.parts)) throw held("its lines cannot change");
     const kept = new Set(next.classIds);
     if (entered.some((m) => !kept.has(m.classId.toString()))) throw held("a class that has marks cannot be taken off it");
     if (next.date !== toDay(current.date) && next.date > todayInIndia()) throw held("it cannot be moved to a day that has not come");

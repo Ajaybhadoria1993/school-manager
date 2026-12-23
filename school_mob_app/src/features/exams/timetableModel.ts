@@ -13,6 +13,8 @@ export interface ExamPaper {
   holiday?: string | null;
   topic?: string | null;
   maxMarks?: number | null;
+  /** The lines the admin split the paper into (Written / Oral / Rhymes); `max` null takes a grade only. An older server leaves it out. */
+  parts?: { name: string; max: number | null }[];
   /** The chapters accepted for each class (written by the subject teacher, docs/exams.md > Chapters of a paper). */
   chapters?: { classId: string; text: string; files?: ChapterFile[] }[];
 }
@@ -56,6 +58,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       p.endTime,
       p.subject.name,
       p.maxMarks ?? '',
+      JSON.stringify(p.parts ?? []),
       p.topic ?? '',
       p.holiday ?? '',
     ].join('|');
@@ -104,6 +107,9 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       photos,
       more: dot(
         p.maxMarks ? `${p.maxMarks} marks` : '',
+        (p.parts ?? [])
+          .map(x => (x.max === null ? `${x.name} (grade)` : `${x.name} ${x.max}`))
+          .join(', '),
         p.holiday ? `holiday: ${p.holiday}` : '',
       ),
       chapters:

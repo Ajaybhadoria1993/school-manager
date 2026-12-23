@@ -20,6 +20,8 @@ export interface IExamRelease {
   /** What the child owed (fees due by that day) when the school sent it. */
   withDues: number;
   withdrawnAt: Date | null;
+  /** When the parents were told. Set once, so sending again after a take back rings nobody a second time. */
+  notifiedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +39,7 @@ const examReleaseSchema = new Schema<IExamRelease>(
     releasedBy: { type: person, required: true },
     withDues: { type: Number, default: 0, min: 0 },
     withdrawnAt: { type: Date, default: null },
+    notifiedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

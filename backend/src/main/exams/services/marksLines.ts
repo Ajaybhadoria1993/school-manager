@@ -12,6 +12,7 @@ export interface MarkLine {
 export async function templateForClass(tenantId: string, classId: string): Promise<IMarksheetTemplate | null> {
   const school = asId(tenantId);
   const own = await MarksheetTemplate.findOne({ tenantId: school, classIds: asId(classId) }).lean();
+  // A school with no saved template is drawn on the default with one line per subject, so it enters one box per subject: none here.
   return (own ?? (await MarksheetTemplate.findOne({ tenantId: school, classIds: { $size: 0 } }).sort({ nameKey: 1 }).lean())) as IMarksheetTemplate | null;
 }
 

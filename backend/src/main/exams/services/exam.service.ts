@@ -20,6 +20,7 @@ import { eachDay } from "../../attendance/services/schoolDays";
 import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "./holidays";
 import { sortExams } from "./status";
 import { dayWithYear, shortDay } from "./text";
+import { logger } from "../../../utils/logger";
 
 type Detail = { path: string; message: string };
 const invalid = (details: Detail[]) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
@@ -219,7 +220,8 @@ export class ExamService {
         (updated.reportBefore ?? null) !== (current.reportBefore ?? null);
       if (differs) Notify.examChanged(tenantId, actorId, factsOf(dto));
       // The marksheet templates take an exam's marks by its name: they follow it.
-      if (updated.name !== current.name) await renameExamOnTemplates(tenantId, current.name, updated.name);
+      // Best effort: the rename is already saved, so a failure here must not answer "error" (a retry would see no change and never mend the templates).
+      if (updated.name !== current.name) await renameExamOnTemplates(tenantId, current.name, updated.name).catch((e) => logger.error("rename_exam_on_templates_failed", e, { tenantId, from: current.name, to: updated.name }));
       return dto;
     } catch (err) {
       if (isDuplicateKey(err)) throw EXISTS(input.name ?? current.name);

@@ -178,6 +178,21 @@ describe("a teacher's Result page", () => {
     expect(await screen.findByText(/Class average 80%/)).toBeInTheDocument();
   });
 
+  it("ticking Absent and unticking it again brings back what was typed, and it is saved (2026-12-23)", async () => {
+    const { calls, user } = openPage();
+    await table();
+    await user.type(box("Kabir Rao"), "45");
+    await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    expect(box("Kabir Rao")).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    expect(box("Kabir Rao")).toBeEnabled();
+    expect(box("Kabir Rao")).toHaveValue("45");
+    await user.click(save());
+    await yesSave(user);
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect((calls.find((c) => c.method === "PUT")!.body as { marks: unknown[] }).marks).toContainEqual({ studentId: "k", marks: 45, absent: false });
+  });
+
   it("holds the marks to the out-of before asking the server", async () => {
     const { calls, user } = openPage();
     await table();

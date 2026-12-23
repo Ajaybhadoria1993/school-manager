@@ -3574,6 +3574,24 @@
         "max": 1000,
         "default": null
       },
+      "parts": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "max": {
+            "type": "Number",
+            "min": 1,
+            "max": 1000,
+            "default": null
+          },
+          "name": {
+            "type": "String",
+            "required": true,
+            "maxlength": 20,
+            "trim": true
+          }
+        }
+      },
       "start": {
         "type": "Number",
         "required": true,
@@ -3744,6 +3762,10 @@
         "type": "ObjectId",
         "required": true,
         "ref": "Exam"
+      },
+      "notifiedAt": {
+        "type": "Date",
+        "default": null
       },
       "releasedAt": {
         "type": "Date",

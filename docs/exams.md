@@ -701,14 +701,24 @@ app; carrying choices over at year rollover; the class teacher setting them from
 
 ## Default marksheet template, and Send to parent app (2026-12-22)
 
-* **No saved template is no error any more.** A class marksheet with no template of the school uses the built-in **default** ("Term wise", `DEFAULT_TEMPLATE` in
-  `documents/marksheet.constants.ts`, the same as the web's `MARKSHEET_DEFAULT`; a drift test keeps them equal). A subject whose name is not in the default shows in
-  `missing` (use "Math", or save the school's own template). Marks entry stays one box per subject until the school saves a template (its Written / Oral lines come from the template).
+* **A school with no saved template at all is not an error (2026-12-22, owner: "default template exam marksheet ke hisab se hi bane").** Its class marksheet keeps the default's look and
+  summary ("Term wise", `DEFAULT_TEMPLATE`, the same as the web's `MARKSHEET_DEFAULT`; a drift test keeps them equal), but its **columns are the year's exams that have papers for the class**
+  (by the day they begin, each counting 100%) and its **lines are the subjects of those papers, in the school's own words**, one line each, every box what the paper is out of and no box
+  where a subject has no paper in that exam (`templateFromExams` in `marksheets.service.ts`, `defaultTemplateFor`). So no spelling of an exam or a subject can miss a column or line, and `missing`
+  stays empty. A subject is one line, **or the lines its papers were split into in the exam timetable** (next point); the default's fixed terms, Written / Oral parts and grade-only lines are only the web page's starting sample, shown on Settings > Marksheet template until the timetable has a paper (then that page shows the timetable-built template, nothing saved by itself). A school that has saved templates, but none for a class, gets `409 NO_TEMPLATE` for that class (never the default).
+* **A paper can be split into lines of the school's own (2026-12-23, owner: "written, oral, rhymes ... kuch bhi, sab dynamic").** In the exam timetable (Exam timetable page, a paper's row,
+  *Lines*) the admin names two to six lines per paper and says what each is out of, or ticks *Grade only* (`ExamPaper.parts: [{ name, max|null }]`, names up to 20 letters, unique, no fixed list). The paper is
+  then out of what the lines add up to (`maxMarks` is written by the server; a different `maxMarks` sent with no lines for a paper that has lines is refused). **Marks entry** takes the paper's lines first
+  (`sheetLines`: lines marks were already given on, else the paper's lines, else the saved template's), so the teacher sees Written / Oral / Rhymes boxes. **The default marksheet** has those lines
+  (`templateFromExams`): the union of line names over the exams in the order they come, a box only where that exam has the line (a grade line is a `grade` box), an exam that leaves the paper whole puts it
+  on the first line. **Fill from exam timetable** and the Settings sample do the same (`marksheetFill.ts`; `GET /documents/marksheet` carries each paper's `parts`). Once marks are entered a paper's lines cannot
+  change (`409 PAPER_HAS_MARKS`); taking them off or changing them before that is free. A school's own saved template still wins over all of this for its classes.
 * **Parents do not see a child's result until the school sends it** (the owner: "bydefault jab tak school publish nahi chahta parent nahi dekh sakta"). Publish (class teacher or
   school) marks the class `ExamPublish.byChild = true` and rings nobody. **Send to parent app** (school admin and principal only; web Result > open a class > *Send to parent app*)
   lists every child with what is **due now** on their fees (`fees/services/standing.ts`, overdue plus due today). The school ticks the children and sends: `POST /exams/:id/release`
   `{ classId, sectionId, studentIds, allowDues }`. A child owing fees is refused `409 FEES_DUE` unless `allowDues: true` (the school's own decision, saved as `withDues`).
-  Each newly sent child's parents get the "results are out" bell; later mark changes ring only released children (`onlyChildren`). `POST /exams/:id/release/withdraw` takes a child back,
+  Each child's parents get the "results are out" bell **once** (`ExamRelease.notifiedAt`): sending again after a take back rings nobody twice. Later mark changes ring only released children (`onlyChildren`). `POST /exams/:id/release/withdraw` takes a child back,
   `GET /exams/:id/release` reads the sheet. Record: `ExamRelease` (one per exam + child, `withdrawnAt` when taken back). Taking the whole class back hides every child again.
+* **`npm run migrate:exam-publish` is for before this rule only:** it skips a school that already has a class published child by child, but run on any other school it would open a class that has marks and no record to every parent.
 * **Classes published before this rule** (`byChild` false) stay visible to every parent until the school takes the class back (`everyoneSees`; sending is refused `OPEN_TO_ALL`).
 * **Who fills marks is unchanged:** the class teacher fills only their own subject; subject teachers theirs; school and staff with `exams.manage` any (the owner decided against an "all subjects" permission).

@@ -3,7 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import type { Caller } from "../../classroom/services/leave.service";
 import { gradeOf } from "../../documents/constants";
-import { DEFAULT_TEMPLATE } from "../../documents/marksheet.constants";
+import { defaultTemplateFor, MARKSHEET_LIMITS } from "../../documents/marksheet.constants";
 import { ReportRemark } from "../../documents/models/ReportRemark";
 import { DocumentsService, type ReportCardDto } from "../../documents/services/documents.service";
 import { MarksheetService } from "../../documents/services/marksheet.service";
@@ -18,11 +18,13 @@ import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { asId } from "./dto";
 import { columnOfExam } from "./marksLines";
+import { linesOfPaper } from "./paperParts";
 import { PublishService } from "./publish.service";
 
 type Template = Awaited<ReturnType<typeof MarksheetService.get>>["templates"][number];
 type Box = Template["subjects"][number]["parts"][number]["cells"][number];
 
+const HEADING = 30; // the longest heading of a column (marksheet.schemas.ts)
 const round = (n: number) => Math.round(n * 100) / 100;
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const sameOf = (numbers: number[]) => (numbers.length > 0 && numbers.every((n) => n === numbers[0]) ? numbers[0] : null);
@@ -97,17 +99,68 @@ function cellFor(line: SheetLine, column: number, rows: { row: IExamMark; paper:
  * The marksheets of a class (section) on the school's template (2026-12-20, the owner: "class teacher aur admin preview dekhein"): each exam of the year
  * is the column that names it, each subject's marks the line of its name. For whoever may look at the class's report cards.
  */
+/**
+ * What a school with no saved template is drawn on: its exams that have papers for the class (by their first day) as columns, the subjects of those papers as lines,
+ * every box what the paper is out of. See `defaultTemplateFor`.
+ */
+async function templateFromExams(school: Types.ObjectId, classId: string, exams: { _id: Types.ObjectId; name: string; startDate: Date }[]): Promise<Template> {
+  const papers = exams.length === 0 ? [] : await ExamPaper.find({ inactiveAt: null, tenantId: school, examId: { $in: exams.map((e) => e._id) }, classIds: asId(classId) }).select("examId subjectId date maxMarks parts").lean();
+  const columns = exams
+    .filter((e) => papers.some((p) => p.examId.equals(e._id)))
+    .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime() || a.name.localeCompare(b.name))
+    .slice(0, MARKSHEET_LIMITS.columns);
+  const first = new Map<string, number>();
+  for (const p of papers) {
+    const id = p.subjectId.toString();
+    const day = new Date(p.date).getTime();
+    if (!first.has(id) || day < first.get(id)!) first.set(id, day);
+  }
+  const known = await Subject.find({ tenantId: school, _id: { $in: [...first.keys()].map(asId) } }).select("name").lean();
+  const subjects = known.sort((a, b) => first.get(a._id.toString())! - first.get(b._id.toString())! || a.name.localeCompare(b.name));
+  return defaultTemplateFor(
+    columns.map((e) => (e.name.length <= HEADING ? { label: e.name, exam: null } : { label: e.name.slice(0, HEADING), exam: e.name })),
+    subjects.map((s) => {
+      /** The subject's paper in each column (a class has one paper of a subject in an exam); null: none. */
+      const inColumn = columns.map((e) => papers.find((p) => p.examId.equals(e._id) && p.subjectId.equals(s._id)) ?? null);
+      // The lines its papers were split into, by name, in the order they first come; a subject no paper splits is one line.
+      const names: string[] = [];
+      for (const paper of inColumn) {
+        for (const part of linesOfPaper(paper ?? {})) if (!names.some((n) => nameKeyOf(n) === nameKeyOf(part.name))) names.push(part.name);
+      }
+      if (names.length === 0) return { name: s.name, lines: [{ name: "", boxes: inColumn.map((p) => (p ? (p.maxMarks ?? 100) : null)) }] };
+      return {
+        name: s.name,
+        lines: names.slice(0, MARKSHEET_LIMITS.parts).map((name, at) => ({
+          name,
+          boxes: inColumn.map((p): Box | null => {
+            if (!p) return null;
+            const own = linesOfPaper(p);
+            // An exam that does not split the paper keeps it whole, on the first line.
+            if (own.length === 0) return at === 0 ? (p.maxMarks ?? 100) : null;
+            const part = own.find((x) => nameKeyOf(x.name) === nameKeyOf(name));
+            return part ? (part.max === null ? "grade" : part.max) : null;
+          }),
+        })),
+      };
+    })
+  ) as unknown as Template;
+}
+
 export class MarksheetsService {
   static async ofClass(tenantId: string, caller: Caller, input: { classId: string; sectionId: string | null }) {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
     await PublishService.mayLook(tenantId, caller, unit);
     const school = asId(tenantId);
     const page = await MarksheetService.get(tenantId);
-    // A school that has saved no template of its own is on the one the Marksheet template page shows until it does.
-    const template: Template = page.templates.find((t) => t.classIds.includes(unit.classId)) ?? page.templates.find((t) => t.classIds.length === 0) ?? DEFAULT_TEMPLATE;
+    // A school that has saved no template at all is on the one the Marksheet template page shows until it does. A school that has saved some, but none for this
+    // class, is told so: drawing the default for it would print its real subjects as "missing".
+    const saved = page.templates.find((t) => t.classIds.includes(unit.classId)) ?? page.templates.find((t) => t.classIds.length === 0);
+    if (!saved && page.templates.length > 0) throw ApiError.conflict("No marksheet template covers this class. Choose one in Settings > Marksheet template.", "NO_TEMPLATE");
 
     const yearId = await AcademicYearService.activeYearId(school);
-    const exams = yearId ? await Exam.find({ tenantId: school, academicYearId: yearId, inactiveAt: null }).select("name").lean() : [];
+    const exams = yearId ? await Exam.find({ tenantId: school, academicYearId: yearId, inactiveAt: null }).select("name startDate").lean() : [];
+    // No saved template: the default's columns and lines are the class's own exams and subjects, so no spelling can miss its column or line.
+    const template: Template = saved ?? (await templateFromExams(school, unit.classId, exams));
     /** The exam of each column; null: no exam of this year is that column. */
     const columnExam: (Types.ObjectId | null)[] = template.columns.map(() => null);
     for (const exam of exams) {
@@ -115,6 +168,8 @@ export class MarksheetsService {
       if (at >= 0) columnExam[at] = exam._id;
     }
     const mapped = columnExam.filter((id): id is Types.ObjectId => !!id);
+    // No saved template and no exam paper for this class: the marksheet is built from the exam timetable, so it has to be made first.
+    if (mapped.length === 0 && !saved) throw ApiError.conflict("This class has no exam timetable yet. The marksheet is made from it: add the exam and its papers for this class first.", "NO_EXAM_COLUMN");
     if (mapped.length === 0) throw ApiError.conflict("No column of the template is an exam of this year. Choose each column's exam in Settings > Marksheet template, or press Fill from exam timetable there.", "NO_EXAM_COLUMN");
 
     const cards = (await DocumentsService.reportCardsOfClass(tenantId, unit.classId, mapped[0].toString(), unit.sectionId ?? undefined)).items;

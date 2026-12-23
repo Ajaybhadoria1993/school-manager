@@ -40,6 +40,12 @@ export const savedEntry = (s: Saved, lines: MarkLine[] = NO_LINES): Entry => ({
     : {}),
 });
 
+/**
+ * The Absent box ticked or unticked: what was typed stays in the boxes (greyed while the child is absent), so unticking by mistake loses nothing.
+ * An absent child is sent as absent only, whatever the boxes hold.
+ */
+export const withAbsent = (e: Entry, absent: boolean): Entry => ({ ...e, absent });
+
 /** What the lines add up to: what such a sheet is out of. */
 export const outOfLines = (lines: MarkLine[]) => lines.reduce((total, line) => total + (line.max ?? 0), 0);
 

@@ -20,6 +20,7 @@ import { mayEnterMarks, writesMarks } from "./markers";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
 import { gradingOf, type IGradeRange } from "./grading";
+import { linesOfPaper } from "./paperParts";
 import { gradesOnly, linesOf, templateForClass, type Give, type MarkLine } from "./marksLines";
 import { NO_MAX_MARKS, resultOf } from "./markResult";
 import type { IExamMark } from "../models/ExamMark";
@@ -32,11 +33,16 @@ const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the 
 const percentOf = (marks: number, max: number) => Math.round((marks / max) * 100);
 const averageOf = (values: number[]) => (values.length === 0 ? null : Math.round(values.reduce((a, b) => a + b, 0) / values.length));
 
-/** The lines of a sheet: the ones its marks were given on; none where whole marks are in; else as the class's marksheet template has them. */
-async function sheetLines(tenantId: string, classId: string, examName: string, subjectName: string, rows: Pick<IExamMark, "marks" | "absent" | "parts">[]): Promise<MarkLine[]> {
+/**
+ * The lines of a sheet: the ones its marks were given on; none where whole marks are in; else the paper's own lines (2026-12-23: the school splits a paper in the
+ * exam timetable), else as the class's marksheet template has them.
+ */
+async function sheetLines(tenantId: string, classId: string, examName: string, subjectName: string, rows: Pick<IExamMark, "marks" | "absent" | "parts">[], paper: Pick<IExamPaper, "parts">): Promise<MarkLine[]> {
   const kept = rows.find((r) => r.parts && r.parts.length > 0);
   if (kept) return kept.parts!.map((p) => ({ name: p.name, max: p.max ?? null }));
   if (rows.some((r) => !r.absent && r.marks !== null)) return [];
+  const own = linesOfPaper(paper);
+  if (own.length > 0) return own;
   return linesOf(await templateForClass(tenantId, classId), examName, subjectName);
 }
 /** What the boxes of one paper take: a grade only where the template says "G", else what the school admin chose. */
@@ -125,7 +131,7 @@ export class MarksService {
     });
     const entered = students.filter((c) => c.absent || c.marks !== null);
     const here = new Set(listed.map((c) => c.id));
-    const [lines, { give, scale }] = await Promise.all([sheetLines(tenantId, unit.classId, exam?.name ?? "", subjectName, rows), giveOf(tenantId, unit.classId, exam?.name ?? "", subjectName)]);
+    const [lines, { give, scale }] = await Promise.all([sheetLines(tenantId, unit.classId, exam?.name ?? "", subjectName, rows, paper), giveOf(tenantId, unit.classId, exam?.name ?? "", subjectName)]);
     const max = lines.length > 0 ? totalOf(lines) : (ownOutOf(rows.filter((r) => here.has(r.studentId.toString()))) ?? paper.maxMarks ?? null);
     // Marks entered before the rule have no record: they were entered once, by the row that was written first.
     const earliest = rows.length > 0 ? rows.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b)) : null;
@@ -182,7 +188,7 @@ export class MarksService {
     const savesBefore = savesOf(record, sheetRows.length > 0);
     const paperMax = paper.maxMarks ?? null;
     const examName = (await Exam.findOne({ _id: paper.examId, tenantId: school }).select("name").lean())?.name ?? "";
-    const lines = await sheetLines(tenantId, unit.classId, examName, subject?.name ?? "A subject", sheetRows);
+    const lines = await sheetLines(tenantId, unit.classId, examName, subject?.name ?? "A subject", sheetRows, paper);
     const linesMax = lines.length > 0 ? totalOf(lines) : null;
     // A child named twice counts once, by the last line.
     const sentList = [...new Map(input.marks.map((m) => [m.studentId, m])).values()];

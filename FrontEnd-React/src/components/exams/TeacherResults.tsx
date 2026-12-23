@@ -10,7 +10,7 @@ import { useAppDispatch } from "../../redux/hooks";
 import type { MarksSheet, TeacherMarksheet } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
-import { NO_LINES, isFilled, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, type Entry } from "../../utils/examMarks";
+import { NO_LINES, isFilled, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, withAbsent, type Entry } from "../../utils/examMarks";
 import { RESULT_TABLE, isHalfMark, matchesStudent, weekdayDay } from "../../utils/exams";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -299,8 +299,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                           className="size-4 accent-primary"
                           disabled={!editable || !open}
                           checked={entry.absent}
-                          // Unticked again, the boxes are empty: what was saved comes back only with a reload.
-                          onChange={(e) => set({ ...savedEntry({ marks: null, absent: e.target.checked }, lines) })}
+                          // What was typed stays while the child is ticked absent, and is there again when it is unticked.
+                          onChange={(e) => set(withAbsent(entry, e.target.checked))}
                         />
                       </td>
                     </tr>

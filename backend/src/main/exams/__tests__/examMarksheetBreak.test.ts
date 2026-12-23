@@ -258,8 +258,8 @@ describe("the exam timetable on the template page", () => {
     expect(half).toMatchObject({ name: EXAM.name, full: true });
     expect(half.papers).toEqual(
       expect.arrayContaining([
-        { classId: s.class5.id, subject: "English", maxMarks: 50 },
-        { classId: s.class5.id, subject: "Mathematics", maxMarks: null },
+        { classId: s.class5.id, subject: "English", maxMarks: 50, parts: [] },
+        { classId: s.class5.id, subject: "Mathematics", maxMarks: null, parts: [] },
       ])
     );
     expect(half.papers).toHaveLength(2);

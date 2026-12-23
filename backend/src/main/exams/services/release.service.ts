@@ -112,19 +112,35 @@ export class ReleaseService {
     const by = { ...(await personOf(caller.userId)), role: caller.role };
     const now = new Date();
     const fresh = chosen.map((id) => inClass.get(id)!).filter((c) => !c.sent);
-    for (const c of fresh) {
-      await ExamRelease.updateOne(
-        { tenantId: school, examId: exam._id, studentId: asId(c.id) },
-        { $set: { academicYearId: exam.academicYearId, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, releasedAt: now, releasedBy: by, withDues: c.fees.dueNow, withdrawnAt: null } },
-        { upsert: true }
-      );
+    // A child who was told once and was taken back is not told again when sent again (a mark mended and the class sent a second time rings nobody).
+    const told = new Set((await ExamRelease.find({ tenantId: school, examId: exam._id, studentId: { $in: fresh.map((c) => asId(c.id)) }, notifiedAt: { $ne: null } }).select("studentId").lean()).map((r) => r.studentId.toString()));
+    const toTell = fresh.filter((c) => !told.has(c.id));
+    const tellNow = new Set(toTell.map((c) => c.id));
+    const where = { academicYearId: exam.academicYearId, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
+    // One write for the class; if it fails part way, what it made is taken back so the school is not left with some children sent.
+    try {
+      if (fresh.length > 0) {
+        await ExamRelease.bulkWrite(
+          fresh.map((c) => ({
+            updateOne: {
+              filter: { tenantId: school, examId: exam._id, studentId: asId(c.id) },
+              update: { $set: { ...where, releasedAt: now, releasedBy: by, withDues: c.fees.dueNow, withdrawnAt: null, ...(tellNow.has(c.id) ? { notifiedAt: now } : {}) } },
+              upsert: true,
+            },
+          })),
+          { ordered: true }
+        );
+      }
+    } catch (err) {
+      await ExamRelease.updateMany({ tenantId: school, examId: exam._id, studentId: { $in: fresh.map((c) => asId(c.id)) }, releasedAt: now }, { $set: { withdrawnAt: new Date() } }).catch(() => undefined);
+      throw err;
     }
-    if (fresh.length > 0) {
+    if (toTell.length > 0) {
       Notify.examPublished(tenantId, caller.userId, {
         unit: { classId: unit.classId, sectionId: unit.sectionId, label: view.label },
         examName: exam.name,
         by: by.name,
-        children: fresh.map((c) => ({ id: c.id, name: c.name })),
+        children: toTell.map((c) => ({ id: c.id, name: c.name })),
       });
     }
     return ReleaseService.view(tenantId, exam, unit);

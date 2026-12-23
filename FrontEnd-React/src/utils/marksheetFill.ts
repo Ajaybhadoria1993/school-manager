@@ -4,7 +4,7 @@
  * saved until the school presses Save.
  */
 import { MARKSHEET_LIMITS } from "../constants/marksheet";
-import type { TimetableExam } from "../types";
+import type { PaperPart, TimetableExam } from "../types";
 import type { TemplateDraft } from "./marksheet";
 
 const HEADING = 30; // the longest heading of a column (the server says the same)
@@ -28,21 +28,30 @@ interface Paper {
   /** The highest the classes' papers are out of; null: none of them says. */
   max: number | null;
   differs: boolean;
+  /** The lines the paper was split into in the timetable (two or more; none: one box). Of the first class that has them. */
+  parts: PaperPart[];
 }
 
+const partsKey = (parts: readonly PaperPart[]) => parts.map((p) => `${keyOf(p.name)}:${p.max ?? "G"}`).join("|");
+
 function papersOf(exam: TimetableExam, classIds: readonly string[]): Paper[] {
-  const bySubject = new Map<string, { subject: string; maxes: (number | null)[] }>();
+  const bySubject = new Map<string, { subject: string; maxes: (number | null)[]; splits: PaperPart[][] }>();
   for (const p of exam.papers) {
     if (!classIds.includes(p.classId)) continue;
-    const entry = bySubject.get(keyOf(p.subject)) ?? { subject: p.subject, maxes: [] };
+    const entry = bySubject.get(keyOf(p.subject)) ?? { subject: p.subject, maxes: [], splits: [] };
     entry.maxes.push(p.maxMarks);
+    entry.splits.push(p.parts ?? []);
     bySubject.set(keyOf(p.subject), entry);
   }
-  return [...bySubject.values()].map(({ subject, maxes }) => {
+  return [...bySubject.values()].map(({ subject, maxes, splits }) => {
     const said = maxes.filter((m): m is number => m !== null);
-    return { subject, max: said.length ? Math.max(...said) : null, differs: new Set(maxes).size > 1 };
+    const split = splits.find((s) => s.length >= 2) ?? [];
+    return { subject, max: said.length ? Math.max(...said) : null, differs: new Set(maxes).size > 1 || new Set(splits.map(partsKey)).size > 1, parts: split };
   });
 }
+
+/** What a template's box says for a line of a paper: its marks, or "G" for a line that takes a grade. */
+const boxOf = (part: PaperPart) => (part.max === null ? "G" : String(part.max));
 
 /** The exams that have a paper for any of these classes: what the school may choose from. */
 export const examsToFill = (timetable: readonly TimetableExam[], classIds: readonly string[]) => timetable.filter((e) => papersOf(e, classIds).length > 0);
@@ -91,7 +100,12 @@ export function fillFromTimetable(draft: TemplateDraft, timetable: readonly Time
       notes.push(`No room for ${paper.subject}: a sheet has up to ${MARKSHEET_LIMITS.subjects} subjects.`);
       continue;
     }
-    const subject = { name: paper.subject, parts: [{ name: "", cells: columns.map(() => "") }] };
+    // A subject whose papers were split in the timetable has those lines, in the order they first come (whichever exam says them); else one line.
+    const names: string[] = [];
+    for (const exam of known) {
+      for (const part of exam ? (papersOf(exam, classIds).find((p) => keyOf(p.subject) === key)?.parts ?? []) : []) if (!names.some((n) => keyOf(n) === keyOf(part.name))) names.push(part.name);
+    }
+    const subject = { name: paper.subject, parts: (names.length > 0 ? names.slice(0, MARKSHEET_LIMITS.parts) : [""]).map((name) => ({ name, cells: columns.map(() => "") })) };
     subjects.push(subject);
     lineOf.set(key, subject);
     fresh.add(key);
@@ -116,6 +130,13 @@ export function fillFromTimetable(draft: TemplateDraft, timetable: readonly Time
       // A subject that takes grades only keeps taking grades.
       if (others.length > 0 && others.every(isGrade)) {
         subject.parts[0].cells[i] = "G";
+        continue;
+      }
+      // The paper was split in the timetable and the template has lines of those names: each line takes its own box (a line the paper does not have stays empty).
+      const named = paper.parts.length >= 2 ? subject.parts.filter((p) => paper.parts.some((x) => keyOf(x.name) === keyOf(p.name))) : [];
+      if (named.length > 0) {
+        for (const line of named) line.cells[i] = boxOf(paper.parts.find((x) => keyOf(x.name) === keyOf(line.name))!);
+        if (paper.differs) notes.push(`${what}: the classes' papers are split differently. The first class's lines are written.`);
         continue;
       }
       const max = paper.max ?? NO_MAX;

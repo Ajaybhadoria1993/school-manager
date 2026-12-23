@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarksSheet } from "../../types";
-import { isFilled, linesProblem, savedEntry, sendOf } from "../examMarks";
+import { isFilled, linesProblem, savedEntry, sendOf, withAbsent } from "../examMarks";
 import { wayOf } from "../gradeEntry";
 
 const LINES = [
@@ -33,6 +33,15 @@ describe("the lines of a marks sheet", () => {
       { name: "Oral", marks: null, grade: "B" },
       { name: "Conduct", marks: null, grade: "A" },
     ]);
+  });
+
+  it("Absent ticked and unticked again keeps every box as typed; an absent child is still sent as absent only (2026-12-23)", () => {
+    const written = typed("26", "8", "B1");
+    const absent = withAbsent(written, true);
+    expect(absent.parts).toEqual(written.parts);
+    expect(sendOf(child(), absent, LINES)).toEqual({ studentId: "a", marks: null, absent: true });
+    expect(withAbsent(absent, false)).toEqual(written);
+    expect(withAbsent({ marks: "45", absent: false }, false)).toEqual({ marks: "45", absent: false });
   });
 
   it("an absent child is sent as absent; a child cleared, with empty lines", () => {

@@ -165,6 +165,25 @@ describe("publishing", () => {
     expect((await bell(s.tokens.ravi)).filter((b) => b.title.includes("results are out"))).toHaveLength(1);
   });
 
+  it("tells a child's parents once: sending again after a take back, or after the class was taken back and published again, rings nobody twice", async () => {
+    const { s, exam, everyMarkIn, publish, unpublish, sendAll, bell } = await setUp();
+    await everyMarkIn();
+    await publish(s.tokens.meena);
+    await sendAll();
+    const outs = async () => (await bell(s.tokens.ravi)).filter((b) => b.title.includes("results are out")).length;
+    expect(await outs()).toBe(1);
+    // One child taken back and sent again (a mark mended): no second bell.
+    const back = await request(app).post(`${api}/${exam.id}/release/withdraw`).set(auth(s.token)).send({ ...s.a, studentIds: [s.asha.id] });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    await sendAll([s.asha.id]);
+    expect(await outs()).toBe(1);
+    // The whole class taken back and published again.
+    await unpublish(s.tokens.meena);
+    await publish(s.tokens.meena);
+    await sendAll();
+    expect(await outs()).toBe(1);
+  });
+
   it("is for the class teacher of that class, or the school: not a subject teacher, a helper, another class's teacher or a parent", async () => {
     const { s, everyMarkIn, publish, unpublish, preview, makeKiranHelper } = await setUp();
     await everyMarkIn();

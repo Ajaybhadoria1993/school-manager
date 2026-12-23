@@ -155,6 +155,15 @@ export const savedEntry = (s: MarksStudent, lines: MarkLine[] = []): Entry => ({
 
 const hasValue = (b: Box | Entry) => b.marks !== '' || !!b.grade;
 
+/**
+ * The Absent box ticked or unticked: what was typed stays in the boxes (hidden while the child is absent), so unticking by mistake loses
+ * nothing. An absent child is sent as absent only, whatever the boxes hold.
+ */
+export const withAbsent = (e: Entry, absent: boolean): Entry => ({
+  ...e,
+  absent,
+});
+
 /** Whether anything is written for the child: marks, a grade, or Absent. */
 export const isFilled = (e: Entry) =>
   e.absent || (e.parts ? e.parts.some(hasValue) : hasValue(e));

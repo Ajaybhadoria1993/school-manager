@@ -82,6 +82,41 @@ describe("Settings > Marksheet template", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/documents/marksheet/templates", body: { name: "Term wise" } });
   });
 
+  it("shows the sample until the exam timetable has a paper, then the template the timetable says (nothing is saved by itself)", async () => {
+    const timetable = [
+      { name: "Half Yearly", full: true, papers: [{ classId: "c1", subject: "Computer", maxMarks: 50 }, { classId: "c2", subject: "GK", maxMarks: 25 }] },
+      { name: "Unit Test 1", full: false, papers: [{ classId: "c1", subject: "Computer", maxMarks: 10 }] },
+    ];
+    const { calls } = openPage({ "GET /documents/marksheet": () => ({ ...page(), timetable }) });
+    await screen.findByRole("tab", { name: "Term wise", selected: true });
+    // The sample's fixed terms and subjects are gone: the exams and subjects of the timetable are there.
+    await waitFor(() => expect(preview()).toHaveTextContent("Half Yearly"));
+    expect(preview()).toHaveTextContent("Unit Test 1");
+    expect(preview()).toHaveTextContent("Computer");
+    expect(preview()).toHaveTextContent("GK");
+    expect(preview()).not.toHaveTextContent("MID - TERM");
+    expect(preview()).not.toHaveTextContent("Rhymes");
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("has the lines the timetable split a paper into (LKG: English = Written, Oral, Rhymes), whatever the school named them", async () => {
+    const parts = [{ name: "Reading", max: 30 }, { name: "Oral", max: 10 }, { name: "Poem", max: null }];
+    const timetable = [{ name: "Term I", full: true, papers: [{ classId: "c1", subject: "English", maxMarks: 40, parts }] }];
+    const { calls } = openPage({ "GET /documents/marksheet": () => ({ ...page(), timetable }) });
+    await screen.findByRole("tab", { name: "Term wise", selected: true });
+    await waitFor(() => expect(preview()).toHaveTextContent("Reading"));
+    expect(preview()).toHaveTextContent("Poem");
+    expect(preview()).not.toHaveTextContent("Written");
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("keeps the sample while the timetable has no paper", async () => {
+    openPage({ "GET /documents/marksheet": () => ({ ...page(), timetable: [] }) });
+    await screen.findByRole("tab", { name: "Term wise", selected: true });
+    await waitFor(() => expect(preview()).toHaveTextContent("MID - TERM"));
+    expect(preview()).toHaveTextContent("English");
+  });
+
   it("shows only the school's own templates and + New once it has saved one", async () => {
     openPage({ "GET /documents/marksheet": () => page([saved]) });
     await screen.findByRole("tab", { name: "Seniors" });

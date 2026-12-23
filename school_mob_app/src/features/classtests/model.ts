@@ -150,7 +150,7 @@ export function changesMarksIn(
     }
     const e = typed(s);
     const was = savedTestEntry(s);
-    return e.absent !== was.absent || e.marks !== was.marks;
+    return e.absent !== was.absent || (!e.absent && e.marks !== was.marks);
   });
 }
 

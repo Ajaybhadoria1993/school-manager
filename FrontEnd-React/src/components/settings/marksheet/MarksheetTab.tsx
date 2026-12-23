@@ -48,7 +48,19 @@ const editing = (tab: string, id: string | null, body: MarksheetTemplateBody): E
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const NEW = "new";
 const FIRST = "first";
-const first = () => editing(FIRST, null, MARKSHEET_DEFAULT);
+/**
+ * What a school that has saved no template begins with: the sample (MARKSHEET_DEFAULT) to look at and learn from, until the exam timetable has a paper; from then on the
+ * sample is gone and the template is what the timetable says (2026-12-22, the owner: "jab exam timetable bane to default hat jaye aur vahi aaye jo timetable me set hua").
+ * The server draws a class's marksheet the same way, per class. Nothing is saved until the school presses Save.
+ */
+function first(page: MarksheetPage): Editing {
+  const classes = page.classes.map((c) => c.id);
+  const timetable = page.timetable ?? [];
+  const exams = examsToFill(timetable, classes);
+  if (exams.length === 0) return editing(FIRST, null, MARKSHEET_DEFAULT);
+  const built = fillFromTimetable(draftOf({ ...MARKSHEET_DEFAULT, columns: [], subjects: [] }), timetable, exams.map((e) => e.name), classes).draft;
+  return { tab: FIRST, id: null, draft: built, baseline: built };
+}
 
 /** The school's own templates (the one it begins with, until it has saved any), then an empty one. */
 function tabsOf(page: MarksheetPage) {
@@ -56,7 +68,7 @@ function tabsOf(page: MarksheetPage) {
   const taken = new Set(page.templates.map((t) => t.name.toLowerCase()));
   let name = MARKSHEET_BLANK.name;
   for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${MARKSHEET_BLANK.name} ${n}`;
-  return [...(saved.length ? saved : [{ id: FIRST, label: MARKSHEET_DEFAULT.name, open: first }]), { id: NEW, label: "+ New", open: () => editing(NEW, null, { ...MARKSHEET_BLANK, name }) }];
+  return [...(saved.length ? saved : [{ id: FIRST, label: MARKSHEET_DEFAULT.name, open: () => first(page) }]), { id: NEW, label: "+ New", open: () => editing(NEW, null, { ...MARKSHEET_BLANK, name }) }];
 }
 
 /** A part of the controls that opens and closes under its heading. */
@@ -388,7 +400,7 @@ function Designer({ page }: { page: MarksheetPage }) {
           onConfirm={async () => {
             await remove(current.id!).unwrap();
             const next = page.templates.find((t) => t.id !== current.id);
-            setCurrent(next ? editing(next.id, next.id, next) : first());
+            setCurrent(next ? editing(next.id, next.id, next) : first(page));
             setErrors({});
           }}
         >

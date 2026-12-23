@@ -63,8 +63,8 @@ export interface ClassExamDto extends ExamDto {
 }
 
 export interface ChildPaperDto extends PaperBase {
-  /** `grade`: the grade the teacher gave instead of marks (2026-12-20), shown in place of the number. */
-  result: { marks: number | null; absent: boolean; percent: number | null; grade?: string } | null;
+  /** `grade`: the grade the teacher gave instead of marks (2026-12-20), shown in place of the number. `parts`: the lines the paper was split into (Written / Oral / Rhymes), as the teacher gave them (2026-12-23). */
+  result: { marks: number | null; absent: boolean; percent: number | null; grade?: string; parts?: { name: string; max: number | null; marks: number | null; grade: string | null }[] } | null;
 }
 export interface ChildExamDto extends ExamDto {
   papers: ChildPaperDto[];
@@ -234,7 +234,7 @@ export class ChildExamsService {
         return {
           ...baseOf(p, names, reportBeforeOf(allExams), chapters),
           maxMarks: max,
-          result: mine ? { marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: !mine.absent && mine.marks !== null && max ? percentOf(mine.marks, max) : null, ...(mine.grade ? { grade: mine.grade } : {}) } : null,
+          result: mine ? { marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: !mine.absent && mine.marks !== null && max ? percentOf(mine.marks, max) : null, ...(mine.grade ? { grade: mine.grade } : {}), ...(!mine.absent && mine.parts && mine.parts.length > 0 ? { parts: mine.parts.map((x) => ({ name: x.name, max: x.max ?? null, marks: x.marks ?? null, grade: x.grade ?? null })) } : {}) } : null,
         };
       }),
       today

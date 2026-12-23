@@ -6,6 +6,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { EXAM_TYPE_INFO } from "../../exams/constants";
 import { Exam } from "../../exams/models/Exam";
 import { ExamPaper } from "../../exams/models/ExamPaper";
+import { linesOfPaper } from "../../exams/services/paperParts";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -100,7 +101,7 @@ export class MarksheetService {
   /** This year's exams with their papers, class by class: what "Fill from exam timetable" reads. */
   private static async timetable(school: Types.ObjectId, exams: { _id: Types.ObjectId; name: string; type: keyof typeof EXAM_TYPE_INFO }[]) {
     if (exams.length === 0) return [];
-    const papers = await ExamPaper.find({ tenantId: school, examId: { $in: exams.map((e) => e._id) }, inactiveAt: null }).sort({ date: 1, start: 1 }).select("examId classIds subjectId maxMarks").lean();
+    const papers = await ExamPaper.find({ tenantId: school, examId: { $in: exams.map((e) => e._id) }, inactiveAt: null }).sort({ date: 1, start: 1 }).select("examId classIds subjectId maxMarks parts").lean();
     const studied = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const names = new Map(studied.map((s) => [s._id.toString(), s.name]));
     return exams.map((e) => ({
@@ -108,7 +109,7 @@ export class MarksheetService {
       full: EXAM_TYPE_INFO[e.type]?.full ?? false,
       papers: papers
         .filter((p) => p.examId.equals(e._id) && names.has(p.subjectId.toString()))
-        .flatMap((p) => p.classIds.map((classId) => ({ classId: classId.toString(), subject: names.get(p.subjectId.toString())!, maxMarks: p.maxMarks ?? null }))),
+        .flatMap((p) => p.classIds.map((classId) => ({ classId: classId.toString(), subject: names.get(p.subjectId.toString())!, maxMarks: p.maxMarks ?? null, parts: linesOfPaper(p) }))),
     }));
   }
 

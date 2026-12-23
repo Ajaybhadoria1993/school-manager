@@ -196,18 +196,18 @@ describe("one person, not a whole kind", () => {
 });
 
 describe("a school that has saved no marksheet template", () => {
-  it("draws the class's marksheet on the one it begins with (no 'no template' answer), with the marks of the subjects the template names", async () => {
+  it("draws the class's marksheet with the school's own subjects as its lines, whatever it calls them", async () => {
     const { s, exam, marksheets } = await setUp();
-    // The template it begins with calls the subject "Math"; this school's list has it so.
-    const math = await addSubject(s.token, "Math");
+    // "Maths", not the default's "Math": the lines come from the class's papers, so the spelling cannot miss.
+    const maths = await addSubject(s.token, "Maths");
     await saveAllotments(s.token, s.a, [
-      { subjectId: math, periodsPerWeek: 6, teacherId: s.meena },
+      { subjectId: maths, periodsPerWeek: 6, teacherId: s.meena },
       { subjectId: s.english, periodsPerWeek: 5, teacherId: s.dev },
     ]);
     const paper = await request(app)
       .post(`${api}/${exam.id}/papers`)
       .set(auth(s.token))
-      .send({ classIds: [s.class5.id], papers: [{ subjectId: math, date: HELD, startTime: "13:00", durationMinutes: 45, maxMarks: 50 }] });
+      .send({ classIds: [s.class5.id], papers: [{ subjectId: maths, date: HELD, startTime: "13:00", durationMinutes: 45, maxMarks: 50 }] });
     expect(paper.status, JSON.stringify(paper.body)).toBe(201);
     const saved = await request(app).put(`${api}/papers/${paper.body.data.items[0].id}/marks`).set(auth(s.tokens.meena)).send({ ...s.a, marks: [{ studentId: s.asha.id, marks: 40 }] });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
@@ -215,17 +215,55 @@ describe("a school that has saved no marksheet template", () => {
     const res = await marksheets(s.tokens.meena);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.template).toMatchObject({ id: "default", name: "Term wise" });
-    // Only the setup's own "Mathematics" paper has no line: the template names it "Math".
-    expect(res.body.data.missing).toEqual(["Mathematics"]);
+    expect(res.body.data.template.subjects.map((x: { name: string }) => x.name).sort()).toEqual(["English", "Mathematics", "Maths"]);
+    // The columns are the school's own exams too: this school's exam is "TERM - I", whatever it was called.
+    expect(res.body.data.template.columns).toEqual([{ label: "TERM - I", counts: 100, exam: null }]);
+    // Nothing is left out: every paper's subject has its own line.
+    expect(res.body.data.missing).toEqual([]);
     const asha = res.body.data.students.find((c: { id: string }) => c.id === s.asha.id);
-    expect(asha.sheet.lines.find((l: { label: string }) => l.label === "Math Written")).toMatchObject({ cells: ["40", "", "", ""], total: "40" });
+    const lines = asha.sheet.lines as { label: string; cells: string[] }[];
+    expect(lines.find((l) => l.label === "Maths")?.cells[0]).toContain("40");
+    expect(lines.map((l) => l.label).sort()).toEqual(["English", "Mathematics", "Maths"]);
   });
 
-  it("says which subject has no line on it, when the school names it differently", async () => {
+  it("says to make the exam timetable first when the class has no paper yet: the marksheet is built from it", async () => {
     const { s, marksheets } = await setUp();
-    const res = await marksheets(s.tokens.meena);
-    expect(res.status).toBe(200);
-    // "Mathematics" and "English" are papers of the exam; the template has "English" and "Math".
-    expect(res.body.data.missing).toEqual(["Mathematics"]);
+    // Class 1 has no paper in any exam: the default has nothing to make columns from.
+    const res = await request(app).get(`${api}/marksheets`).query({ classId: s.class1.id, sectionId: "none" }).set(auth(s.token));
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.code).toBe("NO_EXAM_COLUMN");
+    expect(res.body.message).toContain("no exam timetable yet");
+    void marksheets;
   });
+
+  it("takes the columns from whatever the school called its exams, in the order they begin", async () => {
+    const { s, exam, science, makeExam, addPaper, marksheets } = await setUp();
+    // A second exam with a name no default column has, beginning earlier (before TERM - I), and one paper of Science for Class 5.
+    const made = await request(app).post(api).set(auth(s.token)).send({ name: "Half Yearly Examination", type: "half_yearly", startDate: "2026-04-10", endDate: "2026-04-30" });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const second = made.body.data as { id: string };
+    const paper = await request(app).post(`${api}/${second.id}/papers`).set(auth(s.token)).send({ classIds: [s.class5.id], papers: [{ subjectId: science, date: "2026-04-15", startTime: "09:00", durationMinutes: 45, maxMarks: 80 }] });
+    expect(paper.status, JSON.stringify(paper.body)).toBe(201);
+    const res = await marksheets(s.tokens.meena);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.template.columns.map((c: { label: string }) => c.label)).toEqual(["Half Yearly Examination", "TERM - I"]);
+    // Science has a box in the exam that begins first only, out of what its paper is out of.
+    const line = res.body.data.template.subjects.find((x: { name: string }) => x.name === "Science");
+    expect(line.parts[0].cells).toEqual([80, null]);
+    void makeExam; void addPaper;
+  });
+
+  it("is on no template when it has saved some, but none for this class (not on the default, which would print its subjects as missing)", async () => {
+    const { s, marksheets } = await setUp();
+    // A template for Class 1 only: Class 5 is covered by none.
+    const made = await request(app)
+      .post("/api/v1/documents/marksheet/templates")
+      .set(auth(s.token))
+      .send({ name: "Class 1 only", classIds: [s.class1.id], studentFields: [{ key: "name", label: "Student Name", size: "full" }], columns: [{ label: "TERM - I", counts: 100, exam: EXAM.name }], subjects: [{ name: "English", parts: [{ name: "", cells: [100] }] }], summary: [{ key: "total", label: "Total marks" }], tableTitle: null, totalColumn: null, totalRow: "Total", percentageRow: null, summaryPairs: false });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const res = await marksheets(s.tokens.meena);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.code).toBe("NO_TEMPLATE");
+  });
+
 });

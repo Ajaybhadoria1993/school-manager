@@ -66,6 +66,8 @@ export interface ExamPaper {
   endTime: string;
   durationMinutes: number;
   maxMarks: number | null;
+  /** The lines the paper is split into (Written, Oral, Rhymes: the school's own); none: one box. */
+  parts?: PaperPart[];
   topic: string | null;
   /** The chapters of each class of the paper (written by the subject's teacher). */
   chapters?: PaperChapters[];
@@ -111,12 +113,20 @@ export interface TestOnDay {
   date: string;
 }
 
+/** One line of a paper: "Written" out of 40, or "Rhymes" with a grade only (`max` null). */
+export interface PaperPart {
+  name: string;
+  max: number | null;
+}
+
 export interface PaperInput {
   subjectId: string;
   date: string;
   startTime: string;
   durationMinutes: number;
   maxMarks?: number | null;
+  /** Two lines or more, or none (an empty list takes the lines off a paper); the paper is then out of what they add up to. */
+  parts?: PaperPart[];
   topic?: string | null;
 }
 
