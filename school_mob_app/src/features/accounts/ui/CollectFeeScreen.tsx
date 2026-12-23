@@ -30,9 +30,20 @@ import {
   payPlan,
   receiptWords,
   type FeeAccount,
+  type FeeLine,
   type Problems,
   nowLines,
 } from '../model';
+import {
+  lateChoices,
+  lateFeeText,
+  perDayRate,
+  shortLast,
+  shortWords,
+  whereMoneyGoes,
+  withLateFee,
+  daysLate,
+} from '../feePay';
 import { FeeFacts, NowLines, useFeeAccount } from './FeeAccountParts';
 import { PaperButtons } from './PaperButtons';
 
@@ -169,10 +180,61 @@ function PaymentForm({
   const [key] = useState(newPaymentKey);
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
+  // An optional late fee on one fee that is late on the day paid. It starts from the school's own rule (an amount for a day, after the days of
+  // grace); the cashier may clear it and write her own amount. The payment grows and shrinks with it.
+  const [lateOn, setLateOn] = useState(false);
+  const [lateFor, setLateFor] = useState('');
+  const [perDay, setPerDay] = useState(() => perDayRate(account));
+  const [lateAmount, setLateAmount] = useState('');
+  const [understood, setUnderstood] = useState(false);
 
   const paidOn = anyDay ? day : today;
-  const plan = payPlan(account, amountOf(amount), once, paidOn);
+  const choices = lateChoices(account, paidOn);
+  const lateLine = choices.find(l => l.id === lateFor) ?? choices[0];
+  const lateFee =
+    lateOn && lateLine && Number(lateAmount) > 0 ? Number(lateAmount) : 0;
+  const lines = withLateFee(account.lines, lateLine, lateFee);
+  // The account with the late fee counted in what is owed, so the amount's room and the list below see it.
+  const counted: FeeAccount = {
+    ...account,
+    lines,
+    totals: {
+      ...account.totals,
+      due: (Math.round(account.totals.due * 100) + Math.round(lateFee * 100)) / 100,
+      dueNow:
+        (Math.round(account.totals.dueNow * 100) + Math.round(lateFee * 100)) /
+        100,
+    },
+  };
+  const plan = payPlan(counted, amountOf(amount), once, paidOn);
   const waits = CLEARED_LATER.includes(mode);
+  const changeLate = (text: string) => {
+    const before = Number(lateAmount) > 0 ? Number(lateAmount) : 0;
+    const next = Number(text) > 0 ? Number(text) : 0;
+    setLateAmount(text);
+    if (next !== before) {
+      setAmount(
+        String(
+          (Math.round((Number(amount) || 0) * 100) +
+            Math.round(next * 100) -
+            Math.round(before * 100)) /
+            100,
+        ),
+      );
+    }
+  };
+  const countLate = (
+    line: FeeLine | undefined,
+    forDay: string,
+    each: string,
+  ) => changeLate(lateFeeText(account, line, forDay, each));
+  const paying = amountOf(amount) ?? 0;
+  const goes =
+    !plan.useOnce && !waits && paying > 0
+      ? whereMoneyGoes(lines, Math.min(paying, counted.totals.due))
+      : [];
+  // A payment that leaves part of the year's last fee (whose day has come) unpaid is asked about first.
+  const shortLeft = !waits && !plan.useOnce ? shortLast(lines, paying, plan.over) : 0;
 
   const save = useMutation({
     mutationFn: (paid: number) =>
@@ -187,6 +249,8 @@ function PaymentForm({
         key,
         ...(plan.useOnce && { once: true }),
         ...(plan.over > 0 && { advance: true }),
+        ...(lateFee > 0 &&
+          lateLine && { lateFee: { lineId: lateLine.id, amount: lateFee } }),
       }),
     onSuccess: (r, paid) => {
       const kept = mode === 'dd' ? 'Demand draft saved.' : 'Cheque saved.';
@@ -215,6 +279,12 @@ function PaymentForm({
     const found = checkMoney({ amount, day: paidOn, mode, reference }, today);
     if (!found.amount && plan.over > 0 && !keepAdvance) {
       found.amount = plan.tooMuch;
+    }
+    if (lateOn && lateLine && !(Number(lateAmount) > 0)) {
+      found.lateFee = 'Enter an amount above 0';
+    }
+    if (!found.amount && shortLeft > 0 && !understood) {
+      found.amount = 'Tick that the rest goes to next year';
     }
     setProblems(found);
     setRefused(null);
@@ -246,12 +316,16 @@ function PaymentForm({
             icon: 'clock',
             tone: 'amber',
           },
-          {
-            label: 'To pay now',
-            value: rupees(totals.dueNow),
-            icon: 'banknote',
-            tone: 'red',
-          },
+          ...(totals.dueNow > 0
+            ? [
+                {
+                  label: 'To pay now',
+                  value: rupees(totals.dueNow),
+                  icon: 'banknote' as const,
+                  tone: 'red' as const,
+                },
+              ]
+            : []),
         ]}
       />
       {nowLines(account).length > 0 && (
@@ -294,6 +368,65 @@ function PaymentForm({
             onChange={setKeepAdvance}
           />
         )}
+        {choices.length > 0 && (
+          <ToggleRow
+            label="Add late fee"
+            value={lateOn}
+            onChange={on => {
+              setLateOn(on);
+              if (on) {
+                countLate(lateLine, paidOn, perDay);
+              } else {
+                changeLate('');
+              }
+            }}
+          />
+        )}
+        {lateOn && lateLine && (
+          <>
+            <ChoiceField
+              label="Late fee for"
+              value={lateLine.id}
+              options={choices.map(l => ({ id: l.id, label: l.name }))}
+              onChange={id => {
+                setLateFor(id);
+                countLate(
+                  choices.find(l => l.id === id),
+                  paidOn,
+                  perDay,
+                );
+              }}
+            />
+            <AppTextInput
+              label="Per day (₹)"
+              value={perDay}
+              keyboardType="decimal-pad"
+              onChangeText={t => {
+                setPerDay(t);
+                countLate(lateLine, paidOn, t);
+              }}
+            />
+            <AppTextInput
+              label="Late fee (₹)"
+              value={lateAmount}
+              keyboardType="decimal-pad"
+              onChangeText={t => {
+                changeLate(t);
+                setProblems(pr => ({ ...pr, lateFee: undefined }));
+              }}
+              error={problems.lateFee}
+            />
+            <AppText size={12} color={colors.muted}>
+              {daysLate(lateLine.dueDate, paidOn) > 0
+                ? `${daysLate(lateLine.dueDate, paidOn)} days late${
+                    account.lateFine?.graceDays
+                      ? `, ${account.lateFine.graceDays} days of grace`
+                      : ''
+                  }`
+                : 'Not late on this day'}
+            </AppText>
+          </>
+        )}
         {anyDay ? (
           <DateField
             label="Paid on *"
@@ -330,6 +463,50 @@ function PaymentForm({
             error={problems.reference}
           />
         )}
+        {goes.length > 0 && (
+          <View style={styles.after} accessibilityLabel="After this payment">
+            <AppText size={12.5} weight={700}>
+              After this payment
+            </AppText>
+            {goes.map(g => (
+              <View key={g.id} style={styles.afterRow}>
+                <AppText size={12.5} style={styles.afterName}>
+                  {g.name}
+                </AppText>
+                <AppText size={12.5} weight={700}>
+                  {`${rupees(g.amount)} · ${
+                    g.after > 0 ? `${rupees(g.after)} left` : 'paid'
+                  }`}
+                </AppText>
+              </View>
+            ))}
+            {plan.over > 0 && (
+              <View style={styles.afterRow}>
+                <AppText size={12.5} style={styles.afterName}>
+                  Advance for next year
+                </AppText>
+                <AppText size={12.5} weight={700}>
+                  {rupees(plan.over)}
+                </AppText>
+              </View>
+            )}
+            <AppText size={12.5} weight={700}>
+              {`Still to pay after this: ${rupees(
+                Math.max(0, counted.totals.due - paying),
+              )}`}
+            </AppText>
+          </View>
+        )}
+        {shortLeft > 0 && (
+          <>
+            <Note text={shortWords(shortLeft)} tone="amber" />
+            <ToggleRow
+              label="Yes, the rest goes to next year"
+              value={understood}
+              onChange={setUnderstood}
+            />
+          </>
+        )}
         {waits && (
           <Note
             text={`Counted when you mark the ${
@@ -360,4 +537,7 @@ function PaymentForm({
 const styles = StyleSheet.create({
   card: { gap: 12 },
   today: { gap: 5 },
+  after: { gap: 6, padding: 10, borderRadius: 12, backgroundColor: colors.page },
+  afterRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  afterName: { flex: 1 },
 });

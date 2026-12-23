@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { Briefcase, KeyRound, ListPlus, Pencil, RefreshCw, Send, UserRound } from "lucide-react";
+import { Briefcase, CalendarCheck, KeyRound, ListPlus, Pencil, RefreshCw, Send, UserRound } from "lucide-react";
 import { DEFAULT_STAFF_RULES, type StaffDetailKey } from "../../constants/staffFields";
 import { askedFields, ownAnswerText } from "../../utils/teacherOwn";
 import { staffRoleLabel } from "../../constants/staffMembers";
@@ -15,6 +15,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { canOnSchool } from "../../utils/permissions";
 import { formatMobile } from "../../utils/students";
+import { PersonAttendanceDialog } from "../../components/attendance/PersonAttendanceDialog";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { StaffMediumsBlock } from "../../components/people/StaffMediumsBlock";
@@ -87,7 +88,7 @@ function Person({ member: m }: { member: StaffMember }) {
   const subjectNames = new Map(subjects.map((s) => [s.id, s.name]));
   const [giveLogin] = useGiveStaffLoginMutation();
   const [resetLogin] = useResetStaffLoginMutation();
-  const [dialog, setDialog] = useState<"login" | "restart" | null>(null);
+  const [dialog, setDialog] = useState<"login" | "restart" | "attendance" | null>(null);
   const switching = useStaffSwitch(m);
   const role = staffRoleLabel(m.role, m.roleOther);
   // What the school asks (Staff > Manage fields): a detail it does not ask is shown only when it was filled in before.
@@ -104,6 +105,12 @@ function Person({ member: m }: { member: StaffMember }) {
         crumbs={crumbs}
         actions={
           <>
+            {can("attendance.staff") && (
+              <Button variant="outline" onClick={() => setDialog("attendance")}>
+                <CalendarCheck className="size-4" aria-hidden />
+                Attendance
+              </Button>
+            )}
             {!readOnly && mayChange && (
               <Link to={`/staff/${m.id}/edit`} className={linkClass}>
                 <Pencil className="size-4" aria-hidden />
@@ -179,6 +186,7 @@ function Person({ member: m }: { member: StaffMember }) {
         </aside>
       </div>
 
+      {dialog === "attendance" && <PersonAttendanceDialog kind="staff" id={m.id} onClose={() => setDialog(null)} />}
       {dialog === "login" && (
         <GiveLoginDialog
           name={m.name}

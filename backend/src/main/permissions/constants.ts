@@ -84,6 +84,8 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "attendance.staff", label: "See the staff's attendance", for: ["staff"] },
       // Attendance > QR code: the school's QR that teachers and staff scan when they come and leave (2026-12-05).
       { key: "attendance.qr", label: "See, print and make the attendance QR code", for: ["staff"] },
+      // Attendance > Paid leave (2026-12-23): the days of leave a year the school pays for its teachers and its staff.
+      { key: "attendance.paidLeave", label: "Set how many days of leave a year are paid for teachers and staff", for: ["staff"] },
     ],
   },
   {

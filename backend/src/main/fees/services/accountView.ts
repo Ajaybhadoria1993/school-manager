@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { lateFineRule } from "./fines";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Section } from "../../academics/models/Section";
 import { RouteRider } from "../../transport/models/RouteRider";
@@ -41,6 +42,29 @@ export function figureOf(account: Pick<IFeeAccount, "lines" | "payments" | "disc
 }
 
 export const refundedOf = (account: Pick<IFeeAccount, "refunds">) => sumOf(validRefunds(account));
+
+/**
+ * Where the session stood RIGHT AFTER one payment (2026-12-22, owner): only the receipts up to it count (a cancelled, bounced or
+ * waiting cheque never does), so a later payment never changes an earlier receipt. Gives the totals, what is left on each fee, and what
+ * comes next.
+ */
+function standingAfter(account: IFeeAccount, student: StudentLean, payment: IFeePayment, today: string) {
+  // As on the day the money counted (a cheque: the day it was cleared), never later than today: so "due now" and "next payment" do not move as days pass,
+  // and a cheque cleared after this receipt is not in its total.
+  const asOn = dayOf(payment.clearance?.on ?? payment.paidOn);
+  const day = asOn < today ? asOn : today;
+  const counted = account.payments.filter((q) => q.seq <= payment.seq && statusOf(q) === "valid" && (!q.clearance?.on || dayOf(q.clearance.on) <= day || q === payment));
+  const { lines, totals } = figure(account.lines.map(lineOf), moneyFor(counted), account.discount, day, dayOf(student.admissionDate));
+  const given = account.refunds.filter((r) => r.createdAt <= payment.createdAt);
+  const purse = purseOfAccount({ payments: counted, refunds: given });
+  return {
+    paid: totals.paid,
+    due: totals.due,
+    advance: purse.advance,
+    ...dueNext(lines),
+    left: new Map(lines.map((l) => [l.id, l.due])),
+  };
+}
 
 export const structureOf = (school: Types.ObjectId, account: Pick<IFeeAccount, "academicYearId" | "classId">) =>
   FeeStructure.findOne({ tenantId: school, academicYearId: account.academicYearId, classId: account.classId }).lean<IFeeStructure>();
@@ -98,7 +122,7 @@ async function siblingsOf(school: Types.ObjectId, yearId: Types.ObjectId, studen
 /** Everything about one account; `family` leaves out what only the school sees (cancelled receipts, the choices it can change). */
 export async function accountDto(school: Types.ObjectId, account: IFeeAccount, student: StudentLean, year: FeeYear, family = false) {
   const today = todayInIndia();
-  const [header, guardians, labels, all, structure, busStop, siblings] = await Promise.all([
+  const [header, guardians, labels, all, structure, busStop, siblings, lateFine] = await Promise.all([
     DocumentsService.header(school),
     Guardian.find({ tenantId: school, _id: { $in: student.guardians.map((g) => g.guardianId) } }).select("name mobile").lean(),
     classLabels(school, year._id, [student._id]),
@@ -106,6 +130,8 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     structureOf(school, account),
     family ? null : busStopOf(school, student._id),
     family ? [] : siblingsOf(school, year._id, student),
+    // The school's late-fine rule: the Collect fee window starts its late fee from it (the cashier may type her own).
+    family ? null : lateFineRule(school),
   ]);
   const years = await AcademicYear.find({ tenantId: school, _id: { $in: all.map((a) => a.academicYearId) } }).select("name startDate").sort({ startDate: -1 }).lean();
   const { lines, totals } = figureOf(account, student, today);
@@ -150,17 +176,19 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     classId: account.classId.toString(),
     type: account.type,
     custom: account.custom,
+    lateFine,
     discount: account.discount
       ? { mode: account.discount.mode, value: account.discount.value, on: account.discount.on ?? "total", of: account.discount.of ?? null, reason: account.discount.reason, amount: sumOf([...shares.values()].map((amount) => ({ amount }))), by: account.discount.by.name, at: account.discount.at.toISOString() }
       : null,
     optional: family ? [] : optional,
-    lines: lines.map((l) => ({ id: l.id, kind: l.kind, name: l.name, dueDate: l.dueDate, amount: l.amount, discount: l.discount, off: l.off, net: l.net, paid: l.paid, due: l.due, status: l.status, optional: l.optional })),
+    lines: lines.map((l) => ({ id: l.id, kind: l.kind, name: l.name, dueDate: l.dueDate, amount: l.amount, discount: l.discount, off: l.off, net: l.net, paid: l.paid, due: l.due, status: l.status, optional: l.optional, addedBy: family ? null : (l.addedBy ?? null) })),
     // received: money counted; advance: paid and on no fee yet; pending: cheques not cleared (services/advance.ts).
     totals: { ...totals, refunded: purse.refunded, received: purse.received, advance: purse.advance, pending: purse.pending },
     onceOffer: offerOf(structure, account, lines),
     payments: account.payments
       .filter((p) => !family || !p.cancelled)
-      .map((p) => ({
+      .map((p) => ({ p, standing: standingAfter(account, student, p, today) }))
+      .map(({ p, standing }) => ({
         id: p._id.toString(),
         number: p.number,
         paidOn: dayOf(p.paidOn),
@@ -176,7 +204,10 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
         advance: leftoverOf(receipt(p)),
         receivedBy: p.receivedBy.name,
         createdAt: p.createdAt.toISOString(),
-        lines: p.allocations.map((a) => ({ name: a.name, amount: a.amount, off: a.off ?? 0, fromAdvance: !!a.fromAdvance })),
+        // `left`: what is still due on that fee right after this receipt.
+        lines: p.allocations.map((a) => ({ name: a.name, amount: a.amount, off: a.off ?? 0, fromAdvance: !!a.fromAdvance, left: standing.left.get(a.lineId.toString()) ?? 0 })),
+        // The session as it stood right after this payment (a later one does not change it).
+        after: { paid: standing.paid, due: standing.due, advance: standing.advance, now: standing.now, next: standing.next },
         cancelled: cancelled(p.cancelled),
       })),
     refunds: account.refunds

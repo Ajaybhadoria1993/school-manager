@@ -74,7 +74,7 @@ function ExamDocumentDialog({ studentId, kind, mayRemark, onClose }: { studentId
  * to read, print and issue. The photo is changed by a person who may edit students; the documents are for a person the school allowed to print them, and
  * remarks and certificates for one allowed to manage them (Permissions > Documents). A student who has left has only the transfer certificate.
  */
-export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true }: { student: StudentDetail; readOnlyYear: boolean; withPhoto?: boolean }) {
+export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true, inline = false }: { student: StudentDetail; readOnlyYear: boolean; withPhoto?: boolean; /** No card of its own: just the buttons (in one line), to sit at the right inside another card (the top card of the student's page). */ inline?: boolean }) {
   const can = useCan();
   const left = student.status === "inactive";
   const mayPrint = can("documents.view");
@@ -83,10 +83,11 @@ export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true }
   const [open, setOpen] = useState<"id" | "report" | "admit" | "issue" | null>(null);
   const [issued, setIssued] = useState<string | null>(null);
   if (left ? !mayManage : !mayPrint && !mayPhoto) return null;
+  const Frame = inline ? "div" : Card;
   return (
-    <Card className="flex flex-wrap items-center justify-between gap-4 p-4" aria-label="Photo and documents" role="group">
-      {!left && withPhoto && <PhotoField studentId={student.id} name={student.name} canChange={mayPhoto} gender={student.gender} />}
-      <div className="flex flex-wrap items-center gap-2">
+    <Frame className={inline ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center justify-between gap-4 p-4"} aria-label={inline ? "Documents" : "Photo and documents"} role="group">
+      {!inline && !left && withPhoto && <PhotoField studentId={student.id} name={student.name} canChange={mayPhoto} gender={student.gender} />}
+      <div className={inline ? "contents" : "flex flex-wrap items-center gap-2"}>
         {!left && mayPrint && (
           <>
             <Button variant="outline" onClick={() => setOpen("id")}>
@@ -124,6 +125,6 @@ export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true }
         />
       )}
       {issued && <CertificateDialog id={issued} onClose={() => setIssued(null)} />}
-    </Card>
+    </Frame>
   );
 }

@@ -330,3 +330,68 @@ it.each([
     expect(text()).toContain(line);
   }
 });
+
+const paidTwice = {
+  year: { id: 'y1', name: '2026-27' },
+  years: [],
+  lines: [
+    { id: 'l1', name: 'Instalment 1 of 3', dueDate: '2026-04-10', net: 3500, paid: 3500, due: 0, status: 'paid' },
+    { id: 'l2', name: 'Instalment 2 of 3', dueDate: '2026-07-10', net: 3500, paid: 1000, due: 2500, status: 'late' },
+    { id: 'l3', name: 'Instalment 3 of 3', dueDate: '2026-10-10', net: 3500, paid: 0, due: 3500, status: 'late' },
+  ],
+  totals: { total: 10500, discount: 0, paid: 4500, due: 6000, dueNow: 6000 },
+  payments: [
+    {
+      id: 'r1',
+      number: 'RC-7',
+      paidOn: '2026-12-22',
+      mode: 'cash',
+      reference: null,
+      amount: 4500,
+      status: 'valid',
+      receivedBy: 'Office',
+      lines: [
+        { name: 'Instalment 1 of 3', amount: 3500, left: 0 },
+        { name: 'Instalment 2 of 3', amount: 1000, left: 2500 },
+      ],
+      after: { paid: 4500, due: 6000, advance: 0, now: 6000, next: null },
+    },
+  ],
+};
+
+const press = async (label: string) => {
+  await act(async () => {
+    tree.root.findByProps({ accessibilityLabel: label }).props.onPress();
+  });
+  await settle();
+};
+
+it('a receipt says what is left on each fee and where the year stands; one paper for the whole year', async () => {
+  serve({
+    '/parent/children/c1/fees': () => ({ status: 200, body: { success: true, data: paidTwice } }),
+  });
+  await open();
+  await go('Fees');
+  await until('RC-7');
+  await press('Receipt RC-7');
+  expect(text()).toContain('₹1,000 · ₹2,500 left');
+  expect(text()).toContain('₹3,500 · paid in full');
+  expect(text()).toContain('After this payment');
+  expect(text()).toContain('Still to pay');
+  await press('Total receipt');
+  expect(text()).toContain('₹1,000 of ₹3,500 · ₹2,500 left');
+  expect(text()).toContain('Paid so far');
+});
+
+it('nothing to pay now: no To pay now figure', async () => {
+  serve({
+    '/parent/children/c1/fees': () => ({
+      status: 200,
+      body: { success: true, data: { ...paidTwice, totals: { total: 4500, discount: 0, paid: 4500, due: 0, dueNow: 0 } } },
+    }),
+  });
+  await open();
+  await go('Fees');
+  await until('RC-7');
+  expect(text()).not.toContain('To pay now');
+});

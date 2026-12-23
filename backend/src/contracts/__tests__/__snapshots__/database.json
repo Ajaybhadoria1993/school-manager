@@ -4172,6 +4172,11 @@
           "_id": {
             "type": "ObjectId"
           },
+          "addedBy": {
+            "type": "String",
+            "maxlength": 120,
+            "trim": true
+          },
           "amount": {
             "type": "Number",
             "required": true,
@@ -4196,6 +4201,9 @@
               "fine",
               "bus"
             ]
+          },
+          "manual": {
+            "type": "Boolean"
           },
           "name": {
             "type": "String",
@@ -6441,6 +6449,154 @@
         "type": "ObjectId",
         "required": true,
         "ref": "User"
+      }
+    }
+  },
+  {
+    "model": "PaidLeaveRule",
+    "collection": "paidleaverules",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1
+        },
+        "unique": true,
+        "name": "one_paid_leave_rule_per_school",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "extras": {
+        "type": "Array",
+        "fields": {
+          "days": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 100
+          },
+          "personId": {
+            "type": "ObjectId",
+            "required": true
+          },
+          "personType": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "teacher",
+              "staff"
+            ]
+          }
+        }
+      },
+      "halfDayCut": {
+        "type": "Number",
+        "enum": [
+          0,
+          0.5,
+          1
+        ],
+        "default": 0
+      },
+      "halfDayUsesLeave": {
+        "type": "Boolean",
+        "default": false
+      },
+      "roles": {
+        "type": "Array",
+        "fields": {
+          "days": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 100
+          },
+          "perMonth": {
+            "type": "Number",
+            "min": 0,
+            "max": 31,
+            "default": null
+          },
+          "role": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "owner",
+              "chairman",
+              "director",
+              "principal",
+              "vice_principal",
+              "accountant",
+              "receptionist",
+              "management",
+              "coordinator",
+              "clerk",
+              "librarian",
+              "lab_assistant",
+              "counsellor",
+              "nurse",
+              "it_support",
+              "transport",
+              "driver",
+              "security",
+              "peon",
+              "housekeeping",
+              "warden",
+              "other"
+            ]
+          }
+        }
+      },
+      "staffDays": {
+        "type": "Number",
+        "required": true,
+        "min": 0,
+        "max": 100,
+        "default": 0
+      },
+      "staffPerMonth": {
+        "type": "Number",
+        "min": 0,
+        "max": 31,
+        "default": null
+      },
+      "teacherDays": {
+        "type": "Number",
+        "required": true,
+        "min": 0,
+        "max": 100,
+        "default": 0
+      },
+      "teacherPerMonth": {
+        "type": "Number",
+        "min": 0,
+        "max": 31,
+        "default": null
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      },
+      "updatedBy": {
+        "type": "String",
+        "default": ""
       }
     }
   },

@@ -28,6 +28,9 @@ export interface SlipInput {
   absentDays: number;
   leaveDays: number;
   paidLeaves: number;
+  /** Half days that no paid leave covered, and what each costs in pay as a share of a day (the school's half day rule, 2026-12-23); none without a rule. */
+  halfDaysUncovered?: number;
+  halfDayCut?: number;
   /** The accountant's own number of unpaid days, when she does not agree with the attendance. */
   unpaidDaysOverride: number | null;
   adjustments: Adjustment[];
@@ -51,7 +54,8 @@ export const toRupees = (paise: number) => paise / 100;
 export function slipFigures(i: SlipInput): SlipFigures {
   const grossPaise = toPaise(i.basic) + i.allowances.reduce((s, a) => s + toPaise(a.amount), 0);
   const leaveUnpaid = Math.max(0, i.leaveDays - i.paidLeaves);
-  const counted = i.notEmployedDays + i.absentDays + leaveUnpaid;
+  const halfDayCost = (i.halfDaysUncovered ?? 0) * (i.halfDayCut ?? 0);
+  const counted = i.notEmployedDays + i.absentDays + leaveUnpaid + halfDayCost;
   const unpaidDays = Math.min(i.daysInMonth, i.unpaidDaysOverride ?? counted);
   const lossPaise = Math.min(grossPaise, Math.round((grossPaise * unpaidDays) / i.daysInMonth));
   const deductions = i.deductions.map((d) => ({ name: d.name, paise: d.kind === "percent" ? Math.round((toPaise(i.basic) * d.value) / 100) : toPaise(d.value) }));

@@ -382,6 +382,13 @@ describe('one student', () => {
     expect(text).toContain('Class 6 · Roll 4');
   });
 
+  it('has an Attendance button that opens the child session with the name', async () => {
+    const open = jest.fn();
+    await show(<StudentDetailScreen id="1" onBack={jest.fn()} onAttendance={open} />);
+    await press('Attendance');
+    expect(open).toHaveBeenCalledWith('Asha Verma');
+  });
+
   it('has no School bus card while the school has no route and the child has no bus', async () => {
     await show(<StudentDetailScreen id="1" onBack={jest.fn()} />);
     expect(words()).not.toContain('School bus needed');

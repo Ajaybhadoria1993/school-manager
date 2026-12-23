@@ -150,9 +150,9 @@ describe("taking a payment", () => {
     expect(first.body.data.receiptId).toBe(a.payments[0].id);
     expect(a.payments[0]).toMatchObject({ number: "2026-2027/0001", mode: "upi", reference: "UPI-1", amount: 9000, off: 0, status: "valid", receivedBy: "Asha Verma" });
     expect(a.payments[0].lines).toEqual([
-      { name: "Admission fee", amount: 5000, off: 0, fromAdvance: false },
-      { name: "Caution money", amount: 2000, off: 0, fromAdvance: false },
-      { name: "Instalment 1 of 4", amount: 2000, off: 0, fromAdvance: false },
+      { name: "Admission fee", amount: 5000, off: 0, fromAdvance: false, left: 0 },
+      { name: "Caution money", amount: 2000, off: 0, fromAdvance: false, left: 0 },
+      { name: "Instalment 1 of 4", amount: 2000, off: 0, fromAdvance: false, left: 3000 },
     ]);
     expect(line(a, "Instalment 1 of 4")).toMatchObject({ paid: 2000, due: 3000, status: "late" });
     expect(a.totals).toMatchObject({ paid: 9000, due: NEW_TOTAL - 9000 });

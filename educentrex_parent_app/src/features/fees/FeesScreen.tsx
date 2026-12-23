@@ -55,7 +55,17 @@ function Receipt({
       onClose={onClose}
     >
       {payment.lines.map((l, i) => (
-        <Line key={i} label={l.name} value={rupees(l.amount)} />
+        <Line
+          key={i}
+          label={l.name}
+          value={
+            l.left === undefined
+              ? rupees(l.amount)
+              : `${rupees(l.amount)} · ${
+                  l.left > 0 ? `${rupees(l.left)} left` : 'paid in full'
+                }`
+          }
+        />
       ))}
       <View style={styles.rule} />
       <Line label="Total paid" value={rupees(payment.amount)} />
@@ -66,6 +76,76 @@ function Receipt({
       <Line label="Received by" value={payment.receivedBy} />
       {payment.status !== 'valid' ? (
         <Line label="Receipt" value={words(payment.status)} />
+      ) : null}
+      {payment.after && payment.status === 'valid' ? (
+        <>
+          <View style={styles.rule} />
+          <AppText size={13} weight={800}>
+            After this payment
+          </AppText>
+          <Line label="Paid so far" value={rupees(payment.after.paid)} />
+          <Line label="Still to pay" value={rupees(payment.after.due)} />
+          {payment.after.advance > 0 ? (
+            <Line label="Advance" value={rupees(payment.after.advance)} />
+          ) : null}
+          {payment.after.now > 0 ? (
+            <Line label="To pay now" value={rupees(payment.after.now)} />
+          ) : null}
+          {payment.after.next ? (
+            <Line
+              label="Next payment"
+              value={`${rupees(payment.after.next.amount)} on ${longDay(
+                payment.after.next.date,
+              )}`}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </SheetWindow>
+  );
+}
+
+/** Every fee of the year with what is paid and left, and what each receipt paid: one paper for the whole year. */
+function TotalReceipt({
+  account,
+  onClose,
+}: {
+  account: FeeAccount;
+  onClose: () => void;
+}) {
+  const valid = account.payments.filter(p => p.status === 'valid');
+  return (
+    <SheetWindow
+      title="Total receipt"
+      sub={account.year.name}
+      onClose={onClose}
+    >
+      {account.lines.map(l => (
+        <Line
+          key={l.id}
+          label={l.name}
+          value={`${rupees(l.paid)} of ${rupees(l.net)}${
+            l.due > 0 ? ` · ${rupees(l.due)} left` : ''
+          }`}
+        />
+      ))}
+      <View style={styles.rule} />
+      <Line label="Paid so far" value={rupees(account.totals.paid)} />
+      <Line label="Still to pay" value={rupees(account.totals.due)} />
+      {valid.length > 0 ? (
+        <>
+          <View style={styles.rule} />
+          <AppText size={13} weight={800}>
+            Receipts
+          </AppText>
+          {valid.map(p => (
+            <Line
+              key={p.id}
+              label={`${p.number} · ${longDay(p.paidOn)}`}
+              value={rupees(p.amount)}
+            />
+          ))}
+        </>
       ) : null}
     </SheetWindow>
   );
@@ -79,6 +159,7 @@ function Account({
   onYear: (id: string) => void;
 }) {
   const [open, setOpen] = useState<Payment | null>(null);
+  const [total, setTotal] = useState(false);
   return (
     <>
       {account.years.length > 1 && (
@@ -97,11 +178,16 @@ function Account({
               value: rupees(account.totals.paid),
               tone: 'green',
             },
-            {
-              label: 'To pay now',
-              value: rupees(account.totals.dueNow),
-              tone: account.totals.dueNow > 0 ? 'red' : 'grey',
-            },
+            // Nothing to pay now: no line saying 0.
+            ...(account.totals.dueNow > 0
+              ? [
+                  {
+                    label: 'To pay now',
+                    value: rupees(account.totals.dueNow),
+                    tone: 'red' as const,
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -124,6 +210,13 @@ function Account({
           />
         ))
       )}
+      {account.payments.some(p => p.status === 'valid') && (
+        <CardAction
+          title="Total receipt"
+          label="Total receipt"
+          onPress={() => setTotal(true)}
+        />
+      )}
       {account.payments.length > 0 && <SectionTitle title="Receipts" />}
       {account.payments.map(p => (
         <ListRow
@@ -145,6 +238,7 @@ function Account({
         />
       ))}
       {open && <Receipt payment={open} onClose={() => setOpen(null)} />}
+      {total && <TotalReceipt account={account} onClose={() => setTotal(false)} />}
     </>
   );
 }

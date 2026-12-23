@@ -244,7 +244,15 @@ const needsNumber = (m: { mode: PaymentMode; reference: string | null }, ctx: z.
 const paymentKey = z.string({ invalid_type_error: "Send the payment again from the page" }).regex(/^[A-Za-z0-9-]{16,64}$/, "Send the payment again from the page");
 /** `advance`: the school said to keep what is over what is owed as the student's advance (2026-12-07, owner). */
 export const paymentSchema = z
-  .object({ ...moneyShape, note: optionalText(MAX_NOTE), once: z.boolean().optional(), key: paymentKey.optional(), advance: z.boolean().optional() })
+  .object({
+    ...moneyShape,
+    note: optionalText(MAX_NOTE),
+    once: z.boolean().optional(),
+    key: paymentKey.optional(),
+    advance: z.boolean().optional(),
+    /** A late fee the cashier adds to one fee with this payment (2026-12-22): the fee's line and the rupees. */
+    lateFee: z.object({ lineId: objectId, amount: money }).optional(),
+  })
   .superRefine(needsNumber);
 export type PaymentInput = z.output<typeof paymentSchema>;
 

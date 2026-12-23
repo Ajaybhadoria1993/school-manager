@@ -16,6 +16,10 @@ import type {
   StudentsDay,
   StudentsDayQuery,
   StudentsToday,
+  PersonYearSummary,
+  PaidLeaveRule,
+  PaidLeaveRuleInput,
+  StudentYearSummary,
   TeacherDayInput,
   TeacherMonth,
   TeacherRecord,
@@ -37,12 +41,40 @@ import type { DeviceSpot } from "../../types/location";
 export const attendanceApi = createApi({
   reducerPath: "attendanceApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr"],
+  tagTypes: ["StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr", "PaidLeave"],
   refetchOnMountOrArgChange: true,
   refetchOnReconnect: true,
   endpoints: (build) => ({
     getStudentsAttendance: build.query<ApiResponse<StudentRange>, DateRange & { classId: string; sectionId: string }>({
       query: ({ classId, sectionId, from, to }) => ({ url: "/attendance/students", params: { classId, sectionId, from, to } }),
+      providesTags: ["StudentAttendance"],
+    }),
+    // One child's year: working days, gone, present, absent, each month (2026-12-23).
+    // A teacher's and a staff member's session, read like a child's (2026-12-23).
+    getTeacherYearSummary: build.query<ApiResponse<PersonYearSummary>, string>({
+      query: (teacherId) => `/attendance/teachers/${teacherId}/summary`,
+      providesTags: ["TeacherAttendance"],
+    }),
+    getStaffYearSummary: build.query<ApiResponse<PersonYearSummary>, string>({
+      query: (staffId) => `/attendance/staff/${staffId}/summary`,
+      providesTags: ["StaffAttendance"],
+    }),
+    /** The signed-in teacher's or staff member's own session, with their paid leave. */
+    getMyYearSummary: build.query<ApiResponse<PersonYearSummary>, void>({
+      query: () => "/attendance/me/summary",
+      providesTags: ["MyAttendance", "MyStaffAttendance", "PaidLeave"],
+    }),
+    /** The school's paid leave rule (2026-12-23). */
+    getPaidLeaveRule: build.query<ApiResponse<PaidLeaveRule>, void>({
+      query: () => "/attendance/paid-leave",
+      providesTags: ["PaidLeave"],
+    }),
+    setPaidLeaveRule: build.mutation<ApiResponse<PaidLeaveRule>, PaidLeaveRuleInput>({
+      query: (body) => ({ url: "/attendance/paid-leave", method: "PUT", body }),
+      invalidatesTags: ["PaidLeave", "TeacherAttendance", "StaffAttendance"],
+    }),
+    getStudentYearSummary: build.query<ApiResponse<StudentYearSummary>, string>({
+      query: (studentId) => `/attendance/students/${studentId}/summary`,
       providesTags: ["StudentAttendance"],
     }),
     // A class (its teachers) and a search narrow it on the server (2026-11-22).
@@ -176,6 +208,12 @@ export const attendanceApi = createApi({
 
 export const {
   useGetStudentsAttendanceQuery,
+  useGetStudentYearSummaryQuery,
+  useGetTeacherYearSummaryQuery,
+  useGetStaffYearSummaryQuery,
+  useGetMyYearSummaryQuery,
+  useGetPaidLeaveRuleQuery,
+  useSetPaidLeaveRuleMutation,
   useGetTeachersAttendanceQuery,
   useGetStaffAttendanceQuery,
   useGetMyStaffDayQuery,

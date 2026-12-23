@@ -95,6 +95,13 @@ export interface PRow {
   diary?: DiaryReading;
   /** A Documents button in the opened row, for whoever holds one of these school permissions. */
   documents?: { base: string; name: string; needs: string[]; files?: string };
+  /** An Attendance button in the opened row (a teacher or staff member's session), for whoever holds one of these school permissions. */
+  attendance?: {
+    kind: 'teacher' | 'staff';
+    id: string;
+    name: string;
+    needs: string[];
+  };
   /** Make a joining or experience letter for this person (whoever may make letters). */
   makeLetter?: {
     type: 'teacher' | 'staff';

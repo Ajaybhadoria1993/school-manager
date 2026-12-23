@@ -61,14 +61,49 @@ describe("what is asked for next", () => {
   });
 });
 
+describe("the fee bill paper", () => {
+  const billText = async (token: string, studentId: string) => {
+    const res = await request(app).get(`/api/v1/accounts/papers/fee-bill/${studentId}`).set(auth(token)).buffer(true);
+    expect(res.status).toBe(200);
+    return pdfText(res.body as Buffer);
+  };
+
+  it("says what is to be paid now only when something is", async () => {
+    const s = await withStudent();
+    expect(await billText(s.token, s.asha.id)).toContain("To pay now:");
+    await pay(s.token, s.asha.id, NEW_TOTAL);
+    expect(await billText(s.token, s.asha.id)).not.toContain("To pay now");
+  });
+});
+
+describe("the total receipt paper (2026-12-23, owner)", () => {
+  it("lists every fee with what is paid and left, the receipts, and what each receipt paid on which fee", async () => {
+    const s = await withStudent();
+    await pay(s.token, s.asha.id, 9000);
+    await pay(s.token, s.asha.id, 1500);
+    const res = await request(app).get(`/api/v1/accounts/papers/fee-total/${s.asha.id}`).set(auth(s.token)).buffer(true);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-disposition"]).toContain("Total-receipt-Asha-Verma-2026-2027.pdf");
+    const text = pdfText(res.body as Buffer);
+    expect(text).toContain("TOTAL RECEIPT");
+    expect(text).toContain("Instalment 1 of 4");
+    expect(text).toContain("What each receipt paid");
+    expect(text).toContain(`Paid so far: ${rs(10500)}`);
+    expect(text).toContain(`Still to pay: ${rs(NEW_TOTAL - 10500)}`);
+    // No "to pay now": it says what has been received.
+    expect(text).not.toContain("To pay now");
+    expect((await request(app).get("/api/v1/accounts/papers/fee-total/" + "0".repeat(24)).set(auth(s.token))).status).toBe(404);
+  });
+});
+
 describe("the receipt", () => {
-  it("shows the session's fees, what is due now, the next date and who made it", async () => {
+  it("shows where the session stands right after the payment: what is due now and the next date", async () => {
     const s = await withStudent();
     const paid = await pay(s.token, s.asha.id, 5000);
     const { text } = await receiptPdf(s.token, paid.body.data.receiptId);
     const a = await account(s.token, s.asha.id);
     expect(text).toContain("Sunrise Public School");
-    expect(text).toContain(`Fees of 2026-2027 as on`);
+    expect(text).toContain("After this payment (2026-2027)");
     expect(text).toContain(`Due now: ${rs(a.coming.now)}`);
     expect(text).toContain(`Next payment: ${rs(a.coming.next!.amount)}`);
     expect(text).toContain("Powered by EduCentrex");
@@ -90,7 +125,7 @@ describe("the receipt", () => {
     expect(a.coming.due).toBe(NEW_TOTAL + 600 - 600);
     const { text } = await receiptPdf(s.token, paid.body.data.receiptId);
     expect(text).not.toContain("No further amount is due");
-    expect(text).toContain(`Due now: ${rs(a.coming.now)}`);
+    // The receipt speaks of this session; what the earlier session still asks comes as its own line.
     for (const other of a.years.filter((y) => y.id !== a.year.id && y.due > 0)) expect(text).toContain(`Also to pay for ${other.name}: ${rs(other.due)}`);
   });
 

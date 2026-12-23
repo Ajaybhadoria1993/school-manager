@@ -8,6 +8,7 @@ import { lateText, teacherLook } from "../../../utils/attendance";
 import { clock12 } from "../../../utils/exams";
 import { cn } from "../../../utils/helpers";
 import { Button } from "../../ui/Button";
+import { PersonAttendanceDialog } from "../../attendance/PersonAttendanceDialog";
 import { MyDays } from "../MyAttendanceCard";
 import { STAT_FRAME, STAT_VALUE, StatHead } from "./StatCard";
 
@@ -32,6 +33,7 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
   const ofMonth = useGetMyMonthQuery(date.slice(0, 7), { skip: !past });
   const { ask, askUndo, marking, modal } = useMarkPresent("teacher");
   const [showMonth, setShowMonth] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const error = isToday ? ofToday.error : past ? ofMonth.error : undefined;
   if (getApiError(error)?.code === "NOT_STAFF_MEMBER") return null;
 
@@ -64,11 +66,15 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
             Marked by mistake?
           </button>
         )}
-        <button type="button" onClick={() => setShowMonth(true)} className="ml-auto cursor-pointer text-xs font-bold text-primary-deep hover:underline">
+        <button type="button" onClick={() => setShowSummary(true)} className="ml-auto cursor-pointer text-xs font-bold text-primary-deep hover:underline">
+          Summary
+        </button>
+        <button type="button" onClick={() => setShowMonth(true)} className="cursor-pointer text-xs font-bold text-primary-deep hover:underline">
           My days <span aria-hidden>→</span>
         </button>
       </div>
       {showMonth && <MyDays who="teacher" onClose={() => setShowMonth(false)} />}
+      {showSummary && <PersonAttendanceDialog kind="me" onClose={() => setShowSummary(false)} />}
       {modal}
     </section>
     </FeatureGate>

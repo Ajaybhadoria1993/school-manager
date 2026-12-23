@@ -327,3 +327,120 @@ export interface AttendanceQr {
   pinSet: boolean;
   withinMetres: number;
 }
+
+// ---- One child's session (2026-12-23) ----------------------------------------------------------------------------------------------------
+export interface StudentYearMonth {
+  /** "2026-11". */
+  month: string;
+  /** The school's working days of the month, all of them, and the ones that have gone. */
+  total: number;
+  gone: number;
+  present: number;
+  absent: number;
+  /** Days of leave: the child did not come, said apart from Absent. */
+  leave: number;
+  /** Gone days since the child joined with no mark for the child. */
+  notTaken: number;
+  /** Gone days before the child joined: not theirs. */
+  beforeJoining: number;
+  percent: number | null;
+}
+
+/**
+ * A child's attendance for the session: the school's working days of it (the dashboard's number) and the ones gone since it began, the child's present
+ * and absent in them, and each month that has begun.
+ */
+export interface StudentYearSummary {
+  student: { id: string; name: string };
+  year: string;
+  /** The session's first and last day. */
+  from: string;
+  to: string;
+  today: string;
+  /** The day the child joined, when it was after the session began; else null. */
+  joined: string | null;
+  workingDays: { total: number; sofar: number };
+  present: number;
+  absent: number;
+  leave: number;
+  notTaken: number;
+  beforeJoining: number;
+  percent: number | null;
+  months: StudentYearMonth[];
+}
+
+// ---- A teacher's or a staff member's session (2026-12-23) -------------------------------------------------------------------------------
+export interface PersonYearMonth {
+  month: string;
+  total: number;
+  gone: number;
+  present: number;
+  absent: number;
+  leave: number;
+  /** Gone days that are not theirs to count: before they joined, no login to mark with, their own off day. */
+  notCounted: number;
+  percent: number | null;
+  /** Of the leave days, the paid ones and the others (only once the school has set its paid leave rule). */
+  paidLeave?: number;
+  unpaidLeave?: number;
+  /** Days they came for half a day, and how many of those took half a day of paid leave. */
+  halfDays?: number;
+  halvesPaid?: number;
+  /** Of the paid days of the month, what half days took, and what the month could still pay. */
+  paidFromHalfDays?: number;
+  paidLeftInMonth?: number;
+}
+
+/** What a half day costs in pay, as a share of a day. */
+export type HalfDayCut = 0 | 0.5 | 1;
+
+/** The paid days of leave a year a person has under the school's rule: the days allowed, the paid ones taken, the leave not paid, and the days left; and the rule's limit a month and half day rule. */
+export interface PaidLeaveSummary {
+  allowed: number;
+  used: number;
+  unpaid: number;
+  left: number;
+  /** Of `used`, the days half days took. */
+  usedFromHalfDays: number;
+  /** The most paid days in one month; null when there is no limit a month. */
+  perMonth: number | null;
+  halfDays: number;
+  halfDayCut: HalfDayCut;
+  halfDayUsesLeave: boolean;
+}
+
+/** The school's paid leave rule (2026-12-23): paid days a year for teachers, for staff (a role may have its own), and extra days for one person. */
+export interface PaidLeaveRule {
+  set: boolean;
+  teacherDays: number;
+  /** The most paid days in one month; null: no limit a month. */
+  teacherPerMonth: number | null;
+  staffDays: number;
+  staffPerMonth: number | null;
+  roles: { role: string; days: number; perMonth: number | null }[];
+  halfDayCut: HalfDayCut;
+  halfDayUsesLeave: boolean;
+  extras: { personType: "teacher" | "staff"; personId: string; name: string; days: number }[];
+}
+export type PaidLeaveRuleInput = Omit<PaidLeaveRule, "set" | "extras"> & { extras: { personType: "teacher" | "staff"; personId: string; days: number }[] };
+
+/** Like a child's, with leave (neither present nor absent) and the days that are not theirs to count, with the reasons for the whole session. */
+export interface PersonYearSummary {
+  person: { id: string; name: string };
+  year: string;
+  from: string;
+  to: string;
+  today: string;
+  workingDays: { total: number; sofar: number };
+  present: number;
+  absent: number;
+  leave: number;
+  notCounted: number;
+  beforeJoining: number;
+  noLogin: number;
+  off: number;
+  percent: number | null;
+  /** Null until the school sets a paid leave rule. */
+  paidLeave: PaidLeaveSummary | null;
+  months: PersonYearMonth[];
+}

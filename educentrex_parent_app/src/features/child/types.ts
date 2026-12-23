@@ -241,7 +241,16 @@ export interface FeeAccount {
     amount: number;
     status: string;
     receivedBy: string;
-    lines: { name: string; amount: number }[];
+    /** `left`: what is still owed on that fee right after this receipt. */
+    lines: { name: string; amount: number; left?: number }[];
+    /** The year right after this receipt (a later payment never changes it). */
+    after?: {
+      paid: number;
+      due: number;
+      advance: number;
+      now: number;
+      next: { date: string; amount: number; names: string[] } | null;
+    };
   }[];
 }
 

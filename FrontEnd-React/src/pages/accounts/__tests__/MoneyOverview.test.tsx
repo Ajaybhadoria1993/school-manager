@@ -97,26 +97,54 @@ describe("Money overview", () => {
 });
 
 describe("the receipt on the screen", () => {
-  it("shows the whole session: paid, due, what is due now and the next date", () => {
-    render(<ReceiptSheet account={ACCOUNT} payment={payment("p1", "2026-2027/0001", 5000)} />);
-    const fees = screen.getByRole("table", { name: "Fees of 2026-2027" });
-    expect(within(fees).getByRole("row", { name: /Instalment 1 of 2/ })).toHaveTextContent("Overdue");
-    expect(screen.getByText("Due now: ₹10,000")).toBeInTheDocument();
+  // 2026-12-22 (owner): a receipt says what THIS payment did and where the account stood right after it, never today's whole table.
+  const PART = payment("p1", "2026-2027/0003", 3000, {
+    lines: [{ name: "Instalment 1 of 3", amount: 3000, off: 0, left: 500 }],
+    after: { paid: 3000, due: 7500, advance: 0, now: 500, next: { date: "2027-01-10", amount: 3500, names: ["Instalment 2 of 3"] } },
+  });
+
+  it("shows what this payment paid, what is left on that fee, and the account right after it", () => {
+    // Today the account says everything is paid: the receipt must still say what it said that day.
+    const paidUp = { ...ACCOUNT, totals: { ...ACCOUNT.totals, paid: 10500, due: 0 }, coming: { ...ACCOUNT.coming, due: 0, now: 0, next: null } };
+    render(<ReceiptSheet account={paidUp} payment={PART} />);
+    const row = screen.getByRole("row", { name: /Instalment 1 of 3/ });
+    expect(row).toHaveTextContent("₹3,000");
+    expect(row).toHaveTextContent("₹500");
+    expect(screen.getByText("Total paid so far: ₹3,000")).toBeInTheDocument();
+    expect(screen.getByText("Still to pay: ₹7,500")).toBeInTheDocument();
+    expect(screen.getByText("Due now: ₹500")).toBeInTheDocument();
+    expect(screen.getByText(/^Next payment: ₹3,500 by .*\(Instalment 2 of 3\)$/)).toBeInTheDocument();
     expect(screen.getByText("Powered by EduCentrex")).toBeInTheDocument();
-    expect(screen.getByText(/^Next payment: ₹5,000 by .*\(Instalment 2 of 2\)$/)).toBeInTheDocument();
-    expect(screen.queryByText(/Also to pay|not cleared/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: /Fees of/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Advance with the school/)).not.toBeInTheDocument();
+  });
+
+  it("shows the advance a payment left, as its own line", () => {
+    const over = payment("p3", "2026-2027/0005", 3000, {
+      advance: 500,
+      lines: [{ name: "Instalment 3 of 3", amount: 2500, off: 0, left: 0 }],
+      after: { paid: 10500, due: 0, advance: 500, now: 0, next: null },
+    });
+    render(<ReceiptSheet account={ACCOUNT} payment={over} />);
+    expect(screen.getByText("Kept as advance")).toBeInTheDocument();
+    expect(screen.getByText("Advance with the school: ₹500")).toBeInTheDocument();
+    expect(screen.getByText("Still to pay: ₹0")).toBeInTheDocument();
+    expect(screen.getByText("No further amount is due")).toBeInTheDocument();
   });
 
   it("counts an earlier session still unpaid, and notes a cheque not cleared yet", () => {
     const account = {
       ...ACCOUNT,
       years: [...ACCOUNT.years, { id: "y0", name: "2025-2026", due: 3000 }],
-      coming: { ...ACCOUNT.coming, due: 18000, now: 13000, cheques: [{ number: "2026-2027/0002", amount: 2000, mode: "cheque" }] },
+      coming: { ...ACCOUNT.coming, cheques: [{ number: "2026-2027/0002", amount: 2000, mode: "cheque" }] },
     };
-    render(<ReceiptSheet account={account} payment={payment("p1", "2026-2027/0001", 5000)} />);
+    render(<ReceiptSheet account={account} payment={PART} />);
     expect(screen.getByText("Also to pay for 2025-2026: ₹3,000")).toBeInTheDocument();
-    expect(screen.getByText("Due now: ₹13,000")).toBeInTheDocument();
     expect(screen.getByText("Cheques not cleared yet (not counted as paid): 2026-2027/0002 ₹2,000")).toBeInTheDocument();
-    expect(screen.queryByText("No further amount is due")).not.toBeInTheDocument();
+  });
+
+  it("has no earlier-session or cheque line when there is none", () => {
+    render(<ReceiptSheet account={ACCOUNT} payment={PART} />);
+    expect(screen.queryByText(/Also to pay|not cleared/)).not.toBeInTheDocument();
   });
 });

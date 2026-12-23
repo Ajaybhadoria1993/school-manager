@@ -192,6 +192,7 @@ describe("the menu: Attendance with its three pages nested under it", () => {
       ["Teacher", "/attendance/teachers"],
       ["Staff", "/attendance/staff"],
       ["QR code", "/attendance/qr"],
+      ["Paid leave", "/attendance/paid-leave"],
     ]);
     await user.click(row("Attendance"));
     expect(row("Attendance")).toHaveAttribute("aria-expanded", "false");

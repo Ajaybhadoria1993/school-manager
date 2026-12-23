@@ -67,6 +67,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   SalaryStructure: "what a person is paid every month is theirs and lasts across sessions; each month's slip is a Payslip of a session",
   Vehicle: "a vehicle of the school (its plate, its papers) is the same every year",
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
+  PaidLeaveRule: "the school's paid leave rule; it stays from one session to the next until the school changes it",
   AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",
   VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
   TripHandover: "a driver's ride passed to another driver for one calendar day, dropped on its own after three months; it belongs to the date, not to a session",

@@ -27,6 +27,12 @@ const next = (weekday: number, weeks = 0) => {
   d.setUTCDate(d.getUTCDate() + 7 * weeks);
   return d.toISOString().slice(0, 10);
 };
+/** `n` days after `day`. */
+const plus = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
 const short = (day: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
 type School = Awaited<ReturnType<typeof classroomSchool>>;
@@ -83,8 +89,9 @@ describe("the school's weekly off", () => {
 describe("a special day without classes", () => {
   it("takes no paper, as it takes no class test", async () => {
     const s = await classroomSchool();
-    const day = next(3);
-    const id = (await exam(s, next(1))).body.data.id;
+    const first = next(1);
+    const day = plus(first, 2); // the Wednesday of the exam's first week: a paper stands inside the exam's days, never before or after them
+    const id = (await exam(s, first)).body.data.id;
     expect((await specialDay(s, day)).status).toBe(201);
     const put = await paper(s, id, day);
     expect([put.status, put.body.code, put.body.message]).toEqual([409, "PAPER_ON_NO_CLASSES", `${short(day)} has no classes (Annual Function): choose another day`]);

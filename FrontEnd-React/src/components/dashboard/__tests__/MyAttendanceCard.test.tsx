@@ -252,6 +252,18 @@ describe("my own days (2026-11-06)", () => {
     expect(calls.filter((c) => c.path === "/attendance/teachers/me/month")).toHaveLength(1);
   });
 
+  it("Session summary opens my whole session with my paid leave; it is asked for only then", async () => {
+    const summary = { person: { id: "t1", name: "Meena Singh" }, year: "2026-2027", from: "2026-04-01", to: "2027-03-31", today: "2026-12-23", workingDays: { total: 298, sofar: 219 }, present: 200, absent: 9, leave: 3, notCounted: 7, beforeJoining: 0, noLogin: 0, off: 7, percent: 96, paidLeave: { allowed: 8, used: 3, unpaid: 0, left: 5 }, months: [{ month: "2026-12", total: 20, gone: 17, present: 14, absent: 0, leave: 3, notCounted: 0, percent: 100, paidLeave: 3, unpaidLeave: 0 }] };
+    const { calls, user } = show({ "GET /attendance/me/summary": () => summary });
+    await screen.findByRole("button", { name: "I am present" });
+    expect(calls.filter((c) => c.path === "/attendance/me/summary")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Session summary" }));
+    const dialog = await screen.findByRole("dialog", { name: "Attendance" });
+    const paid = await within(dialog).findByRole("group", { name: "Paid leave" });
+    expect(within(paid).getByText("Paid leave left").nextElementSibling).toHaveTextContent("5");
+    expect(calls.filter((c) => c.path === "/attendance/me/summary")).toHaveLength(1);
+  });
+
   it("says what the server said when the month cannot be read", async () => {
     const { user } = show({ "GET /attendance/teachers/me/month": refusal("Choose a month", "VALIDATION_ERROR", 400) });
     await user.click(await screen.findByRole("button", { name: "My days" }));

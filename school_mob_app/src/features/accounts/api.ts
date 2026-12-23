@@ -6,6 +6,7 @@ import type { FeeAccount } from './model';
 export type PaperKind =
   | 'fee-receipt'
   | 'fee-bill'
+  | 'fee-total'
   | 'refund-voucher'
   | 'subscription-receipt'
   | 'salary-slip'
@@ -98,6 +99,8 @@ export const accountsApi = {
       key?: string;
       once?: boolean;
       advance?: boolean;
+      /** A late fee on one fee that is late on the day paid: added with this payment. */
+      lateFee?: { lineId: string; amount: number };
     },
   ) {
     const res = await authedApi.post(

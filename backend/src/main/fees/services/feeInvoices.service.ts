@@ -36,8 +36,6 @@ async function logoOf(school: Types.ObjectId): Promise<Buffer | undefined> {
   return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? fileBytes(logo.storageKey, logo.data) : undefined;
 }
 
-const STATUS_TEXT: Record<string, string> = { paid: "Paid", upcoming: "To come", due: "Due", late: "Overdue" };
-
 /** The account that holds a receipt, as the school sees it. */
 async function dtoOfReceipt(school: Types.ObjectId, paymentId: string) {
   const found = await FeeAccount.findOne({ tenantId: school, "payments._id": paymentId }).lean<IFeeAccount>();
@@ -74,49 +72,38 @@ async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: s
     table(
       doc,
       [
-        { label: "Fee", weight: 6 },
+        { label: "Fee", weight: 5 },
         { label: "Discount", weight: 2, align: "right" },
         { label: "Amount paid", weight: 2.5, align: "right" },
+        { label: "Left on this fee", weight: 2.5, align: "right" },
       ],
       [
-        ...payment.lines.map((l) => [l.fromAdvance ? `${l.name} (from advance)` : l.name, l.off ? rs(l.off) : "", rs(l.amount)]),
+        ...payment.lines.map((l) => [l.fromAdvance ? `${l.name} (from advance)` : l.name, l.off ? rs(l.off) : "", rs(l.amount), rs(l.left)]),
         // A cheque puts its money on the fees when it is cleared; what is on no fee is kept as advance.
-        ...(payment.status === "pending" ? [[`Goes on the fees when the ${waitingWords([payment.mode])} is cleared`, "", rs(payment.amount)]] : []),
-        ...(payment.advance > 0 ? [["Kept as advance", "", rs(payment.advance)]] : []),
+        ...(payment.status === "pending" ? [[`Goes on the fees when the ${waitingWords([payment.mode])} is cleared`, "", rs(payment.amount), ""]] : []),
+        ...(payment.advance > 0 ? [["Kept as advance", "", rs(payment.advance), ""]] : []),
       ],
-      ["Total received", "", rs(payment.amount)]
+      ["Total received", "", rs(payment.amount), ""]
     );
     note(doc, rupeesInWords(payment.amount));
     if (payment.note) note(doc, `Note: ${payment.note}`, true);
     if (payment.cancelled) note(doc, `Cancelled on ${pdfDay(payment.cancelled.at)} by ${payment.cancelled.by}: ${payment.cancelled.reason}`, true);
-    // Where the whole session stands on the day the paper is made (a later download shows later payments too).
+    // Where the session stood right after THIS payment (owner, 2026-12-22): a later payment never changes this paper. The whole year's
+    // account is the Fee bill, a paper of its own.
+    const { after } = payment;
     doc.moveDown(0.4);
-    note(doc, `Fees of ${dto.year.name} as on ${pdfDay(dto.today)}`);
-    table(
-      doc,
-      [
-        { label: "Fee", weight: 4 },
-        { label: "Due date", weight: 2 },
-        { label: "Amount", weight: 2, align: "right" },
-        { label: "Paid", weight: 2, align: "right" },
-        { label: "Due", weight: 2, align: "right" },
-        { label: "Status", weight: 1.6 },
-      ],
-      // "Amount" is after the discount, so that amount = paid + due on each line.
-      dto.lines.map((l) => [l.name, pdfDay(l.dueDate), rs(l.net), rs(l.paid), rs(l.due), STATUS_TEXT[l.status] ?? l.status]),
-      ["Total", "", rs(dto.totals.total), rs(dto.totals.paid), rs(dto.totals.due), ""],
-      true
-    );
-    // The table is one session; what is asked for below counts every session.
-    for (const other of dto.years) {
-      if (other.id !== dto.year.id && other.due > 0) note(doc, `Also to pay for ${other.name}: ${rs(other.due)}`);
-    }
-    const { now, next, cheques } = dto.coming;
-    if (now > 0) note(doc, `Due now: ${rs(now)}`);
-    if (next) note(doc, `Next payment: ${rs(next.amount)} by ${pdfDay(next.date)} (${next.names.join(", ")})`);
-    if (!now && !next) note(doc, "No further amount is due");
+    note(doc, `After this payment (${dto.year.name})`);
+    note(doc, `Total paid so far: ${rs(after.paid)}`);
+    note(doc, `Still to pay: ${rs(after.due)}`);
+    if (after.advance > 0) note(doc, `Advance with the school: ${rs(after.advance)}`, true);
+    if (after.now > 0) note(doc, `Due now: ${rs(after.now)}`);
+    if (after.next) note(doc, `Next payment: ${rs(after.next.amount)} by ${pdfDay(after.next.date)} (${after.next.names.join(", ")})`);
+    // An earlier session's unpaid fee is still owed: it is said as it stands today.
+    const others = dto.years.filter((y) => y.id !== dto.year.id && y.due > 0);
+    if (!after.now && !after.next && others.length === 0) note(doc, "No further amount is due");
+    for (const other of others) note(doc, `Also to pay for ${other.name}: ${rs(other.due)}`);
+    const { cheques } = dto.coming;
     if (cheques.length) note(doc, `${startCapital(waitingWords(cheques.map((c) => c.mode), true))} not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rs(c.amount)}`).join(", ")}`, true);
-    if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
     signature(doc, "Parent's signature", "Accountant / authorised signatory");
     poweredBy(doc);
   });
@@ -201,9 +188,73 @@ export async function feeBillPdf(school: Types.ObjectId, studentId: string, year
     const waiting = dto.payments.filter((p) => p.status === "pending");
     if (waiting.length) note(doc, `${startCapital(waitingWords(waiting.map((p) => p.mode), true))} not cleared yet: ${waiting.map((p) => `${p.number} ${rs(p.amount)}`).join(", ")}`, true);
     if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
-    note(doc, `To pay now: ${rs(dto.totals.dueNow)}`);
+    if (dto.totals.dueNow > 0) note(doc, `To pay now: ${rs(dto.totals.dueNow)}`);
   });
   return { filename: fileName("Fee-bill", "", dto.student, dto.year.name), pdf };
+}
+
+/**
+ * One paper for everything paid so far (2026-12-23, owner: "Total receipt"): each fee with its amount, what was paid on it and what is left; the
+ * receipts; and what each receipt put on which fee with what was left on it. It asks nothing (the fee bill does): it says what was received.
+ */
+export async function feeTotalPdf(school: Types.ObjectId, studentId: string, yearId?: string): Promise<PdfFile> {
+  const held = await accountOf(school, studentId, yearId, true);
+  const dto = await accountDto(school, held.doc.toObject<IFeeAccount>(), held.student, held.year);
+  const parent = dto.student.guardians[0];
+  const valid = dto.payments.filter((p) => p.status === "valid");
+  const pdf = await pdfBuffer(`Total receipt ${dto.student.name}`, (doc) => {
+    letterhead(doc, schoolOf(dto), "Total receipt", dto.year.name);
+    pairs(doc, [
+      ["Student", dto.student.name],
+      ["Admission no.", dto.student.admissionNumber],
+      ["Class", dto.student.classLabel ?? ""],
+      ["Parent", parent ? `${parent.name} (${parent.relation})` : ""],
+      ["Date", pdfDay(dto.today)],
+    ]);
+    doc.moveDown(0.4);
+    table(
+      doc,
+      [
+        { label: "Fee", weight: 5 },
+        { label: "Amount", weight: 2, align: "right" },
+        { label: "Paid", weight: 2, align: "right" },
+        { label: "Left", weight: 2, align: "right" },
+      ],
+      dto.lines.map((l) => [l.name, rs(l.net), rs(l.paid), rs(l.due)]),
+      ["Total", rs(dto.totals.total), rs(dto.totals.paid), rs(dto.totals.due)]
+    );
+    note(doc, `Paid so far: ${rs(dto.totals.paid)}`);
+    note(doc, `Still to pay: ${rs(dto.totals.due)}`);
+    if (valid.length) {
+      note(doc, "Receipts");
+      table(
+        doc,
+        [
+          { label: "Receipt", weight: 3 },
+          { label: "Date", weight: 2 },
+          { label: "Mode", weight: 2 },
+          { label: "Amount", weight: 2, align: "right" },
+        ],
+        valid.map((p) => [p.number, pdfDay(p.paidOn), modeText(p.mode), rs(p.amount)])
+      );
+      note(doc, "What each receipt paid");
+      table(
+        doc,
+        [
+          { label: "Receipt", weight: 3 },
+          { label: "Fee", weight: 4 },
+          { label: "Paid", weight: 2, align: "right" },
+          { label: "Left on the fee", weight: 2, align: "right" },
+        ],
+        valid.flatMap((p) => p.lines.map((l) => [p.number, l.fromAdvance ? `${l.name} (from advance)` : l.name, rs(l.amount), rs(l.left)]))
+      );
+    }
+    const waiting = dto.payments.filter((p) => p.status === "pending");
+    if (waiting.length) note(doc, `${startCapital(waitingWords(waiting.map((p) => p.mode), true))} not cleared yet: ${waiting.map((p) => `${p.number} ${rs(p.amount)}`).join(", ")}`, true);
+    if (dto.totals.refunded > 0) note(doc, `Given back: ${rs(dto.totals.refunded)}`, true);
+    if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
+  });
+  return { filename: fileName("Total-receipt", "", dto.student, dto.year.name), pdf };
 }
 
 /**

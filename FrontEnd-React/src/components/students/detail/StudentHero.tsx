@@ -26,7 +26,7 @@ function Tile({ icon: Icon, tone, label, children }: { icon: LucideIcon; tone: T
 const current = (student: StudentDetail) => student.enrolments.find((e) => e.current);
 
 /** The round photo (a drawn boy or girl when there is none) with the name, the class and the main facts. */
-export function StudentHeroCard({ student, canPhoto }: { student: StudentDetail; canPhoto: boolean }) {
+export function StudentHeroCard({ student, canPhoto, children }: { student: StudentDetail; canPhoto: boolean; /** At the right of the last fact, inside the same card (the documents). */ children?: ReactNode }) {
   const inactive = student.status === "inactive";
   const year = current(student)?.academicYear?.name ?? null;
   const t = TONES[avatarTone(student.admissionNumber)];
@@ -45,13 +45,17 @@ export function StudentHeroCard({ student, canPhoto }: { student: StudentDetail;
           <h2 className="text-section-heading">{student.name}</h2>
           {!inactive && student.place && <span className={cn("rounded-lg px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset", t.chip)}>{placeLabel(student.place)}</span>}
         </div>
-        <ul className="space-y-1">
-          {facts.map((f) => (
-            <li key={f} className="text-sm text-foreground-secondary">
-              {f}
-            </li>
-          ))}
-        </ul>
+        {/* The facts, and at the right of the last of them (Academic Year) the buttons: their middle is the line's middle. */}
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <ul className="space-y-1">
+            {facts.map((f) => (
+              <li key={f} className="text-sm text-foreground-secondary">
+                {f}
+              </li>
+            ))}
+          </ul>
+          {children && <div className="-mb-2.5 max-sm:w-full">{children}</div>}
+        </div>
       </div>
     </Card>
   );

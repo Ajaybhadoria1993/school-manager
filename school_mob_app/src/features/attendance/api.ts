@@ -5,9 +5,26 @@ import {
   type AttendanceAccess,
   type Register,
   type StudentsDay,
+  type YearKind,
+  type YearReply,
+  type YearSummary,
+  yearOf,
 } from './model';
 
 export const attendanceApi = {
+  /** A student's, teacher's or staff member's attendance for the whole session. */
+  async year(kind: YearKind, id: string): Promise<YearSummary> {
+    const url =
+      kind === 'student'
+        ? ApiEndpoints.studentYear(id)
+        : kind === 'teacher'
+        ? ApiEndpoints.teacherYear(id)
+        : kind === 'me'
+        ? ApiEndpoints.myYear
+        : ApiEndpoints.staffYear(id);
+    const res = await authedApi.get(url);
+    return yearOf(unwrap<YearReply>(res.data));
+  },
   /** Whom a class's attendance of a day is with, and who it can be given to. */
   async access(
     unit: { classId: string; sectionId: string | null },

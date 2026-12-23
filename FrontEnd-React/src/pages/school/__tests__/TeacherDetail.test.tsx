@@ -11,7 +11,7 @@ import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
 import type { UserRole } from "../../../types";
 import { DEV, ENGLISH, MATHS, MEENA } from "../../../test/timetableFixtures";
-import type { Teacher } from "../../../types";
+import type { PersonYearSummary, Teacher } from "../../../types";
 import TeacherDetailPage from "../TeacherDetail";
 
 const FULL: Teacher = {
@@ -489,5 +489,91 @@ describe("a teacher's page for a person the school allowed (Permissions)", () =>
   it("the week of the teacher is for the people who make timetables", async () => {
     openPage(FULL, {}, reception(["teachers.view", "timetable.edit"]));
     expect(await screen.findByRole("tab", { name: /Timetable/ })).toBeInTheDocument();
+  });
+});
+
+describe("A teacher's attendance for the session (2026-12-23)", () => {
+  const SUMMARY: PersonYearSummary = {
+    person: { id: FULL.id, name: "Meena Singh" },
+    year: "2026-2027",
+    from: "2026-04-01",
+    to: "2027-03-31",
+    today: "2026-12-23",
+    workingDays: { total: 298, sofar: 219 },
+    present: 200,
+    absent: 9,
+    leave: 6,
+    notCounted: 4,
+    beforeJoining: 0,
+    noLogin: 4,
+    off: 0,
+    percent: 96,
+    paidLeave: null,
+    months: [
+      { month: "2026-11", total: 24, gone: 24, present: 21, absent: 1, leave: 2, notCounted: 0, percent: 95 },
+      { month: "2026-12", total: 20, gone: 17, present: 13, absent: 0, leave: 0, notCounted: 4, percent: 100 },
+    ],
+  };
+
+  it("an Attendance button opens the session: working days, days gone, present, absent, leave, the percentage and each month", async () => {
+    const { calls, user } = openPage(FULL, { [`GET /attendance/teachers/${FULL.id}/summary`]: () => SUMMARY });
+    await user.click(await screen.findByRole("button", { name: "Attendance" }));
+    expect(calls.filter((c) => c.path === `/attendance/teachers/${FULL.id}/summary`)).toHaveLength(1);
+    const dialog = await screen.findByRole("dialog", { name: "Attendance" });
+    const figures = await within(dialog).findByRole("group", { name: "Attendance of the session" });
+    expect(within(figures).getByText("Working days").nextElementSibling).toHaveTextContent("298");
+    expect(within(figures).getByText("Days gone").nextElementSibling).toHaveTextContent("219");
+    expect(within(figures).getByText("Present").nextElementSibling).toHaveTextContent("200");
+    expect(within(figures).getByText("Absent").nextElementSibling).toHaveTextContent("9");
+    expect(within(figures).getByText("Leave").nextElementSibling).toHaveTextContent("6");
+    expect(within(figures).getByText("Attendance").nextElementSibling).toHaveTextContent("96%");
+    expect(within(dialog).getByText("Not counted: 4 days with no login to mark with.")).toBeInTheDocument();
+    const rows = within(within(dialog).getByRole("table", { name: "Month by month" })).getAllByRole("row");
+    expect(rows[2]).toHaveTextContent("December 2026");
+    await user.click(within(dialog).getByRole("tab", { name: "Monthly" }));
+    const month = within(dialog).getByRole("group", { name: "Attendance of the month" });
+    expect(within(month).getByText("Working days").nextElementSibling).toHaveTextContent("20");
+    expect(within(month).getByText("Days gone").nextElementSibling).toHaveTextContent("17");
+    expect(within(dialog).getByText("4 days are not counted for Meena Singh.")).toBeInTheDocument();
+  });
+
+  it("with a paid leave rule, says the paid days allowed, taken, not paid and left, and the month's paid and not paid", async () => {
+    const withRule: PersonYearSummary = { ...SUMMARY, paidLeave: { allowed: 8, used: 6, unpaid: 0, left: 2, perMonth: 1, usedFromHalfDays: 1, halfDays: 2, halfDayCut: 0.5, halfDayUsesLeave: true }, months: SUMMARY.months.map((m, i) => ({ ...m, paidLeave: m.leave + (i === 1 ? 0.5 : 0), paidFromHalfDays: i === 1 ? 0.5 : 0, paidLeftInMonth: i === 1 ? 0.5 : 1, unpaidLeave: 0 })) };
+    const { user } = openPage(FULL, { [`GET /attendance/teachers/${FULL.id}/summary`]: () => withRule });
+    await user.click(await screen.findByRole("button", { name: "Attendance" }));
+    const dialog = await screen.findByRole("dialog", { name: "Attendance" });
+    const paid = await within(dialog).findByRole("group", { name: "Paid leave" });
+    expect(within(paid).getByText("Paid leave allowed in the session").nextElementSibling).toHaveTextContent("8");
+    // The 6 days taken are said in two: those the leave days took (5) and those the half days took (1).
+    expect(within(paid).getByText("Paid by leave days").nextElementSibling).toHaveTextContent("5");
+    expect(within(paid).getByText("Paid by half days").nextElementSibling).toHaveTextContent("1");
+    expect(within(paid).getByText("Leave not paid").nextElementSibling).toHaveTextContent("0");
+    expect(within(paid).getByText("Paid leave left").nextElementSibling).toHaveTextContent("2");
+    expect(within(within(dialog).getByRole("table", { name: "Month by month" })).getByRole("columnheader", { name: "Not paid" })).toBeInTheDocument();
+    // The school's limit a month and its half day rule are said under the table.
+    expect(within(dialog).getByText(/Paid leave is at most 1 day a month\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 half days take half a day of paid leave each\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/costs half a day.s pay\./)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("tab", { name: "Monthly" }));
+    // A month says what it took and what it could still pay.
+    const month = within(dialog).getByRole("group", { name: "Paid leave" });
+    expect(within(month).getByText("Paid by leave days").nextElementSibling).toHaveTextContent("0");
+    expect(within(month).getByText("Paid by half days").nextElementSibling).toHaveTextContent("0.5");
+    expect(within(month).getByText("Paid leave left this month").nextElementSibling).toHaveTextContent("0.5");
+    expect(within(month).getByText("Paid leave left in the session").nextElementSibling).toHaveTextContent("2");
+  });
+
+  it("says nothing of paid leave while the school has no rule", async () => {
+    const { user } = openPage(FULL, { [`GET /attendance/teachers/${FULL.id}/summary`]: () => SUMMARY });
+    await user.click(await screen.findByRole("button", { name: "Attendance" }));
+    await screen.findByRole("dialog", { name: "Attendance" });
+    expect(screen.queryByRole("group", { name: "Paid leave" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Not paid" })).not.toBeInTheDocument();
+  });
+
+  it("only who may see a teachers' attendance gets the button", async () => {
+    openPage(FULL, {}, { role: "receptionist", permissions: ["teachers.view"] });
+    expect(await screen.findByRole("heading", { name: "Meena Singh", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attendance" })).not.toBeInTheDocument();
   });
 });

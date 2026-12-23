@@ -14,6 +14,7 @@ export const line = (id: string, name: string, dueDate: string, amount: number, 
   due: amount,
   status: "upcoming",
   optional: false,
+  addedBy: null,
   ...over,
 });
 
@@ -32,7 +33,8 @@ export const payment = (id: string, number: string, amount: number, over: Partia
   advance: 0,
   receivedBy: "Asha Verma",
   createdAt: "2026-11-02T05:00:00.000Z",
-  lines: [{ name: "Admission fee", amount, off: 0 }],
+  lines: [{ name: "Admission fee", amount, off: 0, left: 0 }],
+  after: { paid: amount, due: 15000, advance: 0, now: 10000, next: { date: "2027-01-10", amount: 5000, names: ["Instalment 2 of 2"] } },
   cancelled: null,
   ...over,
 });
@@ -55,6 +57,7 @@ export const ACCOUNT: FeeAccount = {
   classId: "c5",
   type: "new",
   custom: false,
+  lateFine: null,
   discount: null,
   optional: [{ itemId: "u", name: "Uniform", amount: 1500, dueDate: "2026-12-10", chosen: false, locked: false }],
   lines: [

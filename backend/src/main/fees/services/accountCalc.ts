@@ -22,6 +22,10 @@ export interface Line {
   optional: boolean;
   /** The day this fee came into force for the student. */
   since: string;
+  /** A late fine the cashier added by hand with a payment: the school's automatic rule never changes or drops it (2026-12-22). */
+  manual?: boolean;
+  /** Who put that fine on (their name): shown to the school, never to the family. */
+  addedBy?: string;
 }
 /** What receipts have put on each fee: money paid, and the discount given for paying at once. */
 export type Money = Map<string, { paid: number; off: number }>;
@@ -587,13 +591,16 @@ export function fineFor(rule: FineRule, dueDate: string, upTo: string): number {
  */
 export function withFines(lines: Line[], ctx: { views: LineView[]; money: Money; rule: FineRule | null; paidDays: Map<string, string>; waived: ReadonlySet<string>; today: string; joinedOn: string; newId: () => string }): Line[] {
   const fees = lines.filter((l) => l.kind !== "fine");
-  const fines = lines.filter((l) => l.kind === "fine");
+  const fines = lines.filter((l) => l.kind === "fine" && !l.manual);
+  const byHand = lines.filter((l) => l.kind === "fine" && l.manual);
   const floor = (l: Line) => toR(toP(moneyOn(ctx.money, l.id).paid) + toP(moneyOn(ctx.money, l.id).off));
   const out: Line[] = [];
   const used = new Set<string>();
   for (const v of ctx.views.filter((x) => x.kind !== "fine")) {
     const old = fines.find((f) => f.itemId === v.id);
     if (old) used.add(old.id);
+    // The cashier already put a late fee on this fee by hand: the rule adds none beside it.
+    if (!old && byHand.some((f) => f.itemId === v.id)) continue;
     let amount = 0;
     if (ctx.rule && v.dueDate >= ctx.joinedOn && v.net > 0 && !ctx.waived.has(v.id)) {
       const paidDay = v.status === "paid" ? (ctx.paidDays.get(v.id) ?? ctx.today) : ctx.today;
@@ -607,6 +614,13 @@ export function withFines(lines: Line[], ctx: { views: LineView[]; money: Money;
   }
   // A fine whose fee is gone stays only for the money on it.
   for (const f of fines.filter((x) => !used.has(x.id) && floor(x) > 0)) out.push({ ...f, amount: floor(f) });
+  // A fine put on by hand stays as it was; one the school let go is only what was paid of it.
+  const feeIds = new Set(fees.map((l) => l.id));
+  for (const f of byHand) {
+    // One whose fee is gone (the school changed the fees) stays only for the money on it, as an automatic fine does.
+    const kept = !f.itemId || !feeIds.has(f.itemId) || ctx.waived.has(f.itemId) ? floor(f) : f.amount;
+    if (kept > 0) out.push({ ...f, amount: kept });
+  }
   return sortLines([...fees, ...out]);
 }
 

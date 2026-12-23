@@ -53,6 +53,8 @@ function open(at: string, handlers: Record<string, Handler> = {}, who: { role?: 
 type User = ReturnType<typeof userEvent.setup>;
 const card = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).closest("div")!.parentElement!;
 const dialogNamed = async (name: string | RegExp) => within(await screen.findByRole("dialog", { name }));
+/** The top of the page has no Collect fee: the first fee still owed has its own, which starts with everything owed up to it. */
+const collectFee = async (user: User) => user.click((await screen.findAllByRole("button", { name: /^Collect fee for / }))[0]);
 const pick = async (user: User, box: string, option: string) => {
   await user.click(screen.getByLabelText(box));
   await user.click(await screen.findByRole("option", { name: option }));
@@ -170,7 +172,7 @@ describe("a student's fee account", () => {
   const paid: FeeAccount = {
     ...ACCOUNT,
     totals: { ...ACCOUNT.totals, paid: 15000, due: 5000, dueNow: 0, late: 0 },
-    payments: [...ACCOUNT.payments, payment("p2", "2026-2027/0002", 10000, { lines: [{ name: "Instalment 1 of 2", amount: 10000, off: 0 }] })],
+    payments: [...ACCOUNT.payments, payment("p2", "2026-2027/0002", 10000, { lines: [{ name: "Instalment 1 of 2", amount: 10000, off: 0, left: 0 }] })],
   };
 
   it("shows what is owed, every fee and the receipts", async () => {
@@ -198,7 +200,8 @@ describe("a student's fee account", () => {
       ],
       totals: { total: 12500, discount: 0, paid: 6500, due: 6000, dueNow: 3500, late: 1000, refunded: 0, received: 6500, advance: 0, pending: 0 },
     };
-    const openPart = () => open("/fees/students/s1", { "GET /fees/students/s1": () => PART });
+    // `pay`: opens the Collect fee window at once (?pay=1), as the Student fees list does; the page has no Collect fee at the top any more.
+    const openPart = (pay = false) => open(`/fees/students/s1${pay ? "?pay=1" : ""}`, { "GET /fees/students/s1": () => PART });
 
     it("the page says what is paid, what is left and what is to be paid now, in the cards and the fees table only", async () => {
       openPart();
@@ -235,7 +238,7 @@ describe("a student's fee account", () => {
       await user.click(fees.getByRole("button", { name: "Collect fee for Instalment 2 of 3" }));
       const dialog = await dialogNamed("Collect fee: Ravi Kumar");
       expect(dialog.getByLabelText("Amount*")).toHaveValue(8500);
-      expect(within(dialog.getByRole("region", { name: "After this payment" })).getAllByRole("listitem")[0]).toHaveTextContent("Admission fee₹5,000, paid in full");
+      expect(within(dialog.getByRole("region", { name: "After this payment" })).getAllByRole("row")[1]).toHaveTextContent("Admission fee₹5,000₹0₹5,000₹0");
       await user.click(screen.getByRole("button", { name: "Cancel" }));
       // Before its day: everything owed up to the upcoming instalment, which is all of it.
       await user.click(fees.getByRole("button", { name: "Collect fee for Instalment 3 of 3" }));
@@ -243,8 +246,7 @@ describe("a student's fee account", () => {
     });
 
     it("an amount box takes at most six digits (2026-12-07, owner)", async () => {
-      const { user } = openPart();
-      await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+      const { user } = openPart(true);
       const box = (await dialogNamed("Collect fee: Ravi Kumar")).getByLabelText("Amount*");
       await user.clear(box);
       await user.type(box, "12345678");
@@ -252,8 +254,7 @@ describe("a student's fee account", () => {
     });
 
     it("the payment window shows the fees so far and where the money typed goes; what is short stays due", async () => {
-      const { user } = openPart();
-      await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+      const { user } = openPart(true);
       const dialog = await dialogNamed("Collect fee: Ravi Kumar");
       const sofar = dialog.getByLabelText("Fees so far");
       expect(sofar).toHaveTextContent(/Total fee₹12,500.*Paid so far₹6,500.*Still to pay₹6,000.*To pay now₹3,500/);
@@ -261,12 +262,13 @@ describe("a student's fee account", () => {
       // It starts with what is due now: both instalments are paid in full.
       expect(dialog.getByLabelText("Amount*")).toHaveValue(3500);
       const after = () => within(dialog.getByRole("region", { name: "After this payment" }));
-      expect(after().getByText("₹1,000, paid in full")).toBeInTheDocument();
+      // 2026-12-22 (owner): a table of fee, paid earlier, paying now and left, not "paid in full".
+      expect(after().getAllByRole("row").map((r) => r.textContent)).toEqual(["FeeAmountPaid earlierPaying nowLeft", "Instalment 1 of 3₹2,500₹1,500₹1,000₹0", "Instalment 2 of 3₹2,500₹0₹2,500₹0"]);
       expect(after().getByText("Still to pay after this: ₹2,500")).toBeInTheDocument();
       // ₹1,500 only: it clears what was left of the first and starts on the second; the rest stays due.
       await user.clear(dialog.getByLabelText("Amount*"));
       await user.type(dialog.getByLabelText("Amount*"), "1500");
-      expect(after().getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Instalment 1 of 3₹1,000, paid in full", "Instalment 2 of 3₹500 paid, ₹2,000 left"]);
+      expect(after().getAllByRole("row").slice(1).map((r) => r.textContent)).toEqual(["Instalment 1 of 3₹2,500₹1,500₹1,000₹0", "Instalment 2 of 3₹2,500₹0₹500₹2,000"]);
       expect(after().getByText("Still to pay after this: ₹4,500")).toBeInTheDocument();
       expect(after().getByText("₹2,000 of what is due now stays due. It is asked again with the next instalment.")).toBeInTheDocument();
     });
@@ -274,7 +276,7 @@ describe("a student's fee account", () => {
 
   it("takes a payment, starting with what is due now, and shows its receipt to print, reading nothing again", async () => {
     const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
-    await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+    await collectFee(user);
     const dialog = await dialogNamed("Collect fee: Ravi Kumar");
     expect(dialog.getByLabelText("Amount*")).toHaveValue(10000);
     await user.click(dialog.getByRole("button", { name: "Save payment" }));
@@ -295,7 +297,7 @@ describe("a student's fee account", () => {
     const { user } = open("/fees/students/s1", {
       "POST /fees/students/s1/payments": (body) => (++tries === 1 ? refuse(503, "The server is busy, try again")() : { receiptId: "p2", account: paid, body }),
     });
-    await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+    await collectFee(user);
     let dialog = await dialogNamed("Collect fee: Ravi Kumar");
     await user.click(dialog.getByRole("button", { name: "Save payment" }));
     expect(await dialog.findByText("The server is busy, try again")).toBeInTheDocument();
@@ -306,7 +308,7 @@ describe("a student's fee account", () => {
     expect(second).toBe(first);
     // A payment made afresh is another payment: another key.
     await user.click((await screen.findAllByRole("button", { name: "Done" }))[0]);
-    await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+    await collectFee(user);
     dialog = await dialogNamed("Collect fee: Ravi Kumar");
     await user.click(dialog.getByRole("button", { name: "Save payment" }));
     await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")).toHaveLength(3));
@@ -315,7 +317,7 @@ describe("a student's fee account", () => {
 
   it("lets only the school admin and the principal choose an earlier day; the accountant enters today", async () => {
     const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) }, { role: "accountant", permissions: ["fees.collect"] });
-    await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+    await collectFee(user);
     const dialog = await dialogNamed("Collect fee: Ravi Kumar");
     expect(dialog.getByDisplayValue("Today, 28 Nov 2026")).toHaveAttribute("readonly");
     await user.click(dialog.getByRole("button", { name: "Save payment" }));
@@ -325,22 +327,146 @@ describe("a student's fee account", () => {
   describe("money over what is owed, and cheques (2026-12-07, owner)", () => {
     it("takes more than is owed only when the school keeps it as advance, and shows where it goes", async () => {
       const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
-      await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+      await collectFee(user);
       const dialog = await dialogNamed("Collect fee: Ravi Kumar");
       await user.clear(dialog.getByLabelText("Amount*"));
       await user.type(dialog.getByLabelText("Amount*"), "16000");
       await user.click(dialog.getByRole("button", { name: "Save payment" }));
       expect(dialog.getByRole("alert")).toHaveTextContent("The amount is more than the ₹15,000 still to pay");
       expect(changes()).toHaveLength(0);
-      await user.click(dialog.getByRole("switch", { name: "Keep ₹1,000 as advance" }));
-      expect(dialog.getByRole("region", { name: "After this payment" })).toHaveTextContent(/Instalment 1 of 2.*₹10,000, paid in full.*Instalment 2 of 2.*₹5,000, paid in full.*Advance.*₹1,000/);
+      await user.click(dialog.getByRole("switch", { name: "Keep ₹1,000 as advance for next year's fees" }));
+      expect(dialog.getByRole("region", { name: "After this payment" })).toHaveTextContent(/Instalment 1 of 2₹10,000₹0₹10,000₹0.*Instalment 2 of 2₹5,000₹0₹5,000₹0.*Advance for next year's fees₹1,000/);
       await user.click(dialog.getByRole("button", { name: "Save payment" }));
       await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")[0].body).toMatchObject({ amount: 16000, advance: true }));
     });
 
+    // 2026-12-22 (owner): the year's last fee paid short is asked about in a window, with a tick; the amount is not lost, it goes to next year.
+    // The last instalment, its day already come: only then is a short payment of it asked about.
+    const LAST_DUE = { ...ACCOUNT, lines: [ACCOUNT.lines[0], ACCOUNT.lines[1], line("l3", "Instalment 2 of 2", "2026-11-20", 5000, { status: "late" })] };
+
+    it("asks before the year's last fee is paid short: a tick is needed, Cancel goes back, and nothing is saved until then", async () => {
+      const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => LAST_DUE, "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
+      await collectFee(user);
+      const dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      await user.clear(dialog.getByLabelText("Amount*"));
+      await user.type(dialog.getByLabelText("Amount*"), "14000");
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+
+      const ask = await dialogNamed("Last fee not paid in full");
+      expect(ask.getByText("₹1,000 of Instalment 2 of 2 is left when this payment is taken. It stays on 2026-2027 and is added to the fees of next year as the earlier year's fee.")).toBeInTheDocument();
+      expect(changes()).toHaveLength(0);
+      const save = ask.getByRole("button", { name: "Save payment" });
+      expect(save).toBeDisabled();
+      await user.click(ask.getByRole("checkbox", { name: "Ask the ₹1,000 in next year's fees" }));
+      expect(save).toBeEnabled();
+      await user.click(save);
+      await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")[0].body).toMatchObject({ amount: 14000 }));
+    });
+
+    it("a last fee still to come, paid in part, is only a part payment: nothing is asked", async () => {
+      const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
+      await collectFee(user);
+      const dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      await user.clear(dialog.getByLabelText("Amount*"));
+      await user.type(dialog.getByLabelText("Amount*"), "14000");
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+      await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")[0].body).toMatchObject({ amount: 14000 }));
+      expect(screen.queryByRole("dialog", { name: "Last fee not paid in full" })).not.toBeInTheDocument();
+    });
+
+    it("Cancel in that window goes back to the payment, and a payment that leaves an earlier fee short asks nothing", async () => {
+      const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => LAST_DUE, "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
+      await collectFee(user);
+      let dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      await user.clear(dialog.getByLabelText("Amount*"));
+      await user.type(dialog.getByLabelText("Amount*"), "14000");
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+      await user.click((await dialogNamed("Last fee not paid in full")).getByRole("button", { name: "Cancel" }));
+      dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(14000);
+      expect(changes()).toHaveLength(0);
+      // The first instalment short: the last fee is untouched, so it is asked again with the next one and nothing is asked here.
+      await user.clear(dialog.getByLabelText("Amount*"));
+      await user.type(dialog.getByLabelText("Amount*"), "6000");
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+      await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")[0].body).toMatchObject({ amount: 6000 }));
+    });
+
+    it("on a year's account another year still owes, says which fee of an earlier year is still to pay", async () => {
+      open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, years: [{ id: "y1", name: "2026-2027", due: 15000 }, { id: "y0", name: "2025-2026", due: 500 }] }) });
+      await screen.findByRole("heading", { name: "Ravi Kumar" });
+      expect(screen.getByText("Earlier year's fee still to pay: ₹500 of 2025-2026")).toBeInTheDocument();
+    });
+
+    // 2026-12-22 (owner): an optional late fee in the Collect fee window; days late give a fee by the amount for a day, the cashier may type her own.
+    it("adds a late fee to an instalment: the days late and the amount for a day make it, it can be changed, and the payment goes up by it", async () => {
+      const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
+      await collectFee(user);
+      const dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      expect(dialog.queryByLabelText("Per day")).not.toBeInTheDocument();
+      await user.click(dialog.getByRole("switch", { name: "Add late fee" }));
+      // The oldest fee that is late is chosen; 10 Apr to 28 Nov is 232 days.
+      expect(dialog.getByLabelText("Late fee for")).toHaveTextContent("Instalment 1 of 2");
+      expect(dialog.getByText("232 days late")).toBeInTheDocument();
+      await user.type(dialog.getByLabelText("Per day"), "1");
+      expect(dialog.getByLabelText("Late fee")).toHaveValue(232);
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(10232);
+      expect(within(dialog.getByRole("region", { name: "After this payment" })).getByText("Late fine: Instalment 1 of 2")).toBeInTheDocument();
+      // Her own amount instead of the days.
+      await user.clear(dialog.getByLabelText("Late fee"));
+      await user.type(dialog.getByLabelText("Late fee"), "300");
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(10300);
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+      await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")[0].body).toMatchObject({ amount: 10300, lateFee: { lineId: "l2", amount: 300 } }));
+    });
+
+    // 2026-12-23 (owner): the amount for a day comes from the school's own late-fine rule, by itself; she may clear it and write her own.
+    it("starts the late fee from the school's late-fine rule, after its days of grace, and the cashier may write her own instead", async () => {
+      const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, lateFine: { per: "day", amount: 2, graceDays: 12, max: null } }), "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
+      await collectFee(user);
+      const dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      await user.click(dialog.getByRole("switch", { name: "Add late fee" }));
+      // 232 days late, 12 of grace: 220 days at ₹2.
+      expect(dialog.getByLabelText("Per day")).toHaveValue(2);
+      expect(dialog.getByText("232 days late, 12 days of grace")).toBeInTheDocument();
+      expect(dialog.getByLabelText("Late fee")).toHaveValue(440);
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(10440);
+      // Her own amount for a day.
+      await user.clear(dialog.getByLabelText("Per day"));
+      await user.type(dialog.getByLabelText("Per day"), "1");
+      expect(dialog.getByLabelText("Late fee")).toHaveValue(220);
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(10220);
+    });
+
+    it("switching the late fee off takes it out of the payment again and sends none", async () => {
+      const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: paid }) });
+      await collectFee(user);
+      const dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      await user.click(dialog.getByRole("switch", { name: "Add late fee" }));
+      await user.type(dialog.getByLabelText("Late fee"), "250");
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(10250);
+      await user.click(dialog.getByRole("switch", { name: "Add late fee" }));
+      expect(dialog.getByLabelText("Amount*")).toHaveValue(10000);
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+      await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")).toHaveLength(1));
+      expect(sent("POST", "/fees/students/s1/payments")[0].body).not.toHaveProperty("lateFee");
+    });
+
+    it("asks an amount above 0 and does not offer a fee that already has a late fine", async () => {
+      const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, lines: [...ACCOUNT.lines, line("f1", "Late fine: Instalment 1 of 2", "2026-04-11", 100, { kind: "fine", status: "late" })].map((l) => (l.id === "l3" ? { ...l, dueDate: "2026-05-10", status: "late" as const } : l)) }) });
+      await collectFee(user);
+      const dialog = await dialogNamed("Collect fee: Ravi Kumar");
+      await user.click(dialog.getByRole("switch", { name: "Add late fee" }));
+      // Instalment 1 has its fine already: the next fee is offered.
+      expect(dialog.getByLabelText("Late fee for")).toHaveTextContent("Instalment 2 of 2");
+      await user.click(dialog.getByRole("button", { name: "Save payment" }));
+      expect(dialog.getByText("Enter an amount above 0")).toBeInTheDocument();
+      expect(changes()).toHaveLength(0);
+    });
+
     it("a cheque waits to be cleared: nothing goes on the fees until then", async () => {
       const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": () => ({ receiptId: "p2", account: ACCOUNT }) });
-      await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+      await collectFee(user);
       const dialog = await dialogNamed("Collect fee: Ravi Kumar");
       expect(dialog.getByRole("region", { name: "After this payment" })).toBeInTheDocument();
       await pick(user, "Paid by*", "Cheque");
@@ -524,13 +650,13 @@ describe("a student's fee account", () => {
       const dialog = await dialogNamed("Collect fee: Ravi Kumar");
       expect(dialog.getByLabelText("Amount*")).toHaveValue(null);
       await user.type(dialog.getByLabelText("Amount*"), "500");
-      expect(dialog.getByRole("switch", { name: "Keep ₹500 as advance" })).toBeInTheDocument();
+      expect(dialog.getByRole("switch", { name: "Keep ₹500 as advance for next year's fees" })).toBeInTheDocument();
     });
   });
 
   it("will not take more than is owed, and shows the server's reason", async () => {
     const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments": refuse(400, "Validation failed", [{ path: "amount", message: "The amount is more than the ₹50 still to pay" }]) });
-    await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+    await collectFee(user);
     const dialog = await dialogNamed("Collect fee: Ravi Kumar");
     await user.clear(dialog.getByLabelText("Amount*"));
     await user.type(dialog.getByLabelText("Amount*"), "20000");
@@ -546,12 +672,67 @@ describe("a student's fee account", () => {
   it("offers the discount for paying the yearly fee at once", async () => {
     const offered = { ...ACCOUNT, onceOffer: { percent: 10, lastDay: "2026-12-31", yearly: 15000, off: 1500, pay: 13500 } };
     const { user } = open("/fees/students/s1", { "GET /fees/students/s1": answer(offered), "POST /fees/students/s1/payments": () => ({ receiptId: "p1", account: offered }) });
-    await user.click(await screen.findByRole("button", { name: "Collect fee" }));
+    await collectFee(user);
     const dialog = await dialogNamed("Collect fee: Ravi Kumar");
-    await user.click(dialog.getByRole("switch"));
+    await user.click(dialog.getByRole("switch", { name: /Whole yearly fee at once/ }));
     expect(dialog.getByLabelText("Amount*")).toHaveValue(13500);
     await user.click(dialog.getByRole("button", { name: "Save payment" }));
     await waitFor(() => expect(sent("POST", "/fees/students/s1/payments")[0].body).toMatchObject({ amount: 13500, once: true }));
+  });
+
+  // 2026-12-22 (owner): the top Collect fee is replaced by one receipt for everything paid: each fee with its amount, paid and left, and the totals.
+  it("has a Total receipt at the top instead of Collect fee: every fee with what is paid and left, the receipts and the totals", async () => {
+    const { user } = open("/fees/students/s1");
+    await user.click(await screen.findByRole("button", { name: "Total receipt" }));
+    expect(screen.queryByRole("button", { name: "Collect fee" })).not.toBeInTheDocument();
+    const paper = (await dialogNamed("Total receipt")).getByRole("region", { name: "Total receipt of Ravi Kumar" });
+    const rows = within(paper).getAllByRole("row").map((r) => r.textContent);
+    expect(rows).toEqual(["FeeAmountPaidLeft", "Admission fee₹5,000₹5,000₹0", "Instalment 1 of 2₹10,000₹0₹10,000", "Instalment 2 of 2₹5,000₹0₹5,000", "Total₹20,000₹5,000₹15,000", "Receipt no.DatePaid byAmount", expect.stringMatching(/^2026-2027\/0001/), "Receipt no.FeePaidLeft on the fee", "2026-2027/0001Admission fee₹5,000₹0"]);
+    // The window already says Total receipt: the paper shows its own title only when printed.
+    expect(within(paper).getByText("Total receipt")).toHaveClass("hidden");
+    expect(paper).toHaveTextContent("Paid so far: ₹5,000");
+    expect(paper).toHaveTextContent("Still to pay: ₹15,000");
+    // Like the bill: a PDF to download and send, not only Print.
+    expect(within(screen.getByRole("dialog", { name: "Total receipt" })).getByRole("button", { name: /Download/ })).toBeInTheDocument();
+  });
+
+  it("has no To pay now card when nothing is to be paid now", async () => {
+    open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, totals: { ...ACCOUNT.totals, dueNow: 0, late: 0 } }) });
+    await screen.findByRole("heading", { name: "Ravi Kumar" });
+    expect(within(screen.getByRole("region", { name: "Summary" })).queryByText("To pay now")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing due today")).not.toBeInTheDocument();
+  });
+
+  it("the fee bill says To pay now only when something is to be paid now", async () => {
+    const { user } = open("/fees/students/s1");
+    await user.click(await screen.findByRole("button", { name: "Fee bill" }));
+    expect(within(await screen.findByRole("region", { name: "Fee bill of Ravi Kumar" })).getByText("To pay now: ₹10,000")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, totals: { ...ACCOUNT.totals, dueNow: 0, late: 0 } }) });
+    await user.click((await screen.findAllByRole("button", { name: "Fee bill" })).at(-1)!);
+    expect(within((await screen.findAllByRole("region", { name: "Fee bill of Ravi Kumar" })).at(-1)!).queryByText(/To pay now/)).not.toBeInTheDocument();
+  });
+
+  it("a receipt does not say no further amount is due while an earlier year still owes", async () => {
+    const closed = payment("p1", "2026-2027/0001", 5000, { after: { paid: 20000, due: 0, advance: 0, now: 0, next: null } });
+    const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, payments: [closed], years: [{ id: "y1", name: "2026-2027", due: 0 }, { id: "y0", name: "2025-2026", due: 500 }] }) });
+    await user.click(await screen.findByRole("button", { name: "Receipt 2026-2027/0001" }));
+    const sheet = (await dialogNamed("Receipt 2026-2027/0001")).getByRole("region", { name: "Receipt 2026-2027/0001" });
+    expect(sheet).toHaveTextContent("Also to pay for 2025-2026: ₹500");
+    expect(sheet).not.toHaveTextContent("No further amount is due");
+  });
+
+  it("tells the school who put a late fee on by hand, on the fee itself", async () => {
+    open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, lines: [...ACCOUNT.lines, line("f1", "Late fine: Instalment 1 of 2", "2026-04-11", 120, { kind: "fine", status: "late", addedBy: "Asha Verma" })] }) });
+    const fees = within(await screen.findByRole("table", { name: "Fees" }));
+    expect(fees.getByRole("row", { name: /Late fine: Instalment 1 of 2/ })).toHaveTextContent("Added by Asha Verma");
+    expect(fees.getByRole("row", { name: /Instalment 2 of 2/ })).not.toHaveTextContent("Added by");
+  });
+
+  it("has no Total receipt while nothing is paid", async () => {
+    open("/fees/students/s1", { "GET /fees/students/s1": () => ({ ...ACCOUNT, payments: [] }) });
+    await screen.findByRole("heading", { name: "Ravi Kumar" });
+    expect(screen.queryByRole("button", { name: "Total receipt" })).not.toBeInTheDocument();
   });
 
   it("cancels a receipt only with a reason, and shows it crossed out", async () => {
@@ -838,14 +1019,14 @@ describe("a student's fee account", () => {
     const { user } = open("/fees/students/s1", { "GET /fees/students/s1": (_b, q) => (q.get("yearId") === "y0" ? old : { ...ACCOUNT, years: old.years }) });
     await user.click(await screen.findByRole("button", { name: /2025-2026/ }));
     expect(await screen.findByText("2025-2026 is over: payments can still be added to it.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Collect fee" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collect fee for Yearly fee" })).toBeInTheDocument();
     for (const name of ["Change fees", "Discount", "Optional fees"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
 
   it("only takes payments for someone who may not change fees, and changes nothing for someone who may only look", async () => {
     open("/fees/students/s1", {}, { role: "receptionist", permissions: ["fees.view", "fees.collect"] });
     await screen.findByRole("heading", { name: "Ravi Kumar" });
-    expect(screen.getByRole("button", { name: "Collect fee" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collect fee for Instalment 1 of 2" })).toBeInTheDocument();
     for (const name of ["Change fees", "Discount", "Cancel receipt 2026-2027/0001"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
 

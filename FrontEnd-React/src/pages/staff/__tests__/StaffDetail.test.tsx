@@ -8,7 +8,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { StaffMember, UserRole } from "../../../types";
+import type { PersonYearSummary, StaffMember, UserRole } from "../../../types";
 import StaffDetailPage from "../StaffDetail";
 
 const ASHA: StaffMember = {
@@ -151,5 +151,57 @@ describe("One staff member: login and documents", () => {
     openPage({ "GET /staff/members/asha": () => ({ ...ASHA, status: "inactive" }) });
     expect(await screen.findByRole("button", { name: "Make Asha Rao active" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Send password link|Reset login/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("A staff member's attendance for the session (2026-12-23)", () => {
+  const SUMMARY: PersonYearSummary = {
+    person: { id: "asha", name: "Asha Rao" },
+    year: "2026-2027",
+    from: "2026-04-01",
+    to: "2027-03-31",
+    today: "2026-12-23",
+    workingDays: { total: 298, sofar: 219 },
+    present: 200,
+    absent: 9,
+    leave: 6,
+    notCounted: 4,
+    beforeJoining: 0,
+    noLogin: 4,
+    off: 0,
+    percent: 96,
+    paidLeave: null,
+    months: [
+      { month: "2026-11", total: 24, gone: 24, present: 21, absent: 1, leave: 2, notCounted: 0, percent: 95 },
+      { month: "2026-12", total: 20, gone: 17, present: 13, absent: 0, leave: 0, notCounted: 4, percent: 100 },
+    ],
+  };
+
+  it("an Attendance button opens the session: working days, days gone, present, absent, leave, the percentage and each month", async () => {
+    const { calls, user } = openPage({ "GET /attendance/staff/asha/summary": () => SUMMARY });
+    await user.click(await screen.findByRole("button", { name: "Attendance" }));
+    expect(calls.filter((c) => c.path === "/attendance/staff/asha/summary")).toHaveLength(1);
+    const dialog = await screen.findByRole("dialog", { name: "Attendance" });
+    const figures = await within(dialog).findByRole("group", { name: "Attendance of the session" });
+    expect(within(figures).getByText("Working days").nextElementSibling).toHaveTextContent("298");
+    expect(within(figures).getByText("Days gone").nextElementSibling).toHaveTextContent("219");
+    expect(within(figures).getByText("Present").nextElementSibling).toHaveTextContent("200");
+    expect(within(figures).getByText("Absent").nextElementSibling).toHaveTextContent("9");
+    expect(within(figures).getByText("Leave").nextElementSibling).toHaveTextContent("6");
+    expect(within(figures).getByText("Attendance").nextElementSibling).toHaveTextContent("96%");
+    expect(within(dialog).getByText("Not counted: 4 days with no login to mark with.")).toBeInTheDocument();
+    const rows = within(within(dialog).getByRole("table", { name: "Month by month" })).getAllByRole("row");
+    expect(rows[2]).toHaveTextContent("December 2026");
+    await user.click(within(dialog).getByRole("tab", { name: "Monthly" }));
+    const month = within(dialog).getByRole("group", { name: "Attendance of the month" });
+    expect(within(month).getByText("Working days").nextElementSibling).toHaveTextContent("20");
+    expect(within(month).getByText("Days gone").nextElementSibling).toHaveTextContent("17");
+    expect(within(dialog).getByText("4 days are not counted for Asha Rao.")).toBeInTheDocument();
+  });
+
+  it("only who may see a staff members' attendance gets the button", async () => {
+    openPage({}, { role: "receptionist", permissions: ["staff.view", "staff.edit"] });
+    expect(await screen.findByRole("heading", { name: "Asha Rao", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attendance" })).not.toBeInTheDocument();
   });
 });

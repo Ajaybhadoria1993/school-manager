@@ -52,6 +52,27 @@ beforeEach(async () => {
   await StaffMember.collection.updateMany({ tenantId: new Types.ObjectId(school.tenantId) }, { $set: { createdAt: new Date(`${day(-149)}T00:00:00.000Z`) } });
 });
 
+describe("paid leave from the school's rule (2026-12-23)", () => {
+  it("pays the leave days the rule gives a person for the year, and takes pay for the rest", async () => {
+    await put(school.token, `/people/teacher/${meena}`, SALARY);
+    const working = MONTH_DAYS.filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() % 6 !== 0).slice(0, 2);
+    for (const date of working) expect((await request(app).put(`/api/v1/attendance/teachers/${meena}/day`).set(auth(school.token)).send({ date, status: "leave" })).status).toBe(200);
+    // The salary alone says one paid leave a month.
+    await post(school.token, `/months/${MONTH}/generate`);
+    const before = (await slipOf("Meena Singh")) as unknown as { leaveDays: number; paidLeaves: number; absentDays: number; unpaidDays: number };
+    expect(before).toMatchObject({ leaveDays: 2, paidLeaves: 1, unpaidDays: before.absentDays + 1 });
+    // The school's rule gives teachers no paid days: both days of leave are unpaid.
+    const rule = await request(app).put("/api/v1/attendance/paid-leave").set(auth(school.token)).send({ teacherDays: 0, staffDays: 0, roles: [], extras: [] });
+    expect(rule.status).toBe(200);
+    await post(school.token, `/months/${MONTH}/generate`);
+    expect(await slipOf("Meena Singh")).toMatchObject({ leaveDays: 2, paidLeaves: 0, unpaidDays: before.absentDays + 2 });
+    // Extra days for her alone: both are paid.
+    await request(app).put("/api/v1/attendance/paid-leave").set(auth(school.token)).send({ teacherDays: 0, staffDays: 0, roles: [], extras: [{ personType: "teacher", personId: meena, days: 5 }] });
+    await post(school.token, `/months/${MONTH}/generate`);
+    expect(await slipOf("Meena Singh")).toMatchObject({ leaveDays: 2, paidLeaves: 2, unpaidDays: before.absentDays });
+  });
+});
+
 describe("one of the staff who also teaches (2026-12-20)", () => {
   it("is paid from the attendance marked as a teacher, not counted absent from the staff's", async () => {
     const amit = await postStaff(school.token, { name: "Amit Sharma", role: "receptionist", alsoTeacher: true, login: { username: "amit", password: PASSWORD }, joiningDate: day(-140) });

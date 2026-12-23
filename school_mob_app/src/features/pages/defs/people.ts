@@ -73,6 +73,12 @@ export const teachers: PageDef = {
           ? `Class teacher ${t.classTeacherOf.join(', ')}`
           : '',
       ),
+      attendance: {
+        kind: 'teacher',
+        id: t.id,
+        name: t.name,
+        needs: ['attendance.teachers'],
+      },
       documents: {
         base: ApiEndpoints.teacherDocuments(t.id),
         name: t.name,
@@ -199,6 +205,12 @@ export const staff: PageDef = {
             id: s.id,
             title: s.name,
             lead: initialsOf(s.name),
+            attendance: {
+              kind: 'staff',
+              id: s.id,
+              name: s.name,
+              needs: ['attendance.staff'],
+            },
             documents: {
               base: ApiEndpoints.staffDocuments(s.id),
               name: s.name,

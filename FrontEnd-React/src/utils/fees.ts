@@ -300,3 +300,23 @@ export function nextFee(lines: readonly { dueDate: string; due: number; status: 
   const paise = later.filter((l) => l.dueDate === dueDate).reduce((sum, l) => sum + Math.round(l.due * 100), 0);
   return { dueDate, amount: paise / 100 };
 }
+
+/** The days a fee is late on the day it is paid: from its due date, never below 0 (a fee not due yet is not late). */
+export function daysLate(dueDate: string, day: string): number {
+  if (!dueDate || !day) return 0;
+  const days = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000);
+  return Number.isFinite(days) && days > 0 ? days : 0;
+}
+
+/** The late fee the days make at an amount for each day, in paise so it is never a paisa out; 0 when no amount for a day is typed. */
+export function lateFeeFor(days: number, perDay: number): number {
+  if (!(days > 0) || !(perDay > 0)) return 0;
+  return Math.round(days * Math.round(perDay * 100)) / 100;
+}
+
+/** The school's late-fine rule as an amount for each day (a month is 30 days, a year 365): where the Collect fee window starts; "" when there is no rule. */
+export function perDayRate(rule: { per: "day" | "month" | "year"; amount: number } | null): string {
+  if (!rule || !(rule.amount > 0)) return "";
+  const each = rule.per === "day" ? rule.amount : rule.per === "month" ? rule.amount / 30 : rule.amount / 365;
+  return String(Math.round(each * 100) / 100);
+}

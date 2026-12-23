@@ -104,7 +104,7 @@ describe("a cheque counts when it is cleared", () => {
     a = books((await post(s.token, `/students/${asha.id}/payments/${a.payments[0].id}/clear`)).body.data);
     expect(a.payments[0]).toMatchObject({ status: "valid", clearance: { status: "cleared", on: day(0) } });
     expect(a.payments[0].lines).toEqual([
-      { name: "Admission fee", amount: 5000, off: 0, fromAdvance: false },
+      { name: "Admission fee", amount: 5000, off: 0, fromAdvance: false, left: 0 },
     ]);
     expect(a.totals).toMatchObject({ paid: 5000, pending: 0 });
     expect((await post(s.token, `/students/${asha.id}/payments/${a.payments[0].id}/clear`)).body.code).toBe("FEE_NOT_WAITING");

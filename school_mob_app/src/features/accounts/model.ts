@@ -104,6 +104,8 @@ export interface FeeLine {
   paid: number;
   due: number;
   status: 'paid' | 'upcoming' | 'due' | 'late';
+  /** A late fine written by hand: who added it (the admin sees it; never on the receipt, never for a parent). */
+  addedBy?: string | null;
 }
 
 export interface FeePayment {
@@ -119,6 +121,8 @@ export interface FeePayment {
   source?: 'entry' | 'upload' | 'carried';
   receivedBy?: string;
   cancelled?: { reason: string; by: string } | null;
+  /** What each fee still owed right after this receipt. */
+  lines?: { name: string; amount: number; left: number }[];
 }
 
 /** Money given back to the family. */
@@ -181,6 +185,14 @@ export interface FeeAccount {
   };
   lines: FeeLine[];
   payments: FeePayment[];
+  /** The school's late-fine rule (an amount for a day, month or year, after days of grace); null when there is none. */
+  lateFine?: {
+    per: 'day' | 'month' | 'year';
+    amount: number;
+    graceDays: number;
+    max: number | null;
+  } | null;
+  waivedFines?: { lineId: string }[];
   discount: {
     mode: 'percent' | 'amount';
     value: number;

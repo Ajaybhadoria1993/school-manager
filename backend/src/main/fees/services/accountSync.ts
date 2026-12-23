@@ -42,6 +42,7 @@ export const lineOf = (l: IFeeLine): Line => ({
   amount: l.amount,
   optional: !!l.optional,
   since: dayOf(l.since),
+  ...(l.manual ? { manual: true, ...(l.addedBy ? { addedBy: l.addedBy } : {}) } : {}),
 });
 
 export const storedLine = (l: Line): IFeeLine => ({
@@ -53,6 +54,7 @@ export const storedLine = (l: Line): IFeeLine => ({
   amount: l.amount,
   optional: l.optional,
   since: toDate(l.since),
+  ...(l.manual ? { manual: true, ...(l.addedBy ? { addedBy: l.addedBy } : {}) } : {}),
 });
 
 /** The money an account's receipts put on each fee. */

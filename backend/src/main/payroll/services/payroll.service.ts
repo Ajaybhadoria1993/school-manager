@@ -6,6 +6,8 @@ import { eachDay, schoolDays, type SchoolDay } from "../../attendance/services/s
 import { dayStatus, type DayRecord, type TeacherLike } from "../../attendance/services/teacher.service";
 import { staffDaysOf } from "../../attendance/services/staffDays";
 import { StaffLeave } from "../../attendance/models/StaffLeave";
+import { PaidLeaveService } from "../../attendance/services/paidLeave.service";
+import { PersonYearService } from "../../attendance/services/personYear.service";
 import { TeacherAttendance } from "../../attendance/models/TeacherAttendance";
 import { formerTeacherIds } from "../../staff/services/formerTeachers";
 import { NotificationService } from "../../notifications/services/notification.service";
@@ -194,6 +196,20 @@ export class PayrollService {
     };
   }
 
+  /**
+   * The leave days of the month that are paid. With the school's paid leave rule (2026-12-23) they are the first days of leave of the session, up to the
+   * days a year the rule gives the person (the attendance page says the same); without a rule, the paid leaves a month of the person's salary.
+   */
+  private static async paidLeavesOf(tenantId: string, p: PayPerson, month: string, usual: number) {
+    const rule = await PaidLeaveService.rule(tenantId);
+    if (!rule) return { paidLeaves: usual, halfDaysUncovered: 0, halfDayCut: 0 };
+    const year = p.type === "teacher" ? await PersonYearService.teacher(tenantId, p.id.toString()) : await PersonYearService.staff(tenantId, p.id.toString());
+    const m = year.months.find((x) => x.month === month);
+    // The half days that took half a day of leave are paid; the others cost what the school says. Full days of leave first, as the attendance page counts.
+    const halvesPaid = m?.halvesPaid ?? 0;
+    return { paidLeaves: (m?.paidLeave ?? 0) - halvesPaid * 0.5, halfDaysUncovered: (m?.halfDays ?? 0) - halvesPaid, halfDayCut: rule.halfDayCut ?? 0 };
+  }
+
   /** The attendance of a person for a month, as the sums of the slip need it. */
   private static async attendance(school: Types.ObjectId, p: PayPerson, month: string, days: SchoolDay[]) {
     const from = dayDate(`${month}-01`);
@@ -260,6 +276,7 @@ export class PayrollService {
         continue;
       }
       const att = await PayrollService.attendance(school, p, month, days);
+      const { paidLeaves, halfDaysUncovered, halfDayCut } = await PayrollService.paidLeavesOf(tenantId, p, month, structure.paidLeaves ?? DEFAULT_PAID_LEAVES);
       const figures = slipFigures({
         basic: structure.basic,
         allowances: structure.allowances,
@@ -268,7 +285,9 @@ export class PayrollService {
         notEmployedDays: daysNotEmployed(month, dim, p.joiningDate, null),
         absentDays: att.absent,
         leaveDays: att.leave,
-        paidLeaves: structure.paidLeaves ?? DEFAULT_PAID_LEAVES,
+        paidLeaves,
+        halfDaysUncovered,
+        halfDayCut,
         unpaidDaysOverride: slip?.unpaidDaysOverride ?? null,
         adjustments: slip?.adjustments ?? [],
       });
@@ -282,7 +301,7 @@ export class PayrollService {
         absentDays: att.absent,
         leaveDays: att.leave,
         notEmployedDays: daysNotEmployed(month, dim, p.joiningDate, null),
-        paidLeaves: structure.paidLeaves,
+        paidLeaves,
         unpaidDays: figures.unpaidDays,
         basic: structure.basic,
         allowances: structure.allowances.map((a) => ({ name: a.name, amount: a.amount })),

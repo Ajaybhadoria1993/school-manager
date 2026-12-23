@@ -158,3 +158,104 @@ export interface Register {
   students: RegisterStudent[];
   summary: MarkCounts & { students: number; percent: number | null };
 }
+
+// ---- A person's session (2026-12-23) -------------------------------------------------------------------------------------------------
+/** One month of a child's, a teacher's or a staff member's session: only months that have begun are listed. */
+export interface YearMonth {
+  /** "2026-11". */
+  month: string;
+  /** The school's working days of the month, and the ones that have gone. */
+  total: number;
+  gone: number;
+  present: number;
+  absent: number;
+  leave: number;
+  /** Gone days a child has no mark for (students only). */
+  notTaken?: number;
+  /** Gone days that are not theirs to count (teachers and staff). */
+  notCounted?: number;
+  beforeJoining?: number;
+  /** Of the leave, the days that were paid and the days that were not (once the school has a paid leave rule). */
+  paidLeave?: number;
+  unpaidLeave?: number;
+  percent: number | null;
+}
+
+/** What the school's paid leave rule gives one person for the session: the days allowed, the paid leave taken, the leave not paid, and what is left. */
+export interface PaidLeave {
+  allowed: number;
+  used: number;
+  unpaid: number;
+  left: number;
+}
+
+/** The session's figures, the same shape for a student, a teacher and a staff member (the server answers each in its own words: see `yearOf`). */
+export interface YearSummary {
+  name: string;
+  year: string;
+  workingDays: { total: number; sofar: number };
+  present: number;
+  absent: number;
+  leave: number;
+  /** Gone days with no mark (students). */
+  notTaken: number;
+  /** Gone days before the person joined. */
+  beforeJoining: number;
+  /** Gone days not theirs to count: no login to mark with, their own day off (teachers and staff). */
+  notCounted: number;
+  percent: number | null;
+  /** The day a child joined when it was after the session began. */
+  joined: string | null;
+  /** Null until the school sets a paid leave rule (teachers and staff). */
+  paidLeave: PaidLeave | null;
+  months: YearMonth[];
+}
+
+export type YearKind = 'student' | 'teacher' | 'staff' | 'me';
+
+/** What the server sends: a student's has `student` and `joined`, a teacher's or a staff member's has `person`. */
+export interface YearReply extends Omit<YearSummary, 'name' | 'joined' | 'notTaken' | 'notCounted' | 'paidLeave'> {
+  paidLeave?: PaidLeave | null;
+  student?: { id: string; name: string };
+  person?: { id: string; name: string };
+  joined?: string | null;
+  notTaken?: number;
+  notCounted?: number;
+}
+
+export const yearOf = (reply: YearReply): YearSummary => ({
+  ...reply,
+  name: reply.student?.name ?? reply.person?.name ?? '',
+  joined: reply.joined ?? null,
+  paidLeave: reply.paidLeave ?? null,
+  notTaken: reply.notTaken ?? 0,
+  notCounted: reply.notCounted ?? 0,
+  beforeJoining: reply.beforeJoining ?? 0,
+});
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** "2026-11" as "November 2026". */
+export const monthWords = (month: string) =>
+  `${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? ''} ${month.slice(0, 4)}`;
+
+/** "2026-11" as "Nov". */
+export const monthShort = (month: string) =>
+  (MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? '').slice(0, 3);
+
+/** "95%" or a dash when nothing has been counted yet. */
+export const percentWords = (percent: number | null) =>
+  percent == null ? '–' : `${percent}%`;

@@ -15,6 +15,10 @@ export interface IFeeLine {
   optional: boolean;
   /** The day it came into force: a fee in force on its date and passed is not re-priced. */
   since: Date;
+  /** A late fine the cashier added by hand with a payment (never worked out or dropped by the school's late-fine rule). */
+  manual?: boolean;
+  /** The name of whoever put that late fine on, kept so the school can see it. */
+  addedBy?: string;
 }
 
 export interface Person {
@@ -135,6 +139,8 @@ const lineSchema = new Schema<IFeeLine>({
   amount: { type: Number, required: true, min: 0 },
   optional: { type: Boolean, default: false },
   since: { type: Date, required: true },
+  manual: { type: Boolean },
+  addedBy: { type: String, trim: true, maxlength: 120 },
 });
 
 const allocationSchema = new Schema<IAllocation>(

@@ -378,6 +378,11 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["attendance.qr"]} schoolWide />,
             children: [{ path: "attendance/qr", ...lazyRoute(() => import("../pages/attendance/QrAttendance")) }],
           },
+          // Attendance > Paid leave (2026-12-23): the days of leave a year the school pays.
+          {
+            element: <PermissionRoute keys={["attendance.paidLeave"]} schoolWide />,
+            children: [{ path: "attendance/paid-leave", ...lazyRoute(() => import("../pages/attendance/PaidLeave")) }],
+          },
           // Attendance > Staff: the sheet only (2026-11-26: a permission of its own).
           {
             element: <PermissionRoute keys={["attendance.staff"]} />,

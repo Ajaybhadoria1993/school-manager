@@ -506,3 +506,30 @@ describe("the top of a student's page", () => {
     expect(screen.queryByRole("button", { name: "Add photo" })).not.toBeInTheDocument();
   });
 });
+
+// 2026-12-23, owner: "Attendance button upar, Add a sibling ke left; ID card, Report card, Admit card, Certificate us naam wale card ke andar neeche".
+describe("a student's page: where the attendance and the documents are", () => {
+  it("Attendance is the first button at the top, before Add a sibling; the documents are at the bottom of the card with the photo and name", async () => {
+    openPage();
+    const summary = await screen.findByRole("region", { name: "Student summary" });
+    const top = (await screen.findAllByRole("button")).map((b) => b.textContent?.trim());
+    expect(top.indexOf("Attendance")).toBeGreaterThan(-1);
+    expect(top.indexOf("Attendance")).toBe(top.indexOf("Add a sibling") - 1);
+    // Not in the card: the card has the four documents, in this order (the photo has its own round button).
+    const inCard = within(summary).getAllByRole("button").map((b) => b.textContent?.trim()).filter(Boolean);
+    expect(inCard).toEqual(["ID card", "Report card", "Admit card", "Certificate"]);
+    // And no row of documents of its own any more.
+    expect(screen.queryByRole("group", { name: "Photo and documents" })).not.toBeInTheDocument();
+  });
+
+  it("the Attendance button stays in a year that is over (it only reads); a person who may not see attendance has none", async () => {
+    store.dispatch(yearViewChanged("y26"));
+    openPage();
+    expect(await screen.findByRole("button", { name: "Attendance" })).toBeInTheDocument();
+    store.dispatch(yearViewChanged(null));
+    cleanup();
+    openPage({}, "receptionist", ["students.view", "documents.view"]);
+    expect(await screen.findByRole("heading", { name: ASHA.name, level: 2 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attendance" })).not.toBeInTheDocument();
+  });
+});

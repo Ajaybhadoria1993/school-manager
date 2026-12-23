@@ -11,6 +11,7 @@ import { formatMoment, placeLabel } from "../../utils/students";
 import type { CustomFieldDef } from "../../constants/studentFields";
 import type { StudentDetail, RelationNeed } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
+import { StudentAttendanceButton } from "../../components/students/detail/StudentAttendanceButton";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeedbackCard } from "../../components/students/detail/StudentFeedbackCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
@@ -186,51 +187,55 @@ function StudentView({
         title="Student details"
         current={student.name}
         actions={
-          readOnly ? undefined : inactive ? (
-            can("students.status") ? (
-              <WithTip tip="Puts the student back in their class and section, in the list, the seats and the Excel.">
-                <Button type="button" loading={working} onClick={() => void makeActive()}>
-                  <UserCheck className="size-4" aria-hidden />
-                  Make active
-                </Button>
-              </WithTip>
-            ) : undefined
-          ) : (
-            <>
-              {can("students.add") && (
-                <WithTip tip="Admit a brother or sister: the parents are found by their numbers and linked, and the address is filled in.">
-                  <Button type="button" variant="outline" onClick={() => onSibling(family)}>
-                    <HeartHandshake className="size-4" aria-hidden />
-                    Add a sibling
+          <>
+            {/* First, before Add a sibling: for whoever may see attendance, in a past year too. */}
+            <StudentAttendanceButton studentId={student.id} />
+            {readOnly ? undefined : inactive ? (
+              can("students.status") ? (
+                <WithTip tip="Puts the student back in their class and section, in the list, the seats and the Excel.">
+                  <Button type="button" loading={working} onClick={() => void makeActive()}>
+                    <UserCheck className="size-4" aria-hidden />
+                    Make active
                   </Button>
                 </WithTip>
-              )}
-              {can("students.edit", "students.status") && (
-                <WithTip tip="Move the student to another class or section of this school, or to another school with a transfer certificate. Nothing is deleted: it is written in their history.">
-                  <Button type="button" variant="outline" onClick={() => setTransferring(true)}>
-                    <ArrowRightLeft className="size-4" aria-hidden />
-                    Transfer
-                  </Button>
-                </WithTip>
-              )}
-              {can("students.status") && (
-                <WithTip tip="The student left the school: takes them out of the list, the seats and the Excel. Nothing is deleted, and one click makes them active again.">
-                  <Button type="button" variant="outline" onClick={() => setAsking(true)}>
-                    <UserX className="size-4" aria-hidden />
-                    Make inactive
-                  </Button>
-                </WithTip>
-              )}
-              {can("students.edit") && (
-                <WithTip tip="Change the details, the class or section this year, or a parent's details. Nothing is saved until you press Save.">
-                  <Button type="button" onClick={onEdit}>
-                    <Pencil className="size-4" aria-hidden />
-                    Edit
-                  </Button>
-                </WithTip>
-              )}
-            </>
-          )
+              ) : undefined
+            ) : (
+              <>
+                {can("students.add") && (
+                  <WithTip tip="Admit a brother or sister: the parents are found by their numbers and linked, and the address is filled in.">
+                    <Button type="button" variant="outline" onClick={() => onSibling(family)}>
+                      <HeartHandshake className="size-4" aria-hidden />
+                      Add a sibling
+                    </Button>
+                  </WithTip>
+                )}
+                {can("students.edit", "students.status") && (
+                  <WithTip tip="Move the student to another class or section of this school, or to another school with a transfer certificate. Nothing is deleted: it is written in their history.">
+                    <Button type="button" variant="outline" onClick={() => setTransferring(true)}>
+                      <ArrowRightLeft className="size-4" aria-hidden />
+                      Transfer
+                    </Button>
+                  </WithTip>
+                )}
+                {can("students.status") && (
+                  <WithTip tip="The student left the school: takes them out of the list, the seats and the Excel. Nothing is deleted, and one click makes them active again.">
+                    <Button type="button" variant="outline" onClick={() => setAsking(true)}>
+                      <UserX className="size-4" aria-hidden />
+                      Make inactive
+                    </Button>
+                  </WithTip>
+                )}
+                {can("students.edit") && (
+                  <WithTip tip="Change the details, the class or section this year, or a parent's details. Nothing is saved until you press Save.">
+                    <Button type="button" onClick={onEdit}>
+                      <Pencil className="size-4" aria-hidden />
+                      Edit
+                    </Button>
+                  </WithTip>
+                )}
+              </>
+            )}
+          </>
         }
       />
 
@@ -277,7 +282,10 @@ function StudentView({
         state, how complete the profile is: it starts at the tiles and stays in view as the record is read (on a phone it comes after what is to fill in).
       */}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <StudentHeroCard student={student} canPhoto={can("students.edit") && !readOnly && !inactive} />
+        <StudentHeroCard student={student} canPhoto={can("students.edit") && !readOnly && !inactive}>
+          {/* The documents of the student sit at the bottom of this card (ID card, Report card, Admit card, Certificate). */}
+          <StudentDocumentsCard student={student} readOnlyYear={readOnly} withPhoto={false} inline />
+        </StudentHeroCard>
         <StudentStatusCard student={student} />
 
         <div className="@container min-w-0 space-y-4">
@@ -296,7 +304,6 @@ function StudentView({
         </aside>
 
         <div className="@container min-w-0 space-y-6 lg:col-start-1">
-          <StudentDocumentsCard student={student} readOnlyYear={readOnly} withPhoto={false} />
           <StudentOverview student={student} custom={custom} />
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />

@@ -38,6 +38,12 @@ export type RootRoutes = {
   PersonDocuments: { base: string; name: string; files?: string };
   MyClass: { view?: 'students' | 'attendance' } | undefined;
   Student: { id: string };
+  /** A student's, teacher's or staff member's attendance for the whole session (features/attendance). */
+  AttendanceSummary: {
+    kind: 'student' | 'teacher' | 'staff' | 'me';
+    id: string;
+    name: string;
+  };
   /** What a student lacks after a bulk upload, to fill in (features/students/fillIn). */
   StudentFillIn: { id: string };
   /** Add student: the form in steps (features/students/admit). */

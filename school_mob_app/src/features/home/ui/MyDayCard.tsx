@@ -25,6 +25,11 @@ import {
   indiaClock,
 } from './PresentWindows';
 
+/** The screens with a name and what they open with (the context is untyped: a test may have none). */
+interface Navigate {
+  navigate: (name: string, params?: object) => void;
+}
+
 export function useMyDay(who: MyDayOf) {
   return useQuery({
     queryKey: queryKeys.myDay,
@@ -137,6 +142,18 @@ export function MyDayCard({ who }: { who: MyDayOf }) {
           onPress={openScanner}
         />
       ) : null}
+      <AppButton
+        title="Session summary"
+        icon="cal"
+        ghost
+        onPress={() =>
+          (navigation as unknown as Navigate | undefined)?.navigate('AttendanceSummary', {
+            kind: 'me',
+            id: '',
+            name: 'My attendance',
+          })
+        }
+      />
       {day.undoUntil ? (
         <AppButton
           title={`Marked by mistake? Until ${indiaClock(day.undoUntil)}`}
