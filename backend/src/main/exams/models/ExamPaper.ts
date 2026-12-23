@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_TOPIC } from "../constants";
+import { MAX_PART_NAME, MAX_TOPIC } from "../constants";
 
 /**
  * One paper of an exam: a subject, on one day, at one time, for so many minutes, for one class or several at once (the same date and time
@@ -17,7 +17,13 @@ export interface IExamPaper {
   date: Date;
   start: number;
   duration: number;
+  /** What the paper is out of; with `parts`, what they add up to (the server writes it), null when every part takes a grade only. */
   maxMarks: number | null;
+  /**
+   * The lines the paper is split into (2026-12-23, the owner: "written, oral, rhymes ... kuch bhi, sab dynamic"): "Written" out of 80, "Oral" out of 20, "Rhymes"
+   * with a grade only (`max` null). Empty (or one line never is): the paper is one box. Marks are entered on these lines and the marksheet takes them as its lines.
+   */
+  parts?: { name: string; max: number | null }[];
   topic: string | null;
   /**
    * A paper is never deleted (2026-12-17, the owner): taking it off makes it inactive, and bringing it back clears this. Its marks, chapters, photos and
@@ -38,6 +44,10 @@ const examPaperSchema = new Schema<IExamPaper>(
     start: { type: Number, required: true, min: 0, max: 1439 },
     duration: { type: Number, required: true, min: 1, max: 1440 },
     maxMarks: { type: Number, default: null, min: 1, max: 1000 },
+    parts: {
+      type: [new Schema({ name: { type: String, required: true, trim: true, maxlength: MAX_PART_NAME }, max: { type: Number, default: null, min: 1, max: 1000 } }, { _id: false })],
+      default: [],
+    },
     topic: { type: String, default: null, trim: true, maxlength: MAX_TOPIC },
     inactiveAt: { type: Date, default: null },
   },

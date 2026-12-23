@@ -21,14 +21,12 @@ export interface MarkLine {
   max: number | null;
 }
 
-/** What a teacher counts a grade as: from and to, per cent. */
+/** One of the school's grades: from and to, per cent. */
 export interface GradeRange {
   name: string;
   from: number;
   to: number;
 }
-
-export const GRADE_NAMES = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D'];
 
 /** One class's marks sheet of one paper, as `GET /exams/papers/:id/marks` sends it. */
 export interface MarksSheet {
@@ -56,10 +54,14 @@ export interface MarksSheet {
   marked: number;
   average: number | null;
   students: MarksStudent[];
+  /** Children of the class who do not take this subject, so are not listed. An older server leaves it out. */
+  skipped?: number;
   /** The boxes of each child, when the school's marksheet has lines for this subject; none: one box. */
   lines?: MarkLine[];
-  /** The ranges of whoever is reading; empty until they have said. */
+  /** The school's grades, best first (the school admin sets them). */
   scale?: GradeRange[];
+  /** What the boxes take, as the school admin chose ('grades' also where the template says "G"). An older server leaves it out. */
+  give?: 'marks' | 'grades' | 'either';
 }
 
 /** Where a class's report cards stand (backend exams/services/published.ts): what still waits, and whether the parents can see them. */
@@ -153,6 +155,15 @@ export const savedEntry = (s: MarksStudent, lines: MarkLine[] = []): Entry => ({
 
 const hasValue = (b: Box | Entry) => b.marks !== '' || !!b.grade;
 
+/**
+ * The Absent box ticked or unticked: what was typed stays in the boxes (hidden while the child is absent), so unticking by mistake loses
+ * nothing. An absent child is sent as absent only, whatever the boxes hold.
+ */
+export const withAbsent = (e: Entry, absent: boolean): Entry => ({
+  ...e,
+  absent,
+});
+
 /** Whether anything is written for the child: marks, a grade, or Absent. */
 export const isFilled = (e: Entry) =>
   e.absent || (e.parts ? e.parts.some(hasValue) : hasValue(e));
@@ -220,32 +231,6 @@ export interface SentMarks {
   absent: boolean;
   grade?: string | null;
   parts?: { name: string; marks: number | null; grade: string | null }[];
-}
-
-/** What is wrong with the grade ranges as typed (the server says the same); null when they can be saved. */
-export function scaleProblem(
-  typed: { name: string; from: string; to: string }[],
-): string | null {
-  const used = typed.filter(r => r.from !== '' || r.to !== '');
-  if (used.length === 0) {
-    return 'Write the numbers of at least one grade';
-  }
-  for (const r of used) {
-    const from = Number(r.from);
-    const to = Number(r.to);
-    if (r.from === '' || r.to === '' || !(from >= 0 && to <= 100)) {
-      return `${r.name}: write both numbers, 0 to 100`;
-    }
-    if (from >= to) {
-      return `${r.name}: the first number must be the smaller one`;
-    }
-  }
-  const sorted = [...used].sort((a, b) => Number(a.from) - Number(b.from));
-  return sorted.some(
-    (r, i) => i > 0 && Number(r.from) < Number(sorted[i - 1].to),
-  )
-    ? 'Two ranges cover the same numbers'
-    : null;
 }
 
 /** Only digits and one point, six letters at most. */

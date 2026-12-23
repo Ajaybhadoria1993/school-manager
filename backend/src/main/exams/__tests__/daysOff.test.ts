@@ -70,7 +70,8 @@ describe("the school's weekly off", () => {
     // A Saturday inside the exam's days (the first Saturday can come before its Monday start, and then the day is refused as outside the exam, not as a day off).
     const put = await paper(s, id, next(6, 1));
     expect([put.status, put.body.code]).toEqual([409, "PAPER_ON_WEEKLY_OFF"]);
-    expect((await paper(s, id, next(2))).status).toBe(201);
+    // A Tuesday inside the exam's days (the next one by the calendar can come before its Monday start).
+    expect((await paper(s, id, next(2, 1))).status).toBe(201);
   });
 
   it("is each class's own: a class with its own Saturday has school then", async () => {

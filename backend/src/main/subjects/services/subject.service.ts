@@ -5,6 +5,7 @@ import { viewedYear } from "../../academics/services/viewedYear";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
+import { renameSubjectOnTemplates } from "../../documents/services/marksheetNames";
 import { ExamPaper } from "../../exams/models/ExamPaper";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
@@ -12,6 +13,7 @@ import { MAX_SUBJECTS, SUBJECT_PRESETS, type SubjectCategory } from "../constant
 import { Allotment } from "../models/Allotment";
 import { Subject, type ISubject } from "../models/Subject";
 import type { CreateSubjectInput, ListSubjectsQuery, UpdateSubjectInput } from "../schemas/subjects.schemas";
+import { logger } from "../../../utils/logger";
 
 /** A subject as it leaves the API. `sections` is how many classes or sections study it in the school's running (or waiting) year. */
 export interface SubjectDto {
@@ -202,6 +204,9 @@ export class SubjectService {
     try {
       const subject = await Subject.findOneAndUpdate({ _id: id, tenantId }, { $set: changes }, { new: true });
       if (!subject) throw NOT_FOUND();
+      // The marksheet templates take a subject's marks by its name: they follow it.
+      // Best effort: the rename is already saved, so a failure here must not answer "error" (a retry would see no change and never mend the templates).
+      if (subject.name !== current.name) await renameSubjectOnTemplates(tenantId, current.name, subject.name).catch((e) => logger.error("rename_subject_on_templates_failed", e, { tenantId, from: current.name, to: subject.name }));
       return toSubjectDto(subject, (await sectionCounts(tenantId)).get(id) ?? 0);
     } catch (err) {
       throw SubjectService.explainDuplicate(err, input.name ?? "", input.code ?? null);

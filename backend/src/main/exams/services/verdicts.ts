@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { Subject } from "../../subjects/models/Subject";
+import { onPaper, takersOf } from "../../subjects/services/choices";
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper } from "../models/ExamPaper";
 import { LIVE } from "./live";
@@ -26,7 +27,7 @@ export async function examVerdicts(
   passPercent: number
 ): Promise<Map<string, ExamVerdict>> {
   const [papers, marks] = await Promise.all([
-    ExamPaper.find({ ...LIVE, tenantId: school, examId }).select("classIds subjectId maxMarks").lean(),
+    ExamPaper.find({ ...LIVE, tenantId: school, examId }).select("academicYearId classIds subjectId maxMarks").lean(),
     ExamMark.find({ tenantId: school, examId, studentId: { $in: students.map((s) => s.studentId) } }).select("paperId studentId marks absent outOf").lean(),
   ]);
   const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
@@ -35,13 +36,17 @@ export async function examVerdicts(
   const rowsOf = new Map<string, typeof marks>();
   for (const row of marks) rowsOf.set(row.studentId.toString(), [...(rowsOf.get(row.studentId.toString()) ?? []), row]);
 
+  // A subject a child does not take neither fails them nor is waited for.
+  const takers = papers.length > 0 ? await takersOf(school, papers[0].academicYearId, students.map((s) => s.studentId)) : null;
+
   const verdicts = new Map<string, ExamVerdict>();
   for (const student of students) {
+    const id = student.studentId.toString();
     const counted = (rowsOf.get(student.studentId.toString()) ?? []).flatMap((row) => {
       const paper = paperOf.get(row.paperId.toString());
       const outOf = paper ? (row.outOf ?? paper.maxMarks ?? null) : null;
       const got = row.absent ? 0 : row.marks;
-      return paper && outOf && got !== null ? [{ subjectId: paper.subjectId.toString(), got, outOf }] : [];
+      return paper && outOf && got !== null && onPaper(takers!, id, paper.subjectId.toString(), row) ? [{ subjectId: paper.subjectId.toString(), got, outOf }] : [];
     });
     if (counted.length === 0) continue;
     const written = new Set(counted.map((c) => c.subjectId));
@@ -49,7 +54,7 @@ export async function examVerdicts(
     verdicts.set(student.studentId.toString(), {
       percent: Math.round((counted.reduce((sum, c) => sum + c.got, 0) / counted.reduce((sum, c) => sum + c.outOf, 0)) * 100),
       failed: [...failed].sort(),
-      incomplete: papers.some((p) => p.classIds.some((c) => c.equals(student.classId)) && !written.has(p.subjectId.toString())),
+      incomplete: papers.some((p) => p.classIds.some((c) => c.equals(student.classId)) && takers!.takes(id, p.subjectId.toString()) && !written.has(p.subjectId.toString())),
     });
   }
   return verdicts;

@@ -7,6 +7,7 @@ import { MyStudentWindow } from "../../components/classwork/MyStudentWindow";
 import { STAT_FRAME, STAT_LINK, Segments } from "../../components/dashboard/teacher/StatCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentTable } from "../../components/students/StudentTable";
+import { StudentSubjectsButton } from "../../components/subjects/StudentSubjectsButton";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { PageTabs } from "../../components/ui/PageTabs";
@@ -120,16 +121,20 @@ export default function MyClassPage() {
           ) : (
             <>
               <ClassTitleCard label={open.label} classTeacher={open.classTeacher} helper={open.helper} motherWay={!!open.motherWay || open.post === "mother_teacher"} subjects={open.subjects} rich />
-              <PageTabs
-                label="My class views"
-                variant="pill"
-                tabs={[
-                  { id: "students", label: "Students", icon: Users },
-                  { id: "attendance", label: "Attendance", icon: ClipboardCheck },
-                ]}
-                value={view}
-                onChange={(id) => go({ view: id })}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <PageTabs
+                  label="My class views"
+                  variant="pill"
+                  tabs={[
+                    { id: "students", label: "Students", icon: Users },
+                    { id: "attendance", label: "Attendance", icon: ClipboardCheck },
+                  ]}
+                  value={view}
+                  onChange={(id) => go({ view: id })}
+                />
+                {/* The class teacher's (and helper's) classes: a subject teacher has no say in who takes what. */}
+                {open.post && <StudentSubjectsButton classId={open.classId} sectionId={open.sectionId} label={open.label} />}
+              </div>
               {view === "attendance" ? (
                 <MyClassCame key={keyOf(open)} classId={open.classId} sectionId={open.sectionId} canTake={!!open.takesAttendance} />
               ) : (

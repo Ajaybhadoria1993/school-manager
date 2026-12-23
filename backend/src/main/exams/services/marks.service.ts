@@ -5,6 +5,7 @@ import type { Caller } from "../../classroom/services/leave.service";
 import { Notify } from "../../notifications/services/events";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Subject } from "../../subjects/models/Subject";
+import { onPaper, takersOf } from "../../subjects/services/choices";
 import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { User } from "../../users/models/User";
@@ -18,12 +19,13 @@ import { EXAM_INACTIVE, LIVE, refuseClosedYear } from "./live";
 import { mayEnterMarks, writesMarks } from "./markers";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
-import { GradeScaleService } from "./gradeScale.service";
-import { linesOf, templateForClass, type MarkLine } from "./marksLines";
+import { gradingOf, type IGradeRange } from "./grading";
+import { linesOfPaper } from "./paperParts";
+import { gradesOnly, linesOf, templateForClass, type Give, type MarkLine } from "./marksLines";
 import { NO_MAX_MARKS, resultOf } from "./markResult";
-import type { IGradeRange } from "../models/GradeScale";
 import type { IExamMark } from "../models/ExamMark";
 import { PUBLISHED } from "./published";
+import { ExamRelease } from "../models/ExamRelease";
 import { ExamPublish } from "../models/ExamPublish";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
@@ -31,13 +33,25 @@ const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the 
 const percentOf = (marks: number, max: number) => Math.round((marks / max) * 100);
 const averageOf = (values: number[]) => (values.length === 0 ? null : Math.round(values.reduce((a, b) => a + b, 0) / values.length));
 
-/** The lines of a sheet: the ones its marks were given on; none where whole marks are in; else as the class's marksheet template has them. */
-async function sheetLines(tenantId: string, classId: string, examName: string, subjectName: string, rows: Pick<IExamMark, "marks" | "absent" | "parts">[]): Promise<MarkLine[]> {
+/**
+ * The lines of a sheet: the ones its marks were given on; none where whole marks are in; else the paper's own lines (2026-12-23: the school splits a paper in the
+ * exam timetable), else as the class's marksheet template has them.
+ */
+async function sheetLines(tenantId: string, classId: string, examName: string, subjectName: string, rows: Pick<IExamMark, "marks" | "absent" | "parts">[], paper: Pick<IExamPaper, "parts">): Promise<MarkLine[]> {
   const kept = rows.find((r) => r.parts && r.parts.length > 0);
   if (kept) return kept.parts!.map((p) => ({ name: p.name, max: p.max ?? null }));
   if (rows.some((r) => !r.absent && r.marks !== null)) return [];
+  const own = linesOfPaper(paper);
+  if (own.length > 0) return own;
   return linesOf(await templateForClass(tenantId, classId), examName, subjectName);
 }
+/** What the boxes of one paper take: a grade only where the template says "G", else what the school admin chose. */
+async function giveOf(tenantId: string, classId: string, examName: string, subjectName: string): Promise<{ give: Give; scale: IGradeRange[] }> {
+  const [{ grades, entry }, template] = await Promise.all([gradingOf(tenantId), templateForClass(tenantId, classId)]);
+  const give = gradesOnly(template, examName, subjectName) ? "grades" : entry === "teacher" ? "either" : entry;
+  return { give, scale: grades };
+}
+
 const totalOf = (lines: MarkLine[]) => lines.reduce((total, line) => total + (line.max ?? 0), 0);
 
 /** The marks sheet of one class (or section) in one paper: each child with their marks or absence, and whether the caller may write. */
@@ -63,11 +77,15 @@ export interface MarksSheetDto {
    * the school admin accepts. The school admin (and the principal when allowed) is not held to it.
    */
   limited: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked: boolean; grade: string | null; parts: { name: string; marks: number | null; grade: string | null }[] }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked: boolean; grade: string | null; parts: { name: string; marks: number | null; grade: string | null }[]; choose?: true }[];
+  /** How many children of the class are not listed because they do not take this subject (2026-12-22). */
+  skipped: number;
   /** The boxes of each child, from the school's marksheet template ("Written", "Oral"); empty: one box. */
   lines: MarkLine[];
   /** What the caller counts each grade as; empty until they have said. */
   scale: IGradeRange[];
+  /** What the boxes take (2026-12-22): the school admin's choice, or grades where the template says so. */
+  give: Give;
 }
 
 /** The marks of an exam (2026-11-06): entered class by class after a paper is held, by the subject's teacher, the class teacher or the school. */
@@ -100,14 +118,20 @@ export class MarksService {
     const rows = written.filter((r) => r.classId.equals(place.classId) && String(r.sectionId ?? "") === String(place.sectionId ?? ""));
     const limited = !decides;
     const byChild = new Map(written.map((r) => [r.studentId.toString(), r]));
-    const students = children.map((c) => {
+    // Only the children who take the subject (and any who were given marks in it before the choice changed).
+    const takers = await takersOf(school, paper.academicYearId, children.map((c) => c.id));
+    const subjectId = paper.subjectId.toString();
+    const listed = children.filter((c) => onPaper(takers, c.id, subjectId, byChild.get(c.id)));
+    const students = listed.map((c) => {
       const row = byChild.get(c.id);
       const parts = (row?.parts ?? []).map((p) => ({ name: p.name, marks: p.marks ?? null, grade: p.grade ?? null }));
-      return { ...c, marks: row?.marks ?? null, absent: row?.absent ?? false, locked: limited && !!row, grade: row?.grade ?? null, parts };
+      // The choice this subject is one of is not made for this child: the screen says so, the school sets it.
+      const choose = takers.undecided(c.id, subjectId) ? { choose: true as const } : {};
+      return { ...c, ...choose, marks: row?.marks ?? null, absent: row?.absent ?? false, locked: limited && !!row, grade: row?.grade ?? null, parts };
     });
     const entered = students.filter((c) => c.absent || c.marks !== null);
-    const here = new Set(children.map((c) => c.id));
-    const [lines, { grades: scale }] = await Promise.all([sheetLines(tenantId, unit.classId, exam?.name ?? "", subjectName, rows), GradeScaleService.read(tenantId, caller)]);
+    const here = new Set(listed.map((c) => c.id));
+    const [lines, { give, scale }] = await Promise.all([sheetLines(tenantId, unit.classId, exam?.name ?? "", subjectName, rows, paper), giveOf(tenantId, unit.classId, exam?.name ?? "", subjectName)]);
     const max = lines.length > 0 ? totalOf(lines) : (ownOutOf(rows.filter((r) => here.has(r.studentId.toString()))) ?? paper.maxMarks ?? null);
     // Marks entered before the rule have no record: they were entered once, by the row that was written first.
     const earliest = rows.length > 0 ? rows.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b)) : null;
@@ -133,9 +157,11 @@ export class MarksService {
       limited,
       lines,
       scale,
+      give,
       marked: entered.length,
       average: max === null ? null : averageOf(students.flatMap((c) => (c.marks !== null && !c.absent ? [percentOf(c.marks, max)] : []))),
       students,
+      skipped: children.length - listed.length,
     };
   }
 
@@ -162,7 +188,7 @@ export class MarksService {
     const savesBefore = savesOf(record, sheetRows.length > 0);
     const paperMax = paper.maxMarks ?? null;
     const examName = (await Exam.findOne({ _id: paper.examId, tenantId: school }).select("name").lean())?.name ?? "";
-    const lines = await sheetLines(tenantId, unit.classId, examName, subject?.name ?? "A subject", sheetRows);
+    const lines = await sheetLines(tenantId, unit.classId, examName, subject?.name ?? "A subject", sheetRows, paper);
     const linesMax = lines.length > 0 ? totalOf(lines) : null;
     // A child named twice counts once, by the last line.
     const sentList = [...new Map(input.marks.map((m) => [m.studentId, m])).values()];
@@ -175,9 +201,11 @@ export class MarksService {
     // answers with itself instead of an error.
     const outOfBefore = ownOutOf(sheetRows) ?? paperMax;
     const before = new Map(results.map((r) => [r.studentId.toString(), r]));
-    const { grades: scale } = await GradeScaleService.read(tenantId, caller);
-    const given = sentList.map((m) => ({ studentId: m.studentId, ...resultOf(m, before.get(m.studentId), { lines, outOf, outOfBefore, scale }) }));
-    if (savesBefore > 0 && changesNothing(given, sheetRows, outOf === outOfBefore)) {
+    const { give, scale } = await giveOf(tenantId, input.classId, examName, subject?.name ?? "A subject");
+    const given = sentList.map((m) => ({ studentId: m.studentId, ...resultOf(m, before.get(m.studentId), { lines, outOf, outOfBefore, scale, give }) }));
+    // No child sent (line by line, only the changed ones are): there is nothing to write, unless the out-of of marks already in is being set.
+    const nothingSent = given.length === 0 && (sheetRows.length === 0 || input.maxMarks === undefined);
+    if (nothingSent || (savesBefore > 0 && changesNothing(given, sheetRows, outOf === outOfBefore))) {
       return MarksService.sheet(tenantId, caller, paperId, { classId: input.classId, sectionId: input.sectionId ?? "none" });
     }
     const limited = !(await ChangeRequestService.mayDecide(tenantId, caller));
@@ -187,6 +215,13 @@ export class MarksService {
     if (toDay(paper.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the paper is held.", "PAPER_NOT_HELD");
     if (given.some((m) => !m.absent && m.marks !== null && m.marks > outOf)) throw invalid("marks", `Marks are out of ${outOf}`);
     if (given.some((m) => !inClass.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
+    // Nothing is written for a child who does not take the subject; taking away what is there is always allowed.
+    const takers = await takersOf(school, paper.academicYearId, given.map((m) => m.studentId));
+    const not = given.find((m) => (m.absent || m.marks !== null) && !onPaper(takers, m.studentId, paper.subjectId.toString(), before.get(m.studentId)));
+    if (not) {
+      const name = children.find((c) => c.id === not.studentId)?.name ?? "This child";
+      throw ApiError.badRequest(`${name} does not take ${subject?.name ?? "this subject"}.`, "SUBJECT_NOT_TAKEN");
+    }
     // The marks that stay must fit too.
     const sent = new Set(given.map((m) => m.studentId));
     const staying = sheetRows.filter((r) => !sent.has(r.studentId.toString()));
@@ -203,7 +238,8 @@ export class MarksService {
     const user = await User.findById(caller.userId).select("name").lean();
     const by = { name: user?.name ?? "The school", role: caller.role };
     // Kept only where it differs from the paper's, so a sheet that agrees with the paper follows it when the school changes it.
-    const own = outOf === paperMax ? null : outOf;
+    // A sheet entered line by line always keeps its own: the paper's marks changed later must not move what the lines add up to.
+    const own = lines.length === 0 && outOf === paperMax ? null : outOf;
 
     const operations = given.map((m) => {
       const filter = { tenantId: school, paperId: paper._id, studentId: asId(m.studentId) };
@@ -232,6 +268,7 @@ export class MarksService {
         return (was?.marks ?? null) !== m.marks || (was?.absent ?? false) !== m.absent || (was?.grade ?? null) !== m.grade || (!m.absent && (was?.outOf ?? paperMax) !== outOf);
       });
     if (changed.length > 0) {
+      const published = await ExamPublish.findOne({ tenantId: school, examId: paper.examId, classId: place.classId, sectionId: place.sectionId, ...PUBLISHED }).select("byChild").lean();
       Notify.examMarksSaved(tenantId, caller.userId, {
         unit: { classId: unit.classId, sectionId: unit.sectionId, label: unit.label },
         examName: saved.exam.name,
@@ -242,7 +279,9 @@ export class MarksService {
         by: by.name,
         changed,
         // The parents hear a mark only once the class is published (2026-12-17); before that only the class teacher and the school do.
-        toParents: !!(await ExamPublish.exists({ tenantId: school, examId: paper.examId, classId: place.classId, sectionId: place.sectionId, ...PUBLISHED })),
+        toParents: !!published,
+        // A class sent child by child: only the parents of the children sent hear it.
+        ...(published?.byChild ? { onlyChildren: (await ExamRelease.find({ tenantId: school, examId: paper.examId, studentId: { $in: changed.map((c) => asId(c.id)) }, withdrawnAt: null }).select("studentId").lean()).map((r) => r.studentId.toString()) } : {}),
       });
     }
     return saved;

@@ -2,7 +2,9 @@ import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
-import type { AssignTeacherInput, CreateSubjectInput, ListSubjectsQuery, QuickAddInput, SaveAllotmentsInput, SaveUnitTeachersInput, UnitQuery, UpdateSubjectInput } from "../schemas/subjects.schemas";
+import { loadAccess } from "../../../middleware/permission";
+import { ChoiceService } from "../services/choice.service";
+import type { AssignTeacherInput, CreateSubjectInput, ListSubjectsQuery, QuickAddInput, SaveAllotmentsInput, SaveChoicesInput, SaveUnitTeachersInput, UnitQuery, UpdateSubjectInput } from "../schemas/subjects.schemas";
 import { AllotmentService } from "../services/allotment.service";
 import { SubjectService } from "../services/subject.service";
 
@@ -60,3 +62,21 @@ export const assignAllotmentTeacher = asyncHandler(async (req: Request, res: Res
 export const saveUnitTeachers = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await AllotmentService.saveTeachers(tenantOf(req), req.validatedBody as SaveUnitTeachersInput, req.user!.userId), "Teachers saved");
 });
+
+// ---- Who takes which subject (2026-12-22) ------------------------------------------------------------------------------------------
+
+/** The signed-in person with what their permissions let them do on the whole school: the service also lets the class's own teacher. */
+async function choiceCaller(req: Request) {
+  if (!req.user) throw ApiError.unauthorized("Please sign in", "UNAUTHORIZED");
+  const access = await loadAccess(req.user);
+  return { userId: req.user.userId, role: req.user.role, ...access };
+}
+
+export const getChoices = asyncHandler(async (req: Request, res: Response) => {
+  const { classId, sectionId } = req.validatedQuery as UnitQuery;
+  return sendOk(res, await ChoiceService.get(tenantOf(req), await choiceCaller(req), classId, sectionId === "none" ? null : sectionId));
+});
+
+export const saveChoices = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await ChoiceService.save(tenantOf(req), await choiceCaller(req), body<SaveChoicesInput>(req)), "Subjects saved")
+);

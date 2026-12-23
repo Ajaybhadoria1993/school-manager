@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useCan } from "../../hooks/useCan";
 import { useGetDocumentSettingsQuery, useResetDocumentSettingsMutation, useSaveDocumentSettingsMutation } from "../../redux/api/documentsApi";
-import type { DocumentSettings } from "../../types";
+import type { DocumentSettings, MarksEntry } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { fieldErrorsOf } from "../../utils/fees";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
+import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { Switch } from "../ui/Switch";
 import { useToast } from "../ui/toast-context";
@@ -16,10 +17,16 @@ import { useToast } from "../ui/toast-context";
 interface Draft {
   passPercent: string;
   bands: { min: string; grade: string }[];
+  marksEntry: MarksEntry;
   showRank: boolean;
   principalName: string;
 }
-const draftOf = (s: DocumentSettings): Draft => ({ passPercent: String(s.passPercent), bands: s.gradeBands.map((b) => ({ min: String(b.min), grade: b.grade })), showRank: s.showRank, principalName: s.principalName ?? "" });
+const ENTRY_OPTIONS: { value: MarksEntry; label: string }[] = [
+  { value: "teacher", label: "Marks or grades (teacher chooses)" },
+  { value: "marks", label: "Marks only" },
+  { value: "grades", label: "Grades only" },
+];
+const draftOf = (s: DocumentSettings): Draft => ({ passPercent: String(s.passPercent), bands: s.gradeBands.map((b) => ({ min: String(b.min), grade: b.grade })), marksEntry: s.marksEntry ?? "teacher", showRank: s.showRank, principalName: s.principalName ?? "" });
 
 function Form({ saved, mayChange }: { saved: DocumentSettings; mayChange: boolean }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(saved));
@@ -44,7 +51,7 @@ function Form({ saved, mayChange }: { saved: DocumentSettings; mayChange: boolea
     setErrors(local);
     if (Object.keys(local).length > 0) return;
     try {
-      await save({ passPercent: pass, gradeBands: bands, showRank: draft.showRank, principalName: draft.principalName.trim() }).unwrap();
+      await save({ passPercent: pass, gradeBands: bands, marksEntry: draft.marksEntry, showRank: draft.showRank, principalName: draft.principalName.trim() }).unwrap();
       push("success", "Grading saved");
     } catch (err) {
       const server = fieldErrorsOf(err, getApiError);
@@ -67,7 +74,7 @@ function Form({ saved, mayChange }: { saved: DocumentSettings; mayChange: boolea
   return (
     <Card className="max-w-2xl space-y-5 p-5">
       <p className="text-sm text-foreground-secondary">
-        How report cards grade and when a child passes. {saved.isDefault ? "The school has not set its own: the usual scale is in use." : "This is the school's own scale."}
+        How teachers, marksheets and report cards grade, and when a child passes. {saved.isDefault ? "The school has not set its own: the usual scale is in use." : "This is the school's own scale."}
       </p>
 
       <Field id="grading-pass" label="Pass mark (%)" error={errors.passPercent} hint="A subject below this percentage is not passed, and the exam is passed only when every subject is.">
@@ -104,6 +111,10 @@ function Form({ saved, mayChange }: { saved: DocumentSettings; mayChange: boolea
           </Button>
         )}
       </fieldset>
+
+      <Field id="grading-entry" label="Teachers fill in exam marks" hint="Grades are the ones above. A subject marked G on the marksheet template is always given as a grade.">
+        <Select id="grading-entry" value={draft.marksEntry} disabled={!mayChange} onChange={(v) => setDraft((d) => ({ ...d, marksEntry: v as MarksEntry }))} options={ENTRY_OPTIONS} />
+      </Field>
 
       <Field id="grading-principal" label="Principal's name" optional hint="Printed under the principal's line on report cards, admit cards and certificates.">
         <Input id="grading-principal" value={draft.principalName} maxLength={80} disabled={!mayChange} aria-invalid={!!errors.principalName} onChange={(e) => setDraft((d) => ({ ...d, principalName: e.target.value }))} />

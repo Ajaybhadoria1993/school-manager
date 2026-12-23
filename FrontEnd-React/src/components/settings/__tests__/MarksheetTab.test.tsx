@@ -82,6 +82,41 @@ describe("Settings > Marksheet template", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/documents/marksheet/templates", body: { name: "Term wise" } });
   });
 
+  it("shows the sample until the exam timetable has a paper, then the template the timetable says (nothing is saved by itself)", async () => {
+    const timetable = [
+      { name: "Half Yearly", full: true, papers: [{ classId: "c1", subject: "Computer", maxMarks: 50 }, { classId: "c2", subject: "GK", maxMarks: 25 }] },
+      { name: "Unit Test 1", full: false, papers: [{ classId: "c1", subject: "Computer", maxMarks: 10 }] },
+    ];
+    const { calls } = openPage({ "GET /documents/marksheet": () => ({ ...page(), timetable }) });
+    await screen.findByRole("tab", { name: "Term wise", selected: true });
+    // The sample's fixed terms and subjects are gone: the exams and subjects of the timetable are there.
+    await waitFor(() => expect(preview()).toHaveTextContent("Half Yearly"));
+    expect(preview()).toHaveTextContent("Unit Test 1");
+    expect(preview()).toHaveTextContent("Computer");
+    expect(preview()).toHaveTextContent("GK");
+    expect(preview()).not.toHaveTextContent("MID - TERM");
+    expect(preview()).not.toHaveTextContent("Rhymes");
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("has the lines the timetable split a paper into (LKG: English = Written, Oral, Rhymes), whatever the school named them", async () => {
+    const parts = [{ name: "Reading", max: 30 }, { name: "Oral", max: 10 }, { name: "Poem", max: null }];
+    const timetable = [{ name: "Term I", full: true, papers: [{ classId: "c1", subject: "English", maxMarks: 40, parts }] }];
+    const { calls } = openPage({ "GET /documents/marksheet": () => ({ ...page(), timetable }) });
+    await screen.findByRole("tab", { name: "Term wise", selected: true });
+    await waitFor(() => expect(preview()).toHaveTextContent("Reading"));
+    expect(preview()).toHaveTextContent("Poem");
+    expect(preview()).not.toHaveTextContent("Written");
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("keeps the sample while the timetable has no paper", async () => {
+    openPage({ "GET /documents/marksheet": () => ({ ...page(), timetable: [] }) });
+    await screen.findByRole("tab", { name: "Term wise", selected: true });
+    await waitFor(() => expect(preview()).toHaveTextContent("MID - TERM"));
+    expect(preview()).toHaveTextContent("English");
+  });
+
   it("shows only the school's own templates and + New once it has saved one", async () => {
     openPage({ "GET /documents/marksheet": () => page([saved]) });
     await screen.findByRole("tab", { name: "Seniors" });
@@ -267,5 +302,41 @@ describe("Settings > Marksheet template", () => {
     await look(user);
     expect(within(preview()).getByRole("heading", { level: 1 })).toHaveTextContent("HOLY BUDS SCHOOL");
     expect(preview()).not.toHaveTextContent("Circular Road");
+  });
+});
+
+describe("Fill from exam timetable", () => {
+  const timetable = [
+    { name: "Half Yearly", full: true, papers: [{ classId: "c1", subject: "Computer", maxMarks: 50 }, { classId: "c2", subject: "GK", maxMarks: 25 }] },
+    { name: "Unit Test 1", full: false, papers: [{ classId: "c1", subject: "Computer", maxMarks: 10 }] },
+  ];
+  const withTimetable = () => ({ ...page([saved]), timetable });
+
+  it("adds the ticked exams of the template's classes to the sheet, says what to check, and saves nothing by itself", async () => {
+    const { calls, user } = openPage({ "GET /documents/marksheet": withTimetable, "PUT /documents/marksheet/templates/m1": (body) => ({ id: "m1", ...(body as object) }) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    await press(user, "Fill from exam timetable");
+    const ask = await screen.findByRole("dialog", { name: "Fill from exam timetable" });
+    // The unit test is there to be added, but is not ticked by itself.
+    expect(within(ask).getByRole("switch", { name: "Half Yearly" })).toBeChecked();
+    expect(within(ask).getByRole("switch", { name: "Unit Test 1" })).not.toBeChecked();
+    await user.click(within(ask).getByRole("button", { name: "Fill" }));
+
+    expect(await screen.findByText(/Added 1 column and 1 subject/)).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+    await press(user, "Save");
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    const body = writes(calls)[0].body as typeof saved;
+    expect(body.columns.at(-1)).toEqual({ label: "Half Yearly", counts: 100 });
+    // Class 1 is this template's: Class 2's GK is not added.
+    expect(body.subjects.map((s) => s.name)).toEqual([...MARKSHEET_DEFAULT.subjects.map((s) => s.name), "Computer"]);
+    expect(body.subjects.at(-1)!.parts[0].cells.at(-1)).toBe(50);
+  });
+
+  it("says when there is no timetable for the classes", async () => {
+    const { user } = openPage({ "GET /documents/marksheet": () => ({ ...page([saved]), timetable: [] }) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    await press(user, "Fill from exam timetable");
+    expect(await screen.findByRole("dialog", { name: "Fill from exam timetable" })).toHaveTextContent("No exam timetable for these classes yet");
   });
 });

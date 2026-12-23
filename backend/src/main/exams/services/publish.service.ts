@@ -4,13 +4,13 @@ import { RUNNER_ROLES, sameUnit, worksOnAllClasses } from "../../classroom/servi
 import type { Caller } from "../../classroom/services/leave.service";
 import { myClassesOf } from "../../classroom/services/myClass.service";
 import { DocumentsService, type ReportCardDto } from "../../documents/services/documents.service";
-import { Notify } from "../../notifications/services/events";
 import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { personOf } from "../../users/services/personOf";
 import { ExamPublish, type IExamPublish } from "../models/ExamPublish";
+import { ExamRelease } from "../models/ExamRelease";
 import { asId } from "./dto";
 import { ExamService } from "./exam.service";
-import { PUBLISHED, REPORT_NOT_PUBLISHED, publishedReportOf, stateOf, waitingOf, waitingWords, type PublishedForChild, type ReportStateDto } from "./published";
+import { PUBLISHED, REPORT_NOT_PUBLISHED, publishedReportOf, sentCounts, stateOf, unitKey, waitingOf, waitingWords, type PublishedForChild, type ReportStateDto } from "./published";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { placesOf } from "../../students/services/shared";
 import { Exam } from "../models/Exam";
@@ -65,11 +65,12 @@ export class PublishService {
   }
 
   private static async stateFor(tenantId: string, examId: string, unit: { classId: string; sectionId: string | null }, canPublish = true): Promise<ReportStateDto> {
-    const [result, record] = await Promise.all([
+    const [result, record, sent] = await Promise.all([
       ResultsService.ofClass(tenantId, examId, { classId: unit.classId, sectionId: unit.sectionId ?? "none" }),
       ExamPublish.findOne({ tenantId: asId(tenantId), examId: asId(examId), classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
+      sentCounts(asId(tenantId), asId(examId)),
     ]);
-    return stateOf(result, record, canPublish);
+    return stateOf(result, record, canPublish, sent.get(unitKey(unit)) ?? 0);
   }
 
   /** Every child's report card of the class for this exam, and where the publishing stands (the class teacher's Preview). */
@@ -88,34 +89,29 @@ export class PublishService {
     const waiting = waitingOf(result);
     if (waiting.length > 0) throw ApiError.conflict(`These marks are still to come: ${waitingWords(waiting)}.`, "MARKS_NOT_IN");
 
+    const record = await PublishService.makePublished(tenantId, caller, exam, unit);
+    const sent = await sentCounts(asId(tenantId), exam._id);
+    return stateOf(result, record, true, sent.get(unitKey(unit)) ?? 0);
+  }
+
+  /**
+   * Makes the class published (or brings a taken-back one alive), by the rule of 2026-12-22: the parents see a child's report only once the school sends that child
+   * (ReleaseService). Published again with no change. A class published before the rule keeps showing to every parent until it is taken back.
+   */
+  static async makePublished(tenantId: string, caller: Caller, exam: { _id: Types.ObjectId; academicYearId: Types.ObjectId }, unit: { classId: string; sectionId: string | null }): Promise<IExamPublish> {
     const school = asId(tenantId);
     const key = { tenantId: school, examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const by = { ...(await personOf(caller.userId)), role: caller.role };
     const now = new Date();
-    // Taken back before: it comes alive again, and the parents are not told a second time (code review, 2026-12-18: a teacher who takes back and publishes
-    // again to mend a typo must not ring the whole class each time). Never published: the first record, and the only bell. Already published, or a race lost:
-    // nothing changes and nobody is told twice.
-    let record = (await ExamPublish.findOneAndUpdate({ ...key, withdrawnAt: { $ne: null } }, { $set: { publishedAt: now, publishedBy: by, withdrawnAt: null } }, { new: true }).lean()) as IExamPublish | null;
-    let fresh = false;
-    if (!record) {
-      try {
-        record = (await ExamPublish.create({ ...key, academicYearId: exam.academicYearId, publishedAt: now, publishedBy: by, withdrawnAt: null })).toObject() as IExamPublish;
-        fresh = true;
-      } catch (err) {
-        if ((err as { code?: number }).code !== 11000) throw err;
-        record = (await ExamPublish.findOne(key).lean()) as IExamPublish | null;
-      }
+    const revived = (await ExamPublish.findOneAndUpdate({ ...key, withdrawnAt: { $ne: null } }, { $set: { publishedAt: now, publishedBy: by, withdrawnAt: null, byChild: true } }, { new: true }).lean()) as IExamPublish | null;
+    if (revived) return revived;
+    try {
+      return (await ExamPublish.create({ ...key, academicYearId: exam.academicYearId, publishedAt: now, publishedBy: by, withdrawnAt: null, byChild: true })).toObject() as IExamPublish;
+    } catch (err) {
+      // Already published (or a race lost): nothing changes.
+      if ((err as { code?: number }).code !== 11000) throw err;
+      return (await ExamPublish.findOne(key).lean()) as IExamPublish;
     }
-    if (fresh) {
-      const label = await shownName(tenantId, unit);
-      Notify.examPublished(tenantId, caller.userId, {
-        unit: { classId: unit.classId, sectionId: unit.sectionId, label },
-        examName: exam.name,
-        by: by.name,
-        children: await childrenOf(tenantId, unit),
-      });
-    }
-    return stateOf(result, record, true);
   }
 
   /**
@@ -150,10 +146,13 @@ export class PublishService {
   /** Hides the results from the parents again. The record stays (who published, when); publishing again brings it back. */
   static async unpublish(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }): Promise<ReportStateDto> {
     const { exam, unit } = await PublishService.open(tenantId, caller, examId, input);
+    // The class goes dark for the parents; the children it had sent are taken back with it, so publishing again starts from nobody sent.
     await ExamPublish.updateOne(
       { tenantId: asId(tenantId), examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, ...PUBLISHED },
       { $set: { withdrawnAt: new Date() } }
     );
+    // After the class record: if this fails the class is already dark for every parent, never the other way round.
+    await ExamRelease.updateMany({ tenantId: asId(tenantId), examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, withdrawnAt: null }, { $set: { withdrawnAt: new Date() } });
     return PublishService.stateFor(tenantId, examId, unit);
   }
 }

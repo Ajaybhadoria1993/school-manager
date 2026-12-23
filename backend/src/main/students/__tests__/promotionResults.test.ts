@@ -326,14 +326,16 @@ describe("a result that has not come yet", () => {
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, studentId: s.asha, academicYearId: s.nextId, classId: s.c6 })).toBe(1);
   });
 
-  it("is entered only by the school admin of that school; others may see the list only if they promote", async () => {
+  it("is entered only by the school admin of that school, or staff given the approve permission; others may see the list only if they promote", async () => {
     const s = await ready();
     const other = await ready("Moonrise Public School");
     const batch = await waiting(s, [s.asha]);
     const principal = await addColleague(s.tenantId, "principal");
     expect((await pending(s, principal)).items).toHaveLength(1);
     expect((await resolve(s, batch, s.asha, { passed: true }, principal)).status).toBe(403);
-    expect((await get(await addColleague(s.tenantId, "accountant"), "/promotions/pending")).status).toBe(403);
+    const accountant = await addColleague(s.tenantId, "accountant");
+    expect((await resolve(s, batch, s.asha, { passed: true }, accountant)).status).toBe(403);
+    expect((await get(accountant, "/promotions/pending")).status).toBe(403);
     expect((await pending(other)).items).toEqual([]);
     expect((await resolve(s, batch, s.asha, { passed: true }, other.token)).status).toBe(404);
     expect((await resolve(s, batch, s.bina, { passed: true })).status).toBe(404);

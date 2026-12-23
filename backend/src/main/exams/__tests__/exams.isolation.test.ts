@@ -105,6 +105,10 @@ itKeepsSchoolsApart("exams", {
     { name: "previewing the report cards of its class", method: "get", path: (c) => `${api}/${c.examId}/class-report-cards?classId=${c.classId}&sectionId=none` },
     { name: "publishing the report cards of its class", method: "post", path: (c) => `${api}/${c.examId}/publish`, body: (c) => ({ classId: c.classId, sectionId: null }) },
     { name: "taking back the report cards of its class", method: "post", path: (c) => `${api}/${c.examId}/unpublish`, body: (c) => ({ classId: c.classId, sectionId: null }) },
+    // Sending a child's result to the parents (2026-12-22).
+    { name: "reading who of its class is sent to the parents", method: "get", path: (c) => `${api}/${c.examId}/release?classId=${c.classId}&sectionId=none` },
+    { name: "sending a child of its class to the parents", method: "post", path: (c) => `${api}/${c.examId}/release`, body: (c) => ({ classId: c.classId, sectionId: null, studentIds: [c.studentId], allowDues: true }) },
+    { name: "taking a child of its class back from the parents", method: "post", path: (c) => `${api}/${c.examId}/release/withdraw`, body: (c) => ({ classId: c.classId, sectionId: null, studentIds: [c.studentId] }) },
     { name: "writing a remark on a report card of its class", method: "put", path: (c) => `${api}/${c.examId}/remarks`, body: (c) => ({ classId: c.classId, sectionId: null, studentId: c.studentId, remark: "Hacked" }) },
   ],
 });

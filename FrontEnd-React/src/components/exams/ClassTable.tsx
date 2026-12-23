@@ -44,7 +44,9 @@ export function ClassTable({ result }: { result: ClassResult }) {
                 </td>
                 {s.results.map((r, i) => (
                   <td key={result.papers[i].id} className="px-4 py-2.5 text-foreground">
-                    {!r ? <span className="text-foreground-muted">–</span> : r.absent ? <span className="font-semibold text-danger">Absent</span> : (r.grade ?? r.marks)}
+                    {s.notTaking?.includes(result.papers[i].id) ? (
+                      <span className="text-xs text-foreground-muted">Does not take</span>
+                    ) : !r ? <span className="text-foreground-muted">–</span> : r.absent ? <span className="font-semibold text-danger">Absent</span> : (r.grade ?? r.marks)}
                   </td>
                 ))}
                 <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-foreground">{s.total === null ? "–" : `${s.total} / ${s.outOf}`}</td>

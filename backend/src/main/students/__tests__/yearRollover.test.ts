@@ -224,7 +224,7 @@ describe("promoting after the new year has started", () => {
     expect(await waitingNames(s)).not.toContain("Asha Verma");
   });
 
-  it("moves a whole class at once; only the school admin may", async () => {
+  it("moves a whole class at once; only the school admin, or staff given the approve permission, may", async () => {
     const s = await rolled();
     expect((await promoteClass(s, { classId: s.c5 }, await addColleague(s.tenantId, "principal"))).status).toBe(403);
     const res = await promoteClass(s, { classId: s.c5 });

@@ -66,6 +66,8 @@ export interface ExamPaper {
   endTime: string;
   durationMinutes: number;
   maxMarks: number | null;
+  /** The lines the paper is split into (Written, Oral, Rhymes: the school's own); none: one box. */
+  parts?: PaperPart[];
   topic: string | null;
   /** The chapters of each class of the paper (written by the subject's teacher). */
   chapters?: PaperChapters[];
@@ -111,12 +113,20 @@ export interface TestOnDay {
   date: string;
 }
 
+/** One line of a paper: "Written" out of 40, or "Rhymes" with a grade only (`max` null). */
+export interface PaperPart {
+  name: string;
+  max: number | null;
+}
+
 export interface PaperInput {
   subjectId: string;
   date: string;
   startTime: string;
   durationMinutes: number;
   maxMarks?: number | null;
+  /** Two lines or more, or none (an empty list takes the lines off a paper); the paper is then out of what they add up to. */
+  parts?: PaperPart[];
   topic?: string | null;
 }
 
@@ -196,7 +206,37 @@ export interface MarksSheet {
   average: number | null;
   /** Held to the rule (docs/requests.md): a child's marks entered are `locked`, changed only with a request the school admin accepts. */
   limited?: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; grade?: string | null }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; grade?: string | null; parts?: MarkPart[]; choose?: boolean }[];
+  /** Children of the class who do not take this subject, so are not listed. */
+  skipped?: number;
+  /** The boxes of each child, from the school's marksheet template ("Written", "Oral"); none: one box. */
+  lines?: MarkLine[];
+  /** What the boxes take, as the school admin chose ("grades" also where the template says "G"). An older server leaves it out: numbers. */
+  give?: "marks" | "grades" | "either";
+  /** The school's grades, best first. */
+  scale?: { name: string; from: number; to: number }[];
+}
+
+/** One box of the school's marksheet template ("Written" out of 80); `max` null takes a grade only. */
+export interface MarkLine {
+  name: string;
+  max: number | null;
+}
+
+/** What a child has in one of those boxes. */
+export interface MarkPart {
+  name: string;
+  marks: number | null;
+  grade: string | null;
+}
+
+/** One child as the server takes them: a number (or a grade), or the subject's lines. */
+export interface SentMarks {
+  studentId: string;
+  marks: number | null;
+  absent: boolean;
+  grade?: string | null;
+  parts?: MarkPart[];
 }
 
 export interface MarksInput {
@@ -204,7 +244,7 @@ export interface MarksInput {
   maxMarks?: number;
   classId: string;
   sectionId: string | null;
-  marks: { studentId: string; marks: number | null; absent: boolean }[];
+  marks: SentMarks[];
 }
 
 export interface ChildPaper extends PaperOfClass {
@@ -452,6 +492,42 @@ export interface ReportState {
   /** The class teacher (or the school) may publish and take back; a helper teacher only reads. */
   canPublish: boolean;
   published: { at: string; by: string } | null;
+  /**
+   * Since 2026-12-22 the parents see a published class child by child, as the school sends each one: how many are sent, of how many. null: not published, or
+   * published before (every parent sees it).
+   */
+  sent?: { count: number; of: number } | null;
+}
+
+/** One child of a class as the school sends the results home: what their fees say, and whether they are sent. */
+export interface ReleaseChild {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  rollNumber: number | null;
+  fees: { dueNow: number; due: number; hasAccount: boolean };
+  sent: { at: string; by: string; withDues: number } | null;
+}
+
+/** A class's children with their fees and whether each is sent to the parents' app (the school only). */
+export interface ReleaseSheet {
+  exam: { id: string; name: string };
+  label: string;
+  ready: boolean;
+  waiting: { subject: string; left: number }[];
+  published: { at: string; by: string } | null;
+  /** Published before children were sent one by one: every parent already sees it, until the school takes it back. */
+  everyoneSees: boolean;
+  children: ReleaseChild[];
+}
+
+export interface SendToParentsInput {
+  examId: string;
+  classId: string;
+  sectionId: string | null;
+  studentIds: string[];
+  /** The school's decision to send a child whose fees are due. */
+  allowDues?: boolean;
 }
 
 /** Every child's report card of a class for the class teacher's Preview, with where the publishing stands. */
@@ -480,7 +556,7 @@ export interface ClassResult {
   classId: string;
   sectionId: string | null;
   label: string;
-  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; marked: number }[];
+  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; marked: number; takers?: number }[];
   students: {
     id: string;
     name: string;
@@ -490,6 +566,8 @@ export interface ClassResult {
     total: number | null;
     outOf: number;
     percent: number | null;
+    /** The papers (by id) of subjects this child does not take. */
+    notTaking?: string[];
   }[];
 }
 

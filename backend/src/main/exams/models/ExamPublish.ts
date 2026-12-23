@@ -19,6 +19,11 @@ export interface IExamPublish {
   publishedBy: { userId: Types.ObjectId; name: string; role: string };
   /** When it was taken back; null while it is published. */
   withdrawnAt: Date | null;
+  /**
+   * True from 2026-12-22 (the owner: the school sends each child's result to the parents, seeing the fees): the parents of a child see it only while the child has an
+   * ExamRelease. A record without it (published before) shows the class to every parent, as it always did.
+   */
+  byChild?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +39,7 @@ const examPublishSchema = new Schema<IExamPublish>(
     publishedAt: { type: Date, required: true },
     publishedBy: { type: person, required: true },
     withdrawnAt: { type: Date, default: null },
+    byChild: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

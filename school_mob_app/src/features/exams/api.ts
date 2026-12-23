@@ -6,7 +6,6 @@ import { ApiEndpoints } from '@/core/network/endpoints';
 import type { ClassMarksheets } from './marksheetPage';
 import type {
   ClassReportCards,
-  GradeRange,
   SentMarks,
   MarksSheet,
   ReportState,
@@ -88,9 +87,6 @@ export const examsApi = {
       params: { classId: ref.classId, sectionId: ref.sectionId ?? 'none' },
     });
     return unwrap<MarksSheet>(res.data);
-  },
-  async saveGradeScale(grades: GradeRange[]): Promise<void> {
-    await authedApi.put(ApiEndpoints.gradeScale, { grades });
   },
   /** The marksheets of one class (section), on the school's template. */
   async marksheets(ref: {

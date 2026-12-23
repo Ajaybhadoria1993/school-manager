@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
-import type { MarksheetLetterhead, MarksheetSchool, MarksheetTemplateBody, StudentFieldKey } from "../../types";
+import type { ChildSheet, MarksheetChild, MarksheetLetterhead, MarksheetSchool, MarksheetTemplateBody, StudentFieldKey } from "../../types";
 import { divisionOf, sampleSheet } from "../../utils/marksheet";
 import "./marksheet.css";
 
@@ -36,34 +36,54 @@ export function Watermarks({ head, school }: { head: MarksheetLetterhead; school
   );
 }
 
-/**
- * One marksheet on an A4 page: the header and footer of the school, and the template's own middle. Filled with a sample child, or `blank` to be
- * printed and filled by hand.
- */
-export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, blank = false }: { school: MarksheetSchool; letterhead: MarksheetLetterhead; template: MarksheetTemplateBody; boardLogo?: string | null; blank?: boolean }) {
-  const sheet = sampleSheet(t, blank);
-  /** What is worked out for a child: left empty on the blank sheet. */
-  const got = (worked: string | number) => (blank ? "" : worked);
-  const marks = sheet.lines.length > 0;
-  const contact = [h.email ?? school.email, h.phone ?? school.phone].filter(Boolean).join("  |  ");
-  const topLine = h.topLine ?? school.topLine;
-  const address = h.address ?? school.address;
-  const weighted = sheet.groups.some((g) => g.counts < 100);
-  const totalLine = marks ? t.summary.find((l) => l.key === "total") : undefined;
+/** The made-up child of the preview, in the shape the server sends a real one. Nothing is worked out on the blank sheet. */
+function sampleChild(t: MarksheetTemplateBody, blank: boolean): Omit<MarksheetChild, "id" | "name" | "rollNumber"> {
+  const sample = sampleSheet(t, blank);
+  const got = <T extends string | number>(worked: T) => (blank ? "" : worked);
   const value = {
-    percentage: `${sheet.percent}%`,
+    percentage: `${sample.percent}%`,
     grade: "A2",
-    division: divisionOf(sheet.percent),
+    division: divisionOf(sample.percent),
     rank: "3",
     attendance: "92%",
     result: "Class 6",
     remark: "Good work, keep it up.",
     custom: "",
   };
-  // The total has its own table; a percentage or a division of no marks is not a line.
-  const rows = t.summary
-    .filter((l) => l.key !== "total" && (marks || (l.key !== "percentage" && l.key !== "division")))
-    .map((l) => ({ label: l.label, value: got(value[l.key as keyof typeof value]) }));
+  const sheet: ChildSheet = {
+    columns: sample.columns.map((c) => ({ label: c.label, max: c.max })),
+    rowMax: sample.rowMax,
+    lines: sample.lines,
+    graded: sample.graded,
+    totalRow: sample.columns.map((c) => got(c.got)),
+    percentages: sample.percentages.map(got),
+    grandTotal: got(sample.grandGot),
+    grandPercentage: got(sample.grandPercentage),
+    groups: sample.groups.map((g) => ({ ...g, got: got(g.got), countedGot: got(g.countedGot) })),
+    total: got(sample.total),
+    outOf: sample.outOf,
+  };
+  const marks = sample.lines.length > 0;
+  return {
+    fields: t.studentFields.map((f) => ({ label: f.label, value: got(SAMPLE[f.key]), size: f.size })),
+    sheet,
+    // The total has its own table; a percentage or a division of no marks is not a line.
+    summary: t.summary.filter((l) => l.key !== "total" && (marks || (l.key !== "percentage" && l.key !== "division"))).map((l) => ({ label: l.label, value: got(value[l.key as keyof typeof value] ?? "") })),
+  };
+}
+
+/**
+ * One marksheet on an A4 page: the header and footer of the school, and the template's own middle. Filled with a `child`'s marks; without one,
+ * with a sample child, or `blank` to be printed and filled by hand.
+ */
+export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, blank = false, child }: { school: MarksheetSchool; letterhead: MarksheetLetterhead; template: MarksheetTemplateBody; boardLogo?: string | null; blank?: boolean; child?: MarksheetChild }) {
+  const { fields, sheet, summary: rows } = child ?? sampleChild(t, blank);
+  const marks = sheet.lines.length > 0;
+  const contact = [h.email ?? school.email, h.phone ?? school.phone].filter(Boolean).join("  |  ");
+  const topLine = h.topLine ?? school.topLine;
+  const address = h.address ?? school.address;
+  const weighted = sheet.groups.some((g) => g.counts < 100);
+  const totalLine = marks ? t.summary.find((l) => l.key === "total") : undefined;
   const perRow = t.summaryPairs ? 2 : 1;
   const hasMax = sheet.columns.some((c) => c.max !== null);
   const totalColumn = t.totalColumn !== null && marks;
@@ -92,7 +112,7 @@ export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, 
     <article
       className={`marksheet ms-${h.layout} ms-${h.textSize} ms-fields-${h.fieldStyle}`}
       style={{ "--ms-color": h.color, "--ms-title": h.titleColor ?? h.color } as CSSProperties}
-      aria-label="Marksheet preview"
+      aria-label={child ? `Marksheet of ${child.name}` : "Marksheet preview"}
     >
       <Watermarks head={h} school={school} />
       <header className="ms-head">
@@ -109,10 +129,10 @@ export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, 
       {h.title && <h2>{h.title}</h2>}
 
       <div className="ms-fields">
-        {t.studentFields.map((f, i) => (
+        {fields.map((f, i) => (
           <div key={i} className={`ms-field ms-${f.size}`}>
             <span>{f.label} :</span>
-            <span>{got(SAMPLE[f.key])}</span>
+            <span>{f.value}</span>
           </div>
         ))}
       </div>
@@ -146,8 +166,8 @@ export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, 
         </thead>
         <tbody>
           {sheet.lines.map((l, i) => line(l, `m${i}`))}
-          {marks && t.totalRow !== null && added(t.totalRow, sheet.columns.map((c) => got(c.got)), got(sheet.grandGot), "total")}
-          {marks && t.percentageRow !== null && added(t.percentageRow, sheet.percentages.map(got), got(sheet.grandPercentage), "percent")}
+          {marks && t.totalRow !== null && added(t.totalRow, sheet.totalRow, sheet.grandTotal, "total")}
+          {marks && t.percentageRow !== null && added(t.percentageRow, sheet.percentages, sheet.grandPercentage, "percent")}
           {sheet.graded.map((l, i) => line(l, `g${i}`))}
           {h.signaturesInTable &&
             h.signatures.map((sign, i) => (
@@ -169,7 +189,7 @@ export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, 
                 <tr key={`a${g.counts}`}>
                   <th scope="row">Total marks of {g.labels.join(" + ")}</th>
                   <td>{g.outOf}</td>
-                  <td>{got(g.got)}</td>
+                  <td>{g.got}</td>
                 </tr>
               ))}
             {weighted &&
@@ -179,13 +199,14 @@ export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, 
                     {g.counts}% of {g.labels.join(" + ")} ({g.counts}% of {g.outOf}={g.countedOutOf})
                   </th>
                   <td>{g.countedOutOf}</td>
-                  <td>{got(g.countedGot)}</td>
+                  <td>{g.countedGot}</td>
                 </tr>
               ))}
             <tr className="ms-total">
               <th scope="row">{totalLine.label}</th>
-              <td>{sheet.outOf}</td>
-              <td>{got(sheet.total)}</td>
+              {/* Nothing counted yet: the boxes stay empty. */}
+              <td>{child ? sheet.outOf || "" : sheet.outOf}</td>
+              <td>{sheet.total}</td>
             </tr>
           </tbody>
         </table>

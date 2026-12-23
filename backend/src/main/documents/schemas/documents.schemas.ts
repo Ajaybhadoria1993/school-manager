@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MARKS_ENTRY } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const objectId = z.string().regex(OBJECT_ID, "Invalid id");
@@ -34,6 +35,7 @@ export const settingsSchema = z
       )
       .min(2, "A scale has at least 2 grades")
       .max(12, "A scale has up to 12 grades"),
+    marksEntry: z.enum(MARKS_ENTRY, { errorMap: () => ({ message: "Choose what teachers fill: marks, grades or either" }) }).optional(),
     showRank: z.boolean({ invalid_type_error: "Choose whether to show the rank" }).default(true),
     principalName: z
       .string({ invalid_type_error: "The name must be text" })

@@ -157,3 +157,16 @@ export const saveUnitTeachersSchema = z.object({
     .max(40, "Up to 40 subjects for a class"),
 });
 export type SaveUnitTeachersInput = z.infer<typeof saveUnitTeachersSchema>;
+
+/**
+ * `PUT /subjects/choices` (2026-12-22): which subjects these children of a class take. Per child: what they chose of a choice (`takes`) and
+ * what they do not take (`notTaking`); a subject in neither is as the class studies it. A child not named keeps what was said before.
+ */
+export const saveChoicesSchema = z.object({
+  classId: objectId,
+  sectionId: objectId.nullable().default(null),
+  students: z
+    .array(z.object({ studentId: objectId, takes: z.array(objectId).max(40).default([]), notTaking: z.array(objectId).max(40).default([]) }))
+    .max(500, "Save up to 500 children at once"),
+});
+export type SaveChoicesInput = z.infer<typeof saveChoicesSchema>;

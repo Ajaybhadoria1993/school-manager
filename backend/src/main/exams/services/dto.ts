@@ -54,6 +54,8 @@ export interface PaperDto {
   reportTime: string | null;
   durationMinutes: number;
   maxMarks: number | null;
+  /** The lines the paper is split into ("Written" 80, "Oral" 20, "Rhymes" a grade: max null); empty: one box (2026-12-23). */
+  parts: { name: string; max: number | null }[];
   topic: string | null;
   /** The chapters of the paper accepted for each of its classes (written by the subject's teacher, docs/exams.md > Chapters of a paper). */
   chapters: { classId: string; text: string; files: ChapterFileInfo[] }[];
@@ -173,6 +175,7 @@ export async function describePapers(tenantId: string | Types.ObjectId, papers: 
       reportTime: reportTimeOf(p.start, reportBefore.get(p.examId.toString())),
       durationMinutes: p.duration,
       maxMarks: p.maxMarks ?? null,
+      parts: (p.parts ?? []).map((x) => ({ name: x.name, max: x.max ?? null })),
       topic: p.topic ?? null,
       chapters: accepted.filter((c) => c.paperId.equals(p._id)).map((c) => ({ classId: c.classId.toString(), text: c.approved!.text, files: pickFiles(photos, c.approved!.files) })),
       marked: marked.get(p._id.toString()) ?? 0,

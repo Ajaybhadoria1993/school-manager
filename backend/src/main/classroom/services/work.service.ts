@@ -7,6 +7,7 @@ import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
+import { onPaper, takersOf, type Takers } from "../../subjects/services/choices";
 import { activeUnits, resolveUnit, shownName } from "../../timetable/services/unit";
 import { Allotment } from "../../subjects/models/Allotment";
 import { Notify } from "../../notifications/services/events";
@@ -75,6 +76,12 @@ function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean, o
     detailsOpen: entered.length === 0 && !dayPassed(toDay(t.date)),
   };
 }
+
+/** The children of a unit who are on a test: they take its subject, or were given marks in it (subjects/services/choices.ts). */
+const onTest = (takers: Takers, t: IClassTest, childIds: Iterable<string>) => {
+  const rowOf = new Map(t.marks.filter(isEntered).map((m) => [m.studentId.toString(), m]));
+  return new Set([...childIds].filter((id) => onPaper(takers, id, t.subjectId.toString(), rowOf.get(id))));
+};
 
 /** Whether the teacher whose login this is was marked absent, or is on leave, on the day (the school's own staff are never away). */
 async function ownAwayOn(tenantId: string, caller: Caller, yearId: Types.ObjectId, date: string): Promise<"absent" | "leave" | null> {
@@ -223,8 +230,9 @@ export class WorkService {
     const today = todayInIndia();
     const own = await ownSubjects(tenantId, caller, unit);
     const [off, children] = await Promise.all([offOfTests(tenantId, tests), childrenOf(tenantId, unit)]);
-    const here = new Set(children.map((c) => c.id));
-    const items = tests.map((t) => testDto(t, names, own.has(t.subjectId.toString()), off, here));
+    const here = children.map((c) => c.id);
+    const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, here);
+    const items = tests.map((t) => testDto(t, names, own.has(t.subjectId.toString()), off, onTest(takers, t, here)));
     const coming = items.filter((t) => t.date >= today && !t.hasMarks).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
     return { label: await shownName(tenantId, unit), items: [...coming, ...held] };
@@ -274,9 +282,11 @@ export class WorkService {
     for (const key of new Set(shown.map(keyOf))) childrenIn.set(key, new Set((await childrenOf(tenantId, unitOf.get(key)!)).map((c) => c.id)));
     const off = await offOfTests(tenantId, shown);
     const today = todayInIndia();
+    const takers = await takersOf(school, yearId, [...childrenIn.values()].flatMap((ids) => [...ids]));
     const items = shown.map((t) => {
       const key = keyOf(t);
-      return { ...testDto(t, names, writes.get(key)?.has(t.subjectId.toString()) ?? false, off, childrenIn.get(key)), classId: t.classId.toString(), sectionId: t.sectionId?.toString() ?? null, label: unitOf.get(key)!.label, by: t.createdBy.name, children: childrenIn.get(key)?.size ?? 0 };
+      const on = onTest(takers, t, childrenIn.get(key) ?? []);
+      return { ...testDto(t, names, writes.get(key)?.has(t.subjectId.toString()) ?? false, off, on), classId: t.classId.toString(), sectionId: t.sectionId?.toString() ?? null, label: unitOf.get(key)!.label, by: t.createdBy.name, children: on.size };
     });
     const coming = items.filter((t) => t.date >= today && !t.hasMarks).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
@@ -380,11 +390,13 @@ export class WorkService {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id, true);
     const [children, names, off] = await Promise.all([childrenOf(tenantId, unit), subjectNames(tenantId, [test.subjectId]), offOfTests(tenantId, [test])]);
     const marks = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
+    const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, children.map((c) => c.id));
+    const on = onTest(takers, test, children.map((c) => c.id));
     return {
-      ...testDto(test, names, canWrite, off, new Set(children.map((c) => c.id))),
+      ...testDto(test, names, canWrite, off, on),
       classId: unit.classId,
       label: await shownName(tenantId, unit),
-      students: children.map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false })),
+      students: children.filter((c) => on.has(c.id)).map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false })),
     };
   }
 
@@ -396,6 +408,10 @@ export class WorkService {
     if (over) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "marks", message: `Marks are out of ${test.maxMarks}` }]);
     const children = new Set((await childrenOf(tenantId, unit)).map((c) => c.id));
     if (input.marks.some((m) => !children.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
+    // Nothing is written for a child who does not take the subject; taking away what is there is always allowed.
+    const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, input.marks.map((m) => m.studentId));
+    const on = onTest(takers, test, children);
+    if (input.marks.some((m) => (m.absent || m.marks !== null) && !on.has(m.studentId))) throw ApiError.badRequest("A child in this list does not take this subject.", "SUBJECT_NOT_TAKEN");
     const given = new Map(input.marks.map((m) => [m.studentId, m]));
     // A mark that was entered and is now different (or taken away) is a change; a first mark for a child, or the same mark again, is not (2026-12-18).
     const old = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
@@ -506,7 +522,9 @@ export class WorkService {
     const off = await offOfTests(tenantId, tests);
     const upcoming: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; holiday: string | null }[] = [];
     const results: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null }[] = [];
-    for (const t of tests) {
+    // Only the tests of the subjects the child takes (and any they were given marks in).
+    const takers = await takersOf(school, yearId, [student._id]);
+    for (const t of tests.filter((x) => onTest(takers, x, [student._id.toString()]).size > 0)) {
       const base = { id: t._id.toString(), subjectName: names.get(t.subjectId.toString()) ?? "A subject", date: toDay(t.date), topic: t.topic, maxMarks: t.maxMarks };
       const mine = t.marks.find((m) => m.studentId.equals(student._id));
       if (mine && isEntered(mine)) results.push({ ...base, marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: mine.absent ? null : percentOf(mine.marks, t.maxMarks) });

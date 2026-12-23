@@ -221,9 +221,10 @@ describe("Promotion: the school admin's approval", () => {
     expect(screen.queryByRole("button", { name: "Asha Verma: Leave" })).not.toBeInTheDocument();
   });
 
-  it("the principal, who has full access, approves too (2026-12-20)", async () => {
+  it("the principal, who has full access, does not approve; the school admin does (2026-12-22)", async () => {
     openPage(base("submitted"), "principal");
-    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(await screen.findByText("Waiting for the school admin to approve. Nothing can be changed until they decide.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
   it("the school admin approves after a question", async () => {

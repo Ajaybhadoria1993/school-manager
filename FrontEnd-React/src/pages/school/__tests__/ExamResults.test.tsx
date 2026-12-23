@@ -8,7 +8,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { ClassResult, ClassSummary, Exam, ReportCard, ReportState } from "../../../types";
+import type { ClassResult, ClassSummary, Exam, ReleaseSheet, ReportCard, ReportState } from "../../../types";
 import ResultsPage from "../Results";
 
 /** The Result page (2026-12-04; a tab of Exam at first, then its own row of the menu under Exam: user: "admin side bhi Result tab: sab bachchon ka result, kis class ka kaisa gaya"). */
@@ -236,7 +236,10 @@ describe("the school's report cards on the Result page", () => {
     openWith(WAITING_TWO);
     const b = await bar();
     expect(b).toHaveTextContent("Marks still to come: Mathematics (2 left)");
-    expect(within(b).queryByRole("button")).not.toBeInTheDocument();
+    // The school's own marksheet fills as the marks come in, so it is there already.
+    expect(within(b).getByRole("button", { name: "Marksheets" })).toBeInTheDocument();
+    expect(within(b).queryByRole("button", { name: "Preview report cards" })).not.toBeInTheDocument();
+    expect(within(b).queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
   });
 
   it("previews every child's card and publishes after asking, and the list then says Published", async () => {
@@ -281,5 +284,93 @@ describe("the school's report cards on the Result page", () => {
     openPage();
     await screen.findByRole("table", { name: "How each class did" });
     expect(screen.queryByRole("group", { name: /Report cards of/ })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Send to parent app (2026-12-22, the owner: "by default parent nahi dekh sakta; school fees dekh kar bhej sakta hai, ya kisi bhi condition mein"): the school opens
+ * the class, sees what each child owes, and sends whom it chooses.
+ */
+describe("sending a class's results to the parents' app", () => {
+  const SHEET: ReleaseSheet = {
+    exam: { id: "e1", name: "Half-Yearly Exam" },
+    label: "Class 5",
+    ready: true,
+    waiting: [],
+    published: { at: "2026-12-22T08:30:00.000Z", by: "Meena Singh" },
+    everyoneSees: false,
+    children: [
+      { id: "a", name: "Asha Verma", admissionNumber: "A1", rollNumber: 1, fees: { dueNow: 0, due: 0, hasAccount: true }, sent: null },
+      { id: "k", name: "Kabir Rao", admissionNumber: "A2", rollNumber: 2, fees: { dueNow: 1500, due: 1500, hasAccount: true }, sent: null },
+      { id: "m", name: "Mira Das", admissionNumber: "A3", rollNumber: 3, fees: { dueNow: 0, due: 0, hasAccount: true }, sent: { at: "2026-12-22T09:00:00.000Z", by: "Anita Rao", withDues: 0 } },
+    ],
+  };
+  const open = (sheet: ReleaseSheet = SHEET) =>
+    openPage({
+      at: "/school/results?class=c5&section=a",
+      extra: {
+        "GET /exams/e1/results": () => ({ classes: classes({ ...PUBLISHED, sent: { count: 1, of: 3 } }) }),
+        "GET /exams/e1/release": () => sheet,
+        "POST /exams/e1/release": () => ({ sent: 1 }),
+        "POST /exams/e1/release/withdraw": () => ({ withdrawn: 1 }),
+      },
+    });
+  const dialog = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("button", { name: "Send to parent app" }));
+    // The window is made again when the class has loaded, so take it only after its table is there.
+    await screen.findByRole("table", { name: "Results of Class 5 for the parent app" });
+    return screen.findByRole("dialog", { name: "Send to parent app · Class 5" });
+  };
+
+  it("says on the bar how many parents have it", async () => {
+    open();
+    expect(await screen.findByText("Sent to the parent app: 1 of 3")).toBeInTheDocument();
+  });
+
+  it("ticks the children with no due, shows who owes, and sends only those", async () => {
+    const { calls, user } = open();
+    const d = await dialog(user);
+    expect(await within(d).findByRole("checkbox", { name: "Send Asha Verma" })).toBeChecked();
+    expect(within(d).getByRole("checkbox", { name: "Send Kabir Rao" })).not.toBeChecked();
+    expect(within(d).queryByRole("checkbox", { name: "Send Mira Das" })).not.toBeInTheDocument();
+    expect(d).toHaveTextContent("Sent 22 Dec by Anita Rao");
+    await user.click(within(d).getByRole("button", { name: "Send 1 to parent app" }));
+    await screen.findByText("1 child is sent to the parent app.");
+    expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/exams/e1/release", body: { classId: "c5", sectionId: "a", studentIds: ["a"], allowDues: false } });
+  });
+
+  it("sends a child who owes only after the school says it decided so", async () => {
+    const { calls, user } = open();
+    const d = await dialog(user);
+    await user.click(await within(d).findByRole("checkbox", { name: "Send Kabir Rao" }));
+    const send = within(d).getByRole("button", { name: "Send 2 to parent app" });
+    expect(send).toBeDisabled();
+    await user.click(within(d).getByRole("checkbox", { name: /I decide to send them anyway/ }));
+    expect(send).toBeEnabled();
+    await user.click(send);
+    await screen.findByText("2 children are sent to the parent app.");
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ studentIds: ["a", "k"], allowDues: true });
+  });
+
+  it("takes one child back", async () => {
+    const { calls, user } = open();
+    const d = await dialog(user);
+    await user.click(await within(d).findByRole("button", { name: "Take back Mira Das" }));
+    await screen.findByText("Mira Das is taken back from the parent app.");
+    expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/exams/e1/release/withdraw", body: { studentIds: ["m"] } });
+  });
+
+  it("cannot send while marks are still to come, and says what is left", async () => {
+    const { user } = open({ ...SHEET, ready: false, waiting: [{ subject: "Mathematics", left: 2 }] });
+    const d = await dialog(user);
+    expect(await within(d).findByText(/Mathematics \(2 left\)/)).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: "Send 1 to parent app" })).toBeDisabled();
+  });
+
+  it("says a class published the old way is seen by every parent, and offers no sending", async () => {
+    const { user } = open({ ...SHEET, everyoneSees: true });
+    const d = await dialog(user);
+    expect(await within(d).findByText(/Every parent of this class already sees/)).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: "Send 1 to parent app" })).toBeDisabled();
   });
 });

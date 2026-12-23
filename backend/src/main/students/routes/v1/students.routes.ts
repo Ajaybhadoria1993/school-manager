@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { documentFile } from "../../../../middleware/uploadDocument";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
+import { requireAdminOrGranted, requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
@@ -106,8 +106,9 @@ const leavers = requirePermission("students.status");
 const exporters = requirePermission("students.export", "students.settings");
 const settingsMakers = requirePermission("students.settings");
 const promoters = requirePermission("promotion.manage");
-// The school admin and the principal, and whoever they gave it (2026-12-20).
-const approvers = requireSchoolPermission("promotion.approve");
+// The school admin, and whoever the school admin gave it on the Permissions page (2026-12-22, the owner: "school admin hi top"). The principal prepares and sends the list but
+// does not approve it unless this is changed; before 2026-12-22 full access let the principal approve too.
+const approvers = requireAdminOrGranted("promotion.approve");
 
 // Fixed paths before "/:id".
 router.get("/", readers, validate(listStudentsQuerySchema, "query"), listStudents);

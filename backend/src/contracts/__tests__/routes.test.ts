@@ -43,6 +43,7 @@ vi.mock("../../middleware/permission", async (importOriginal) => {
     ...real,
     requirePermission: (...keys: string[]) => tag.with(real.requirePermission(...keys), `permission(${tag.list(keys)})`),
     requireSchoolPermission: (...keys: string[]) => tag.with(real.requireSchoolPermission(...keys), `school-permission(${tag.list(keys)})`),
+    requireAdminOrGranted: (...keys: string[]) => tag.with(real.requireAdminOrGranted(...keys), `admin-or-granted(${tag.list(keys)})`),
     requirePickupPermission: (...keys: string[]) => tag.with(real.requirePickupPermission(...keys), `pickup-permission(${tag.list(keys)})`),
     requireRoleOrPermission: (roles: readonly string[], ...keys: string[]) =>
       tag.with(real.requireRoleOrPermission(roles, ...keys), `role(${tag.list(roles)}) or permission(${tag.list(keys)})`),

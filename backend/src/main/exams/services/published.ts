@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPublish, type IExamPublish } from "../models/ExamPublish";
+import { ExamRelease } from "../models/ExamRelease";
 import type { ClassResultDto } from "./results.service";
 
 /**
@@ -24,6 +25,11 @@ export interface ReportStateDto {
   /** The caller may publish and take back (the class teacher or the school), not only read. */
   canPublish: boolean;
   published: PublishedDto | null;
+  /**
+   * Since 2026-12-22 a published class is seen by the parents child by child, as the school sends each one: how many children were sent, of how many in the class.
+   * null for a class that is not published, and for one published before (every parent sees it).
+   */
+  sent: { count: number; of: number } | null;
 }
 
 export const REPORT_NOT_PUBLISHED = () => ApiError.conflict("The report card has not been published yet.", "REPORT_NOT_PUBLISHED");
@@ -32,8 +38,8 @@ export const REPORT_NOT_PUBLISHED = () => ApiError.conflict("The report card has
 export const PUBLISHED = { withdrawnAt: null } as const;
 
 /** The papers of a class's result that miss results, as subject and children left. A child's absence is a result. */
-export function waitingOf(result: Pick<ClassResultDto, "papers" | "students">): { subject: string; left: number }[] {
-  return result.papers.flatMap((p) => (p.marked >= result.students.length ? [] : [{ subject: p.subject.name, left: result.students.length - p.marked }]));
+export function waitingOf(result: Pick<ClassResultDto, "papers">): { subject: string; left: number }[] {
+  return result.papers.flatMap((p) => (p.marked >= p.takers ? [] : [{ subject: p.subject.name, left: p.takers - p.marked }]));
 }
 
 /** "English (2 children), Mathematics (1 child)". */
@@ -42,9 +48,24 @@ export const waitingWords = (waiting: { subject: string; left: number }[]) => wa
 export const publishedOf = (record: Pick<IExamPublish, "publishedAt" | "publishedBy" | "withdrawnAt"> | null | undefined): PublishedDto | null =>
   record && !record.withdrawnAt ? { at: record.publishedAt.toISOString(), by: record.publishedBy.name } : null;
 
-export function stateOf(result: Pick<ClassResultDto, "papers" | "students">, record: IExamPublish | null | undefined, canPublish: boolean): ReportStateDto {
+export function stateOf(result: Pick<ClassResultDto, "papers" | "students">, record: IExamPublish | null | undefined, canPublish: boolean, sent = 0): ReportStateDto {
   const waiting = waitingOf(result);
-  return { ready: result.papers.length > 0 && result.students.length > 0 && waiting.length === 0, waiting, canPublish, published: publishedOf(record) };
+  const published = publishedOf(record);
+  return {
+    ready: result.papers.length > 0 && result.students.length > 0 && waiting.length === 0,
+    waiting,
+    canPublish,
+    published,
+    sent: published && record?.byChild ? { count: sent, of: result.students.length } : null,
+  };
+}
+
+/** How many children of each class (section) of an exam were sent home, as "classId:sectionId" keys. */
+export async function sentCounts(school: Types.ObjectId, examId: Types.ObjectId): Promise<Map<string, number>> {
+  const rows = await ExamRelease.find({ tenantId: school, examId, withdrawnAt: null }).select("classId sectionId").lean();
+  const counts = new Map<string, number>();
+  for (const r of rows) counts.set(unitKey(r), (counts.get(unitKey(r)) ?? 0) + 1);
+  return counts;
 }
 
 /** The classes (sections) of an exam that are published now, as "classId:sectionId" keys. */
@@ -72,15 +93,21 @@ export async function publishedForChild(
   school: Types.ObjectId,
   yearId: Types.ObjectId,
   place: { classId: string; sectionId: string | null } | null | undefined,
-  marked: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }[]
+  marked: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }[],
+  studentId: Types.ObjectId
 ): Promise<PublishedForChild> {
   const units = new Map<string, { classId: Types.ObjectId | string; sectionId: Types.ObjectId | string | null }>();
   if (place) units.set(unitKey(place), { classId: new Types.ObjectId(place.classId), sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null });
   for (const m of marked) units.set(unitKey({ classId: m.classId, sectionId: m.sectionId ?? null }), { classId: m.classId, sectionId: m.sectionId ?? null });
   if (units.size === 0) return { exams: new Set(), shows: () => false };
-  const rows = await ExamPublish.find({ tenantId: school, academicYearId: yearId, ...PUBLISHED, $or: [...units.values()].map((u) => ({ classId: u.classId, sectionId: u.sectionId })) })
-    .select("examId classId sectionId")
+  const published = await ExamPublish.find({ tenantId: school, academicYearId: yearId, ...PUBLISHED, $or: [...units.values()].map((u) => ({ classId: u.classId, sectionId: u.sectionId })) })
+    .select("examId classId sectionId byChild")
     .lean();
+  // A class published by the new rule is read only by the children the school sent (a record from before it shows the class to every parent).
+  const gated = published.filter((r) => r.byChild);
+  const sent = gated.length === 0 ? [] : await ExamRelease.find({ tenantId: school, studentId, withdrawnAt: null, examId: { $in: gated.map((r) => r.examId) } }).select("examId").lean();
+  const sentExams = new Set(sent.map((r) => r.examId.toString()));
+  const rows = published.filter((r) => !r.byChild || sentExams.has(r.examId.toString()));
   const written = new Set(rows.map((r) => markKey(r)));
   return { exams: new Set(rows.map((r) => r.examId.toString())), shows: (mark) => written.has(markKey(mark)) };
 }
@@ -97,6 +124,6 @@ export async function publishedReportOf(
   place: { classId: string; sectionId: string | null } | null | undefined
 ): Promise<PublishedForChild["shows"] | null> {
   const marks = await ExamMark.find({ tenantId: school, examId, studentId }).select("classId sectionId").lean();
-  const published = await publishedForChild(school, yearId, place, marks);
+  const published = await publishedForChild(school, yearId, place, marks, studentId);
   return published.exams.has(examId.toString()) ? published.shows : null;
 }

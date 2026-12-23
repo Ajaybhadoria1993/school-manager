@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthUser, UserRole } from "../../types";
-import { can, canOnSchool, sameList, toggled, canWriteInquiries } from "../permissions";
+import { can, canOnSchool, mayApprovePromotion, sameList, toggled, canWriteInquiries } from "../permissions";
 
 const person = (role: UserRole, permissions?: string[]): AuthUser => ({ id: "u1", name: "A", email: null, username: null, role, tenantId: "t1", emailVerifiedAt: null, ...(permissions ? { permissions } : {}) });
 
@@ -52,6 +52,21 @@ describe("canOnSchool: what works on the whole school's pages (2026-11-26)", () 
     expect(canOnSchool({ ...person("teacher", ["attendance.view", "students.view"]), schoolPermissions: ["students.view"] }, "attendance.view")).toBe(false);
     expect(canOnSchool(person("parent", ["child.leave"]), "child.leave")).toBe(false);
     expect(canOnSchool(null, "students.view")).toBe(false);
+  });
+});
+
+describe("mayApprovePromotion: the school admin, and whoever they ticked (2026-12-22)", () => {
+  it("is the school admin's always, and not the principal's by full access", () => {
+    expect(mayApprovePromotion(person("school_admin", []))).toBe(true);
+    expect(mayApprovePromotion(person("principal", ["promotion.approve"]))).toBe(false);
+    expect(mayApprovePromotion(null)).toBe(false);
+  });
+
+  it("is a staff login's only when ticked for it, and a teacher's only through their staff role", () => {
+    expect(mayApprovePromotion(person("receptionist", ["students.view"]))).toBe(false);
+    expect(mayApprovePromotion(person("receptionist", ["promotion.manage", "promotion.approve"]))).toBe(true);
+    expect(mayApprovePromotion(person("teacher", ["promotion.approve"]))).toBe(false);
+    expect(mayApprovePromotion({ ...person("teacher", []), schoolPermissions: ["promotion.approve"] })).toBe(true);
   });
 });
 

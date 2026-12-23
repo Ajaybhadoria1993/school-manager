@@ -54,5 +54,12 @@ itKeepsSchoolsApart("subjects", {
       path: () => `${api}/allotments/teachers`,
       body: (c) => ({ classId: c.classId, sectionId: c.sectionId, classTeacherId: null, subjects: [{ subjectId: c.subjectId, teacherId: null, backupTeacherIds: [] }] }),
     },
+    { name: "reading who takes which subject of its section", method: "get", path: (c) => `${api}/choices?classId=${c.classId}&sectionId=${c.sectionId}` },
+    {
+      name: "saying who takes which subject of its section",
+      method: "put",
+      path: () => `${api}/choices`,
+      body: (c) => ({ classId: c.classId, sectionId: c.sectionId, students: [] }),
+    },
   ],
 });

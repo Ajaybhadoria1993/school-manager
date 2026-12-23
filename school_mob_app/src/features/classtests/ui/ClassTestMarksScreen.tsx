@@ -258,7 +258,7 @@ export function ClassTestMarksScreen({
                     onPress={() =>
                       setRows(r => ({
                         ...r,
-                        [s.id]: { marks: '', absent: !e.absent },
+                        [s.id]: { ...e, absent: !e.absent },
                       }))
                     }
                     disabled={!editable || frozen(s)}

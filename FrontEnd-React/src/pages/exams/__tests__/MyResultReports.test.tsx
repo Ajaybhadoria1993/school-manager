@@ -106,7 +106,9 @@ describe("the report cards bar on My class", () => {
     openPage(WAITING);
     const b = await bar();
     expect(b).toHaveTextContent("Marks still to come: Mathematics (2 left), English (1 left)");
-    expect(within(b).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(b).queryByRole("button", { name: /preview|publish/i })).not.toBeInTheDocument();
+    // The filled marksheets show what is entered so far, so they can be looked at while marks are still coming.
+    expect(within(b).getByRole("button", { name: /marksheets/i })).toBeInTheDocument();
   });
 
   it("offers Preview and Publish once every mark is in, and Preview shows every child's card in the school's format", async () => {

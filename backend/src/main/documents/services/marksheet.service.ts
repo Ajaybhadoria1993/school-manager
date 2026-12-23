@@ -3,7 +3,10 @@ import { ApiError } from "../../../utils/ApiError";
 import { MAX_LOGO_SIDE, tooBigToDraw } from "../../../utils/pdf/logo";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { SchoolClass } from "../../academics/models/SchoolClass";
+import { EXAM_TYPE_INFO } from "../../exams/constants";
 import { Exam } from "../../exams/models/Exam";
+import { ExamPaper } from "../../exams/models/ExamPaper";
+import { linesOfPaper } from "../../exams/services/paperParts";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -54,7 +57,8 @@ export class MarksheetService {
       AcademicYearService.activeYearId(school),
     ]);
     // The names a column's "exam" box offers: this year's exams.
-    const exams = academicYearId ? await Exam.find({ tenantId: school, academicYearId, inactiveAt: null }).sort({ startDate: 1 }).select("name").lean() : [];
+    const exams = academicYearId ? await Exam.find({ tenantId: school, academicYearId, inactiveAt: null }).sort({ startDate: 1 }).select("name type").lean() : [];
+    const timetable = await MarksheetService.timetable(school, exams);
     const studied = academicYearId ? await Allotment.find({ tenantId: school, academicYearId }).sort({ position: 1 }).select("classId subjectId").lean() : [];
     const names = new Map(subjects.map((s) => [s._id.toString(), s.name]));
     const ofClass = (classId: string) => [...new Set(studied.filter((a) => a.classId.toString() === classId).map((a) => names.get(a.subjectId.toString())).filter((n): n is string => !!n))];
@@ -90,7 +94,23 @@ export class MarksheetService {
       classes: classes.map((c) => ({ id: c._id.toString(), name: c.name, subjects: ofClass(c._id.toString()) })),
       subjects: subjects.map((s) => s.name),
       exams: exams.map((e) => e.name),
+      timetable,
     };
+  }
+
+  /** This year's exams with their papers, class by class: what "Fill from exam timetable" reads. */
+  private static async timetable(school: Types.ObjectId, exams: { _id: Types.ObjectId; name: string; type: keyof typeof EXAM_TYPE_INFO }[]) {
+    if (exams.length === 0) return [];
+    const papers = await ExamPaper.find({ tenantId: school, examId: { $in: exams.map((e) => e._id) }, inactiveAt: null }).sort({ date: 1, start: 1 }).select("examId classIds subjectId maxMarks parts").lean();
+    const studied = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
+    const names = new Map(studied.map((s) => [s._id.toString(), s.name]));
+    return exams.map((e) => ({
+      name: e.name,
+      full: EXAM_TYPE_INFO[e.type]?.full ?? false,
+      papers: papers
+        .filter((p) => p.examId.equals(e._id) && names.has(p.subjectId.toString()))
+        .flatMap((p) => p.classIds.map((classId) => ({ classId: classId.toString(), subject: names.get(p.subjectId.toString())!, maxMarks: p.maxMarks ?? null, parts: linesOfPaper(p) }))),
+    }));
   }
 
   static async saveLetterhead(tenantId: string, input: MarksheetLetterheadInput) {

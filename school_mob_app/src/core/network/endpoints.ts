@@ -62,8 +62,6 @@ export const ApiEndpoints = {
   staffDocuments: (id: string) => `/staff/members/${id}/documents`,
   decideLeave: (id: string) => `/classroom/leaves/${id}/decide`,
   examMarks: (paperId: string) => `/exams/papers/${paperId}/marks`,
-  /** What the signed-in person counts each grade as. */
-  gradeScale: '/exams/grade-scale',
   /** A class's marks on the school's marksheet template: `?classId&sectionId`. */
   classMarksheets: '/exams/marksheets',
   /** Every child's report card of a class, for the class teacher (and the school): `?classId&sectionId`. */

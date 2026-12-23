@@ -27,6 +27,9 @@ export const EXAM_READERS = EXAM_WRITERS;
 export const MAX_EXAM_NAME = 80;
 export const MAX_TOPIC = 200;
 export const MAX_NOTE = 300;
+/** The lines a paper is split into ("Written", "Oral", "Rhymes", 2026-12-23, the owner: whatever the school wants, nothing fixed): how many, and how long a name. */
+export const MAX_PAPER_PARTS = 6;
+export const MAX_PART_NAME = 20;
 /** A paper lasts 5 minutes to 10 hours. */
 export const MIN_DURATION = 5;
 export const MAX_DURATION = 600;

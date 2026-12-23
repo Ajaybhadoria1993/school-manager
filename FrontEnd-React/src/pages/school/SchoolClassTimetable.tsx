@@ -13,6 +13,7 @@ import { UnitTeachers } from "../../components/schoolClass/UnitTeachers";
 import { UnitTeachersView } from "../../components/schoolClass/UnitTeachersView";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
+import { StudentSubjectsButton } from "../../components/subjects/StudentSubjectsButton";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -124,6 +125,10 @@ export default function SchoolClassTimetablePage() {
         <StatTile label="Periods a week" value={periodsAWeek} icon={ListOrdered} tone="info" />
         <StatTile label="School day" value={grid ? (main ? `${clock12(main.start)} to ${clock12(main.end)}` : "Not set") : null} icon={Clock3} tone="warning" />
       </section>
+
+      <div className="flex justify-end">
+        <StudentSubjectsButton classId={classId} sectionId={section?.id ?? null} label={label} />
+      </div>
 
       {readOnly ? (
         <UnitTeachersView classId={classId} sectionId={section?.id ?? null} classTeacher={headTeacher} />

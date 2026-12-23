@@ -167,6 +167,12 @@ describe("the Class tests page", () => {
     expect(save).toBeDisabled();
     await user.clear(screen.getByLabelText("Marks of Asha Verma"));
     await user.type(screen.getByLabelText("Marks of Asha Verma"), "15");
+    // Ticking Absent and unticking it again keeps what was typed (2026-12-23); ticked, only "absent" is sent.
+    await user.type(screen.getByLabelText("Marks of Kabir Rao"), "7");
+    await user.click(screen.getByLabelText("Kabir Rao was absent"));
+    expect(screen.getByLabelText("Marks of Kabir Rao")).toBeDisabled();
+    await user.click(screen.getByLabelText("Kabir Rao was absent"));
+    expect(screen.getByLabelText("Marks of Kabir Rao")).toHaveValue("7");
     await user.click(screen.getByLabelText("Kabir Rao was absent"));
     await user.click(save);
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));

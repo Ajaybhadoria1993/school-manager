@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Eye, Send, Undo2 } from "lucide-react";
+import { Eye, Send, Smartphone, Table2, Undo2 } from "lucide-react";
 import { useGetClassReportCardsQuery, useSetReportsPublishedMutation } from "../../redux/api/examsApi";
+import { useAppSelector } from "../../redux/hooks";
 import type { ReportState } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
+import { FULL_ACCESS_ROLES } from "../../utils/permissions";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { DocumentDialog } from "../documents/DocumentDialog";
 import { ReportCardView } from "../documents/ReportCardView";
@@ -10,7 +12,9 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { ClassMarksheetsDialog } from "./ClassMarksheetsDialog";
 import { ClassRemarkBox } from "./ClassRemarkBox";
+import { SendToParentsDialog } from "./SendToParentsDialog";
 
 /** "17 Dec" from the server's timestamp. */
 const dayOf = (at: string) => new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -30,6 +34,11 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
   const toast = useToast();
   const [set] = useSetReportsPublishedMutation();
   const [previewing, setPreviewing] = useState(false);
+  const [sheets, setSheets] = useState(false);
+  const [sending, setSending] = useState(false);
+  // Only the school sends results to the parents' app (2026-12-22): a class teacher publishes, the school decides who gets it, fees in view.
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const isSchool = !!role && FULL_ACCESS_ROLES.includes(role);
   const [asking, setAsking] = useState<"publish" | "withdraw" | null>(null);
   const place = { examId, classId: unit.classId, sectionId: unit.sectionId };
 
@@ -38,7 +47,7 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
 
   const change = async (published: boolean) => {
     await set({ ...place, published }).unwrap();
-    toast.push("success", published ? `Report cards of ${unit.label} are published. The parents can see them now.` : `Report cards of ${unit.label} are taken back.`);
+    toast.push("success", published ? `Report cards of ${unit.label} are published. The parents see a child's only after the school sends it to the parent app.` : `Report cards of ${unit.label} are taken back.`);
   };
 
   return (
@@ -54,6 +63,12 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
             </p>
             {/* Published and then not complete again (a child joined, a paper was added): the parents still see the class, so the teacher is told what is missing. */}
             {!report.ready && <p className="mt-1 font-semibold text-foreground-muted">Marks still to come: {waitingLine(report.waiting)}</p>}
+            <p className="mt-1 text-foreground-muted">
+              {report.sent
+                ? `Sent to the parent app: ${report.sent.count} of ${report.sent.of}`
+                : "Every parent of this class sees the report cards."}
+              {report.sent && !isSchool && " The school sends each child."}
+            </p>
           </>
         ) : report.ready ? (
           <p className="font-semibold text-foreground">All marks are in</p>
@@ -61,12 +76,23 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
           <p className="font-semibold text-foreground-muted">Marks still to come: {waitingLine(report.waiting)}</p>
         )}
       </div>
+      {/* The school's own marksheet fills as the marks come in, so it is there before everything is in. */}
+      <Button variant="outline" onClick={() => setSheets(true)}>
+        <Table2 className="size-4" aria-hidden />
+        Marksheets
+      </Button>
       {(report.ready || report.published) && (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => setPreviewing(true)}>
             <Eye className="size-4" aria-hidden />
             Preview report cards
           </Button>
+          {isSchool && (
+            <Button variant={report.published ? "primary" : "outline"} onClick={() => setSending(true)}>
+              <Smartphone className="size-4" aria-hidden />
+              Send to parent app
+            </Button>
+          )}
           {report.canPublish && !report.published && (
             <Button onClick={() => setAsking("publish")}>
               <Send className="size-4" aria-hidden />
@@ -82,12 +108,16 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
         </div>
       )}
 
+      {sheets && <ClassMarksheetsDialog classId={unit.classId} sectionId={unit.sectionId} label={unit.label} onClose={() => setSheets(false)} />}
+
+      {sending && <SendToParentsDialog examId={examId} classId={unit.classId} sectionId={unit.sectionId} label={unit.label} onClose={() => setSending(false)} />}
+
       {previewing && <Preview place={place} title={`Report cards · ${unit.label}`} canWrite={report.canPublish} onClose={() => setPreviewing(false)} />}
 
       {asking === "publish" && (
         <ConfirmModal title={`Publish the report cards of ${unit.label}?`} confirmLabel="Publish" icon={Send} tone="primary" onClose={() => setAsking(null)} onConfirm={() => change(true)}>
           <p>
-            Each parent will see their child&apos;s marks and report card, and will be told. You can take it back later.
+            The class is published, but a parent sees their child&apos;s marks and report card only after the school sends that child to the parent app (fees can be checked there). You can take it back later.
           </p>
         </ConfirmModal>
       )}

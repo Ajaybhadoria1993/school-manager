@@ -27,6 +27,10 @@ export const GRADE_BANDS: readonly { min: number; grade: string }[] = [
   { min: 0, grade: "E" },
 ];
 
+/** What teachers fill in exam marks, as the school admin chose: numbers, grades of the school's scale, or whichever the teacher picks. */
+export const MARKS_ENTRY = ["marks", "grades", "teacher"] as const;
+export type MarksEntry = (typeof MARKS_ENTRY)[number];
+
 /** The grade of a percentage on a scale (the usual one unless the school's own is given): the first band, best first, that the percentage reaches. */
 export const gradeOf = (percent: number, bands: readonly { min: number; grade: string }[] = GRADE_BANDS): string => (bands.find((b) => percent >= b.min) ?? bands[bands.length - 1]).grade;
 

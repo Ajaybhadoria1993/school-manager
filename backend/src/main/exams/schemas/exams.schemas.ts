@@ -3,7 +3,7 @@ import { MAX_CHAPTER_FILES, MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE } from "../../students/constants";
-import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPERS_AT_ONCE, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
+import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPER_PARTS, MAX_PAPERS_AT_ONCE, MAX_PART_NAME, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
 
 /** The request shapes of Test & Exam. The rules that need the school's records (inside the year, clashes) are the service's, in the same words. */
 
@@ -106,12 +106,36 @@ const MARKS = "The marks are 1 to 1000";
 const maxMarks = z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable().optional();
 const topic = optionalText(MAX_TOPIC, `The topic is up to ${MAX_TOPIC} letters`);
 
+/**
+ * The lines of a paper (2026-12-23): two or more, each with a name of the school's own and the marks it is out of, or null for a line that takes a grade only.
+ * None (an empty list) is one box. Sent on a change, an empty list takes the lines off; left out, they stay.
+ */
+const NAME_PART = "Name every line";
+const partsOfPaper = z
+  .array(
+    z.object({
+      name: z.string({ required_error: NAME_PART, invalid_type_error: NAME_PART }).trim().min(1, NAME_PART).max(MAX_PART_NAME, `A line's name is up to ${MAX_PART_NAME} letters`),
+      max: z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable(),
+    })
+  )
+  .max(MAX_PAPER_PARTS, `A paper has up to ${MAX_PAPER_PARTS} lines`)
+  .superRefine((lines, ctx) => {
+    if (lines.length === 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Give a paper two lines or more, or none" });
+    const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+    const twice = lines.findIndex((l, i) => lines.findIndex((x) => key(x.name) === key(l.name)) !== i);
+    if (twice >= 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [twice, "name"], message: `${lines[twice].name} is in this paper twice` });
+    const total = lines.reduce((sum, l) => sum + (l.max ?? 0), 0);
+    if (total > 1000) ctx.addIssue({ code: z.ZodIssueCode.custom, message: MARKS });
+  })
+  .optional();
+
 const paperRow = z.object({
   subjectId,
   date: day("Choose the day"),
   startTime: clock("Enter the start time"),
   durationMinutes: duration,
   maxMarks,
+  parts: partsOfPaper,
   topic,
 });
 
@@ -129,6 +153,7 @@ export const updatePaperSchema = z.object({
   startTime: clock("Enter the start time").optional(),
   durationMinutes: duration.optional(),
   maxMarks,
+  parts: partsOfPaper,
   topic,
 });
 export type UpdatePaperInput = z.infer<typeof updatePaperSchema>;
@@ -218,6 +243,16 @@ export const publishReportsSchema = z.object({
 });
 export type PublishReportsInput = z.infer<typeof publishReportsSchema>;
 
+/** Sending children's results to the parents' app (2026-12-22), and taking them back: the children of the class (section) chosen. */
+export const releaseSchema = publishReportsSchema.extend({
+  studentIds: z.array(z.string().regex(OBJECT_ID, "Invalid id")).min(1, "Choose at least one child").max(500, "Choose up to 500 children"),
+  /** The school's decision to send a child whose fees are due. */
+  allowDues: z.boolean().default(false),
+});
+export type ReleaseInput = z.infer<typeof releaseSchema>;
+export const withdrawReleaseSchema = releaseSchema.omit({ allowDues: true });
+export type WithdrawReleaseInput = z.infer<typeof withdrawReleaseSchema>;
+
 /** The class teacher's remark on one child's report card: the words of the school's own remark (up to 300 letters, no < or >); empty takes it away. */
 export const classRemarkSchema = publishReportsSchema.extend({
   studentId: z.string({ required_error: "Choose a child" }).regex(OBJECT_ID, "Invalid id"),
@@ -231,24 +266,10 @@ export type ClassRemarkInput = z.infer<typeof classRemarkSchema>;
 
 const MARK_STEP = "Marks are whole or half marks";
 /** Marks of the children of one class or section in one paper: a number, or absent. A child left out keeps what they had; marks and no absence, or neither, clears them. */
-/** A grade a teacher may give where marks would be: A to D, with or without + (2026-12-20). */
-const GRADE = "A grade is A, B, C or D, with or without +";
-const gradeName = z.string({ invalid_type_error: GRADE }).regex(/^[A-D]\+?$/, GRADE);
+/** A grade given where marks would be: one of the school's own (services/grading.ts says which). */
+const GRADE = "Choose one of the school's grades";
+const gradeName = z.string({ invalid_type_error: GRADE }).trim().min(1, GRADE).max(12, GRADE);
 const lineMarks = z.number({ invalid_type_error: "Enter the marks" }).min(0, "Marks cannot be below 0").multipleOf(0.5, MARK_STEP).nullable();
-const percentage = z.number({ invalid_type_error: "Enter a percentage" }).min(0, "0 to 100").max(100, "0 to 100");
-
-export const gradeScaleSchema = z.object({
-  grades: z
-    .array(z.object({ name: gradeName, from: percentage, to: percentage }).refine((g) => g.from < g.to, { message: "The first number must be the smaller one", path: ["to"] }))
-    .max(8, "Too many grades")
-    .superRefine((grades, ctx) => {
-      if (new Set(grades.map((g) => g.name)).size !== grades.length) ctx.addIssue({ code: "custom", message: "A grade is written once" });
-      const sorted = [...grades].sort((a, b) => a.from - b.from);
-      if (sorted.some((g, i) => i > 0 && g.from < sorted[i - 1].to)) ctx.addIssue({ code: "custom", message: "Two ranges cover the same numbers" });
-    }),
-});
-export type GradeScaleInput = z.infer<typeof gradeScaleSchema>;
-
 export const saveExamMarksSchema = z.object({
   classId,
   sectionId: z.string().regex(OBJECT_ID, "Choose a section").nullable().optional(),

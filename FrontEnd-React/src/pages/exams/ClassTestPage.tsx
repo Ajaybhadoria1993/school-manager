@@ -134,7 +134,7 @@ export default function ClassTestPage() {
                                 aria-label={`${s.name} was absent`}
                                 checked={m.absent}
                                 disabled={frozen(s.id)}
-                                onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))}
+                                onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, absent: e.target.checked } }))}
                                 className="size-4 accent-primary"
                               />
                             </td>

@@ -6,7 +6,6 @@ import { RUNNER_ROLES } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
   ExamChaptersInput,
-  GradeScaleInput,
   AddPapersInput,
   ClassExamsQuery,
   CreateExamInput,
@@ -15,6 +14,8 @@ import type {
   MarksSheetQuery,
   ClassRemarkInput,
   PublishReportsInput,
+  ReleaseInput,
+  WithdrawReleaseInput,
   ResultSearchQuery,
   RollNumbersInput,
   RoomInput,
@@ -29,10 +30,11 @@ import { DutyService } from "../services/duty.service";
 import { ExamChaptersService } from "../services/chapters.service";
 import { ExamService } from "../services/exam.service";
 import { MarksService } from "../services/marks.service";
-import { GradeScaleService } from "../services/gradeScale.service";
+import { gradingOf } from "../services/grading";
 import { MarksheetsService } from "../services/marksheets.service";
 import { PaperService } from "../services/paper.service";
 import { PublishService } from "../services/publish.service";
+import { ReleaseService } from "../services/release.service";
 import { ResultsService } from "../services/results.service";
 import { EXAM_INACTIVE, refuseClosedYear } from "../services/live";
 import { SeatingService } from "../services/seating.service";
@@ -55,8 +57,11 @@ export const examExists = asyncHandler(async (req: Request, _res: Response, next
   next();
 });
 
-export const getGradeScale = asyncHandler(async (req: Request, res: Response) => sendOk(res, await GradeScaleService.read(tenantOf(req), callerOf(req))));
-export const saveGradeScale = asyncHandler(async (req: Request, res: Response) => sendOk(res, await GradeScaleService.save(tenantOf(req), callerOf(req), body<GradeScaleInput>(req).grades), "Saved"));
+export const getGradeScale = asyncHandler(async (req: Request, res: Response) => sendOk(res, { grades: (await gradingOf(tenantOf(req))).grades }));
+/** An app from before 2026-12-22 let a teacher write ranges of their own; the grades are the school's now. */
+export const saveGradeScale = asyncHandler(async () => {
+  throw ApiError.conflict("The school sets the grades now. Ask the school admin to change them.", "GRADES_BY_SCHOOL");
+});
 export const getClassMarksheets = asyncHandler(async (req: Request, res: Response) => {
   const q = req.validatedQuery as MarksSheetQuery;
   sendOk(res, await MarksheetsService.ofClass(tenantOf(req), callerOf(req), { classId: q.classId, sectionId: q.sectionId === "none" ? null : q.sectionId }));
@@ -114,6 +119,9 @@ const unitOfQuery = (req: Request) => {
 export const previewClassReportCards = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.preview(tenantOf(req), callerOf(req), idOf(req), unitOfQuery(req))));
 export const publishClassReports = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.publish(tenantOf(req), callerOf(req), idOf(req), body<PublishReportsInput>(req)), "Report cards published"));
 export const unpublishClassReports = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.unpublish(tenantOf(req), callerOf(req), idOf(req), body<PublishReportsInput>(req)), "Report cards taken back"));
+export const getRelease = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReleaseService.get(tenantOf(req), callerOf(req), idOf(req), unitOfQuery(req))));
+export const sendToParents = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReleaseService.send(tenantOf(req), callerOf(req), idOf(req), body<ReleaseInput>(req)), "Sent to the parents' app"));
+export const takeBackFromParents = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReleaseService.withdraw(tenantOf(req), callerOf(req), idOf(req), body<WithdrawReleaseInput>(req)), "Taken back from the parents' app"));
 export const writeClassRemark = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.writeRemark(tenantOf(req), callerOf(req), idOf(req), body<ClassRemarkInput>(req)), "Remark saved"));
 export const getExamResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.school(tenantOf(req), String(req.params.id), RUNNER_ROLES.includes(req.user!.role))));
 export const getClassResult = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.ofClass(tenantOf(req), String(req.params.id), req.validatedQuery as MarksSheetQuery)));

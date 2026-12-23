@@ -3,8 +3,8 @@ import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { validate } from "../../../../middleware/validate";
-import { assignAllotmentTeacher, createSubject, getAllotments, listSubjects, quickAddSubjects, saveAllotments, saveUnitTeachers, subjectExists, subjectsByClass, updateSubject } from "../../controllers/subjects.controller";
-import { SUBJECT_READERS, SUBJECT_WRITERS } from "../../constants";
+import { assignAllotmentTeacher, createSubject, getAllotments, getChoices, listSubjects, saveChoices, quickAddSubjects, saveAllotments, saveUnitTeachers, subjectExists, subjectsByClass, updateSubject } from "../../controllers/subjects.controller";
+import { CHOICE_ROLES, SUBJECT_READERS, SUBJECT_WRITERS } from "../../constants";
 import {
   assignTeacherSchema,
   saveUnitTeachersSchema,
@@ -13,6 +13,7 @@ import {
   listSubjectsQuerySchema,
   quickAddSchema,
   saveAllotmentsSchema,
+  saveChoicesSchema,
   unitQuerySchema,
   updateSubjectSchema,
 } from "../../schemas/subjects.schemas";
@@ -29,6 +30,10 @@ router.get("/", requirePermission("timetable.view", "timetable.edit", "classwork
 router.get("/by-class", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view"), subjectsByClass);
 // What one class (or section) studies: the subjects, the periods a week and the teacher of each.
 router.get("/allotments", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view"), validate(unitQuerySchema, "query"), getAllotments);
+
+// Who takes which subject of a class. The school, whoever may change students and the class's own teacher: the service says which of these.
+router.get("/choices", requireRole(...CHOICE_ROLES), validate(unitQuerySchema, "query"), getChoices);
+router.put("/choices", requireRole(...CHOICE_ROLES), validate(saveChoicesSchema), saveChoices);
 
 // Changing subjects and who teaches them: the timetable's and the teachers' pages.
 router.use(requirePermission("timetable.edit", "teachers.add", "teachers.edit", "classes.manage"));

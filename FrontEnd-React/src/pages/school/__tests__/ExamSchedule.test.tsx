@@ -269,6 +269,48 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p1", body: { maxMarks: 40, date: "2026-11-06" } });
   });
 
+  it("a paper is split into lines of the school's own (Written, Oral, a Rhymes grade): the paper is out of what they add up to, and the lines are sent", async () => {
+    const { calls, user } = openPage(undefined, { "PATCH /exams/e1/papers/p1": (body) => ({ ...P1, ...(body as object) }) });
+    const t = await table();
+    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
+    await user.click(within(t).getByRole("button", { name: "Lines" }));
+    // The box's 50 is the first line's marks; the paper's own box gives way to the total.
+    expect(within(t).getByLabelText("Line 1 marks")).toHaveValue("50");
+    await user.type(within(t).getByLabelText("Line 1 name"), "Written");
+    await user.clear(within(t).getByLabelText("Line 1 marks"));
+    await user.type(within(t).getByLabelText("Line 1 marks"), "40");
+    await user.type(within(t).getByLabelText("Line 2 name"), "Oral");
+    await user.type(within(t).getByLabelText("Line 2 marks"), "10");
+    await user.click(within(t).getByRole("button", { name: "Add line" }));
+    await user.type(within(t).getByLabelText("Line 3 name"), "Rhymes");
+    await user.click(within(t).getByLabelText("Line 3 takes a grade only"));
+    expect(within(t).getByLabelText("Line 3 marks")).toBeDisabled();
+    expect(within(t).getByLabelText("Marks")).toHaveTextContent("50");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p1", body: { maxMarks: 50, parts: [{ name: "Written", max: 40 }, { name: "Oral", max: 10 }, { name: "Rhymes", max: null }] } });
+  });
+
+  it("says what is wrong with the lines before anything is sent (an unnamed line), and 'One box, no lines' goes back to a marks box", async () => {
+    const { calls, user } = openPage();
+    const t = await table();
+    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
+    await user.click(within(t).getByRole("button", { name: "Lines" }));
+    await user.type(within(t).getByLabelText("Line 1 name"), "Written");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await within(t).findByText("Name every line")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(t).getByRole("button", { name: "One box, no lines" }));
+    expect(within(t).queryByLabelText("Line 1 name")).not.toBeInTheDocument();
+    expect(within(t).getByLabelText("Marks")).toHaveValue("50");
+  });
+
+  it("shows the lines of a saved paper under its marks", async () => {
+    openPage([paper("p1", { maxMarks: 50, parts: [{ name: "Written", max: 40 }, { name: "Oral", max: 10 }, { name: "Rhymes", max: null }] }), P2, P3]);
+    const t = await table();
+    expect(within(rowOf(t, "06.11.2026")).getByText("Written 40 · Oral 10 · Rhymes (grade)")).toBeInTheDocument();
+  });
+
   it("Edit keeps the table's look: the subject becomes a dropdown, the day and the time wait behind icons, the topic is a growing text box", async () => {
     const { calls, user } = openPage(undefined, { "PATCH /exams/e1/papers/p3": (body) => ({ ...P3, ...(body as object) }) });
     await table();
