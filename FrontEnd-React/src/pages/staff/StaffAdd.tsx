@@ -1,8 +1,14 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { CircleCheck, UserPlus } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { CircleCheck, ListChecks, UserPlus } from "lucide-react";
+import { DEFAULT_STAFF_RULES } from "../../constants/staffFields";
+import { useCan } from "../../hooks/useCan";
+import { askedFields, ownAnswersOf, ownFieldId, ownProblems, refusedOwn, type OwnValues } from "../../utils/teacherOwn";
+import { OwnFieldsCard } from "../../components/teachers/OwnFieldsCard";
+import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
+import { AskDialog } from "../../components/students/form/AskDialog";
 import { useNewPhoto } from "../../hooks/useNewPhoto";
-import { useCreateStaffMemberMutation, useGetLeaderOptionsQuery } from "../../redux/api/staffApi";
+import { useCreateStaffMemberMutation, useGetLeaderOptionsQuery, useGetStaffSettingsQuery } from "../../redux/api/staffApi";
 import { PhotoPicker } from "../../components/profile/PhotoPicker";
 import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
@@ -51,7 +57,21 @@ export default function StaffAddPage() {
   const chosen = useChosenSides(sides, values.giveLogin);
   const roleAbove = useRoleAbove(leaders, values.role);
 
-  const problems = staffProblems(values);
+  // What the school asks (Staff > Manage fields): the usual details and its own fields.
+  const settings = useGetStaffSettingsQuery().data?.data;
+  const rules = { ...DEFAULT_STAFF_RULES, ...settings?.fields };
+  const own = askedFields(settings?.customFields);
+  const [ownValues, setOwnValues] = useState<OwnValues>({});
+  const [ownShown, setOwnShown] = useState(false);
+  const [ownServer, setOwnServer] = useState<Record<string, string>>({});
+  const ownErrors = { ...(ownShown ? ownProblems(own, ownValues) : {}), ...ownServer };
+  // "Manage fields" at the top: leaving clears what was typed or chosen, so it is asked first.
+  const can = useCan();
+  const navigate = useNavigate();
+  const [askFields, setAskFields] = useState(false);
+  const typed = JSON.stringify(values) !== JSON.stringify(freshForm()) || Object.values(ownValues).some((v) => v !== "") || !!photo.preview;
+
+  const problems = staffProblems(values, { rules });
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
 
   const change = <K extends StaffFormKey>(key: K, value: StaffFormValues[K]) => {
@@ -66,10 +86,13 @@ export default function StaffAddPage() {
     if (sending) return;
     setFormError(null);
     const wrong = Object.keys(problems) as StaffFormKey[];
-    if (wrong.length > 0) {
+    const ownWrong = Object.keys(ownProblems(own, ownValues));
+    if (wrong.length > 0 || ownWrong.length > 0) {
       setRevealed((now) => new Set([...now, ...wrong]));
+      setOwnShown(true);
       setFormError("Some boxes need a change: see the messages in red.");
-      focus(wrong[0]);
+      if (wrong.length > 0) focus(wrong[0]);
+      else document.getElementById(ownFieldId(ownWrong[0]))?.focus();
       return;
     }
     if (bus.missing) {
@@ -85,7 +108,7 @@ export default function StaffAddPage() {
   async function send(reason?: string) {
     roleAbove.setOpen(false);
     try {
-      const made = (await create({ ...toStaffInput(values), ...accessToSend(values, leaders), ...chosen }).unwrap()).data;
+      const made = (await create({ ...toStaffInput(values), ...accessToSend(values, leaders), ...(own.length > 0 ? { custom: ownAnswersOf(own, ownValues, "add") } : {}), ...chosen }).unwrap()).data;
       await photo.saveFor({ kind: "staff", id: made.id });
       // The person is made; a bus that is refused is said, and given again on their Change page.
       await bus.save(made.id).catch(() => push("error", `${made.name} is added, but the school bus was not saved. Give it on their Change page.`));
@@ -98,10 +121,12 @@ export default function StaffAddPage() {
         const key = typeof row.path === "string" ? staffKeyOfPath(row.path) : null;
         if (key && typeof row.message === "string" && found[key] === undefined) found[key] = row.message;
       }
-      if (Object.keys(found).length > 0) {
+      const ownRefused = refusedOwn(error?.details);
+      if (Object.keys(found).length > 0 || Object.keys(ownRefused).length > 0) {
         setRefused(found);
+        setOwnServer(ownRefused);
         setFormError("Some boxes need a change: see the messages in red.");
-        focus(Object.keys(found)[0] as StaffFormKey);
+        if (Object.keys(found).length > 0) focus(Object.keys(found)[0] as StaffFormKey);
       } else {
         setFormError(error?.message ?? "Could not add the staff member. Please try again.");
       }
@@ -115,6 +140,9 @@ export default function StaffAddPage() {
     setFormError(null);
     setAdded(null);
     setSides([]);
+    setOwnValues({});
+    setOwnShown(false);
+    setOwnServer({});
     photo.clear();
   }
 
@@ -145,14 +173,47 @@ export default function StaffAddPage() {
   }
 
   return (
+    <>
     <form onSubmit={submit} noValidate className="space-y-6">
-      <StudentFormHeader title="Add staff" crumbs={crumbs} />
+      <StudentFormHeader
+        title="Add staff"
+        crumbs={crumbs}
+        actions={
+          can("staff.settings") && (
+            <ManageFieldsLink
+              from="add"
+              to="/staff/fields"
+              tip="Choose what Add staff asks, and add fields of your own."
+              guard={() => {
+                if (!typed) return true;
+                setAskFields(true);
+                return false;
+              }}
+            />
+          )
+        }
+      />
       {formError && <ModalError message={formError} />}
       <StaffForm
         values={values}
         errors={errors}
         onChange={change}
         onReveal={reveal}
+        rules={rules}
+        ownCard={
+          own.length > 0 && (
+            <OwnFieldsCard
+              index={3}
+              fields={own}
+              values={ownValues}
+              errors={ownErrors}
+              onChange={(key, value) => {
+                setOwnValues((now) => ({ ...now, [key]: value }));
+                setOwnServer(({ [key]: _gone, ...rest }) => rest);
+              }}
+            />
+          )
+        }
         photo={<PhotoPicker label="Photo" optional name={values.name} photo={photo.preview} onPick={photo.pick} onRemove={photo.clear} />}
         afterLogin={<SidesPicker className="mt-4" value={sides} onChange={setSides} login={values.giveLogin} />}
       />
@@ -168,5 +229,12 @@ export default function StaffAddPage() {
         <RoleAboveModal adminPost={roleAbove.adminPost} role={roleAbove.above.label} waiting={roleAbove.waiting} onAdd={(reason) => void send(reason)} onClose={() => roleAbove.setOpen(false)} />
       )}
     </form>
+    {/* Outside the form: a dialog's buttons must not submit it. */}
+    {askFields && (
+      <AskDialog title="Leave this form?" icon={ListChecks} confirmLabel="Go to Manage fields" onClose={() => setAskFields(false)} onConfirm={() => navigate("/staff/fields", { state: { from: "add" } })}>
+        <p>Everything you typed is cleared, because the form starts again when you come back. Nothing has been saved yet.</p>
+      </AskDialog>
+    )}
+    </>
   );
 }

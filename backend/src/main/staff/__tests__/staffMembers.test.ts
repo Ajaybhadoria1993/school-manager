@@ -151,17 +151,27 @@ describe("adding a staff member", () => {
     expect(await StaffMember.countDocuments({ tenantId: a.s.tenantId })).toBe(1);
   });
 
-  it("needs a mobile number (2026-12-06), with or without login access; changing a person who has none does not", async () => {
+  it("needs no mobile number (2026-12-22): a name and a role are enough; a mobile number that is given must still be right", async () => {
     const s = await createSchool("Sunrise Public School");
-    for (const extra of [{ giveLogin: true }, { giveLogin: false, email: undefined }]) {
-      const res = await add(s.token, { ...ASHA, mobile: undefined, ...extra });
-      expect(res.status).toBe(400);
-      expect(details(res)).toEqual([{ path: "mobile", message: "Enter the mobile number" }]);
+    for (const mobile of [undefined, ""]) {
+      const res = await add(s.token, { name: "Asha Devi", role: "librarian", mobile });
+      expect(res.status, String(mobile)).toBe(201);
+      expect(res.body.data.mobile).toBeNull();
+      await StaffMember.deleteMany({ tenantId: s.tenantId });
     }
-    expect(details(await add(s.token, { ...ASHA, mobile: "" }))[0].path).toBe("mobile");
+    expect(details(await add(s.token, { ...ASHA, mobile: "12345" }))[0].path).toBe("mobile");
     expect(await StaffMember.countDocuments({ tenantId: s.tenantId })).toBe(0);
     const [old] = await StaffMember.create([{ tenantId: s.tenantId, name: "Old Hand", nameKey: "old hand", role: "librarian", status: "active" }] as never[]);
     expect((await patch(s.token, String(old._id), { designation: "Head" })).status).toBe(200);
+  });
+
+  it("gives login access to a person with no mobile number: the email is the login (2026-12-22)", async () => {
+    const s = await createSchool("Sunrise Public School");
+    const res = await add(s.token, { name: "Asha Devi", role: "receptionist", mobile: undefined, email: "asha.devi@school.example", giveLogin: true });
+    expect(res.status).toBe(201);
+    expect(res.body.data.mobile).toBeNull();
+    expect((await acceptLoginInvite(res.body.data.invite.devInviteLink, PASSWORD)).status).toBe(200);
+    expect((await login("asha.devi@school.example")).status).toBe(200);
   });
 
   it("is for the people who run the school only: a teacher, an accountant and a parent are refused", async () => {
@@ -199,9 +209,13 @@ describe("the list of staff", () => {
     await add(s.token, { name: "Sunita Bose", role: "accountant", employeeCode: "AC-9", email: "sunita@school.example", giveLogin: true });
     await patch(s.token, asha.body.data.id, { isActive: false });
     await oldWithoutLogin(s.tenantId, { name: "Zoya Khan", nameKey: nameKeyOf("Zoya Khan"), email: null });
+    // For the cards on top of the list: the people who are here (never the inactive one) who also teach, and who have no login.
+    await StaffMember.updateMany({ tenantId: s.tenantId, name: { $in: ["Asha Rao", "Ravi Menon"] } }, { $set: { alsoTeacher: true } });
     const all = await list(s.token);
     expect(all.body.data.items.map((m: { name: string }) => m.name)).toEqual(["Asha Rao", "Ravi Menon", "Sunita Bose", "Zoya Khan"]);
     expect(all.body.data.counts).toEqual({ active: 2, invited: 1, inactive: 1 });
+    expect(all.body.data.summary).toEqual({ alsoTeach: 1, withoutLogin: 2 });
+    expect((await list(s.token, "?status=inactive")).body.data.summary).toEqual({ alsoTeach: 1, withoutLogin: 2 });
     const names = async (q: string) => (await list(s.token, q)).body.data.items.map((m: { name: string }) => m.name);
     expect(await names("?status=inactive")).toEqual(["Asha Rao"]);
     expect(await names("?role=management")).toEqual(["Ravi Menon"]);

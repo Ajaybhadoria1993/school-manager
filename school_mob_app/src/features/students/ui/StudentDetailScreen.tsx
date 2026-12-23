@@ -251,6 +251,7 @@ export function StudentDetailScreen({
   id,
   onBack,
   onDocuments,
+  onAttendance,
   onFees,
   onFillIn,
 }: {
@@ -258,6 +259,8 @@ export function StudentDetailScreen({
   onBack: () => void;
   /** Opens the student's papers: see which have come and add one (whoever may add or change students). */
   onDocuments?: (name: string) => void;
+  /** Opens the child's attendance for the session (whoever may see attendance). */
+  onAttendance?: (name: string) => void;
   /** Opens the student's fees (whoever may see the fees; never a teacher). */
   onFees?: (name: string) => void;
   /** Opens the page that asks for what the student lacks (whoever may add or change students). */
@@ -339,6 +342,14 @@ export function StudentDetailScreen({
               ]
                 .filter(Boolean)
                 .join(': ')}
+            />
+          )}
+          {onAttendance && user && canOnSchool(user, 'attendance.view') && (
+            <AppButton
+              title="Attendance"
+              icon="cal"
+              ghost
+              onPress={() => onAttendance(data.name)}
             />
           )}
           {onDocuments &&

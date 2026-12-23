@@ -90,10 +90,11 @@ describe("the Excel's columns", () => {
   it("says in the Mandatory column what Add student does: always (the address), Class 1 to 12 (the previous school), a switch where the school decides and the form asks", () => {
     card();
     const cell = (name: string) => within(rowByName(name));
-    for (const name of ["Date of Birth", "First Name", "Gender", "Address", "City or Village", "State", "PIN Code", "Class"]) expect(cell(name).getByText("Always"), name).toBeInTheDocument();
-    // The previous school is needed from Class 1 and not before it.
-    expect(cell("Previous School").getByText("Class 1–12")).toBeInTheDocument();
-    expect(cell("Previous School").getByText("Class 1–12")).toHaveAttribute("title", expect.stringContaining("Nursery, LKG, UKG"));
+    // Only the name and the class are always (2026-12-22): everything else, the address and the previous school too, is the school's.
+    for (const name of ["First Name", "Class"]) expect(cell(name).getByText("Always"), name).toBeInTheDocument();
+    for (const name of ["Date of Birth", "Gender", "Address", "City or Village", "State", "PIN Code", "Previous School"]) {
+      expect(cell(name).getByRole("switch", { name: `${name} mandatory` }), name).toBeChecked();
+    }
     // The school decides about these (the form asks them).
     expect(cell("Category").getByRole("switch", { name: "Category mandatory" })).toBeChecked();
     expect(cell("Mother's Name").getByRole("switch", { name: "Mother's Name mandatory" })).toBeChecked();

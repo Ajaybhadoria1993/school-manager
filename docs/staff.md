@@ -49,6 +49,14 @@ The sections below are the version of 2026-11-08 to 2026-11-25.
    button in the box). Required: role, name, username, password (and the role's name for Other). **Add staff** adds the person *Active* with the
    login, and the page shows **the username and the password once** (`CredentialsCard`: copy as a message to send; "cannot be seen again after
    you leave this page"). **Add another** gives a clean form with a new password.
+**The person's page** (`/staff/:id`, `pages/staff/StaffDetail.tsx`, 2026-12-21, like a teacher's): a click on the row or the name opens it, for
+anyone with `staff.view`: Personal, Job and Login cards, the documents at the right, **Change** and **Make inactive / Make active** at the top.
+Saving the change form comes back to it.
+
+**The list** (2026-12-21) is laid out like Teachers: four cards (Staff, Also teach, Without login, Inactive; `counts` and `summary` of
+`GET /staff/members`), the tabs **Active staff** and **Inactive** (**No login** only while somebody is), the search with Role; a row says the contact, role, designation, joining date and login (no gender, birth day or address: those are on the person's page), with one pencil on the
+row. Documents, login buttons and Make inactive / active are on the person's page, not on the row.
+
 3. On the list, per person: **Change** (`/staff/:id/edit`, the same boxes without the Login card; the **email can be changed or emptied**),
    **Username** (change it; the password and the sessions stay), **New password** (the school makes it, shown once; the old one stops and every
    session ends), **Make inactive** (asks; the login closes at once) and **Make active** (asks, and its box must be ticked: 2026-11-29). The windows are the ones the parents' logins use
@@ -117,6 +125,20 @@ A module is opened to a role by adding the role to **that module's own list** (`
   - **On and off go together**: Make inactive / active in Staff does the same to the Teacher (classes given to them do not stop it: they have no teacher
     then, docs/teachers.md); made inactive on the Teacher page, they show Inactive in Staff too.
 
+## The school's own fields (Staff > Manage fields, 2026-12-21)
+
+The way Teacher > Manage fields works, without an Excel (staff are not uploaded or exported). Save goes back to the Staff list. Web `/staff/fields`, permission
+**`staff.settings`**, one document per school (`StaffSettings`).
+
+- **Usual details** (gender, date of birth, email, house and street, city, state, PIN code, designation, employee code, joining date): each
+  is optional (the default), **mandatory** or **not asked**. Name, mobile number and role are always asked.
+- **Own fields** (PAN number, blood group...): text, number, date, list or yes / no; answers are kept in `StaffMember.custom`. A deleted
+  field's answers stay in the records, unseen.
+- Add staff (web and app), Change staff (web) and the person's page follow it. A detail not asked has no box; on the person's page it shows
+  only if it was filled in before. The email box stays while a login is being given.
+- The server holds a mandatory detail only when it is **sent** (`GET` / `PUT /members/settings`; `custom` on `POST` / `PATCH /members`): a
+  quick add with only a name, role and mobile (a driver's app login) is not held to the rest.
+
 ## API (all under `/api/v1/staff`, school admin and principal)
 
 | Method + path | What |
@@ -175,3 +197,5 @@ A refused username is `409 USERNAME_TAKEN` with `details[0].path = "login.userna
 - Frontend: `utils/__tests__/staffMembers.test.ts`, `pages/staff/__tests__/{StaffDirectory,StaffAdd,StaffEdit}.test.tsx`,
   `pages/auth/__tests__/AcceptInvite.test.tsx` (now the school admin's invitation and confirmation only), `pages/dashboard/__tests__/Dashboard.test.tsx`
   (staff home), `components/layout/__tests__/navConfig.test.ts`.
+- The school's own fields: backend `staff/__tests__/staffFields.test.ts`, web `pages/staff/__tests__/StaffFields.test.tsx`, app
+  `__tests__/addstaff.test.tsx`.

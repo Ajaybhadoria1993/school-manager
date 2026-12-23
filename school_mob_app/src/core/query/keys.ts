@@ -22,5 +22,7 @@ export const queryKeys = {
   register: (unit: string, from: string, to: string, teacher: boolean) =>
     ['attendance', 'register', unit, from, to, teacher] as const,
   student: (id: string) => ['students', 'one', id] as const,
+  yearSummary: (kind: string, id: string) =>
+    ['attendance', 'year', kind, id] as const,
   studentProfile: (id: string) => ['students', 'profile', id] as const,
 };

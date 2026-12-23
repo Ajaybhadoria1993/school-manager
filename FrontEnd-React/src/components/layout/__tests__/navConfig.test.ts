@@ -26,7 +26,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
       ["Main", ["Dashboard", "Calendar"]],
       ["People", ["Students", "Teachers", "Staff", "Login activity", "Inquiries", "Feedback Inbox", "Requests"]],
       ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Class tests", "Result"]],
-      ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code)", "Leave & arrangements", "Student pickup", "Student leave"]],
+      ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code, Paid leave)", "Leave & arrangements", "Student pickup", "Student leave"]],
       ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)", "Accounts (Expenses, Payroll, Money overview, Day book)"]],
       ["Office", ["Letters", "Documents"]],
       ["School setup", ["Academic years", "Promotion", "Permissions"]],
@@ -173,6 +173,7 @@ describe("the menu of the people who run a school", () => {
       ["Teacher", "/attendance/teachers"],
       ["Staff", "/attendance/staff"],
       ["QR code", "/attendance/qr"],
+      ["Paid leave", "/attendance/paid-leave"],
       ["Leave & arrangements", "/school/arrangements"],
       ["Student pickup", "/student-pickup"],
       ["Student leave", "/leaves"],
@@ -430,6 +431,8 @@ describe("the menu of the people who run a school", () => {
       ["Staff", "/attendance/staff", "Staff attendance"],
       // The school's QR, to print (2026-12-05).
       ["QR code", "/attendance/qr", "QR attendance"],
+      // The days of leave a year the school pays (2026-12-23).
+      ["Paid leave", "/attendance/paid-leave", "Paid leave"],
     ]);
     for (const page of pages) {
       expect(page.group).toBe("Attendance & leave");

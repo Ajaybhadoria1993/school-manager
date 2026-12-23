@@ -29,7 +29,7 @@ const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 const WITHOUT_LOGIN = { login: false } as const;
 // A teacher who has a login needs a mobile number (as when the login was made) but not a gender: an older teacher was given a login without one.
-const WITH_LOGIN_BOXES = { login: true, requireGender: false } as const;
+const WITH_LOGIN_BOXES = { login: true } as const;
 
 /**
  * Manage school > Teachers > Change (`/school/teachers/:id/edit`): the boxes of Add teacher (personal, job, teaching) on one page with
@@ -137,7 +137,7 @@ function EditForm({ teacher, fields, rules }: { teacher: Teacher; fields: Custom
 
       {formError && <ModalError message={formError} />}
 
-      <PersonalFields form={form} needed={hasLogin} genderNeeded={false} lockedEmail={emailLocked(teacher.login) && !!teacher.email} uploads={
+      <PersonalFields form={form} lockedEmail={emailLocked(teacher.login) && !!teacher.email} uploads={
         <>
           <PersonPhotoField kind="teacher" id={teacher.id} name={teacher.name} canChange label="Photo" />
           <ResumeField teacherId={teacher.id} canChange />

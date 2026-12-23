@@ -7,7 +7,7 @@
 export const SHARE_DAYS = 30;
 
 /** The papers that can be downloaded and sent as a link. */
-export const PAPER_KINDS = ["fee-receipt", "fee-bill", "refund-voucher", "salary-slip", "expense-voucher", "event-receipt", "subscription-receipt"] as const;
+export const PAPER_KINDS = ["fee-receipt", "fee-bill", "fee-total", "refund-voucher", "salary-slip", "expense-voucher", "event-receipt", "subscription-receipt"] as const;
 export type PaperKind = (typeof PAPER_KINDS)[number];
 
 /** What a link may open: a paper, the day book of some days, or the resume of a person who came (2026-12-12: the phone app saves no files itself, so it opens them by a link). */

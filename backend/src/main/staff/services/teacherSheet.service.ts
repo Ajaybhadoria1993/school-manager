@@ -35,7 +35,7 @@ const EMPLOYMENT_WORDS = ["Full time", "Part time", "Contract"];
 export class TeacherSheetService {
   /**
    * The sample file a school fills in to bring its teachers in at once, like the students' one. The Teachers sheet has an instruction
-   * line, the coloured column titles with a note on each (green: the name and the mobile number, which every teacher needs; yellow:
+   * line, the coloured column titles with a note on each (green: the name, which every teacher needs; yellow:
    * optional), dropdowns (gender, state, designation, employment type) and text cells for numbers that must keep their digits. The
    * Subjects sheet lists this school's subjects (a name that is not there is added when the file is uploaded).
    */
@@ -140,7 +140,7 @@ export class TeacherSheetService {
       "",
       "1. One teacher per row, starting from row 3. Do not change or move row 2 (the column titles).",
       `2. Green columns are the only ones every teacher needs: ${needed.join(", ")}. Everything else is optional: fill what your register has.`,
-      "3. The 10-digit mobile number is needed: teachers already in your school (the same mobile number) are skipped, so the same file can be uploaded again safely.",
+      "3. Teachers already in your school (the same mobile number or employee code) are skipped, so the same file can be uploaded again safely. A teacher with neither is added each time: upload such a file once.",
       "4. The upload makes no login. To let a teacher sign in, open their page and use Give login access: an invitation goes to their email to choose a password.",
       "5. Dates as DD-MM-YYYY, for example 14-05-1988. A teacher must be 18 to 75 years old.",
       "6. Subjects: the names the teacher can teach, separated by commas (Mathematics, Science). A subject that is not in the Subjects sheet is added to your school when the file is uploaded.",

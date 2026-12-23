@@ -440,14 +440,12 @@ const admitShape = {
     /** The person saw the possible duplicate (same name, birthday and primary mobile) and says it is a different child. */
     confirmNotDuplicate: z.boolean().default(false),
 };
-const admitObject = z.object(admitShape);
-
 /**
- * A row of a bulk upload (2026-12-17, the owner's rule: an upload is never stopped by a missing detail): the same boxes, but a student
- * needs only a first name and a class. No gender, birthday, last name or parent is asked for; what is missing is listed on the student
- * (`missingOf`) to be filled in later. A box that is given and wrong is dropped by the import with a warning (services/import.service.ts).
+ * 2026-12-22 (the owner: only the name is always needed): an admission needs a first name and a class. The last name, gender, birthday
+ * and parents are asked or not, needed or not, as the school decides (`missingForSchool`, with the form's words); a school that is still
+ * collecting its data leaves them for later and the student's page lists what is missing.
  */
-const importObject = z.object({
+const admitObject = z.object({
   ...admitShape,
   lastName: z.preprocess((v) => (typeof v === "string" && !v.trim() ? undefined : v), profileShape.lastName.optional()),
   gender: optional(profileShape.gender),
@@ -455,12 +453,19 @@ const importObject = z.object({
   guardians: z.array(guardianEntry, { invalid_type_error: "Check the parents" }).max(MAX_GUARDIANS, `A student can have at most ${MAX_GUARDIANS} guardians`).default([]),
 });
 
+/**
+ * A row of a bulk upload (2026-12-17, the owner's rule: an upload is never stopped by a missing detail): the same boxes, but a student
+ * needs only a first name and a class. No gender, birthday, last name or parent is asked for; what is missing is listed on the student
+ * (`missingOf`) to be filled in later. A box that is given and wrong is dropped by the import with a warning (services/import.service.ts).
+ */
+const importObject = admitObject;
+
 /** The rules across boxes; `lenient` (an import) lets a parent be without a mobile number and a child be without parents. */
 const admitRules =
   (lenient: boolean) =>
   (input: z.infer<typeof importObject>, ctx: z.RefinementCtx) => {
     const primaries = input.guardians.filter((g) => g.isPrimary).length;
-    if (primaries === 0 && !lenient) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Choose one primary guardian" });
+    if (primaries === 0 && !lenient && input.guardians.length > 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Choose one primary guardian" });
     if (primaries > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Only one guardian can be the primary guardian" });
 
     const mobiles = new Set<string>();
@@ -473,9 +478,6 @@ const admitRules =
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians", i, "relation"], message: onlyOne(g.relation) });
         }
         parents.add(g.relation);
-      }
-      if (g.isPrimary && !g.mobile && !lenient) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians", i, "mobile"], message: "Enter the mobile number" });
       }
       if (g.mobile) {
         if (mobiles.has(g.mobile)) {
@@ -499,7 +501,7 @@ const admitRules =
   };
 
 /** One admission: what the form and POST /students are held to. */
-export const admitStudentSchema = admitObject.superRefine(admitRules(false) as (input: z.infer<typeof admitObject>, ctx: z.RefinementCtx) => void);
+export const admitStudentSchema = admitObject.superRefine(admitRules(false));
 /** One row of a bulk upload (see `importObject`). */
 export const importStudentSchema = importObject.superRefine(admitRules(true));
 
@@ -558,6 +560,8 @@ export const moveStudentSchema = z
 /** Changing a guardian's own details. A changed mobile number is not verified any more (it will be the login). */
 export const updateGuardianSchema = z
   .object({
+    /** The student whose page the change is made from: the name, email and occupation are then that child's own when the number has other children. */
+    studentId: optional(objectId),
     name: personName("guardian's name", 80).optional(),
     mobile: phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE).optional(),
     alternateMobile: z.preprocess((v) => (v === "" ? null : v), phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE).nullable().optional()),
@@ -889,7 +893,7 @@ export const RULE_OF_PATH: Record<string, FormFieldKey> = {
   ...Object.fromEntries(Object.entries(SCHOOL_PARTS).map(([part, key]) => [`previousSchool.${part}`, key])),
 };
 /** The details that are one box of the student (the address and previous-school parts, and the parents, are checked on their own). */
-const SINGLE_KEYS = ["admissionDate", "category", "bloodGroup", ...RECORD_KEYS] as const;
+const SINGLE_KEYS = ["lastName", "gender", "dateOfBirth", "admissionDate", "category", "bloodGroup", ...RECORD_KEYS] as const;
 /** Not given: nothing, null or an empty box. (A box that was given but is wrong has its own message already.) */
 const missing = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 
@@ -918,6 +922,12 @@ export function missingForSchool(input: AdmitStudentInput, rules: FieldRules): I
       if (!g || typeof g !== "object") return;
       if ((!g.guardianId || g.updateDetails) && missing(g.occupation)) issues.push({ path: ["guardians", i, "occupation"], message: RULE_MESSAGE.guardianOccupation });
     });
+  }
+  // The primary parent: a name (a parent at all) and the mobile number, when the school needs them.
+  if (needs("guardianName") && guardians.length === 0) issues.push({ path: ["guardians", 0, "name"], message: RULE_MESSAGE.guardianName });
+  if (needs("guardianMobile")) {
+    const primary = guardians.find((g) => g && typeof g === "object" && g.isPrimary) ?? guardians[0];
+    if (primary && typeof primary === "object" && missing(primary.mobile)) issues.push({ path: ["guardians", guardians.indexOf(primary), "mobile"], message: RULE_MESSAGE.guardianMobile });
   }
   if (needs("secondParent") && guardians.length > 0) {
     const relations = new Set(guardians.map((g) => (g && typeof g === "object" ? g.relation : undefined)));
@@ -1148,7 +1158,7 @@ export const updateStudentSettingsSchema = z
           if (!FORM_KEYS.has(key)) say("This detail cannot be changed");
           else if (!(FIELD_MODES as readonly unknown[]).includes(mode)) say("Choose needed, optional or not asked");
           else if (YES_NO_KEYS.has(key) && mode === "required") say("A yes / no detail is a tick: it cannot be needed");
-          // The address and the previous school are always needed; the category is always asked.
+          // Nothing is fixed since 2026-12-22 (FIXED_RULES and ALWAYS_ASKED_RULES are empty).
           else if (key in FIXED_RULES && mode !== FIXED_RULES[key as keyof typeof FIXED_RULES]) say("This detail is always needed");
           else if ((ALWAYS_ASKED_RULES as readonly string[]).includes(key) && mode === "hidden") say("This detail is always asked: choose needed or optional");
         }

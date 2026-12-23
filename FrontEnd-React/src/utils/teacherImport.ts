@@ -46,7 +46,7 @@ export interface TeacherFieldDef {
 /** The details a file can give, in the order of the sample file. */
 export const TEACHER_IMPORT_FIELDS: readonly TeacherFieldDef[] = [
   { key: "name", label: "Name", input: "text", required: true, synonyms: ["teachername", "staffname", "fullname", "employeename", "nameofteacher", "nameofstaff", "teacher", "staff"] },
-  { key: "mobile", label: "Mobile", input: "text", required: true, synonyms: ["mobileno", "mobilenumber", "phone", "phoneno", "phonenumber", "contact", "contactno", "contactnumber", "cell", "whatsapp", "whatsappno"] },
+  { key: "mobile", label: "Mobile", input: "text", synonyms: ["mobileno", "mobilenumber", "phone", "phoneno", "phonenumber", "contact", "contactno", "contactnumber", "cell", "whatsapp", "whatsappno"] },
   { key: "gender", label: "Gender", input: "gender", synonyms: ["sex"] },
   { key: "dateOfBirth", label: "Date of Birth", input: "date", synonyms: ["dob", "birthdate", "birthday", "dateofbirthddmmyyyy"] },
   { key: "email", label: "Email", input: "text", synonyms: ["emailid", "emailaddress", "mail", "mailid"] },
@@ -328,8 +328,6 @@ export interface PreparedTeacher {
   input: TeacherImportRowInput;
 }
 
-/** Every row needs the mobile number: it is how a teacher of the file is known again (what the server says too). */
-export const NEEDS_MOBILE = "Enter the teacher's mobile number";
 const CODE_MESSAGE = `The employee code is letters, digits and - only, up to ${TEACHER_LIMITS.employeeCode}`;
 
 const LABELS: Record<TeacherImportField, string> = {
@@ -409,7 +407,6 @@ export function prepareTeacherRow(row: { row: number; cells: string[] }, mapping
     const field = FORM_KEY[key as TeacherFormKey];
     if (field && message) found.set(field, problem(field, message));
   }
-  if (mobile === "") found.set("mobile", problem("mobile", NEEDS_MOBILE));
   if (gender !== "" && !(GENDERS as readonly string[]).includes(gender)) found.set("gender", problem("gender", MESSAGES.gender));
   if (state !== "" && !(STATES as readonly string[]).includes(state)) found.set("state", problem("state", "Choose the state"));
   if (text("employmentType").trim() !== "" && !employment) found.set("employmentType", problem("employmentType", "Choose full time, part time or contract"));

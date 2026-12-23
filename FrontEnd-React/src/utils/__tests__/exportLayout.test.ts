@@ -189,11 +189,12 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
     expect(setAsked(mandatory, { kind: "rule", rule: "aadhaarNumber" }, true).rules.aadhaarNumber).toBe("required");
   });
 
-  it("what the software always asks cannot be switched off; both parents are never 'not asked'", () => {
+  it("nothing is fixed since 2026-12-22 (the address, the category and the basics can be switched); both parents are never 'not asked'", () => {
     const draft = draftOf(fresh());
-    expect(setAsked(draft, { kind: "rule", rule: "addressLine1" }, false)).toBe(draft);
-    expect(setAsked(draft, { kind: "rule", rule: "category" }, false)).toBe(draft);
-    expect(setRequired(draft, { kind: "rule", rule: "addressLine1" }, false)).toBe(draft);
+    for (const rule of ["addressLine1", "category", "gender", "dateOfBirth", "lastName", "previousSchoolName"] as const) {
+      expect(setAsked(draft, { kind: "rule", rule }, false).rules[rule], rule).toBe("hidden");
+      expect(setRequired(draft, { kind: "rule", rule }, false).rules[rule], rule).toBe("optional");
+    }
     expect(setAsked(draft, { kind: "rule", rule: "secondParent" }, false).rules.secondParent).toBe("optional");
   });
 
@@ -209,7 +210,9 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
   it("Mandatory follows the school for its details and its own fields; the software's own needs do not change", () => {
     let draft = setMandatory(draftOf(fresh()), "religion", true);
     expect(draft.rules.religion).toBe("required");
-    expect(setMandatory(draft, "gender", false)).toBe(draft);
+    // The student's name and the class are the only columns whose need is the software's.
+    expect(setMandatory(draft, "studentName", false)).toBe(draft);
+    expect(setMandatory(draft, "gender", false).rules.gender).toBe("optional");
     draft = addCustom(draft, HOUSE);
     draft = setMandatory(draft, "c_house1", true);
     expect(draft.custom.find((f) => f.key === "c_house1")?.mode).toBe("required");
@@ -316,7 +319,8 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
     expect(detailOfColumn("aadhaarNumber", [])).toEqual({ kind: "rule", rule: "aadhaarNumber" });
     expect(detailOfColumn("motherName", [])).toEqual({ kind: "rule", rule: "secondParent" });
     expect(detailOfColumn("c_house1", [HOUSE])).toEqual({ kind: "custom", key: "c_house1" });
-    expect(detailOfColumn("gender", [])).toBeNull();
+    expect(detailOfColumn("gender", [])).toEqual({ kind: "rule", rule: "gender" });
+    expect(detailOfColumn("studentName", [])).toBeNull();
     expect(rule({ kind: "rule", rule: "pen" })).toEqual({ kind: "rule", rule: "pen" });
   });
 
@@ -333,20 +337,21 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
     }
   });
 
-  it("the address and the previous school are fixed (no switch for the school), the others are the school's to decide", () => {
-    for (const key of ["address", "city", "state", "pincode"]) expect(infoOf(key, []).need, key).toMatchObject({ kind: "fixed", label: "Always" });
-    expect(infoOf("previousSchool", []).need).toMatchObject({ kind: "fixed", label: "Class 1–12", title: expect.stringContaining("Nursery, LKG, UKG") });
+  it("the address and the previous school are the school's to decide, like the others (2026-12-22)", () => {
+    for (const [key, rule] of [["address", "addressLine1"], ["city", "addressCity"], ["state", "addressState"], ["pincode", "addressPincode"], ["previousSchool", "previousSchoolName"]] as const) {
+      expect(infoOf(key, []).need, key).toEqual({ kind: "rule", rule });
+    }
     expect(infoOf("category", []).need).toEqual({ kind: "rule", rule: "category" });
     expect(infoOf("motherName", []).need).toEqual({ kind: "rule", rule: "secondParent" });
     expect(infoOf("lastClass", []).need).toEqual({ kind: "rule", rule: "previousSchoolLastClass" });
-    // A fixed detail has no Mandatory to change.
     const draft = draftOf(fresh());
-    expect(setMandatory(draft, "address", false)).toBe(draft);
+    expect(setMandatory(draft, "address", false).rules.addressLine1).toBe("optional");
   });
 
   it("each field says what its Mandatory is", () => {
     expect(infoOf("religion", []).need).toEqual({ kind: "rule", rule: "religion" });
-    expect(infoOf("gender", []).need).toEqual({ kind: "always" });
+    expect(infoOf("gender", []).need).toEqual({ kind: "rule", rule: "gender" });
+    expect(infoOf("studentName", []).need).toEqual({ kind: "always" });
     expect(infoOf("age", []).need).toEqual({ kind: "auto" });
     expect(infoOf("rollNumber", []).need).toEqual({ kind: "optional" });
     expect(infoOf("studentName", []).locked).toBe(true);

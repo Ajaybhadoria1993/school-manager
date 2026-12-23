@@ -5,6 +5,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useGetMyProfileQuery, useUpdateMyProfileMutation } from "../../redux/api/profileApi";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
+import { ownAnswerText } from "../../utils/teacherOwn";
 import { formFromProfile, myProfileChanges, myProfileKeyOf, myProfileProblems, type MyProfileForm, type MyProfileKey } from "../../utils/myProfile";
 import { birthDateRange, onlyDigits } from "../../utils/teachers";
 import { mobileDigits, todayInIndia } from "../../utils/students";
@@ -58,6 +59,8 @@ function FromSchool({ profile, role }: { profile: MyProfile; role: string }) {
           ["Joining date", profile.job.joiningDate ? formatDay(profile.job.joiningDate) : null],
         ] as [string, string | null][])
       : []),
+    // The school's own fields (Teachers and Staff > Manage fields).
+    ...(profile.ownFields ?? []).map((f): [string, string | null] => [f.label, ownAnswerText({ ...f, options: [], mode: "optional" }, f.value ?? undefined)]),
   ];
   return (
     <section aria-label="From your school">

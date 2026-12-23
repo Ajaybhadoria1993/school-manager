@@ -205,7 +205,6 @@ describe("Bulk upload of teachers: Preview & fix is just the table", () => {
     expect(screen.getByRole("tab", { name: /^All rows\s*2$/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Ready\s*2$/ })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /What the column "Name \*" is$/ })).toHaveValue("Name");
-    expect(screen.getByRole("combobox", { name: /What the column "Mobile \*" is$/ })).toHaveValue("Mobile");
     expect(box("Name *", 3)).toHaveValue("Meena Singh");
     expect(uploadButton()).toHaveTextContent("Upload 2 teachers");
   });
@@ -218,19 +217,15 @@ describe("Bulk upload of teachers: Preview & fix is just the table", () => {
     expect(screen.queryByText(/English/, { selector: "p" })).not.toBeInTheDocument();
   });
 
-  it("adds an empty Name and Mobile column when the file has none, and the rows wait for them", async () => {
+  it("adds an empty Name column when the file has none, and the rows wait for it", async () => {
     fakeApi({ "POST /staff/teachers/import/read": () => ({ ...SHEET, headers: ["Sex", "Post"], rows: [{ row: 2, cells: ["F", "PGT"] }, { row: 3, cells: ["M", "TGT"] }] }) });
     const { user } = openPage();
     await openFile(user);
     expect(screen.getByRole("combobox", { name: /What the column "Name \*" is$/ })).toHaveValue("Name");
-    expect(screen.getByRole("combobox", { name: /What the column "Mobile \*" is$/ })).toHaveValue("Mobile");
     expect(said("Name *", 2)).toBe("Enter the teacher's name");
-    expect(said("Mobile *", 2)).toBe("Enter the teacher's mobile number");
     expect(screen.getByRole("button", { name: "Upload 0 teachers" })).toBeDisabled();
     await user.type(box("Name *", 2), "Asha Verma");
-    await user.type(box("Mobile *", 2), "98765 43210");
     await user.tab();
-    expect(box("Mobile *", 2)).toHaveValue("9876543210");
     expect(uploadButton()).toHaveTextContent("Upload 1 teacher");
   });
 

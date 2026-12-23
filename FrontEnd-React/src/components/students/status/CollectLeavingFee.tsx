@@ -45,5 +45,6 @@ export function CollectLeavingFee({ studentId, amount, onDone }: { studentId: st
       </DocumentDialog>
     );
   }
-  return <PaymentDialog account={account} view={view} startAmount={amount} onClose={onDone} onSaved={setReceiptId} />;
+  // A student who is leaving has no next year: what the school takes is what it takes, nothing is carried forward.
+  return <PaymentDialog account={account} view={view} startAmount={amount} askShort={false} onClose={onDone} onSaved={setReceiptId} />;
 }

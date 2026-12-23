@@ -825,8 +825,21 @@ describe("a student's fees from their page", () => {
     expect(said).toContain('Late fine: Tuition fee');
     expect(said).toContain('REC/2026-27/0009');
     expect(said).toContain('Let go');
-    await press('Collect fee');
-    expect(onCollect).toHaveBeenCalledWith({ studentId: 'st1', name: 'Riya Sharma', dueNow: 2500, mobile: '9876500000' });
+    // The top Collect fee is gone (2026-12-23, owner): each fee has its own, which pays it and everything owed before it.
+    expect(said).not.toContain('Take advance');
+    await press('Collect fee for Late fine: Tuition fee');
+    expect(onCollect).toHaveBeenCalledWith({ studentId: 'st1', name: 'Riya Sharma', dueNow: 2500, mobile: '9876500000', amount: 2500 });
+  });
+
+  it('Total receipt opens the one paper of the whole year; a fine written by hand says who added it', async () => {
+    answers['/fees/students/st1'] = {
+      ...baseAccount,
+      lines: baseAccount.lines.map(l => (l.kind === 'fine' ? { ...l, addedBy: 'Meena Office' } : l)),
+    };
+    await render(<StudentFeesScreen studentId="st1" name="Riya Sharma" onBack={jest.fn()} onCollect={jest.fn()} />);
+    expect(words()).toContain('Added by Meena Office');
+    await press('Total receipt');
+    expect(words()).toContain('Download');
   });
 
   it('a receipt is cancelled with a ready reason tapped, not typed', async () => {

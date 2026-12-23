@@ -17,10 +17,10 @@ import {
   useSettleFeesMutation,
   useTakePaymentMutation,
 } from "../../redux/api/feesApi";
-import type { AccountView, DiscountOn, FeeAccount, FeePayment, FeeRefund, PaymentMode } from "../../types";
+import type { AccountView, DiscountOn, FeeAccount, FeeLine, FeePayment, FeeRefund, PaymentMode } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { discountPlan, feeNameChoices, fieldErrorsOf, newPaymentKey, payNowRows, rupees, whereMoneyGoes } from "../../utils/fees";
+import { daysLate, discountPlan, feeNameChoices, fieldErrorsOf, lateFeeFor, newPaymentKey, payNowRows, perDayRate, rupees, whereMoneyGoes } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -67,7 +67,7 @@ const amountProblem = (text: string) => {
   return Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? "Use at most two decimals (paise)" : null;
 };
 
-function Shell({ title, icon, busy, tone, size, wide, onClose, save, saveLabel, extra, problem, children }: { title: string; icon: LucideIcon; busy: boolean; tone?: "danger"; size?: "md" | "lg"; wide?: boolean; onClose: () => void; save: () => void; saveLabel: string; extra?: ReactNode; problem: string | null; children: ReactNode }) {
+function Shell({ title, icon, busy, tone, size, wide, onClose, save, saveLabel, saveDisabled, extra, problem, children }: { title: string; icon: LucideIcon; busy: boolean; tone?: "danger"; size?: "md" | "lg"; wide?: boolean; onClose: () => void; save: () => void; saveLabel: string; saveDisabled?: boolean; extra?: ReactNode; problem: string | null; children: ReactNode }) {
   return (
     <AppModal
       title={title}
@@ -83,7 +83,7 @@ function Shell({ title, icon, busy, tone, size, wide, onClose, save, saveLabel, 
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant={tone === "danger" ? "danger" : "primary"} onClick={save} loading={busy}>
+          <Button variant={tone === "danger" ? "danger" : "primary"} onClick={save} loading={busy} disabled={saveDisabled}>
             {saveLabel}
           </Button>
         </>
@@ -94,7 +94,7 @@ function Shell({ title, icon, busy, tone, size, wide, onClose, save, saveLabel, 
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          if (!saveDisabled) save();
         }}
       >
         {children}
@@ -160,6 +160,10 @@ function MoneyFields({
   );
 }
 
+const LATE_FEE_ID = "late-fee";
+const lateFineName = (fee: string) => `Late fine: ${fee}`;
+const paise = (n: number) => Math.round(n * 100);
+
 const moneyProblems = (amount: string, date: string, mode: PaymentMode, reference: string) => {
   const out: Record<string, string> = {};
   const wrong = amountProblem(amount);
@@ -170,9 +174,9 @@ const moneyProblems = (amount: string, date: string, mode: PaymentMode, referenc
 };
 
 /** Money received: starts with what is due now (or `startAmount`), and goes to the oldest fee first. Saving it opens its receipt. */
-export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: Props & { startAmount?: number; onSaved: (receiptId: string) => void }) {
-  const { totals, onceOffer } = account;
-  const [amount, setAmount] = useState(totals.due > 0 ? String(startAmount ? Math.min(startAmount, totals.due) : totals.dueNow || totals.due) : "");
+export function PaymentDialog({ account, view, startAmount, askShort = true, onClose, onSaved }: Props & { startAmount?: number; /** False for a student who is leaving: there is no next year to carry a short last fee into. */ askShort?: boolean; onSaved: (receiptId: string) => void }) {
+  const { totals: accountTotals, onceOffer } = account;
+  const [amount, setAmount] = useState(accountTotals.due > 0 ? String(startAmount ? Math.min(startAmount, accountTotals.due) : accountTotals.dueNow || accountTotals.due) : "");
   const [date, setDate] = useState(account.today);
   const [mode, setMode] = useState<PaymentMode>("cash");
   const [reference, setReference] = useState("");
@@ -186,6 +190,38 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
   const { push } = useToast();
   const offer = onceOffer && date && date <= onceOffer.lastDay ? onceOffer : null;
   const useOnce = !!offer && once;
+  // 2026-12-22 (owner): an optional late fee on one fee, added with this payment. Days late x the amount for a day gives it; her own amount may replace that.
+  const [lateOn, setLateOn] = useState(false);
+  const [lateFor, setLateFor] = useState("");
+  // It starts from the school's own late-fine rule (an amount for each day, after its days of grace); she may clear it and write her own.
+  const [perDay, setPerDay] = useState(() => perDayRate(account.lateFine));
+  const grace = account.lateFine?.graceDays ?? 0;
+  const [lateAmount, setLateAmount] = useState("");
+  const fined = new Set(account.lines.filter((l) => l.kind === "fine").map((l) => l.name));
+  const letGo = new Set(account.waivedFines.map((w) => w.lineId));
+  const lateChoices = account.lines.filter((l) => l.kind !== "fine" && l.due > 0 && l.dueDate < date && !letGo.has(l.id) && !fined.has(lateFineName(l.name)));
+  const lateLine: FeeLine | undefined = lateChoices.find((l) => l.id === lateFor) ?? lateChoices[0];
+  const lateDays = lateLine ? daysLate(lateLine.dueDate, date) : 0;
+  const lateFee = lateOn && lateLine && Number(lateAmount) > 0 ? Number(lateAmount) : 0;
+  // The late fee is its own fee right after its instalment: the table below and the amount count it.
+  const lateAt = lateFee > 0 && lateLine ? account.lines.findIndex((l) => l.id === lateLine.id) : -1;
+  const lines: FeeLine[] =
+    lateAt < 0 || !lateLine
+      ? account.lines
+      : [...account.lines.slice(0, lateAt + 1), { id: LATE_FEE_ID, kind: "fine", name: lateFineName(lateLine.name), dueDate: lateLine.dueDate, amount: lateFee, discount: 0, off: 0, net: lateFee, paid: 0, due: lateFee, status: "late", optional: false, addedBy: null }, ...account.lines.slice(lateAt + 1)];
+  const totals = { ...accountTotals, due: (paise(accountTotals.due) + paise(lateFee)) / 100, dueNow: (paise(accountTotals.dueNow) + paise(lateFee)) / 100 };
+  // The payment grows and shrinks with the late fee, so what she typed for the fees stays as it was.
+  function setFee(text: string) {
+    const before = Number(lateAmount) > 0 ? Number(lateAmount) : 0;
+    const next = Number(text) > 0 ? Number(text) : 0;
+    setLateAmount(text);
+    if (next !== before) setAmount(String((paise(Number(amount) || 0) + paise(next) - paise(before)) / 100));
+  }
+  const countFee = (line: FeeLine | undefined, day: string, each: string) => {
+    if (!line || !(Number(each) > 0)) return;
+    const fee = lateFeeFor(Math.max(0, daysLate(line.dueDate, day) - grace), Number(each));
+    setFee(fee > 0 ? String(fee) : "");
+  };
   const nowRows = payNowRows(account.lines);
   // Where the amount typed goes, as the server will put it (not for the yearly fee at once, which the server splits with its discount).
   const paying = Number(amount);
@@ -194,25 +230,63 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
   const room = Math.max(0, (Math.round(totals.due * 100) - Math.round(totals.pending * 100) - (useOnce && offer ? Math.round(offer.off * 100) : 0)) / 100);
   // More than is owed: kept as the student's advance, only when the school says so (2026-12-07, owner).
   const over = paying > room ? (Math.round(paying * 100) - Math.round(room * 100)) / 100 : 0;
-  const goes = !useOnce && !waits && paying > 0 ? whereMoneyGoes(account.lines, Math.min(paying, totals.due)) : [];
+  const goes = !useOnce && !waits && paying > 0 ? whereMoneyGoes(lines, Math.min(paying, totals.due)) : [];
   const tooMuch = `The amount is more than the ${rupees(room)} still to pay${totals.pending > 0 ? ` (${rupees(totals.pending)} is by a ${waitingIn(account.payments)} not cleared yet)` : ""}`;
+  // 2026-12-22 (owner): a payment that leaves part of the year's LAST fee unpaid is asked about first; the rest goes to next year as the earlier year's fee.
+  const lastOwing = lines.filter((l) => l.due > 0 && l.id !== LATE_FEE_ID).at(-1);
+  const closing = goes.find((g) => g.id === lastOwing?.id);
+  // Only a last fee whose day has come: one still to come that is paid in part is just a part payment (it is asked on its own day).
+  const shortLeft = askShort && closing && lastOwing?.status !== "upcoming" && closing.after > 0 && over === 0 ? closing.after : 0;
+  const [asking, setAsking] = useState(false);
+  const [understood, setUnderstood] = useState(false);
 
-  async function save() {
+  async function save(confirmed = false) {
     form.reset();
     const local = moneyProblems(amount, date, mode, reference);
+    if (lateOn && lateLine && !(Number(lateAmount) > 0)) local.lateFee = "Enter an amount above 0";
     if (!local.amount && over > 0 && !keepAdvance) local.amount = tooMuch;
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
+    if (shortLeft > 0 && !confirmed) {
+      setAsking(true);
+      return;
+    }
     try {
       const res = await take({
         view,
-        body: { amount: Number(amount), paidOn: date, mode, reference: mode === "cash" ? null : reference.trim() || null, note: note.trim() || null, once: useOnce || undefined, yearId: account.year.id, key, advance: over > 0 || undefined },
+        body: { amount: Number(amount), paidOn: date, mode, reference: mode === "cash" ? null : reference.trim() || null, note: note.trim() || null, once: useOnce || undefined, yearId: account.year.id, key, advance: over > 0 || undefined, lateFee: lateFee > 0 && lateLine ? { lineId: lateLine.id, amount: lateFee } : undefined },
       }).unwrap();
       push("success", "Payment saved");
       onSaved(res.data.receiptId);
     } catch (err) {
+      // A box the server refused is on the payment window, not on the question: go back to it.
+      if (Object.keys(fieldErrorsOf(err, getApiError)).length > 0) setAsking(false);
       form.fail(err);
     }
+  }
+
+  if (asking && closing) {
+    return (
+      <Shell
+        title="Last fee not paid in full"
+        icon={IndianRupee}
+        busy={isLoading}
+        onClose={() => {
+          setAsking(false);
+          setUnderstood(false);
+        }}
+        save={() => void save(true)}
+        saveLabel="Save payment"
+        saveDisabled={!understood}
+        problem={form.problem}
+      >
+        <p className="text-sm">{`${rupees(shortLeft)} of ${closing.name} is left when this payment is taken. It stays on ${account.year.name} and is added to the fees of next year as the earlier year's fee.`}</p>
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold">
+          <input type="checkbox" className="size-4 accent-primary" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
+          {`Ask the ${rupees(shortLeft)} in next year's fees`}
+        </label>
+      </Shell>
+    );
   }
 
   return (
@@ -264,29 +338,111 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
           {`Whole yearly fee at once: ${offer.percent}% off, pay ${rupees(offer.pay)}`}
         </Switch>
       )}
-      <MoneyFields account={account} amount={amount} setAmount={setAmount} date={date} setDate={setDate} mode={mode} setMode={setMode} reference={reference} setReference={setReference} errors={form.errors} />
+      <MoneyFields
+        account={account}
+        amount={amount}
+        setAmount={setAmount}
+        date={date}
+        setDate={(day) => {
+          setDate(day);
+          if (lateOn) countFee(lateLine, day, perDay);
+        }}
+        mode={mode}
+        setMode={setMode}
+        reference={reference}
+        setReference={setReference}
+        errors={form.errors}
+      />
+      {lateChoices.length > 0 && (
+        <Switch
+          checked={lateOn}
+          onChange={(on) => {
+            setLateOn(on);
+            if (on) countFee(lateLine, date, perDay);
+            else setFee("");
+          }}
+        >
+          Add late fee
+        </Switch>
+      )}
+      {lateOn && lateLine && (
+        <div className="space-y-2 rounded-xl border border-border px-3 py-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field id="late-for" label="Late fee for" quiet>
+              <Select
+                id="late-for"
+                value={lateLine.id}
+                options={lateChoices.map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(id) => {
+                  setLateFor(id);
+                  countFee(lateChoices.find((l) => l.id === id), date, perDay);
+                }}
+              />
+            </Field>
+            <Field id="late-per" label="Per day" quiet>
+              <Input
+                id="late-per"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                prefix="₹"
+                value={perDay}
+                onChange={(e) => {
+                  setPerDay(e.target.value);
+                  countFee(lateLine, date, e.target.value);
+                }}
+              />
+            </Field>
+            <Field id="late-fee" label="Late fee" quiet error={form.errors.lateFee ?? form.errors["lateFee.amount"] ?? form.errors["lateFee.lineId"]}>
+              <Input id="late-fee" type="number" inputMode="decimal" min={0} prefix="₹" value={lateAmount} aria-invalid={!!(form.errors.lateFee ?? form.errors["lateFee.amount"])} onChange={(e) => setFee(e.target.value)} />
+            </Field>
+          </div>
+          <p className="text-xs text-foreground-muted">{lateDays > 0 ? `${lateDays} ${lateDays === 1 ? "day" : "days"} late${grace > 0 ? `, ${grace} ${grace === 1 ? "day" : "days"} of grace` : ""}` : "Not late on this day"}</p>
+        </div>
+      )}
       {over > 0 && (
         <Switch checked={keepAdvance} onChange={setKeepAdvance}>
-          {`Keep ${rupees(over)} as advance`}
+          {`Keep ${rupees(over)} as advance for next year's fees`}
         </Switch>
       )}
       {waits && paying > 0 && <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm">{`Counted when you mark the ${mode === "dd" ? "demand draft" : "cheque"} cleared. Until then the fees stay due.`}</p>}
       {(goes.length > 0 || (over > 0 && !waits)) && (
         <section aria-label="After this payment" className="space-y-2 rounded-xl bg-primary-soft/60 px-3 py-2.5 text-sm">
-          <ul className="space-y-1">
-            {goes.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-3">
-                <span>{g.name}</span>
-                <span className="font-semibold tabular-nums">{g.after > 0 ? `${rupees(g.amount)} paid, ${rupees(g.after)} left` : `${rupees(g.amount)}, paid in full`}</span>
-              </li>
-            ))}
-            {over > 0 && (
-              <li className="flex items-center justify-between gap-3">
-                <span>Advance</span>
-                <span className="font-semibold tabular-nums">{rupees(over)}</span>
-              </li>
-            )}
-          </ul>
+          {/* 2026-12-22 (owner): each fee with what it is, what was paid on it before, what this payment puts on it and what is left. */}
+          <table className="w-full text-left">
+            <thead className="text-xs text-foreground-muted">
+              <tr>
+                <th className="pb-1 font-medium">Fee</th>
+                <th className="pb-1 text-right font-medium">Amount</th>
+                <th className="pb-1 text-right font-medium">Paid earlier</th>
+                <th className="pb-1 text-right font-medium">Paying now</th>
+                <th className="pb-1 text-right font-medium">Left</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {goes.map((g) => {
+                const fee = lines.find((l) => l.id === g.id);
+                return (
+                  <tr key={g.id}>
+                    <td className="py-0.5 pr-2">{g.name}</td>
+                    <td className="py-0.5 text-right">{rupees(fee?.net ?? g.before)}</td>
+                    <td className="py-0.5 text-right">{rupees(fee?.paid ?? 0)}</td>
+                    <td className="py-0.5 text-right font-semibold">{rupees(g.amount)}</td>
+                    <td className={cn("py-0.5 text-right font-semibold", g.after === 0 && "text-success")}>{rupees(g.after)}</td>
+                  </tr>
+                );
+              })}
+              {over > 0 && (
+                <tr>
+                  <td className="py-0.5 pr-2" colSpan={3}>
+                    Advance for next year's fees
+                  </td>
+                  <td className="py-0.5 text-right font-semibold">{rupees(over)}</td>
+                  <td />
+                </tr>
+              )}
+            </tbody>
+          </table>
           <p className="border-t border-primary/15 pt-2 font-bold">{`Still to pay after this: ${rupees(Math.max(0, (Math.round(totals.due * 100) - Math.round(paying * 100)) / 100))}`}</p>
           {paying < totals.dueNow && <p className="text-xs text-foreground-secondary">{`${rupees((Math.round(totals.dueNow * 100) - Math.round(paying * 100)) / 100)} of what is due now stays due. It is asked again with the next instalment.`}</p>}
         </section>

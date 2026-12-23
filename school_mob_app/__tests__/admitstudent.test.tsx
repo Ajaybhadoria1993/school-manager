@@ -171,8 +171,36 @@ describe('the rules', () => {
     expect(classNumber('Class 5')).toBe(5);
     expect(classNumber('XI Science')).toBe(11);
     expect(classNumber('Nursery')).toBeNull();
-    expect(effectiveRules({ previousSchoolName: 'hidden' }, 'Class 5').previousSchoolName).toBe('required');
+    // Nothing is fixed since 2026-12-22: the school's own choice is kept; a server that says nothing keeps them needed.
+    expect(effectiveRules({ previousSchoolName: 'hidden' }, 'Class 5').previousSchoolName).toBe('hidden');
+    expect(effectiveRules({ previousSchoolName: 'optional' }, 'Class 5').previousSchoolName).toBe('optional');
+    expect(effectiveRules({}, 'Class 5').previousSchoolName).toBe('required');
     expect(effectiveRules({}, 'Nursery').previousSchoolName).toBe('optional');
+  });
+
+  it('needs only the first name and the class when the school leaves the rest optional (2026-12-22)', () => {
+    const rules = effectiveRules(
+      Object.fromEntries(
+        ['lastName', 'gender', 'dateOfBirth', 'guardianName', 'guardianMobile', 'addressLine1', 'addressCity', 'addressState', 'addressPincode', 'previousSchoolName', 'category'].map(k => [k, 'optional']),
+      ) as never,
+      'Class 5',
+    );
+    const empty = emptyValues(rules);
+    const only = { ...empty, firstName: 'Asha', classId: 'c5' };
+    const wrong = check(only, { rules, custom: [], hasSections: false }) as Record<string, string>;
+    expect(wrong).toEqual({});
+    // The empty place for a parent is no parent: nothing is sent for it.
+    const sent = toAdmission(only, { allowOverCapacity: false, confirmNotDuplicate: false }, []) as { guardians: unknown[]; gender?: string; dateOfBirth?: string };
+    expect(sent.guardians).toEqual([]);
+    expect(sent.gender).toBeUndefined();
+    expect(sent.dateOfBirth).toBeUndefined();
+    // A parent whose number is typed needs a name, and is the primary one though the empty first place was dropped.
+    const typed = { ...only, guardians: [empty.guardians[0], { ...empty.guardians[0], key: 'g2', isPrimary: false, relation: 'Mother' as const, mobile: '9876500011' }] };
+    expect((check(typed, { rules, custom: [], hasSections: false }) as Record<string, string>)['guardians.1.name']).toBeTruthy();
+    const named = { ...typed, guardians: [typed.guardians[0], { ...typed.guardians[1], name: 'Sita Verma' }] };
+    expect((toAdmission(named, { allowOverCapacity: false, confirmNotDuplicate: false }, []) as { guardians: { isPrimary: boolean; name: string }[] }).guardians).toMatchObject([
+      { name: 'Sita Verma', isPrimary: true },
+    ]);
   });
 
   it('shows More details only when the school asks something in it', () => {
@@ -214,6 +242,21 @@ describe('a number another student already has', () => {
     expect(said(false)['guardians.0.mobile']).toBe("This number is already Ravi Verma's, parent of Aman Verma. If they are not related, enter another number for the parent login");
     expect(said(true)['guardians.0.familyRelation']).toBe('Choose the relation');
     expect(said(true, 'Sister')['guardians.0.familyRelation']).toBeUndefined();
+  });
+
+  it("a relative's child keeps its own father: the typed name is sent for the shared number (2026-12-22)", () => {
+    const rules = effectiveRules(settings.fields as never, 'Class 5');
+    const empty = emptyValues(rules);
+    const related = { ...empty, guardians: [{ ...empty.guardians[0], mobile: '9876500011', match, sibling: true, familyRelation: 'Brother', name: 'Mahesh Verma', occupation: 'Farmer' }] };
+    expect(check(related, { rules, custom: [], hasSections: true })['guardians.0.name']).toBeUndefined();
+    expect((toAdmission(related, { allowOverCapacity: false, confirmNotDuplicate: false }, []).guardians as unknown[])[0]).toMatchObject({
+      guardianId: 'g1',
+      updateDetails: false,
+      name: 'Mahesh Verma',
+      occupation: 'Farmer',
+    });
+    const emptied = { ...related, guardians: [{ ...related.guardians[0], name: '' }] };
+    expect(check(emptied, { rules, custom: [], hasSections: true })['guardians.0.name']).toBeTruthy();
   });
 });
 

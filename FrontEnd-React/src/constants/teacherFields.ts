@@ -2,10 +2,12 @@ import type { FieldMode } from "./studentFields";
 
 /**
  * The usual details of a teacher the school decides about (Teacher > Manage fields): needed, optional or not asked. The same list as the
- * server's `TEACHER_DETAILS` (backend/src/main/staff/constants.ts). The name, the mobile number (the login needs it) and the gender are
- * always asked, so they are not here. Each is also a column of the Excel under the same key.
+ * server's `TEACHER_DETAILS` (backend/src/main/staff/constants.ts). Only the name is always asked (2026-12-22: the mobile
+ * number and the gender are details like the rest). Each is also a column of the Excel under the same key.
  */
 export const TEACHER_DETAILS = [
+  { key: "mobile", label: "Mobile number", group: "Personal" },
+  { key: "gender", label: "Gender", group: "Personal" },
   { key: "dateOfBirth", label: "Date of birth", group: "Personal" },
   { key: "email", label: "Email", group: "Personal" },
   { key: "address", label: "House and street", group: "Address" },
@@ -31,7 +33,7 @@ export interface TeacherColumnDef {
   /** The heading a new school's file has. */
   heading: string;
   group: string;
-  /** In every export (the name and the mobile number: the upload needs them). */
+  /** In every export (the name: the upload needs it). */
   locked?: true;
   /** Only says more about the teacher: an upload does not read it. */
   extra?: true;
@@ -40,7 +42,7 @@ export interface TeacherColumnDef {
 /** The columns the teachers' Excel can have, in the order of a new school's file (the server's `TEACHER_EXPORT_COLUMNS`). */
 export const TEACHER_COLUMNS: readonly TeacherColumnDef[] = [
   { key: "name", heading: "Name", group: "Personal", locked: true },
-  { key: "mobile", heading: "Mobile", group: "Personal", locked: true },
+  { key: "mobile", heading: "Mobile", group: "Personal" },
   { key: "gender", heading: "Gender", group: "Personal" },
   { key: "dateOfBirth", heading: "Date of Birth", group: "Personal" },
   { key: "email", heading: "Email", group: "Personal" },

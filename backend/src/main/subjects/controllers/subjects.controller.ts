@@ -27,6 +27,10 @@ export const listSubjects = asyncHandler(async (req: Request, res: Response) => 
   return sendOk(res, await SubjectService.list(tenantOf(req), req.validatedQuery as ListSubjectsQuery));
 });
 
+export const subjectsByClass = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await SubjectService.byClass(tenantOf(req)));
+});
+
 export const createSubject = asyncHandler(async (req: Request, res: Response) => {
   return sendCreated(res, await SubjectService.create(tenantOf(req), body<CreateSubjectInput>(req)), "Subject added");
 });

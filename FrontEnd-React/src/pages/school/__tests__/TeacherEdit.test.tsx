@@ -119,9 +119,11 @@ describe("Change teacher", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/teachers/meena"));
   });
 
-  it("needs a mobile number from a teacher who has a login, but not from one who has none", async () => {
+  it("needs no mobile number (2026-12-22), but one that is typed must be right", async () => {
     const { user } = openPage(FULL);
-    await user.clear(await screen.findByLabelText(/^Mobile number/));
+    const box = await screen.findByLabelText(/^Mobile number/);
+    await user.clear(box);
+    await user.type(box, "123");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Enter a 10-digit mobile number starting with 6, 7, 8 or 9")).toBeInTheDocument();
   });

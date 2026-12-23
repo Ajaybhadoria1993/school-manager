@@ -140,8 +140,11 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     expect(uploadButton()).toHaveTextContent("Upload 2 students");
   });
 
-  it("a file without the address or the previous school gets those columns, empty, and its rows are uploaded all the same, each saying what it lacks", async () => {
+  it("a file without the address or the previous school gets those columns when the school needs them, empty, and its rows are uploaded all the same, each saying what it lacks", async () => {
+    // (Since 2026-12-22 the address and the previous school are the school's to need: this school does.)
+    const NEEDS = { ...CLASSIC, fields: { ...CLASSIC.fields, addressLine1: "required", addressCity: "required", addressState: "required", addressPincode: "required", previousSchoolName: "required" } as FieldRules };
     fakeApi({
+      "GET /students/settings": () => NEEDS,
       "POST /students/import/read": () => ({
         fileName: "bare.csv",
         sheetName: "",

@@ -3,6 +3,7 @@ import { needsForClass, STUDENT_FORM_FIELDS, type SchoolNeeds } from "../constan
 import { Guardian, type IGuardian } from "../models/Guardian";
 import { Student, type IStudent } from "../models/Student";
 import { customIssues, missingForSchool, RULE_OF_PATH, type AdmitStudentInput } from "../schemas/students.schemas";
+import { parentNameOf } from "./shared";
 
 /**
  * What a student still lacks (2026-12-17, the owner's rule: a bulk upload takes a student with only a name and a class, and the school
@@ -23,7 +24,7 @@ export function missingOf(
   const byId = new Map(guardians.map((g) => [g._id.toString(), g]));
   const linked = student.guardians.flatMap((link) => {
     const g = byId.get(link.guardianId.toString());
-    return g ? [{ relation: link.relation, name: g.name, mobile: g.mobile, occupation: g.occupation }] : [];
+    return g ? [{ relation: link.relation, name: parentNameOf(link, g), mobile: g.mobile, occupation: link.occupation || g.occupation }] : [];
   });
   return missingFrom({ ...student, guardians: linked, rollNumber }, className, needs);
 }
@@ -64,7 +65,7 @@ export function missingFrom(student: Facts, className: string | null, needs: Sch
   for (const { path } of issues) {
     const [first, second] = path;
     if (first === "custom") add(customLabel.get(String(second)) ?? String(second));
-    else if (first === "guardians") add(second === undefined ? "Father and mother" : "Parent's occupation");
+    else if (first === "guardians") add(second === undefined ? "Father and mother" : path[2] === "name" ? "Parent's name" : path[2] === "mobile" ? "Parent's mobile number" : "Parent's occupation");
     else add(labelOf.get(RULE_OF_PATH[path.join(".")] ?? String(first)) ?? String(first));
   }
   return out;

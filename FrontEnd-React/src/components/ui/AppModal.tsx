@@ -14,6 +14,7 @@ export function AppModal({
   busy = false,
   size = "md",
   wide = false,
+  inlineHeader = false,
   onClose,
   children,
   footer,
@@ -27,6 +28,8 @@ export function AppModal({
   size?: "sm" | "md" | "lg" | "cover";
   /** Wider than "lg" on a screen that has the room (the date window: ready-made ranges beside two months; the timing windows: a box for each period). */
   wide?: boolean;
+  /** The icon and the title on one line, not the icon above the title (a paper's window: less height). */
+  inlineHeader?: boolean;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -46,7 +49,7 @@ export function AppModal({
       <Modal.Container size={size}>
         <Modal.Dialog aria-label={title} className={wide ? "sm:max-w-[52rem]!" : undefined}>
           <Modal.CloseTrigger />
-          <Modal.Header>
+          <Modal.Header className={inlineHeader ? "flex-row items-center gap-3" : undefined}>
             <Modal.Icon className={tone === "danger" ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary"}>
               <Icon className="size-5" aria-hidden />
             </Modal.Icon>

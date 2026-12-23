@@ -9,7 +9,7 @@ import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
 import type { Teacher, PersonDocument } from "../../../types";
 import { ToastProvider } from "../../ui/toast-context";
-import { TeacherProfileCard } from "../TeacherProfileCard";
+import { TeacherProfileCard } from "../../people/PersonProfileCard";
 
 /**
  * The card at the right of a teacher's page (asked 2026-12-05, "student jaisa: kaun se doc diye, kaun se nahi; optional, baad mein upload").

@@ -247,8 +247,8 @@ describe("admitting a student", () => {
       [{ classId: "" }, "classId", "Choose the class"],
       [{ rollNumber: 0 }, "rollNumber", "The roll number must be a whole number of up to 12 digits"],
       [{ rollNumber: 2.5 }, "rollNumber", "The roll number must be a whole number of up to 12 digits"],
-      [{ guardians: [] }, "guardians", "Add at least one guardian"],
-      [{ guardians: undefined }, "guardians", "Add at least one guardian"],
+      [{ guardians: [] }, "guardians.0.name", "Add a parent: enter the name"],
+      [{ guardians: undefined }, "guardians.0.name", "Add a parent: enter the name"],
       [{ guardians: [{ name: "Ravi", relation: "Father", isPrimary: false, mobile: "9876543210" }] }, "guardians", "Choose one primary guardian"],
       [
         {
@@ -420,12 +420,14 @@ describe("guardians and brothers and sisters", () => {
       admission(s.class1.id, null, {
         firstName: "Kabir",
         dateOfBirth: "2020-08-01",
-        // "Use as is": the name typed here is not saved over the guardian's.
+        // "Use as is": the name typed here is not saved over the guardian's; it is this child's own father's name (2026-12-22).
         guardians: [{ guardianId, name: "Somebody Else", relation: "Father", isPrimary: true, mobile: "9876543210" }],
       })
     );
     expect(second.status).toBe(201);
-    expect(second.body.data.guardians[0]).toMatchObject({ id: guardianId, name: "Ravi Verma" });
+    expect(second.body.data.guardians[0]).toMatchObject({ id: guardianId, name: "Somebody Else", own: true });
+    expect((await get(s.token, `/${first.id}`)).body.data.guardians[0]).toMatchObject({ id: guardianId, name: "Ravi Verma", own: false });
+    expect((await Guardian.findOne({ _id: guardianId, tenantId: s.tenantId }).lean())!.name).toBe("Ravi Verma");
     expect(second.body.data.siblings).toEqual([
       { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A", sectionCount: 2, familyRelation: null },
     ]);

@@ -19,6 +19,10 @@ the details). Adding a teacher offers a photo; a signed-in teacher edits their d
 
 Teachers and staff **only read** their sign-in email, role, employee code, designation and joining date: the school decides them.
 
+The school's own fields (Teachers and Staff > Manage fields) that it asks of the person are read there too, under **From your school** (web)
+and **My details** (app), with "-" for one not answered. The app's Teachers and Staff lists show them when a person is opened. Manage fields
+itself is on the website only.
+
 The top bar shows the person's photo (their initials without one).
 
 ## Rules
@@ -73,7 +77,7 @@ The teacher's page (Overview) has the record at the left and a **Profile** card 
 
 - One file each, PDF / JPG / PNG / WebP, kept within 2 MB (checked from the file's bytes; docs/file-storage.md).
 - **Their own** (2026-12-05): **My documents** (`/my-documents`, menu > My work) for teachers and staff with a login. They see what has come, download, upload and upload again; **removing is the school's**. A teacher has the resume there too. API: `GET /profile/documents`, `GET` / `PUT /profile/documents/:key`; a login with no teacher or staff record (the school admin) gets `PERSON_NOT_FOUND`.
-- **The school's pages**: a teacher's are on their page (above); a staff member's open from **Documents** on their row of the Staff list (`/staff?documents=<id>`).
+- **The school's pages**: a teacher's are on their page (above); a staff member's are on their page too (`/staff/:id`; an older notification's link `/staff?documents=<id>` leads there).
 - API: `GET /staff/teachers/:id/documents` and `GET /staff/members/:id/documents` (whoever may see the person); `GET` / `PUT` / `DELETE .../:key` for whoever may add or change them (remove: change only), because these papers carry Aadhaar, PAN and bank numbers.
 - `PersonDocument` model, school-owned, year-free, one per teacher or staff record and key; someone with records in two mediums, or a staff record and a teacher record, has the same papers on all.
 - The school's bell says who uploaded what (docs/notifications.md > Activity); open pages refresh by themselves.

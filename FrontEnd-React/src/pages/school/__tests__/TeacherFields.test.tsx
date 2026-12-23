@@ -141,9 +141,9 @@ describe("Teacher > Manage fields", () => {
     expect(await screen.findByRole("heading", { name: "Manage fields", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Manage Teacher" })).toHaveAttribute("href", "/school/teachers");
     const form = await formCard();
-    // The usual details are asked and optional; the person and the login are always asked.
-    expect(form.getByText("13 asked · 0 mandatory")).toBeInTheDocument();
-    expect(form.getAllByText("Always").length).toBe(4);
+    // The usual details (the mobile number and the gender too, since 2026-12-22) are asked and optional; only the name is always asked.
+    expect(form.getByText("15 asked · 0 mandatory")).toBeInTheDocument();
+    expect(form.getAllByText("Always").length).toBe(1);
     const excel = await excelCard();
     expect(excel.getByText("20 in the Excel · 0 out")).toBeInTheDocument();
     expect(await columnTitles()).toContain("Qualification");
@@ -162,7 +162,7 @@ describe("Teacher > Manage fields", () => {
     const { user } = openPage();
     const form = await formCard();
     await user.click(form.getByRole("switch", { name: "Date of Birth mandatory" }));
-    expect(form.getByText("13 asked · 1 mandatory")).toBeInTheDocument();
+    expect(form.getByText("15 asked · 1 mandatory")).toBeInTheDocument();
     const excel = await excelCard();
     expect(excel.getByRole("switch", { name: "Date of Birth mandatory" })).toBeChecked();
     expect(excel.getByRole("switch", { name: "Date of Birth in the Excel" })).toBeDisabled();
@@ -189,12 +189,12 @@ describe("Teacher > Manage fields", () => {
     expect(puts(calls)[0].body).toEqual({ fields: { qualification: "hidden" } });
   });
 
-  it("takes a column out of the Excel and types a heading, without touching what the form asks; the name and the mobile number always stay", async () => {
+  it("takes a column out of the Excel and types a heading, without touching what the form asks; the name always stays", async () => {
     const calls = fakeApi();
     const { user } = openPage();
     const excel = await excelCard();
     expect(excel.getByRole("switch", { name: "Name in the Excel" })).toBeDisabled();
-    expect(excel.getByRole("switch", { name: "Mobile in the Excel" })).toBeDisabled();
+    expect(excel.getByRole("switch", { name: "Mobile in the Excel" })).toBeEnabled();
 
     await user.click(excel.getByRole("switch", { name: "Qualification in the Excel" }));
     await user.click(excel.getByRole("button", { name: "Rename Subjects in the Excel" }));
@@ -286,11 +286,11 @@ describe("Teacher > Manage fields", () => {
     const calls = fakeApi({ fields: { email: "required", city: "hidden" }, custom: [PAN] });
     const { user } = openPage();
     const form = await formCard();
-    expect(form.getByText("13 asked · 1 mandatory")).toBeInTheDocument();
+    expect(form.getByText("15 asked · 1 mandatory")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to the default" }));
     const ask = await screen.findByRole("dialog", { name: "Back to the default?" });
     await user.click(within(ask).getByRole("button", { name: "Use the default" }));
-    await waitFor(() => expect(form.getByText("13 asked · 0 mandatory")).toBeInTheDocument());
+    await waitFor(() => expect(form.getByText("15 asked · 0 mandatory")).toBeInTheDocument());
     expect(puts(calls)).toHaveLength(0);
     // The own field stays, switched off.
     expect(form.getByRole("switch", { name: "PAN Number asked" })).not.toBeChecked();

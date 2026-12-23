@@ -10,7 +10,7 @@ import { BusFeeDialog } from "../../components/fees/BusFeeDialog";
 import { DownloadPaper } from "../../components/accounts/DownloadPaper";
 import { AppModal } from "../../components/ui/AppModal";
 import { PaperActions } from "../../components/accounts/PaperActions";
-import { BillSheet, ReceiptSheet } from "../../components/fees/FeeSheets";
+import { BillSheet, ReceiptSheet, TotalReceiptSheet } from "../../components/fees/FeeSheets";
 import { LineStatusBadge } from "../../components/fees/LineStatusBadge";
 import { SummaryCard } from "../../components/fees/FeeSummary";
 import { Badge } from "../../components/ui/Badge";
@@ -36,7 +36,7 @@ const NUM = "whitespace-nowrap px-4 py-2.5 text-right tabular-nums";
 
 type Dialog =
   | { kind: "sibling" | "staffWard" }
-  | { kind: "pay" | "discount" | "own" | "plan" | "optional" | "settle" | "refund" | "reset" | "bill" | "bus" }
+  | { kind: "pay" | "discount" | "own" | "plan" | "optional" | "settle" | "refund" | "reset" | "bill" | "total" | "bus" }
   | { kind: "payFor"; amount: number }
   | { kind: "receipt"; id: string }
   | { kind: "voucher"; id: string }
@@ -93,7 +93,10 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
         <tbody className="divide-y divide-surface-muted">
           {account.lines.map((l) => (
             <tr key={l.id} className={cn(l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", l.status === "paid" && "text-foreground-muted")}>
-              <th scope="row" className="px-4 py-2.5 text-left font-semibold">{l.name}</th>
+              <th scope="row" className="px-4 py-2.5 text-left font-semibold">
+                {l.name}
+                {l.addedBy && <span className="block text-xs font-normal text-foreground-muted">{`Added by ${l.addedBy}`}</span>}
+              </th>
               <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{formatDay(l.dueDate)}</td>
               <td className={NUM}>{rupees(l.amount)}</td>
               {discount && <td className={NUM}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
@@ -359,10 +362,11 @@ export default function StudentAccountPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {mayCollect && totals.due > 0 && (
-            <Button variant="accent" onClick={() => setDialog({ kind: "pay" })}>
-              <IndianRupee className="size-4" aria-hidden />
-              Collect fee
+          {/* 2026-12-22 (owner): the top Collect fee is gone (each fee still owed has its own); here is one receipt for everything paid. */}
+          {account.payments.some((p) => p.status === "valid") && (
+            <Button variant="accent" onClick={() => setDialog({ kind: "total" })}>
+              <ReceiptText className="size-4" aria-hidden />
+              Total receipt
             </Button>
           )}
           {mayCollect && totals.due === 0 && (
@@ -405,8 +409,15 @@ export default function StudentAccountPage() {
           ))}
         </div>
       )}
+      {/* 2026-12-22 (owner): the fee an earlier year left unpaid is said as that year's fee, on this year's account. The years come newest first. */}
+      {account.years
+        .slice(account.years.findIndex((y) => y.id === year.id) + 1)
+        .filter((y) => y.due > 0)
+        .map((y) => (
+          <p key={y.id} className="text-sm font-semibold text-danger">{`Earlier year's fee still to pay: ${rupees(y.due)} of ${y.name}`}</p>
+        ))}
 
-      <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Summary" className={cn("grid gap-4 sm:grid-cols-2", totals.dueNow > 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
         <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} discount` : undefined} />
         <SummaryCard icon={CircleCheck} tone="green" label="Paid" value={rupees(totals.paid)} hint={paidHint(totals) || undefined} />
         <SummaryCard
@@ -416,7 +427,8 @@ export default function StudentAccountPage() {
           value={rupees(totals.due)}
           hint={totals.pending > 0 ? `${rupees(totals.pending)} by ${waitingIn(account.payments)}, not cleared` : totals.due > totals.dueNow ? `${rupees(totals.due - totals.dueNow)} later in the year` : undefined}
         />
-        <SummaryCard icon={AlarmClock} tone="purple" label="To pay now" value={rupees(totals.dueNow)} hint={totals.late > 0 ? `${rupees(totals.late)} of it late` : totals.dueNow === 0 ? "Nothing due today" : undefined} />
+        {/* 2026-12-22 (owner): a To pay now of ₹0 says nothing, so the card is only there when something is to be paid now. */}
+        {totals.dueNow > 0 && <SummaryCard icon={AlarmClock} tone="purple" label="To pay now" value={rupees(totals.dueNow)} hint={totals.late > 0 ? `${rupees(totals.late)} of it late` : undefined} />}
       </section>
 
       {!running && <p className="rounded-xl bg-surface-muted px-4 py-2.5 text-sm font-medium">{`${year.name} is over: payments can still be added to it.`}</p>}
@@ -619,6 +631,27 @@ export default function StudentAccountPage() {
           }
         >
           <ReceiptSheet account={account} payment={receipt} />
+        </DocumentDialog>
+      )}
+      {dialog?.kind === "total" && (
+        <DocumentDialog
+          title="Total receipt"
+          compact
+          onClose={close}
+          actions={
+            sends && (
+              <PaperActions
+                kind="fee-total"
+                id={account.student.id}
+                sub={account.year.id}
+                fileName={`Total-receipt-${account.student.name.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
+                mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
+                message={`Total receipt of ${account.student.name}, ${account.year.name}: ${rupees(account.totals.paid)} paid, ${rupees(account.totals.due)} to pay`}
+              />
+            )
+          }
+        >
+          <TotalReceiptSheet account={account} />
         </DocumentDialog>
       )}
       {dialog?.kind === "bill" && (

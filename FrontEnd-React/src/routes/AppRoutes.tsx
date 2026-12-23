@@ -243,7 +243,14 @@ const routes: RouteObject[] = [
           // Staff: the people who work for the school without teaching (a role each, with a username and password the school makes).
           {
             element: <PermissionRoute keys={["staff.view"]} />,
-            children: [{ path: "staff", ...lazyRoute(() => import("../pages/staff/StaffDirectory")) }],
+            children: [
+              { path: "staff", ...lazyRoute(() => import("../pages/staff/StaffDirectory")) },
+              { path: "staff/:id", ...lazyRoute(() => import("../pages/staff/StaffDetail")) },
+            ],
+          },
+          {
+            element: <PermissionRoute keys={["staff.settings"]} />,
+            children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "staff/fields", ...lazyRoute(() => import("../pages/staff/StaffFields")) }] }],
           },
           {
             element: <PermissionRoute keys={["staff.add"]} />,
@@ -370,6 +377,11 @@ const routes: RouteObject[] = [
             // The school's attendance QR (attendance.qr).
             element: <PermissionRoute keys={["attendance.qr"]} schoolWide />,
             children: [{ path: "attendance/qr", ...lazyRoute(() => import("../pages/attendance/QrAttendance")) }],
+          },
+          // Attendance > Paid leave (2026-12-23): the days of leave a year the school pays.
+          {
+            element: <PermissionRoute keys={["attendance.paidLeave"]} schoolWide />,
+            children: [{ path: "attendance/paid-leave", ...lazyRoute(() => import("../pages/attendance/PaidLeave")) }],
           },
           // Attendance > Staff: the sheet only (2026-11-26: a permission of its own).
           {

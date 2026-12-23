@@ -5,11 +5,13 @@ import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
-import type { AttendanceRuleInput, HalfDayInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
+import type { AttendanceRuleInput, PaidLeaveRuleInput, HalfDayInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
 import { AttendanceQrService } from "../services/qr.service";
 import { StaffAttendanceService } from "../services/staff.service";
+import { PaidLeaveService } from "../services/paidLeave.service";
+import { PersonYearService } from "../services/personYear.service";
 import { StudentAttendanceService } from "../services/student.service";
 import { StudentDayService } from "../services/studentDay.service";
 import { TeacherAttendanceService } from "../services/teacher.service";
@@ -66,6 +68,22 @@ export const getStudentsDay = asyncHandler(async (req: Request, res: Response) =
   const givesAttendance = FULL_ACCESS_ROLES.includes(req.user!.role) || !!req.user!.schoolPermissions?.includes("timetable.edit");
   return sendOk(res, await StudentDayService.day(tenantId, req.validatedQuery as DayQuery, { seesLeave, givesAttendance }));
 });
+export const getStudentSummary = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await StudentAttendanceService.summary(who(req).tenantId, (req.validatedParams as { studentId: string }).studentId))
+);
+export const getTeacherSummary = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await PersonYearService.teacher(who(req).tenantId, (req.validatedParams as { teacherId: string }).teacherId))
+);
+export const getStaffSummary = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await PersonYearService.staff(who(req).tenantId, (req.validatedParams as { staffId: string }).staffId))
+);
+/** A teacher's or staff member's own session, with their paid leave (2026-12-23). */
+export const getMySummary = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await PersonYearService.mine(tenantId, userId));
+});
+export const getPaidLeaveRule = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PaidLeaveService.get(who(req).tenantId)));
+export const setPaidLeaveRule = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PaidLeaveService.set(who(req).tenantId, who(req).userId, req.validatedBody as PaidLeaveRuleInput), "Saved"));
 export const getStudentsToday = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.today(who(req).tenantId)));
 export const getMyMonth = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);

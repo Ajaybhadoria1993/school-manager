@@ -10,6 +10,8 @@ import type {
 } from '@/features/students/admit/model';
 
 export type TeacherDetail =
+  | 'mobile'
+  | 'gender'
   | 'dateOfBirth'
   | 'email'
   | 'address'
@@ -201,6 +203,8 @@ export function nationalNumber(value: string): string {
 }
 
 const NEEDED: Record<TeacherDetail, string> = {
+  mobile: 'Enter the mobile number',
+  gender: 'Choose the gender',
   dateOfBirth: 'Enter the date of birth',
   email: 'Enter the email',
   address: 'Enter the house and street',
@@ -216,6 +220,8 @@ const NEEDED: Record<TeacherDetail, string> = {
   subjects: 'Choose at least one subject',
 };
 const BOX_OF: Record<TeacherDetail, TeacherKey> = {
+  mobile: 'mobile',
+  gender: 'gender',
   dateOfBirth: 'dateOfBirth',
   email: 'email',
   address: 'addressLine1',
@@ -255,6 +261,55 @@ function ownProblem(f: CustomFieldDef, raw: string): string | undefined {
   }
 }
 
+/** What is wrong with the school's own boxes, by `custom.<key>` (Add teacher and Add staff). */
+export function ownProblems(
+  fields: readonly CustomFieldDef[],
+  own: TeacherValues['own'],
+): Problems {
+  const problems: Problems = {};
+  for (const f of fields) {
+    if (f.type === 'yesNo') {
+      continue;
+    }
+    const raw = tidy(String(own[f.key] ?? ''));
+    if (!raw) {
+      if (f.mode === 'required') {
+        problems[`custom.${f.key}`] = `${
+          f.type === 'choice' || f.type === 'date' ? 'Choose' : 'Enter'
+        } the ${f.label}`;
+      }
+    } else {
+      const wrong = ownProblem(f, raw);
+      if (wrong) {
+        problems[`custom.${f.key}`] = wrong;
+      }
+    }
+  }
+  return problems;
+}
+
+/** The answers that are sent: a yes / no only when ticked, an empty box not at all, a number as a number. */
+export function ownAnswers(
+  fields: readonly CustomFieldDef[],
+  values: TeacherValues['own'],
+) {
+  const own: Record<string, string | number | boolean> = {};
+  for (const f of fields) {
+    const value = values[f.key];
+    if (f.type === 'yesNo') {
+      if (value === true) {
+        own[f.key] = true;
+      }
+      continue;
+    }
+    const text = tidy(String(value ?? ''));
+    if (text) {
+      own[f.key] = f.type === 'number' ? Number(text) : text;
+    }
+  }
+  return own;
+}
+
 /** What is wrong with the boxes, by box (the server says the same words again). */
 export function check(
   v: TeacherValues,
@@ -268,10 +323,7 @@ export function check(
   } else if (!isPersonName(v.name)) {
     problems.name = nameLettersMessage("teacher's name");
   }
-  if (!v.gender) {
-    problems.gender = 'Choose the gender';
-  }
-  if (!isMobile(nationalNumber(v.mobile))) {
+  if (v.mobile.trim() && !isMobile(nationalNumber(v.mobile))) {
     problems.mobile =
       'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
@@ -342,24 +394,7 @@ export function check(
       problems[key] = NEEDED[detail];
     }
   }
-  for (const f of ownAsked(settings)) {
-    if (f.type === 'yesNo') {
-      continue;
-    }
-    const raw = tidy(String(v.own[f.key] ?? ''));
-    if (!raw) {
-      if (f.mode === 'required') {
-        problems[`custom.${f.key}`] = `${
-          f.type === 'choice' || f.type === 'date' ? 'Choose' : 'Enter'
-        } the ${f.label}`;
-      }
-    } else {
-      const wrong = ownProblem(f, raw);
-      if (wrong) {
-        problems[`custom.${f.key}`] = wrong;
-      }
-    }
-  }
+  Object.assign(problems, ownProblems(ownAsked(settings), v.own));
   return problems;
 }
 
@@ -370,20 +405,7 @@ export function toInput(
   v: TeacherValues,
   settings: TeacherSettings | undefined,
 ): Record<string, unknown> {
-  const own: Record<string, string | number | boolean> = {};
-  for (const f of ownAsked(settings)) {
-    const value = v.own[f.key];
-    if (f.type === 'yesNo') {
-      if (value === true) {
-        own[f.key] = true;
-      }
-      continue;
-    }
-    const text = tidy(String(value ?? ''));
-    if (text) {
-      own[f.key] = f.type === 'number' ? Number(text) : text;
-    }
-  }
+  const own = ownAnswers(ownAsked(settings), v.own);
   return {
     name: v.name.trim(),
     gender: v.gender || null,

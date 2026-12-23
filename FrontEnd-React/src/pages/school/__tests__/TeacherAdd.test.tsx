@@ -206,8 +206,8 @@ describe("Add teacher: the steps", () => {
     await screen.findByLabelText(/^Name/);
     await next(user);
     expect(await screen.findByText("Enter the teacher's name")).toBeInTheDocument();
-    expect(screen.getByText("Choose the gender")).toBeInTheDocument();
-    expect(screen.getByText("Enter a 10-digit mobile number starting with 6, 7, 8 or 9")).toBeInTheDocument();
+    expect(screen.queryByText("Choose the gender")).not.toBeInTheDocument();
+    expect(screen.queryByText("Enter a 10-digit mobile number starting with 6, 7, 8 or 9")).not.toBeInTheDocument();
     expect(screen.getByText("Enter the email: the login invitation is sent to it")).toBeInTheDocument();
     expect(current()).toContain("Personal info");
     expect(writes(calls)).toHaveLength(0);
@@ -360,6 +360,33 @@ describe("Add teacher: the boxes", () => {
     await user.type(screen.getByRole("textbox", { name: "New subject" }), "Robotics{Enter}");
     expect(await screen.findByText("Your school already has a subject called Robotics")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "New subject" })).toHaveValue("Robotics");
+  });
+
+  it("a subject typed under Other and not confirmed is added and picked when the teacher is saved (2026-12-22)", async () => {
+    const { calls, user } = openPage();
+    await screen.findByLabelText(/^Name/);
+    await fillPersonal(user);
+    await next(user);
+    await next(user);
+    await user.click(await screen.findByRole("button", { name: "Other" }));
+    await user.type(screen.getByRole("textbox", { name: "New subject" }), "Hakuna Matata");
+    await user.click(await screen.findByRole("button", { name: "Add teacher" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/subjects", body: { name: "Hakuna Matata" } });
+    expect(writes(calls)[1]).toMatchObject({ method: "POST", path: "/staff/teachers", body: { subjectIds: ["hakuna matata"] } });
+  });
+
+  it("a typed subject that cannot be added stops the save and says why", async () => {
+    const { calls, user } = openPage({ "POST /subjects": server(409, "Your school already has a subject called Robotics.", "SUBJECT_EXISTS", [{ path: "name", message: "Your school already has a subject called Robotics" }]) });
+    await screen.findByLabelText(/^Name/);
+    await fillPersonal(user);
+    await next(user);
+    await next(user);
+    await user.click(await screen.findByRole("button", { name: "Other" }));
+    await user.type(screen.getByRole("textbox", { name: "New subject" }), "Robotics");
+    await user.click(await screen.findByRole("button", { name: "Add teacher" }));
+    expect(await screen.findByText("Your school already has a subject called Robotics")).toBeInTheDocument();
+    expect(writes(calls).filter((c) => c.path === "/staff/teachers")).toHaveLength(0);
   });
 
   it("closes the new subject box on Escape without adding anything", async () => {

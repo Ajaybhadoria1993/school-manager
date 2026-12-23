@@ -2,6 +2,7 @@
 import { useSession } from '@/core/session/sessionStore';
 import { dot, fullDay, plural, rupees, sentence } from '../format';
 import { read } from '../http';
+import { ownText, type OwnAnswer } from '../ownFields';
 import type { PageDef } from '../types';
 
 interface Overview {
@@ -155,6 +156,8 @@ interface Profile {
     designation: string | null;
     joiningDate: string | null;
   } | null;
+  /** The school's own fields it asks of them (a teacher or a staff member). */
+  ownFields?: { key: string; label: string; type: string; value: OwnAnswer }[];
 }
 
 export const settings: PageDef = {
@@ -179,6 +182,9 @@ export const settings: PageDef = {
         ['Joined', fullDay(p.job?.joiningDate)],
       ] as [string, string][]
     ).filter(([, v]) => v);
+    for (const f of p.ownFields ?? []) {
+      mine.push([f.label, ownText(f.type, f.value)]);
+    }
     return {
       note: 'To change your details, use the website.',
       sections: [

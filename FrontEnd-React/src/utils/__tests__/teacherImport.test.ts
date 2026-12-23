@@ -19,7 +19,7 @@ import {
 
 const TEMPLATE = [
   "Name *",
-  "Mobile *",
+  "Mobile",
   "Gender",
   "Date of Birth",
   "Email",
@@ -81,10 +81,10 @@ describe("recognising the columns of a file", () => {
     expect(teacherFieldsByColumn(assignTeacherColumn(moved, 1, null), 3)).toEqual([null, null, "mobile"]);
   });
 
-  it("adds an empty column for the name and the mobile number when the file has none, and for nothing else", () => {
+  it("adds an empty column for the name when the file has none, and for nothing else (the mobile number is optional)", () => {
     expect(teacherColumnsToAdd(autoMapTeachers(["Name", "Mobile", "Gender"]))).toEqual([]);
-    expect(teacherColumnsToAdd(autoMapTeachers(["Gender", "Email", "Designation"]))).toEqual(["name", "mobile"]);
-    expect(teacherColumnsToAdd(autoMapTeachers(["Name", "Gender", "Email"]))).toEqual(["mobile"]);
+    expect(teacherColumnsToAdd(autoMapTeachers(["Gender", "Email", "Designation"]))).toEqual(["name"]);
+    expect(teacherColumnsToAdd(autoMapTeachers(["Name", "Gender", "Email"]))).toEqual([]);
     expect(teacherHeading("name")).toBe("Name *");
     expect(teacherHeading("subjects")).toBe("Subjects");
   });
@@ -118,7 +118,7 @@ describe("what a cell becomes when it is kept", () => {
 });
 
 describe("a row of the file as a teacher", () => {
-  it("is ready when it has a name and a mobile number, and sends only what the file gave", () => {
+  it("is ready when it has a name (a mobile number is optional), and sends only what the file gave", () => {
     const p = prepare(["name", "mobile"], ["  Meena   Singh ", "+91 98765 43210"]);
     expect(p.problems).toEqual([]);
     expect(p.name).toBe("Meena Singh");
@@ -153,7 +153,8 @@ describe("a row of the file as a teacher", () => {
 
   it("says what is wrong by detail, in the words of Add teacher", () => {
     expect(messages(prepare(["name", "mobile"], ["", "9876543210"]))).toEqual(["Name: Enter the teacher's name"]);
-    expect(messages(prepare(["name", "mobile"], ["Meena", ""]))).toEqual(["Mobile: Enter the teacher's mobile number"]);
+    expect(messages(prepare(["name", "mobile"], ["Meena", ""]))).toEqual([]);
+    expect(prepare(["name"], ["Meena"]).problems).toEqual([]);
     expect(messages(prepare(["name", "mobile"], ["Meena", "12345"]))).toEqual(["Mobile: Enter a 10-digit mobile number starting with 6, 7, 8 or 9"]);
     const rest = (field: TeacherImportField, value: string) => messages(prepare(["name", "mobile", field], ["Meena", "9876543210", value]));
     expect(rest("email", "not-an-email")).toEqual(["Email: Enter a valid email address"]);

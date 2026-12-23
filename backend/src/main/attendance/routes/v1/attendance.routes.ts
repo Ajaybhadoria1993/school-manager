@@ -17,6 +17,12 @@ import {
   getMyStaffMonth,
   getStaffAttendance,
   getStudentsAttendance,
+  getStudentSummary,
+  getStaffSummary,
+  getMySummary,
+  getPaidLeaveRule,
+  setPaidLeaveRule,
+  getTeacherSummary,
   getStudentsDay,
   getStudentsToday,
   getMyLeaves,
@@ -36,6 +42,7 @@ import {
 import {
   applyStaffLeaveSchema,
   attendanceRuleSchema,
+  paidLeaveRuleSchema,
   markPresentSchema,
   undoPresentSchema,
   halfDaySchema,
@@ -48,6 +55,8 @@ import {
   setTeacherDaySchema,
   staffLeaveQuerySchema,
   staffSheetQuerySchema,
+  staffIdParamSchema,
+  studentIdParamSchema,
   studentsQuerySchema,
   teacherIdParamSchema,
   teacherSheetQuerySchema,
@@ -71,8 +80,13 @@ router.get("/students", readers, validate(studentsQuerySchema, "query"), getStud
 router.get("/students/today", readers, getStudentsToday);
 // One day of every class (or of the class picked), each class with its children; `search` finds children of every class (2026-11-22).
 router.get("/students/day", readers, validate(dayQuerySchema, "query"), getStudentsDay);
+// One child's year: working days, gone, present and absent, each month (2026-12-23).
+router.get("/students/:studentId/summary", readers, validate(studentIdParamSchema, "params"), getStudentSummary);
 // A class (its teachers) and a search can narrow it (2026-11-22).
 router.get("/teachers", teacherSheets, validate(teacherSheetQuerySchema, "query"), getTeachersAttendance);
+
+// One teacher's year: working days, gone, present, absent, leave, each month (2026-12-23). "me" has no second segment, so it is not taken for an id.
+router.get("/teachers/:teacherId/summary", teacherSheets, validate(teacherIdParamSchema, "params"), teacherExists, getTeacherSummary);
 
 // A teacher's own day and the mark that says they came. Declared after "/teachers" so "me" is not taken for anything else.
 router.get("/teachers/me", requireRole("teacher"), validate(myDayQuerySchema, "query"), getMyDay);
@@ -90,6 +104,8 @@ router.put("/teachers/:teacherId/day", teacherSheets, validate(teacherIdParamSch
 const staffSheets = requireSchoolPermission("attendance.staff");
 const staffLogins = requireRole("principal", "accountant", "receptionist", "management", "staff");
 router.get("/staff", staffSheets, validate(staffSheetQuerySchema, "query"), getStaffAttendance);
+// One staff member's year, read like a teacher's (2026-12-23).
+router.get("/staff/:staffId/summary", staffSheets, validate(staffIdParamSchema, "params"), getStaffSummary);
 router.get("/staff/me", staffLogins, validate(myDayQuerySchema, "query"), getMyStaffDay);
 router.post("/staff/me/present", staffLogins, validate(markPresentSchema), markStaffPresent);
 router.post("/staff/me/undo", staffLogins, validate(undoPresentSchema), undoStaffPresent);
@@ -108,6 +124,11 @@ router.post("/leaves/:id/decide", requireSchoolPermission("staffleaves.decide"),
 
 // The school's QR (2026-12-05): the school makes and prints it; a teacher or a staff member scans it with the app, coming and leaving.
 const qrMakers = requireSchoolPermission("attendance.qr");
+// The school's paid leave rule (2026-12-23), and a teacher's or staff member's own session with it.
+const paidLeaveSetters = requireSchoolPermission("attendance.paidLeave");
+router.get("/paid-leave", paidLeaveSetters, getPaidLeaveRule);
+router.put("/paid-leave", paidLeaveSetters, validate(paidLeaveRuleSchema), setPaidLeaveRule);
+router.get("/me/summary", requireRole("teacher", "principal", "accountant", "receptionist", "management", "staff"), getMySummary);
 router.get("/qr", qrMakers, getAttendanceQr);
 router.post("/qr", qrMakers, makeAttendanceQr);
 // How the school's people mark: the "I am present" button or a scan of this QR, and whether they scan on the way out (2026-12-08).

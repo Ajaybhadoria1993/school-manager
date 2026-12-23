@@ -56,6 +56,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "staff.edit", label: "Change a staff member's details and login", for: ["staff"] },
       { key: "staff.status", label: "Make staff inactive or active, and remove those with no login", for: ["staff"] },
       { key: "staff.teaching", label: "Make one of the staff a teacher, or stop them teaching", for: ["staff"] },
+      { key: "staff.settings", label: "Choose the extra fields the school keeps for its staff", for: ["staff"] },
       { key: "logins.reset", label: "Reset a teacher's or staff member's login to a new email", for: ["staff"] },
       { key: "loginactivity.view", label: "See who signed in, and how long they used the software (Login activity)", for: ["staff"] },
     ],
@@ -83,6 +84,8 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "attendance.staff", label: "See the staff's attendance", for: ["staff"] },
       // Attendance > QR code: the school's QR that teachers and staff scan when they come and leave (2026-12-05).
       { key: "attendance.qr", label: "See, print and make the attendance QR code", for: ["staff"] },
+      // Attendance > Paid leave (2026-12-23): the days of leave a year the school pays for its teachers and its staff.
+      { key: "attendance.paidLeave", label: "Set how many days of leave a year are paid for teachers and staff", for: ["staff"] },
     ],
   },
   {
@@ -273,6 +276,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "staff.edit": "staff.view",
   "staff.status": "staff.edit",
   "staff.teaching": "staff.edit",
+  "staff.settings": "staff.view",
   "classes.manage": "classes.view",
   "years.manage": "classes.view",
   "transport.manage": "transport.view",

@@ -78,6 +78,12 @@ export const ApiEndpoints = {
   myClassTeachers: '/classroom/my-class/teachers-attendance',
   myClassRegister: '/classroom/my-class/register',
   studentsDay: '/attendance/students/day',
+  /** A person's attendance for the whole session (2026-12-23). */
+  studentYear: (id: string) => `/attendance/students/${id}/summary`,
+  teacherYear: (id: string) => `/attendance/teachers/${id}/summary`,
+  staffYear: (id: string) => `/attendance/staff/${id}/summary`,
+  /** The signed-in teacher's or staff member's own session, with their paid leave (2026-12-23). */
+  myYear: '/attendance/me/summary',
   students: '/students',
   studentCounts: '/students/capacity',
   inactiveStudents: '/students/inactive',

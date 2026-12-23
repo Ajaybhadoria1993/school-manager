@@ -7,7 +7,7 @@ import { FeeAccount, type IFeeAccount, type IFeePayment, type Person } from "../
 import { FeeCounter } from "../models/FeeCounter";
 import { FeeStructure } from "../models/FeeStructure";
 import type { PaymentInput, RefundInput, SettleInput } from "../schemas/fees.schemas";
-import { allocate, allocateOnce, rupees, settleLines, sumOf, type Allocation } from "./accountCalc";
+import { allocate, allocateOnce, fineName, rupees, settleLines, sumOf, type Allocation } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, newId, storedLine, toDate } from "./accountSync";
 import { figureOf, offerOf, refundedOf, structureOf } from "./accountView";
 import { purseOfAccount, receiptsOf, settleAdvance } from "./advance";
@@ -84,6 +84,31 @@ export interface NewPayment {
   key?: string;
   /** The school said to keep what is over what is owed as advance. */
   advance?: boolean;
+  /** A late fee the cashier adds to one fee (its line id) with this payment. */
+  lateFee?: { lineId: string; amount: number };
+}
+
+/**
+ * The late fee the cashier asked for (2026-12-22, owner): its own fee line "Late fine: <fee>", kept by hand so the school's late-fine rule never
+ * changes or drops it. It sorts right after its fee, so this payment pays the fee and then the fine. More than once on a fee adds up.
+ */
+function addLateFee(held: Held, fee: NonNullable<NewPayment["lateFee"]>, paidOn: string, by: Person) {
+  const on = figureOf(plain(held), held.student).lines.find((l) => l.id === fee.lineId);
+  if (!on) throw problem("lateFee", "Choose the fee the late fee is for");
+  if (on.kind === "fine") throw problem("lateFee", "A late fee cannot be added to a late fee");
+  if (on.due <= 0) throw problem("lateFee", "This fee is paid already, no late fee can be added");
+  if (on.dueDate >= paidOn) throw problem("lateFee", "This fee is not late on that day");
+  if (held.doc.waivedFines.some((w) => w.lineId.toString() === on.id)) throw problem("lateFee", "The late fine of this fee was let go");
+  const fines = held.doc.lines.filter((l) => l.kind === "fine" && l.itemId?.toString() === on.id);
+  if (fines.some((l) => !l.manual)) throw problem("lateFee", "A late fine is already on this fee");
+  const mine = fines[0];
+  if (mine) {
+    mine.amount = sumOf([{ amount: mine.amount }, { amount: fee.amount }]);
+    if (!(mine.addedBy ?? "").split(", ").includes(by.name)) mine.addedBy = [mine.addedBy, by.name].filter(Boolean).join(", ");
+    return;
+  }
+  const dueDate = dayOf(new Date(Date.parse(`${on.dueDate}T00:00:00Z`) + DAY_MS));
+  held.doc.lines.push(storedLine({ id: newId(), kind: "fine", itemId: on.id, name: fineName(on.name), dueDate, amount: fee.amount, optional: false, since: todayInIndia(), manual: true, addedBy: by.name }));
 }
 
 /**
@@ -126,6 +151,7 @@ export class FeePaymentsService {
         if (entered) throw ApiError.conflict(`${input.mode === "dd" ? "Demand draft" : "Cheque"} ${entered.reference} is already entered for this student`, "FEE_CHEQUE_ALREADY_ENTERED");
         // A cheque or a demand draft typed in waits to be cleared: checked now, put on the fees when it is cleared.
         const waits = source === "entry" && CLEARED_LATER.includes(input.mode as PaymentMode);
+        if (input.lateFee) addLateFee(now, input.lateFee, input.paidOn, by);
         const allocations = await allocationsFor(school, now, input);
         receipt ??= await nextNumber(school, now.year);
         now.doc.payments.push({

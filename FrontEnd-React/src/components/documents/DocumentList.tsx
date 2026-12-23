@@ -17,8 +17,8 @@ import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
 /**
- * One person's joining documents (docs/profiles.md), a green tick for each that has come and **Upload** for the others: on **My documents**,
- * and in the window a staff member's row opens, each with its optional back side. `mayChange`: upload; `mayRemove`: delete a file; `mayOpenFiles`:
+ * One person's joining documents (docs/profiles.md), a green tick for each that has come and **Upload** for the others: on **My documents**, each
+ * with its optional back side. `mayChange`: upload; `mayRemove`: delete a file; `mayOpenFiles`:
  * download. A file given is locked (docs/requests.md): changing or removing it takes the school admin, or a request the admin accepted.
  */
 export function DocumentList({ base, personName, mayChange, mayRemove, mayOpenFiles }: { base: DocumentsBase; personName: string; mayChange: boolean; mayRemove: boolean; mayOpenFiles: boolean }) {

@@ -108,6 +108,10 @@ export type FieldNeed =
   | { kind: "optional" };
 
 const COLUMN_RULES: Partial<Record<ExportColumnKey, FormFieldKey>> = {
+  gender: "gender",
+  dateOfBirth: "dateOfBirth",
+  fatherName: "guardianName",
+  fatherMobile: "guardianMobile",
   admissionDate: "admissionDate",
   category: "category",
   bloodGroup: "bloodGroup",
@@ -143,7 +147,7 @@ const COLUMN_RULES: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   transportRoute: "transportRoute",
   transportStop: "transportStop",
 };
-const ALWAYS = new Set<string>(["studentName", "firstName", "lastName", "gender", "dateOfBirth", "className", "sectionName", "fatherName", "fatherMobile"]);
+const ALWAYS = new Set<string>(["studentName", "firstName", "className", "sectionName"]);
 const AUTO = new Set<string>(["admissionNumber", "age"]);
 export const OWN_GROUP = "Your own";
 

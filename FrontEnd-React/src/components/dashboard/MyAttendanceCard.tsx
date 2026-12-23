@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { TeacherDaysDialog, type DaysOf } from "../attendance/TeacherDaysDialog";
+import { PersonAttendanceDialog } from "../attendance/PersonAttendanceDialog";
 
 /**
  * A teacher's own attendance, on their home (2026-11-06), and a staff member's on theirs (`who="staff"`, 2026-11-22). Nobody takes it: they mark
@@ -28,6 +29,8 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
   const day = res.data?.data;
   // The teacher's own month is read only when they ask for it (the card itself is one read).
   const [showMonth, setShowMonth] = useState(false);
+  // The whole session with the paid leave (2026-12-23).
+  const [showSummary, setShowSummary] = useState(false);
 
   if (getApiError(res.error)?.code === "NOT_STAFF_MEMBER") return null;
 
@@ -67,6 +70,9 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
             <Button variant="outline" size="lg" onClick={() => setShowMonth(true)}>
               My days
             </Button>
+            <Button variant="outline" size="lg" onClick={() => setShowSummary(true)}>
+              Session summary
+            </Button>
             {day.undoUntil && (
               <Button variant="outline" size="lg" onClick={() => askUndo(day)}>
                 Marked by mistake?
@@ -83,6 +89,7 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
         </Card>
       )}
       {showMonth && <MyDays who={who} onClose={() => setShowMonth(false)} />}
+      {showSummary && <PersonAttendanceDialog kind="me" onClose={() => setShowSummary(false)} />}
       {modal}
     </section>
     </FeatureGate>

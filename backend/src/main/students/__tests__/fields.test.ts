@@ -265,27 +265,59 @@ describe("the details every school has (they cannot be turned off): the Excel's 
     expect(res.body.data.exportColumns.find((c: { key: string }) => c.key === "dateOfBirth").heading).toBe("Date of Birth");
   });
 
-  it("the address is always needed and the category is always asked: the school cannot change them, and an older setting is read the right way", async () => {
+  it("nothing is fixed any more (2026-12-22): the address, the previous school, the category and the student's basics can be optional or not asked", async () => {
     const s = await school("Sunrise Public School", "classic");
-    for (const key of ["addressLine1", "addressCity", "addressState", "addressPincode", "previousSchoolName"]) {
-      for (const mode of ["optional", "hidden"]) {
+    const keys = ["addressLine1", "addressCity", "addressState", "addressPincode", "previousSchoolName", "category", "lastName", "gender", "dateOfBirth", "guardianName", "guardianMobile"];
+    for (const key of keys) {
+      for (const mode of ["optional", "hidden", "required"]) {
         const res = await put(s.token, "/settings", { fields: { [key]: mode } });
-        expect(details(res), `${key} ${mode}`).toContainEqual({ path: `fields.${key}`, message: "This detail is always needed" });
+        expect(res.status, `${key} ${mode}: ${JSON.stringify(res.body)}`).toBe(200);
+        expect(res.body.data.fields[key]).toBe(mode);
       }
-      // Saying "needed" is no change at all and is fine.
-      expect((await put(s.token, "/settings", { fields: { [key]: "required" } })).status, key).toBe(200);
     }
-    const hidden = await put(s.token, "/settings", { fields: { category: "hidden" } });
-    expect(details(hidden)).toContainEqual({ path: "fields.category", message: "This detail is always asked: choose needed or optional" });
-    expect((await put(s.token, "/settings", { fields: { category: "optional" } })).body.data.fields.category).toBe("optional");
-
-    // A school that saved them the other way (before this rule) is read the right way.
+    // A setting that an older version had to put right is now read as it was saved.
     await StudentSettings.updateOne(
       { tenantId: s.tenantId },
       { $set: { fields: [{ key: "addressCity", mode: "hidden" }, { key: "addressLine1", mode: "optional" }, { key: "category", mode: "hidden" }, { key: "previousSchoolName", mode: "optional" }] } }
     );
     const read = (await get(s.token, "/settings")).body.data.fields;
-    expect(read).toMatchObject({ addressCity: "required", addressLine1: "required", category: "optional", previousSchoolName: "required" });
+    expect(read).toMatchObject({ addressCity: "hidden", addressLine1: "optional", category: "hidden", previousSchoolName: "optional" });
+  });
+
+  it("only the first name and the class are always needed: a school that switches the rest off admits a student with just those, and the page lists what is missing", async () => {
+    const s = await school("Sunrise Public School", "classic");
+    const off: Record<string, string> = {};
+    for (const key of ["addressLine1", "addressCity", "addressState", "addressPincode", "previousSchoolName", "category", "lastName", "gender", "dateOfBirth", "guardianName", "guardianMobile"]) off[key] = "optional";
+    expect((await put(s.token, "/settings", { fields: off })).status).toBe(200);
+    const res = await post(s.token, "", { firstName: "Asha", classId: s.class5 });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.data.guardians).toEqual([]);
+    expect(res.body.data.missing).toEqual(expect.arrayContaining(["Last name", "Gender", "Date of birth", "Parent's name", "Parent's mobile number"]));
+    // The name and the class are still needed.
+    const noName = await post(s.token, "", { classId: s.class5 });
+    expect(noName.status).toBe(400);
+    expect(details(noName)).toContainEqual({ path: "firstName", message: "Enter the first name" });
+    const noClass = await post(s.token, "", { firstName: "Asha" });
+    expect(noClass.status).toBe(400);
+    expect(details(noClass)).toContainEqual({ path: "classId", message: "Choose the class" });
+  });
+
+  it("a school that needs the gender, the birthday, the last name and the parent hears about each, in the form's words", async () => {
+    const s = await school("Sunrise Public School", "classic");
+    const res = await post(s.token, "", { firstName: "Asha", classId: s.class5, address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" }, previousSchool: { name: "Little Flower School" } });
+    expect(res.status).toBe(400);
+    expect(details(res)).toEqual(
+      expect.arrayContaining([
+        { path: "lastName", message: "Enter the last name" },
+        { path: "gender", message: "Choose the gender" },
+        { path: "dateOfBirth", message: "Choose the date of birth" },
+        { path: "guardians.0.name", message: "Add a parent: enter the name" },
+      ])
+    );
+    // A parent with a name but no number: the mobile number is asked when the school needs it.
+    const noMobile = await post(s.token, "", { ...complete(s.class5), guardians: [{ name: "Ravi Verma", relation: "Father", isPrimary: true }] });
+    expect(noMobile.status).toBe(400);
+    expect(details(noMobile)).toContainEqual({ path: "guardians.0.mobile", message: "Enter the mobile number" });
   });
 
   it("the previous school is needed from Class 1 to 12 and optional before it (Nursery, LKG, UKG): the class says which", async () => {

@@ -16,7 +16,8 @@ import {
   useUploadDocumentMutation,
 } from "../../redux/api/profileApi";
 import { useDownloadSheetMutation } from "../../redux/api/studentsApi";
-import type { Teacher } from "../../types";
+import type { StaffMember, Teacher } from "../../types";
+import { DEFAULT_STAFF_RULES, type StaffDetailKey, type StaffFieldRules } from "../../constants/staffFields";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { DOCUMENT_ACCEPT, documentForm, documentTooBig } from "../../utils/documents";
@@ -31,7 +32,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
 /** The details of a teacher's record, and whether each is filled. */
-function detailsOf(t: Teacher) {
+function teacherDetails(t: Teacher) {
   const a = t.address;
   return [
     { label: "Mobile number", done: !!t.mobile },
@@ -46,20 +47,55 @@ function detailsOf(t: Teacher) {
   ];
 }
 
+/** The same for a staff member's record: only what the school asks (Staff > Manage fields). */
+function staffDetails(m: StaffMember, rules: StaffFieldRules) {
+  const a = m.address;
+  const parts = ([["address", a.line1], ["city", a.city], ["state", a.state], ["pincode", a.pincode]] as const).filter(([key]) => rules[key] !== "hidden");
+  const one = (key: StaffDetailKey, label: string, value: unknown) => (rules[key] !== "hidden" ? [{ label, done: !!value }] : []);
+  return [
+    { label: "Mobile number", done: !!m.mobile },
+    ...one("email", "Email", m.email),
+    ...one("gender", "Gender", m.gender),
+    ...one("dateOfBirth", "Date of birth", m.dateOfBirth),
+    ...(parts.length > 0 ? [{ label: "Address", done: parts.every(([, value]) => !!value) }] : []),
+    ...one("employeeCode", "Employee code", m.employeeCode),
+    ...one("designation", "Designation", m.designation),
+    ...one("joiningDate", "Joining date", m.joiningDate),
+  ];
+}
+
+interface CardRights {
+  editHref: string;
+  mayChange: boolean;
+  /** Whoever may only add the person (the reception) gives the papers that have not come; changing or removing one takes `mayChange`. */
+  mayGive?: boolean;
+  mayOpenFiles: boolean;
+  locked: boolean;
+}
+
+export function TeacherProfileCard({ teacher, ...rights }: CardRights & { teacher: Teacher }) {
+  return <PersonProfileCard kind="teacher" id={teacher.id} name={teacher.name} details={teacherDetails(teacher)} {...rights} />;
+}
+
+/** A staff member's: the same card, without a resume. */
+export function StaffProfileCard({ member, rules = DEFAULT_STAFF_RULES, ...rights }: CardRights & { member: StaffMember; rules?: StaffFieldRules }) {
+  return <PersonProfileCard kind="staff" id={member.id} name={member.name} details={staffDetails(member, rules)} {...rights} />;
+}
+
 /**
- * The card at the right of a teacher's page (docs/profiles.md, 2026-12-05), as a student's: how complete the record is, the joining documents
- * with a green tick for those received and **Upload** for the others (none is compulsory), and the details still missing.
- * `mayChange`: upload and remove; `mayOpenFiles`: download (the papers have Aadhaar, PAN and bank numbers); `locked`: a teacher who left,
- * whose buttons stay but are off.
+ * The card at the right of a teacher's or a staff member's page (docs/profiles.md, 2026-12-05), as a student's: how complete the record is,
+ * the joining documents with a green tick for those received and **Upload** for the others (none is compulsory), and the details still missing.
+ * `mayChange`: upload and remove; `mayOpenFiles`: download (the papers have Aadhaar, PAN and bank numbers); `locked`: a person who left,
+ * whose buttons stay but are off. Only a teacher has a resume.
  */
-export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = false, mayOpenFiles, locked }: { teacher: Teacher; editHref: string; mayChange: boolean; /** Whoever may only add a teacher (the reception) gives the papers that have not come; changing or removing one takes `mayChange`. */ mayGive?: boolean; mayOpenFiles: boolean; locked: boolean }) {
-  const { id } = teacher;
+function PersonProfileCard({ kind, id, name, details, editHref, mayChange, mayGive = false, mayOpenFiles, locked }: CardRights & { kind: "teacher" | "staff"; id: string; name: string; details: { label: string; done: boolean }[] }) {
   const { push } = useToast();
-  const base = `/staff/teachers/${id}/documents` as const;
+  const teaches = kind === "teacher";
+  const base = teaches ? (`/staff/teachers/${id}/documents` as const) : (`/staff/members/${id}/documents` as const);
   const res = useGetDocumentsQuery(base);
   // The photo and the resume are the same reads as the rest of the page.
-  const photoRes = useGetPersonPhotoQuery({ kind: "teacher", id });
-  const resumeRes = useGetResumeQuery(id);
+  const photoRes = useGetPersonPhotoQuery({ kind, id });
+  const resumeRes = useGetResumeQuery(id, { skip: !teaches });
   const [upload] = useUploadDocumentMutation();
   const [remove] = useRemoveDocumentMutation();
   const [savePhoto] = useSavePersonPhotoMutation();
@@ -91,9 +127,8 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
 
   const hasPhoto = !!photoRes.data?.data.photo;
   const resume = resumeRes.data?.data.resume ?? null;
-  const details = detailsOf(teacher);
   const documentsDone = documents.filter((d) => d.file).length + (hasPhoto ? 1 : 0) + (resume ? 1 : 0);
-  const documentsAll = documents.length + 2;
+  const documentsAll = documents.length + (teaches ? 2 : 1);
   const detailsDone = details.filter((d) => d.done).length;
   const percent = Math.floor(((documentsDone + detailsDone) * 100) / (documentsAll + details.length));
 
@@ -140,10 +175,11 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
   async function sendPhoto(chosen: File) {
     const small = await shrinkPhoto(chosen);
     if (small.size > MAX_PHOTO_BYTES) return setProblem("The photo is too big. Choose a smaller picture.");
-    await run("photo", () => savePhoto({ kind: "teacher", id, body: photoForm(small, chosen.name) }).unwrap(), "The photo could not be saved. Please try again.");
+    await run("photo", () => savePhoto({ kind, id, body: photoForm(small, chosen.name) }).unwrap(), "The photo could not be saved. Please try again.");
   }
 
   const busy = working !== null || locked;
+  const photoLabel = teaches ? "Teacher photo" : "Photo";
   const resumeTarget = { kind: "person_resume" as const, targetId: resumeRes.data?.data.requestTarget ?? requestTarget ?? "", part: "resume" };
   /** The buttons of a file given: download, upload again (asked first), remove; or Request while it is locked. */
   const fileButtons = (
@@ -151,7 +187,7 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
     side: Side,
     label: string,
     target: { kind: "person_document" | "person_resume"; targetId: string; part: string },
-    url: `/staff/teachers/${string}/resume/file` | `/staff/teachers/${string}/documents/${string}`,
+    url: `/staff/teachers/${string}/resume/file` | `/staff/${"teachers" | "members"}/${string}/documents/${string}`,
     fileName: string,
     accept: string,
     onFile: (file: File) => void
@@ -202,19 +238,21 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
 
       <h3 className="mt-5 border-t border-border pt-4 text-sm font-bold text-foreground">Documents</h3>
       <ul aria-label="Documents" className="divide-y divide-border/70">
-        <Item label="Teacher photo" done={hasPhoto}>
-          {(mayChange || (mayGive && !hasPhoto)) && <Choose feature="photoUpload" label="Teacher photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={busy} onFile={(f) => void sendPhoto(f)} />}
+        <Item label={photoLabel} done={hasPhoto}>
+          {(mayChange || (mayGive && !hasPhoto)) && <Choose feature="photoUpload" label={photoLabel} accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={busy} onFile={(f) => void sendPhoto(f)} />}
         </Item>
+        {teaches && (
         <Item label="Resume" done={!!resume} note={resume ? resume.name : undefined}>
           {resume
             ? fileButtons("resume", "front", "Resume", resumeTarget, `/staff/teachers/${id}/resume/file`, resume.name, RESUME_ACCEPT, (f) => void sendResume(f))
             : (mayChange || mayGive) && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => confirm.ask("Resume", () => void sendResume(f))} />}
         </Item>
+        )}
         {documents.map((d) => (
           <DocumentRows key={d.key} label={d.label} front={d.file} back={d.back ?? null}>
             {(side, file, label) =>
               file
-                ? fileButtons(d.key, side, label, { kind: "person_document", targetId: requestTarget ?? "", part: documentPart(d.key, side) }, `/staff/teachers/${id}/documents/${d.key}`, file.name, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, label, f, side))
+                ? fileButtons(d.key, side, label, { kind: "person_document", targetId: requestTarget ?? "", part: documentPart(d.key, side) }, `${base}/${d.key}`, file.name, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, label, f, side))
                 : (mayChange || mayGive) && <Choose label={label} accept={DOCUMENT_ACCEPT} again={false} busy={working === runKey(d.key, side)} disabled={busy} onFile={(f) => confirm.ask(label, () => void sendDocument(d.key, label, f, side))} />
             }
           </DocumentRows>
@@ -257,7 +295,7 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
             )
           }
         >
-          <p>The file uploaded for {teacher.name} is deleted. It can be uploaded again.</p>
+          <p>The file uploaded for {name} is deleted. It can be uploaded again.</p>
         </AskDialog>
       )}
       {confirm.dialog}

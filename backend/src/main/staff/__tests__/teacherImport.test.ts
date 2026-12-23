@@ -53,7 +53,7 @@ describe("the sample template", () => {
     const titles = (sheet.getRow(2).values as unknown[]).slice(1).map(String);
     expect(titles).toEqual([
       "Name *",
-      "Mobile *",
+      "Mobile",
       "Gender",
       "Date of Birth",
       "Email",
@@ -70,10 +70,10 @@ describe("the sample template", () => {
       "Subjects",
     ]);
     expect(sheet.getCell("A2").note).toBeTruthy();
-    // Only the name and the mobile number are green; the rest is yellow.
+    // Only the name is green; the rest is yellow.
     const fill = (cell: string) => (sheet.getCell(cell).fill as ExcelJS.FillPattern).fgColor?.argb;
-    expect(fill("A2")).toBe(fill("B2"));
-    expect(fill("A2")).not.toBe(fill("C2"));
+    expect(fill("A2")).not.toBe(fill("B2"));
+    expect(fill("B2")).toBe(fill("C2"));
     expect(fill("C2")).toBe(fill("P2"));
     expect(sheet.getCell("C3").dataValidation).toMatchObject({ type: "list", formulae: ['"Male,Female,Other"'] });
     expect(sheet.getCell("O3").dataValidation).toMatchObject({ type: "list", formulae: ['"Full time,Part time,Contract"'] });
@@ -84,7 +84,7 @@ describe("the sample template", () => {
     const subjects = workbook.getWorksheet("Subjects")!;
     expect([subjects.getCell("A2").value, subjects.getCell("A3").value]).toEqual(["Hindi", "Mathematics"]);
     const help = (workbook.getWorksheet("How to fill")!.getColumn(1).values as unknown[]).map(String);
-    expect(help.some((line) => line.includes("Green columns are the only ones every teacher needs: Name, Mobile"))).toBe(true);
+    expect(help.some((line) => line.includes("Green columns are the only ones every teacher needs: Name."))).toBe(true);
     expect(help.some((line) => line.includes("The upload makes no login"))).toBe(true);
     expect(help.some((line) => line.includes("Username and Password"))).toBe(false);
   });
@@ -108,7 +108,7 @@ describe("reading an uploaded file", () => {
     const res = await upload(s.token, "staff.xlsx", Buffer.from(await workbook.xlsx.writeBuffer()));
     expect(res.status).toBe(200);
     expect(res.body.data.headerRow).toBe(2);
-    expect(res.body.data.headers.slice(0, 4)).toEqual(["Name *", "Mobile *", "Gender", "Date of Birth"]);
+    expect(res.body.data.headers.slice(0, 4)).toEqual(["Name *", "Mobile", "Gender", "Date of Birth"]);
     expect(res.body.data.rows).toEqual([
       { row: 3, cells: expect.arrayContaining(["Meena Singh", "9876543210", "Female", "14-05-1988"]) },
       { row: 5, cells: expect.arrayContaining(["Dev Patel", "9876500000"]) },
@@ -184,10 +184,11 @@ describe("bringing the teachers in", () => {
     expect((await signIn("meena.s", "Sch00l@Teach1")).status).toBe(401);
   });
 
-  it("needs the mobile number of every row: it is how a teacher of the file is known again", async () => {
+  it("needs only the name of a row (2026-12-22): a teacher with no mobile number or anything else is made", async () => {
     const s = await createSchool("Sunrise Public School");
     const res = await importRows(s.token, [row(3, { name: "Meena Singh" })]);
-    expect(res.body.data.results[0]).toMatchObject({ ok: false, errors: [{ path: "mobile", message: "Enter the teacher's mobile number" }] });
+    expect(res.body.data.results[0]).toMatchObject({ ok: true, errors: [] });
+    expect(await Teacher.findOne({ tenantId: s.tenantId, nameKey: "meena singh" }).lean()).toMatchObject({ mobile: null, email: null });
   });
 
   it("keeps the details as Add teacher keeps them (tidy name, 10-digit mobile, upper-case code, the day, the address)", async () => {
@@ -238,14 +239,13 @@ describe("bringing the teachers in", () => {
       row(12, { name: "Also Good", mobile: "9876543217" }),
     ]);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ ok: 2, failed: 8 });
+    expect(res.body.data).toMatchObject({ ok: 3, failed: 7 });
     const byRow = new Map<number, { ok: boolean; errors: { path: string; message: string }[] }>(res.body.data.results.map((r: { row: number }) => [r.row, r]));
     const paths = (n: number) => byRow.get(n)!.errors.map((e) => e.path);
     expect(byRow.get(3)!.ok).toBe(true);
     expect(byRow.get(12)!.ok).toBe(true);
     expect(paths(4).sort()).toEqual(["mobile", "name"]);
-    expect(paths(5)).toEqual(["mobile"]);
-    expect(byRow.get(5)!.errors[0].message).toBe("Enter the teacher's mobile number");
+    expect(byRow.get(5)!.ok).toBe(true);
     expect(paths(6)).toEqual(["email"]);
     expect(paths(7)).toEqual(["dateOfBirth"]);
     expect(paths(8)).toEqual(["gender"]);
@@ -253,7 +253,7 @@ describe("bringing the teachers in", () => {
     expect(paths(10)).toEqual(["address.pincode"]);
     expect(paths(11)).toEqual(["experienceYears"]);
     // Nothing of a refused row was made.
-    expect(await Teacher.countDocuments({ tenantId: s.tenantId })).toBe(2);
+    expect(await Teacher.countDocuments({ tenantId: s.tenantId })).toBe(3);
   });
 
   it("does not take a teacher twice: the mobile number, the employee code and the email are another teacher's", async () => {
@@ -302,7 +302,7 @@ describe("bringing the teachers in", () => {
   it("makes no new subject for a row that is refused, and refuses subjects that cannot be one", async () => {
     const s = await createSchool("Sunrise Public School");
     const res = await importRows(s.token, [
-      row(3, { name: "No Mobile" }, { subjectNames: ["Robotics"] }),
+      row(3, { name: "", mobile: "9876543219" }, { subjectNames: ["Robotics"] }),
       row(4, meena, { subjectNames: ["<b>Hack</b>"] }),
       row(5, { ...meena, mobile: "9876543211" }, { subjectNames: Array.from({ length: 31 }, (_, i) => `Subject ${i}`) }),
     ]);

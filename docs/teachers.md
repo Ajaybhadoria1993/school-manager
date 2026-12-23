@@ -82,6 +82,9 @@ teacher, the section above is what holds now.
    teacher of, and the subjects given this year); username; a **Teaching / Left** pill; a pencil (`/teachers/:id/edit`). A click anywhere on a
    row opens the teacher (`/teachers/:id`). Under the table the count, and *Clear filters* when a filter is on. Columns give way as the screen
    narrows (Can teach below 1536px, Contact below 1280px, Classes below 1024px, Login below 768px, Status and the pencil on a phone).
+   **Since 2026-12-22 (owner):** the columns are Teacher, Contact, **Joining date, Date of birth, Qualification** and the pencil; Can teach
+   and Classes & subjects are on the teacher's own page only (the Subject and Class filters stay). The header's **Subjects** button (with
+   `timetable.edit`) opens the school's subjects (`/school/timetable/subjects`).
    The teacher's page and its change form are the same pages as under Manage Teacher, at `/teachers/:id` and `/teachers/:id/edit`, with the
    breadcrumb and links staying under Teacher (`hooks/useTeacherBase.ts`). A teacher leaving stays on Manage Teacher.
 1. **Manage Teacher** in the sidebar (Manage school) lists the teachers: name, code and mobile, what they can teach, what they were given this year, the

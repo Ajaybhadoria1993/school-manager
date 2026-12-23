@@ -91,6 +91,8 @@ export interface StudentGuardian {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
+  /** This child's own name and details differ from the shared parent's (a brother's child on the same number). */
+  own?: boolean;
 }
 
 /** Another child of one of the student's guardians. */
@@ -540,6 +542,8 @@ export interface AddGuardianInput {
 }
 
 export interface UpdateGuardianInput {
+  /** The student whose page is being saved: a change of name or details is then this child's own, not every child's. */
+  studentId?: string;
   name?: string;
   mobile?: string;
   alternateMobile?: string | null;

@@ -50,6 +50,7 @@ import { AddPersonScreen } from '@/features/inquiries/ui/AddPersonScreen';
 import { AdmitStudentScreen } from '@/features/students/admit/ui/AdmitStudentScreen';
 import { FillInScreen } from '@/features/students/fillIn/ui/FillInScreen';
 import { StudentDetailScreen } from '@/features/students/ui/StudentDetailScreen';
+import { AttendanceSummaryScreen } from '@/features/attendance/ui/AttendanceSummaryScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -319,6 +320,13 @@ export function RootNavigator() {
                       name,
                     })
                   }
+                  onAttendance={name =>
+                    navigation.navigate('AttendanceSummary', {
+                      kind: 'student',
+                      id: route.params.id,
+                      name,
+                    })
+                  }
                   onFees={name =>
                     navigation.navigate('StudentFees', {
                       studentId: route.params.id,
@@ -328,6 +336,14 @@ export function RootNavigator() {
                   onFillIn={() =>
                     navigation.navigate('StudentFillIn', { id: route.params.id })
                   }
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="AttendanceSummary">
+              {({ navigation, route }) => (
+                <AttendanceSummaryScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
                 />
               )}
             </Stack.Screen>

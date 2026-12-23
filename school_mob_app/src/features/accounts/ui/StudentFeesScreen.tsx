@@ -127,6 +127,7 @@ function Fees({
               <AppText size={11.5} color={colors.muted}>
                 {dot(
                   fullDay(l.dueDate),
+                  l.addedBy ? `Added by ${l.addedBy}` : null,
                   l.paid > 0 && l.due > 0
                     ? `${rupees(l.paid)} paid of ${rupees(l.net)}`
                     : null,
@@ -190,6 +191,7 @@ export function StudentFeesScreen({
   const [yearId, setYearId] = useState<string | undefined>();
   const [changing, setChanging] = useState(false);
   const [bill, setBill] = useState(false);
+  const [total, setTotal] = useState(false);
   const [asking, setAsking] = useState<AskSpec | null>(null);
   const account = useFeeAccount(studentId, yearId);
   const a = account.data;
@@ -261,9 +263,10 @@ export function StudentFeesScreen({
               icon="rupee"
             />
           ) : null}
-          {collects && (
+          {/* The top Collect fee is gone (2026-12-23, owner): each fee has its own Collect; money in advance stays here. */}
+          {collects && a.totals.due === 0 && (
             <AppButton
-              title={a.totals.due > 0 ? 'Collect fee' : 'Take advance'}
+              title="Take advance"
               icon="rupee"
               onPress={() => collect()}
             />
@@ -278,6 +281,16 @@ export function StudentFeesScreen({
                   onPress={() => setBill(true)}
                 />
               </View>
+              {a.payments.some(p => p.status === 'valid') && (
+                <View style={styles.flex}>
+                  <AppButton
+                    title="Total receipt"
+                    icon="file"
+                    ghost
+                    onPress={() => setTotal(true)}
+                  />
+                </View>
+              )}
               {a.totals.dueNow > 0 && mobile && (
                 <View style={styles.flex}>
                   <FeatureGate features={['whatsapp']}>
@@ -437,6 +450,27 @@ export function StudentFeesScreen({
                   message: `Fee bill of ${a.student.name}, ${
                     a.year.name
                   }: ${rupees(a.totals.dueNow)} to pay now`,
+                }}
+              />
+            </SheetWindow>
+          )}
+          {total && (
+            <SheetWindow
+              title="Total receipt"
+              sub={a.student.name}
+              onClose={() => setTotal(false)}
+            >
+              <PaperButtons
+                paper={{
+                  kind: 'fee-total',
+                  id: studentId,
+                  sub: a.year.id,
+                  mobile,
+                  message: `Total receipt of ${a.student.name}, ${
+                    a.year.name
+                  }: ${rupees(a.totals.paid)} paid, ${rupees(
+                    a.totals.due,
+                  )} to pay`,
                 }}
               />
             </SheetWindow>

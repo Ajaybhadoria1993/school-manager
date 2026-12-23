@@ -4312,6 +4312,11 @@
           "_id": {
             "type": "ObjectId"
           },
+          "addedBy": {
+            "type": "String",
+            "maxlength": 120,
+            "trim": true
+          },
           "amount": {
             "type": "Number",
             "required": true,
@@ -4336,6 +4341,9 @@
               "fine",
               "bus"
             ]
+          },
+          "manual": {
+            "type": "Boolean"
           },
           "name": {
             "type": "String",
@@ -6516,6 +6524,154 @@
         "type": "ObjectId",
         "required": true,
         "ref": "User"
+      }
+    }
+  },
+  {
+    "model": "PaidLeaveRule",
+    "collection": "paidleaverules",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1
+        },
+        "unique": true,
+        "name": "one_paid_leave_rule_per_school",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "extras": {
+        "type": "Array",
+        "fields": {
+          "days": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 100
+          },
+          "personId": {
+            "type": "ObjectId",
+            "required": true
+          },
+          "personType": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "teacher",
+              "staff"
+            ]
+          }
+        }
+      },
+      "halfDayCut": {
+        "type": "Number",
+        "enum": [
+          0,
+          0.5,
+          1
+        ],
+        "default": 0
+      },
+      "halfDayUsesLeave": {
+        "type": "Boolean",
+        "default": false
+      },
+      "roles": {
+        "type": "Array",
+        "fields": {
+          "days": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 100
+          },
+          "perMonth": {
+            "type": "Number",
+            "min": 0,
+            "max": 31,
+            "default": null
+          },
+          "role": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "owner",
+              "chairman",
+              "director",
+              "principal",
+              "vice_principal",
+              "accountant",
+              "receptionist",
+              "management",
+              "coordinator",
+              "clerk",
+              "librarian",
+              "lab_assistant",
+              "counsellor",
+              "nurse",
+              "it_support",
+              "transport",
+              "driver",
+              "security",
+              "peon",
+              "housekeeping",
+              "warden",
+              "other"
+            ]
+          }
+        }
+      },
+      "staffDays": {
+        "type": "Number",
+        "required": true,
+        "min": 0,
+        "max": 100,
+        "default": 0
+      },
+      "staffPerMonth": {
+        "type": "Number",
+        "min": 0,
+        "max": 31,
+        "default": null
+      },
+      "teacherDays": {
+        "type": "Number",
+        "required": true,
+        "min": 0,
+        "max": 100,
+        "default": 0
+      },
+      "teacherPerMonth": {
+        "type": "Number",
+        "min": 0,
+        "max": 31,
+        "default": null
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      },
+      "updatedBy": {
+        "type": "String",
+        "default": ""
       }
     }
   },
@@ -9461,6 +9617,10 @@
         "type": "Date",
         "immutable": true
       },
+      "custom": {
+        "type": "Mixed",
+        "default": "(code)"
+      },
       "dateOfBirth": {
         "type": "Date",
         "default": null
@@ -9599,6 +9759,126 @@
         "type": "Date"
       },
       "userId": {
+        "type": "ObjectId",
+        "ref": "User",
+        "default": null
+      }
+    }
+  },
+  {
+    "model": "StaffSettings",
+    "collection": "staffsettings",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1
+        },
+        "unique": true,
+        "name": "one_staff_settings_per_school",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "customFields": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "key": {
+            "type": "String",
+            "required": true,
+            "match": "/^c_[a-z0-9]{4,16}$/"
+          },
+          "label": {
+            "type": "String",
+            "required": true,
+            "maxlength": 40,
+            "trim": true
+          },
+          "mode": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "required",
+              "optional",
+              "hidden"
+            ]
+          },
+          "options": {
+            "type": "Array",
+            "default": [],
+            "items": {
+              "type": "String",
+              "maxlength": 40,
+              "trim": true
+            }
+          },
+          "type": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "yesNo",
+              "choice"
+            ]
+          }
+        }
+      },
+      "fields": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "key": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "mobile",
+              "gender",
+              "dateOfBirth",
+              "email",
+              "address",
+              "city",
+              "state",
+              "pincode",
+              "designation",
+              "employeeCode",
+              "joiningDate"
+            ]
+          },
+          "mode": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "required",
+              "optional",
+              "hidden"
+            ]
+          }
+        }
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      },
+      "updatedBy": {
         "type": "ObjectId",
         "ref": "User",
         "default": null
@@ -9881,6 +10161,18 @@
         "type": "Array",
         "default": [],
         "fields": {
+          "alternateMobile": {
+            "type": "String",
+            "match": "/^[6-9]\\d{9}$/",
+            "default": null
+          },
+          "email": {
+            "type": "String",
+            "maxlength": 254,
+            "trim": true,
+            "lowercase": true,
+            "default": null
+          },
           "guardianId": {
             "type": "ObjectId",
             "required": true,
@@ -9890,6 +10182,18 @@
             "type": "Boolean",
             "required": true,
             "default": false
+          },
+          "name": {
+            "type": "String",
+            "maxlength": 80,
+            "trim": true,
+            "default": null
+          },
+          "occupation": {
+            "type": "String",
+            "maxlength": 60,
+            "trim": true,
+            "default": null
           },
           "relation": {
             "type": "String",
@@ -10662,10 +10966,15 @@
             "type": "String",
             "required": true,
             "enum": [
+              "lastName",
+              "gender",
+              "dateOfBirth",
               "admissionDate",
               "category",
               "bloodGroup",
               "house",
+              "guardianName",
+              "guardianMobile",
               "secondParent",
               "guardianOccupation",
               "addressLine1",
@@ -11932,6 +12241,8 @@
             "type": "String",
             "required": true,
             "enum": [
+              "mobile",
+              "gender",
               "dateOfBirth",
               "email",
               "address",

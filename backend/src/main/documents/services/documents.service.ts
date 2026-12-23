@@ -228,7 +228,7 @@ export class DocumentsService {
           address: joined([a?.line1, a?.line2, a?.city, a?.state, a?.pincode]) || null,
           photo: photos.get(s._id.toString()) ?? null,
         },
-        guardian: g && link ? { name: g.name, relation: link.relation, mobile: g.mobile } : null,
+        guardian: g && link ? { name: link.name || g.name, relation: link.relation, mobile: g.mobile } : null,
       };
     });
   }
@@ -403,8 +403,8 @@ export class DocumentsService {
           sectionCount: place?.sectionCount ?? 0,
           dateOfBirth: s.dateOfBirth ? dayOf(s.dateOfBirth) : null,
           gender: s.gender,
-          fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
-          motherName: mother ? (guardianName.get(mother.guardianId.toString()) ?? null) : null,
+          fatherName: father ? (father.name || guardianName.get(father.guardianId.toString()) || null) : null,
+          motherName: mother ? (mother.name || guardianName.get(mother.guardianId.toString()) || null) : null,
           photo: photos.get(sid) ?? null,
         },
         subjects: rows,
@@ -474,7 +474,7 @@ export class DocumentsService {
           classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           dateOfBirth: s.dateOfBirth ? dayOf(s.dateOfBirth) : null,
           gender: s.gender,
-          fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
+          fatherName: father ? (father.name || guardianName.get(father.guardianId.toString()) || null) : null,
           photo: photos.get(s._id.toString()) ?? null,
         },
         papers: papers

@@ -27,7 +27,7 @@ import {
   MAX_TEACHER_SUBJECTS,
   MIN_TEACHER_AGE,
   MOBILE_MESSAGE,
-  TEACHER_FIELD_NAMES,
+  TEACHER_FIELD_NAMES, STAFF_DETAIL_KEYS, STAFF_FIELD_NAMES, type StaffFieldRules,
   TEACHER_GENDERS,
 } from "../constants";
 
@@ -167,9 +167,6 @@ export const fields = {
 
 // ---- The login ------------------------------------------------------------------------------------------------------------------------
 
-export const NEEDS_MOBILE_MESSAGE = "Enter the teacher's mobile number";
-/** Adding a staff member needs a mobile number (2026-12-06, the owner). */
-export const NEEDS_STAFF_MOBILE_MESSAGE = "Enter the mobile number";
 /** Said under the email box when the login is ticked and the email is empty (Add teacher, Add staff, Give login access). */
 export const NEEDS_EMAIL_MESSAGE = "Enter the email: the login invitation is sent to it";
 
@@ -345,7 +342,7 @@ export const updateTeacherSettingsSchema = z
           else if (headings.has(heading.toLowerCase())) say([i, "heading"], "Two columns cannot have the same heading");
           headings.add(heading.toLowerCase());
         });
-        if (LOCKED_TEACHER_COLUMNS.some((k) => !keys.has(k))) say([], `${LOCKED_TEACHER_HEADINGS} are in every export`);
+        if (LOCKED_TEACHER_COLUMNS.some((k) => !keys.has(k))) say([], `${LOCKED_TEACHER_HEADINGS} ${LOCKED_TEACHER_COLUMNS.length > 1 ? "are" : "is"} in every export`);
       })
       .transform((columns) => columns.map((c) => ({ key: c.key as string, heading: (c.heading as string).trim().replace(/\s+/g, " ") })))
       .nullable()
@@ -402,11 +399,11 @@ export const createStaffMemberSchema = z
     alsoTeacher: z.boolean().optional(),
     subjectIds: fields.subjectIds.optional(),
     access,
+    custom: fields.custom.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["roleOther"], message: ROLE_OTHER_MESSAGE });
     needsLoginForSides(value, ctx);
-    if (!value.mobile) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mobile"], message: NEEDS_STAFF_MOBILE_MESSAGE });
     if (value.giveLogin && !value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
   });
 export type CreateStaffMemberInput = z.infer<typeof createStaffMemberSchema>;
@@ -432,10 +429,33 @@ export const updateStaffMemberSchema = z
     subjectIds: fields.subjectIds,
     isActive: z.boolean(),
     access,
+    custom: fields.custom,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change" });
 export type UpdateStaffMemberInput = z.infer<typeof updateStaffMemberSchema>;
+
+/**
+ * `PUT /staff/members/settings`: `fields` (a usual detail and needed / optional / not asked; the details not sent stay as they are) and
+ * `customFields` (the school's own fields, the whole list as it should be: a field left out is deleted).
+ */
+export const updateStaffSettingsSchema = z
+  .object({
+    fields: z
+      .record(z.string(), z.unknown(), { invalid_type_error: "Choose the details" })
+      .superRefine((fields, ctx) => {
+        for (const [key, mode] of Object.entries(fields)) {
+          const say = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message });
+          if (!STAFF_DETAIL_KEYS.includes(key)) say("This detail cannot be changed");
+          else if (!(FIELD_MODES as readonly unknown[]).includes(mode)) say("Choose needed, optional or not asked");
+        }
+      })
+      .transform((fields) => fields as Partial<StaffFieldRules>)
+      .optional(),
+    customFields: customFieldListSchema(new Map(STAFF_FIELD_NAMES.map((n) => [n.toLowerCase(), n] as [string, string])), (listed) => `There is already a field called ${listed}`).optional(),
+  })
+  .refine((value) => value.fields !== undefined || value.customFields !== undefined, { message: "Nothing to change" });
+export type UpdateStaffSettingsInput = z.infer<typeof updateStaffSettingsSchema>;
 
 export const listStaffMembersQuerySchema = z.object({
   status: z.enum(["active", "invited", "inactive", "all"]).default("all"),

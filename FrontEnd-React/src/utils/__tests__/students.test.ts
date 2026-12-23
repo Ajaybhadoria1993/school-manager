@@ -365,3 +365,31 @@ describe("the roll number (2026-12-17)", () => {
     expect(check({ ...saved, bloodGroup: "B+" }, saved).rollNumber).toBeUndefined();
   });
 });
+
+describe("only the first name and the class are always needed (2026-12-22, owner)", () => {
+  const OPTIONAL = Object.fromEntries(Object.keys(DEFAULT_FIELD_RULES).map((key) => [key, "optional"])) as typeof DEFAULT_FIELD_RULES;
+  const only = () => ({ ...emptyStudentForm(OPTIONAL), firstName: "Asha", classId: "c5" });
+  const options = { classHasSections: false, admissionDateRequired: false, rules: OPTIONAL };
+
+  it("a school that leaves the rest optional admits a student with just those: no error, no parent sent", () => {
+    expect(checkStudentForm(only(), options)).toEqual({});
+    const sent = toAdmission(only(), { allowOverCapacity: false, confirmNotDuplicate: false });
+    expect(sent.guardians).toEqual([]);
+    expect(sent.dateOfBirth).toBeFalsy();
+    expect(sent.gender).toBeFalsy();
+  });
+
+  it("a school that needs them hears about each, in the server's words", () => {
+    const errors = checkStudentForm(only(), { ...options, rules: { ...OPTIONAL, lastName: "required", gender: "required", dateOfBirth: "required", guardianName: "required", guardianMobile: "required" } });
+    expect(errors).toMatchObject({ lastName: "Enter the last name", gender: "Choose the gender", dateOfBirth: "Choose the date of birth", "guardians.0.name": expect.any(String), "guardians.0.mobile": "Enter the mobile number" });
+  });
+
+  it("a parent whose number is typed needs a name, and is the primary one when the empty first place is dropped", () => {
+    const base = only();
+    const typed = { ...base, guardians: [base.guardians[0], { ...emptyGuardian(false, "Mother"), mobile: "9876543210" }] };
+    expect(checkStudentForm(typed, options)["guardians.1.name"]).toBeTruthy();
+    const named = { ...typed, guardians: [typed.guardians[0], { ...typed.guardians[1], name: "Sita Verma" }] };
+    expect(checkStudentForm(named, options)).toEqual({});
+    expect(toAdmission(named, { allowOverCapacity: false, confirmNotDuplicate: false }).guardians).toMatchObject([{ name: "Sita Verma", isPrimary: true, relation: "Mother" }]);
+  });
+});

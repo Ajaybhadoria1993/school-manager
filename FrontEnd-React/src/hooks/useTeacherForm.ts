@@ -9,7 +9,7 @@ export const teacherFieldId = (key: TeacherFormKey) => `teacher-${key}`;
  * wrong (`reveal`), never while they are still typing the first time. What the server refused is shown under its box until that box is
  * typed in again. Nothing is sent from here.
  */
-export function useTeacherForm(initial: TeacherFormValues, options: { login: boolean; requireGender?: boolean; rules?: TeacherFieldRules }) {
+export function useTeacherForm(initial: TeacherFormValues, options: { login: boolean; rules?: TeacherFieldRules }) {
   const rules = options.rules ?? DEFAULT_TEACHER_RULES;
   const [values, setValues] = useState<TeacherFormValues>(initial);
   const [revealed, setRevealed] = useState<ReadonlySet<TeacherFormKey>>(new Set());

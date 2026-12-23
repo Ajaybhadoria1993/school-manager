@@ -2,7 +2,7 @@ import { AtSign, BriefcaseBusiness, Loader2, Phone, Star, Trash2, UserRoundCheck
 import { PARENT_RELATIONS, RELATIONS } from "../../../constants/students";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { cn } from "../../../utils/helpers";
-import { answeredElsewhere, childrenOf, formatMobile, keepsDetails, numberTaken, placeLabel, takenRelations } from "../../../utils/students";
+import { answeredElsewhere, childrenOf, formatMobile, keepsDetails, numberTaken, ownDetails, placeLabel, takenRelations } from "../../../utils/students";
 import { isIndianMobile } from "../../../utils/validators";
 import type { Relation } from "../../../types";
 import { ChipPicker } from "../../ui/ChipPicker";
@@ -18,9 +18,10 @@ import { FamilyRelationSelect } from "../FamilyRelationSelect";
 /**
  * One parent or guardian: Full name, Relation, Mobile number, Another number, Occupation, Email, all there from the start. On the
  * admission form, when 10 valid digits are typed in the mobile box the school's guardians are searched once (POST
- * /students/guardians/lookup). A parent the school already has is shown with their children in place of the boxes ("use as is" keeps
- * their details exactly as saved, "update" fills the boxes with them so they can be changed; a number changed again gives back what
- * was typed). On a student's page the boxes change the guardian's own details (for each of their children).
+ * /students/guardians/lookup). A parent the school already has is shown with their children in place of the boxes. A relative's
+ * child gets the boxes filled with the parent's saved details: the number is shared, but this child keeps its own father or mother
+ * (what differs is saved for this child only). A parent with no child yet is "used as is" or "updated". A number changed again gives
+ * back what was typed. On a student's page the boxes change this child's own details when the parent has other children.
  */
 export function GuardianFields({
   form,
@@ -38,12 +39,14 @@ export function GuardianFields({
   const state = form.lookups[g.key];
   const complete = isIndianMobile(g.mobile);
   // A parent the school has, kept as they are, needs no boxes (but the relation to this child).
-  const keeps = keepsDetails(g);
+  const keeps = keepsDetails(form.values.guardians, index);
+  // A relative's child: the boxes hold the shared parent, to be changed for this child alone.
+  const own = ownDetails(form.values.guardians, index);
   // A parent with a child here: this child must be a relative of that child, or the number is not taken.
   const asksSibling = mode === "admit" && !!g.match?.children.length && !answeredElsewhere(form.values.guardians, index);
   const question = g.match ? `Is this child related to ${childrenOf(g.match)}?` : "";
   const asked = !g.match && complete && g.lookedUp === g.mobile && state !== "checking";
-  const title = g.match ? g.match.name : g.name.trim() || (g.relation ? `${g.relation}` : `Guardian ${index + 1}`);
+  const title = g.match && !own ? g.match.name : g.name.trim() || (g.relation ? `${g.relation}` : `Guardian ${index + 1}`);
 
   return (
     <div
@@ -81,7 +84,7 @@ export function GuardianFields({
 
       <div className={cn("mt-4", FORM_GRID)}>
         {!keeps && (
-          <Field id={fieldId(at("name"))} label="Full name" error={form.errorOf(at("name"))}>
+          <Field id={fieldId(at("name"))} label="Full name" optional={mode === "admit" && mayLeave(form.rules, "guardianName")} error={form.errorOf(at("name"))}>
             <Input {...form.bind(at("name"))} maxLength={80} autoComplete="off" placeholder="For example Ravi Verma" />
           </Field>
         )}
@@ -116,7 +119,7 @@ export function GuardianFields({
         <Field
           id={fieldId(at("mobile"))}
           label="Mobile number"
-          optional={!g.isPrimary}
+          optional={mode === "admit" ? !(g.isPrimary && !mayLeave(form.rules, "guardianMobile")) : !g.isPrimary}
           error={asksSibling && g.sibling === false ? numberTaken(g.match!) : form.errorOf(at("mobile"))}
           hint={g.isPrimary ? "You can sign in to the parent app with this number." : undefined}
         >
@@ -217,7 +220,7 @@ export function GuardianFields({
               )}
             </div>
           )}
-          {(!asksSibling || g.sibling) && (
+          {!own && !asksSibling && (
             <div className="mt-3">
               <ChipPicker
                 label={`What to do with ${g.match.name}`}
@@ -231,7 +234,7 @@ export function GuardianFields({
               <p className="mt-1.5 text-xs text-foreground-muted">
                 {keeps
                   ? "This child is linked to the same parent; their saved details are not changed."
-                  : "The boxes above hold their saved details: a change is saved for this parent, for every one of their children."}
+                  : "The boxes above hold their saved details: a change is saved for this parent."}
               </p>
             </div>
           )}

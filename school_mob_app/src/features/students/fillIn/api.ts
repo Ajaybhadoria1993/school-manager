@@ -17,7 +17,8 @@ export const fillInApi = {
       await authedApi.patch(`/students/${studentId}/enrolment`, { rollNumber: sent.roll });
     }
     for (const g of sent.guardians) {
-      await authedApi.patch(`/students/guardians/${g.id}`, g.body);
+      // With this student, so a parent who has other children keeps this child's own details apart.
+      await authedApi.patch(`/students/guardians/${g.id}`, { ...g.body, studentId });
     }
     if (sent.add) {
       await authedApi.post(`/students/${studentId}/guardians`, familyRelation ? { ...sent.add, familyRelation } : sent.add);

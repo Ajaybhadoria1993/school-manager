@@ -51,6 +51,7 @@ function openPage(extra: Record<string, Handler> = {}) {
     [
       { path: "/staff/:id/edit", element: <StaffEditPage /> },
       { path: "/staff", element: <p>All staff</p> },
+      { path: "/staff/:id", element: <p>One staff member</p> },
     ],
     { initialEntries: ["/staff/asha/edit"] }
   );
@@ -83,7 +84,7 @@ describe("Change staff > School bus", () => {
     expect(screen.queryByRole("button", { name: /Boarding stop/ })).not.toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Stops on this route" })).getAllByRole("listitem").map((s) => s.textContent)).toEqual(["1Arera Colony", "2Shahpura"]);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(sent(calls, "PUT", "/staff/members/asha/bus")[0].body).toEqual({ routeId: "r1" });
     expect(sent(calls, "PATCH", "/staff/members/asha")).toHaveLength(0);
   });
@@ -94,7 +95,7 @@ describe("Change staff > School bus", () => {
     expect(await screen.findByRole("list", { name: "Stops on this route" })).toBeInTheDocument();
     await user.click(toggle);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("All staff");
+    await screen.findByText("One staff member");
     expect(sent(calls, "PUT", "/staff/members/asha/bus")[0].body).toEqual({ routeId: null });
   });
 

@@ -5,15 +5,14 @@ import { asks, classesNote, customFieldIsFor, customForClass, effectiveRules, ma
 const school = (over: Partial<FieldRules>): FieldRules => ({ ...DEFAULT_FIELD_RULES, ...over });
 
 describe("what a school needs of ONE admission (its rules with the details every school has put right)", () => {
-  it("the address is always needed, whatever an older setting says", () => {
+  it("the address is the school's to decide (2026-12-22): optional or not asked is kept, for every class", () => {
     const rules = effectiveRules(school({ addressLine1: "optional", addressCity: "hidden", addressState: "optional", addressPincode: "hidden" }), "Class 5");
-    expect([rules.addressLine1, rules.addressCity, rules.addressState, rules.addressPincode]).toEqual(["required", "required", "required", "required"]);
-    // ...and so for a child of Nursery, and before a class is chosen.
-    for (const className of ["Nursery", undefined, null]) expect(effectiveRules(school({ addressLine1: "optional" }), className).addressLine1).toBe("required");
+    expect([rules.addressLine1, rules.addressCity, rules.addressState, rules.addressPincode]).toEqual(["optional", "hidden", "optional", "hidden"]);
+    for (const className of ["Nursery", undefined, null]) expect(effectiveRules(school({ addressLine1: "optional" }), className).addressLine1).toBe("optional");
   });
 
-  it("the category is always asked: made needed or optional, never not asked", () => {
-    expect(effectiveRules(school({ category: "hidden" }), "Class 5").category).toBe("optional");
+  it("the category can be needed, optional or not asked", () => {
+    expect(effectiveRules(school({ category: "hidden" }), "Class 5").category).toBe("hidden");
     expect(effectiveRules(school({ category: "required" }), "Class 5").category).toBe("required");
     expect(effectiveRules(school({ category: "optional" }), "Class 5").category).toBe("optional");
   });

@@ -91,11 +91,10 @@ afterEach(async () => {
 });
 
 describe('the rules', () => {
-  it('needs the name, the role, a 10-digit mobile, and the email while login access is on', () => {
+  it('needs the name, the role, and the email while login access is on; a mobile is optional but must be right', () => {
     expect(check(emptyStaff())).toEqual({
       name: 'Enter the name',
       role: 'Choose the role',
-      mobile: 'Enter the mobile number',
       email: 'Enter the email: it is their login',
     });
     const v = { ...emptyStaff(), name: 'Ram', role: 'peon', mobile: '12345', giveLogin: false };
@@ -111,9 +110,9 @@ describe('the rules', () => {
 describe('the screen', () => {
   it('keeps only 10 digits in the mobile box', async () => {
     await open();
-    expect(box('Mobile number *').props.maxLength).toBe(10);
-    await typeIn('Mobile number *', '+91 98765');
-    expect(box('Mobile number *').props.value).toBe('9198765');
+    expect(box('Mobile number').props.maxLength).toBe(10);
+    await typeIn('Mobile number', '+91 98765');
+    expect(box('Mobile number').props.value).toBe('9198765');
   });
 
   it('refuses an empty form without a request', async () => {
@@ -126,7 +125,7 @@ describe('the screen', () => {
   it('adds one person, then the next one at once', async () => {
     await open();
     await typeIn('Name *', 'Ram Lal');
-    await typeIn('Mobile number *', '9876543210');
+    await typeIn('Mobile number', '9876543210');
     await toggle('Give login access', false);
     await pick('Role *', 'Peon / attendant');
     await press('Add staff');
@@ -138,7 +137,7 @@ describe('the screen', () => {
     await press('Add another staff member');
     expect(box('Name *').props.value).toBe('');
     await typeIn('Name *', 'Sita Devi');
-    await typeIn('Mobile number *', '9876500000');
+    await typeIn('Mobile number', '9876500000');
     await typeIn('Email *', 'sita@school.test');
     await pick('Role *', 'Lab technician');
     await press('Add staff');
@@ -151,7 +150,7 @@ describe('the screen', () => {
 describe('the people who run the school (2026-12-14)', () => {
   const fill = async () => {
     await typeIn('Name *', 'Priya Nair');
-    await typeIn('Mobile number *', '9876543210');
+    await typeIn('Mobile number', '9876543210');
     await toggle('Give login access', false);
     await pick('Role *', 'Principal');
   };
@@ -188,7 +187,7 @@ describe('the Subscription tick (2026-12-14)', () => {
   it('is off to begin with, and goes with the access when turned on', async () => {
     await open();
     await typeIn('Name *', 'Priya Nair');
-    await typeIn('Mobile number *', '9876543210');
+    await typeIn('Mobile number', '9876543210');
     await toggle('Give login access', false);
     await pick('Role *', 'Principal');
     await toggle(LABEL, true);
@@ -233,7 +232,7 @@ describe('a post above the main admin (2026-12-20)', () => {
   };
   const fill = async (role = 'Director') => {
     await typeIn('Name *', 'Amit Shah');
-    await typeIn('Mobile number *', '9876543210');
+    await typeIn('Mobile number', '9876543210');
     await toggle('Give login access', false);
     await pick('Role *', role);
     await press('Add staff');
@@ -269,5 +268,40 @@ describe('a post above the main admin (2026-12-20)', () => {
     await settle();
     expect(posted).toHaveLength(2);
     expect(posted[1]).toEqual({ role: 'Director', reason: 'I am a director too' });
+  });
+});
+
+describe('the school\'s own fields for its staff (Staff > Manage fields)', () => {
+  const PAN = { key: 'c_pan00001', label: 'PAN number', type: 'text' as const, options: [], mode: 'required' as const };
+  const SETTINGS = { fields: { gender: 'hidden' as const, pincode: 'hidden' as const, dateOfBirth: 'required' as const }, customFields: [PAN] };
+  const withSettings = () => {
+    const usual = authedApi.defaults.adapter as (c: unknown) => Promise<unknown>;
+    authedApi.defaults.adapter = async config =>
+      String(config.url) === '/staff/members/settings'
+        ? { status: 200, statusText: '', headers: {}, config, data: { success: true, data: SETTINGS } }
+        : (usual(config) as never);
+  };
+
+  it('needs what is mandatory, and sends the school\'s own answers', () => {
+    const v = { ...emptyStaff(), name: 'Ram', role: 'peon', mobile: '9876543210', giveLogin: false };
+    expect(check(v, SETTINGS)).toEqual({ dateOfBirth: 'Enter the date of birth', 'custom.c_pan00001': 'Enter the PAN number' });
+    const filled = { ...v, dateOfBirth: '1990-04-01', own: { c_pan00001: ' ABCDE1234F ' } };
+    expect(check(filled, SETTINGS)).toEqual({});
+    expect(toInput(filled, [], null, SETTINGS)).toMatchObject({ custom: { c_pan00001: 'ABCDE1234F' } });
+  });
+
+  it('the screen leaves out what is not asked and asks the school\'s own', async () => {
+    withSettings();
+    await open();
+    expect(words()).not.toContain('Gender');
+    expect(words()).not.toContain('PIN code');
+    await typeIn('Name *', 'Ram Lal');
+    await typeIn('Mobile number', '9876543210');
+    await toggle('Give login access', false);
+    await pick('Role *', 'Peon / attendant');
+    await press('Add staff');
+    expect(words()).toContain('Enter the PAN number');
+    expect(posted).toHaveLength(0);
+    await typeIn('PAN number *', 'ABCDE1234F');
   });
 });

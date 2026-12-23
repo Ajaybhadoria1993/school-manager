@@ -50,7 +50,8 @@ export async function planRelations(school: Types.ObjectId, students: Person[], 
       if (there.length === 0 || answer?.seen) continue;
       const names = there.map((o) => `${fullName(o)} (${relationBetween(student, o)})`);
       const link = [...student.guardians].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)).find((g) => there.some((o) => o.guardians.some((x) => x.guardianId.equals(g.guardianId))));
-      const parent = (link && (await Guardian.findOne({ tenantId: school, _id: link.guardianId }).select("name").lean())?.name) ?? "Their parent";
+      // This child's own father or mother, when it keeps one apart from the number's parent.
+      const parent = (link && (link.name || (await Guardian.findOne({ tenantId: school, _id: link.guardianId }).select("name").lean())?.name)) || "Their parent";
       needs.push({ path: id, message: `${parent}'s number is also on ${names.join(", ")}`, studentId: id, name: fullName(student), parent, others: names, known: true });
       continue;
     }
@@ -71,7 +72,7 @@ export async function planRelations(school: Types.ObjectId, students: Person[], 
     const mobile = answer?.mobile;
     if (!mobile) {
       const names = others.map(fullName);
-      const parent = links.map((l) => parentOf(l.guardianId)?.name).find(Boolean) ?? "Their parent";
+      const parent = links.map((l) => l.name || parentOf(l.guardianId)?.name).find(Boolean) ?? "Their parent";
       const message = `${parent}'s number is also on ${names.join(", ")}. If ${fullName(student)} is not related, enter another number for the parent login`;
       needs.push({ path: id, message, studentId: id, name: fullName(student), parent, others: names });
       continue;
@@ -88,7 +89,15 @@ export async function planRelations(school: Types.ObjectId, students: Person[], 
       const parent = parentOf(link.guardianId);
       if (!parent) return;
       writes.push(async () => {
-        const made = await Guardian.create({ tenantId: school, name: parent.name, mobile: i === 0 ? mobile : null, email: parent.email, occupation: parent.occupation });
+        // The new record holds what this child had as its own (a name kept apart), else the shared parent's.
+        const made = await Guardian.create({
+          tenantId: school,
+          name: link.name || parent.name,
+          mobile: i === 0 ? mobile : null,
+          alternateMobile: link.alternateMobile ?? parent.alternateMobile ?? null,
+          email: link.email ?? parent.email,
+          occupation: link.occupation ?? parent.occupation,
+        });
         await Student.updateOne({ _id: student._id, tenantId: school, "guardians.guardianId": link.guardianId }, { $set: { "guardians.$.guardianId": made._id } });
       });
     });

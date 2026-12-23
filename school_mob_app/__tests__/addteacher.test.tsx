@@ -98,8 +98,9 @@ describe('the rules', () => {
     expect(nationalNumber('09876500001')).toBe('9876500001');
     const wrong = check(emptyTeacher(), settings);
     expect(wrong.name).toBe("Enter the teacher's name");
-    expect(wrong.gender).toBe('Choose the gender');
-    expect(wrong.mobile).toBe('Enter a 10-digit mobile number starting with 6, 7, 8 or 9');
+    expect(wrong.gender).toBeUndefined();
+    expect(wrong.mobile).toBeUndefined();
+    expect(check({ ...emptyTeacher(), mobile: '123' }, settings).mobile).toBe('Enter a 10-digit mobile number starting with 6, 7, 8 or 9');
     expect(wrong.email).toBe('Enter the email: the login invitation is sent to it');
     expect(wrong.designation).toBe('Enter the designation');
     expect(wrong.qualification).toBeUndefined();
@@ -115,8 +116,8 @@ describe('AddTeacherScreen', () => {
   it('goes through the three steps and adds the teacher with a login invitation', async () => {
     await open();
     await typeIn('Name *', 'Meena Singh');
-    await pick('Gender *', 'Female');
-    await typeIn('Mobile number *', '9876500001');
+    await pick('Gender', 'Female');
+    await typeIn('Mobile number', '9876500001');
     await typeIn('Email', 'meena@school.test');
     await press('Next');
     await typeIn('Designation *', 'PGT');
@@ -135,15 +136,15 @@ describe('AddTeacherScreen', () => {
     await open();
     await press('Next');
     expect(words()).toContain("Enter the teacher's name");
-    expect(words()).toContain('Choose the gender');
+    expect(words()).not.toContain('Choose the gender');
     expect(posted).toEqual([]);
   });
 
   it('shows the server’s refusal under its box and opens that step', async () => {
     await open();
     await typeIn('Name *', 'Meena Singh');
-    await pick('Gender *', 'Female');
-    await typeIn('Mobile number *', '9876500001');
+    await pick('Gender', 'Female');
+    await typeIn('Mobile number', '9876500001');
     await typeIn('Email', 'meena@school.test');
     await press('Next');
     await typeIn('Designation *', 'PGT');

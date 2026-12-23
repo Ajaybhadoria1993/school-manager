@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { FilePen, BookOpen, Briefcase, KeyRound, ListPlus, LogOut, Pencil, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
+import { CalendarCheck, FilePen, BookOpen, Briefcase, KeyRound, ListPlus, LogOut, Pencil, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { useMedium } from "../../hooks/useMedium";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -15,6 +15,7 @@ import type { Teacher } from "../../types";
 import { Block, None, Row } from "../../components/teachers/DetailBlocks";
 import { BringBackTeacherModal } from "../../components/teachers/BringBackTeacherModal";
 import { LeaveTeacherModal } from "../../components/teachers/LeaveTeacherModal";
+import { PersonAttendanceDialog } from "../../components/attendance/PersonAttendanceDialog";
 import { TeacherClassesBlock } from "../../components/teachers/TeacherClassesBlock";
 import { TeacherWeekPanel } from "../../components/teachers/TeacherWeekPanel";
 import { useCan } from "../../hooks/useCan";
@@ -23,7 +24,7 @@ import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
-import { TeacherProfileCard } from "../../components/teachers/TeacherProfileCard";
+import { TeacherProfileCard } from "../../components/people/PersonProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -75,7 +76,7 @@ export default function TeacherDetailPage() {
   // The school's own fields the school asks (Teacher > Fields): a card of their answers.
   const own = askedFields(useGetTeacherSettingsQuery().data?.data.customFields);
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "back" | null>(null);
+  const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "back" | "attendance" | null>(null);
   const t = res.data?.data;
   const crumbs = [{ label, to: base }];
   const askedTab = params.get("tab");
@@ -132,6 +133,12 @@ export default function TeacherDetailPage() {
         crumbs={crumbs}
         actions={
           <>
+            {can("attendance.teachers") && (
+              <Button variant="outline" onClick={() => setDialog("attendance")}>
+                <CalendarCheck className="size-4" aria-hidden />
+                Attendance
+              </Button>
+            )}
             {t.isActive ? (
               <>
                 {!readOnly && mayChange && (
@@ -276,6 +283,7 @@ export default function TeacherDetailPage() {
       )}
       </TabPanel>
 
+      {dialog === "attendance" && <PersonAttendanceDialog kind="teacher" id={t.id} onClose={() => setDialog(null)} />}
       {dialog === "login" && (
         <GiveLoginDialog
           name={t.name}

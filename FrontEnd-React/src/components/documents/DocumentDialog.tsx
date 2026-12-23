@@ -39,6 +39,7 @@ export function DocumentDialog({
       icon={FileText}
       size={compact ? "lg" : "cover"}
       wide={compact}
+      inlineHeader={compact}
       onClose={onClose}
       footer={
         <>

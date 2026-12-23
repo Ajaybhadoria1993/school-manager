@@ -227,6 +227,8 @@ export interface FeeLine {
   due: number;
   status: LineStatus;
   optional: boolean;
+  /** A late fine the cashier put on by hand: who did (the school sees it, a family never). */
+  addedBy: string | null;
 }
 
 export interface CancelNote {
@@ -253,8 +255,10 @@ export interface FeePayment {
   advance: number;
   receivedBy: string;
   createdAt: string;
-  /** `fromAdvance`: put on this fee later, from the receipt's advance. */
-  lines: { name: string; amount: number; off: number; fromAdvance?: boolean }[];
+  /** `fromAdvance`: put on this fee later, from the receipt's advance. `left`: what is still due on that fee right after this receipt. */
+  lines: { name: string; amount: number; off: number; fromAdvance?: boolean; left: number }[];
+  /** The session right after this payment (a later payment never changes it): paid and due so far, the advance, what is due now, what comes next. */
+  after: { paid: number; due: number; advance: number; now: number; next: { date: string; amount: number; names: string[] } | null };
   cancelled: CancelNote | null;
 }
 
@@ -299,6 +303,8 @@ export interface FeeAccount {
   classId: string;
   type: StudentType;
   custom: boolean;
+  /** The school's late-fine rule (null: none): the Collect fee window starts its late fee from it. */
+  lateFine: LateFine | null;
   /** `on`: a percent of the whole yearly fee, or of what was left of it (`of`) on the day it was given. */
   discount: { mode: "percent" | "amount"; value: number; on: DiscountOn; of: number | null; reason: string; amount: number; by: string; at: string } | null;
   optional: { itemId: string; name: string; amount: number; dueDate: string | null; chosen: boolean; locked: boolean }[];
@@ -342,6 +348,8 @@ export interface PaymentBody {
   key?: string;
   /** Keep what is over what is owed as the student's advance. */
   advance?: boolean;
+  /** A late fee for one fee (its line id), added with this payment: it becomes a fee of its own and is paid by the same receipt. */
+  lateFee?: { lineId: string; amount: number };
 }
 
 export interface OwnLineBody {

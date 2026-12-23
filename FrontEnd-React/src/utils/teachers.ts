@@ -136,6 +136,8 @@ export const MESSAGES = {
 
 /** The box each usual detail the school decides about is, and what is said when a needed one is empty (the server's words). */
 export const FORM_KEY_OF_DETAIL: Record<TeacherDetailKey, TeacherFormKey> = {
+  mobile: "mobile",
+  gender: "gender",
   dateOfBirth: "dateOfBirth",
   email: "email",
   address: "addressLine1",
@@ -151,6 +153,8 @@ export const FORM_KEY_OF_DETAIL: Record<TeacherDetailKey, TeacherFormKey> = {
   subjects: "subjectIds",
 };
 export const NEEDED_MESSAGES: Record<TeacherDetailKey, string> = {
+  mobile: "Enter the mobile number",
+  gender: "Choose the gender",
   dateOfBirth: "Enter the date of birth",
   email: "Enter the email",
   address: "Enter the house and street",
@@ -188,25 +192,18 @@ const isRealDay = (value: string) => {
 const daysFromNow = (days: number) => new Date(new Date(`${todayInIndia()}T00:00:00.000Z`).getTime() + days * 86400000).toISOString().slice(0, 10);
 
 /**
- * What is wrong with the form. `login`: the teacher is being added (Add teacher), so the mobile number and the gender are needed, and the email
- * when "Give login access" is ticked; for a teacher who is only changed, the name is all that is needed (the older teachers were added with
- * nothing else).
- * `requireGender: false` (the change form) leaves the gender optional: an older teacher who was given a login later has none.
+ * What is wrong with the form. Only the name is needed (2026-12-22, the owner: the school's data comes first, the details later); a mobile
+ * number that is given must be right. `login`: the teacher is being added (Add teacher): the email is needed when "Give login access" is ticked.
  * `rules`: what the school needs of the usual details (Teacher > Manage fields): a needed one must be answered, and a detail the school does
  * not ask is not looked at (its box is not on the form, so a wrong old value in it must not stop a save).
  */
-export function teacherProblems(v: TeacherFormValues, options: { login: boolean; requireGender?: boolean; rules?: TeacherFieldRules }): TeacherProblems {
+export function teacherProblems(v: TeacherFormValues, options: { login: boolean; rules?: TeacherFieldRules }): TeacherProblems {
   const problems: TeacherProblems = {};
   const rules = options.rules ?? DEFAULT_TEACHER_RULES;
   const shown = (detail: TeacherDetailKey) => rules[detail] !== "hidden";
   if (v.name.trim() === "") problems.name = MESSAGES.name;
   else if (!isPersonName(v.name)) problems.name = nameLettersMessage("teacher's name");
-  if (options.login) {
-    if (v.gender === "" && options.requireGender !== false) problems.gender = MESSAGES.gender;
-    if (!isIndianMobile(nationalNumber(v.mobile))) problems.mobile = MESSAGES.mobile;
-  } else if (v.mobile.trim() !== "" && !isIndianMobile(nationalNumber(v.mobile))) {
-    problems.mobile = MESSAGES.mobile;
-  }
+  if (v.mobile.trim() !== "" && !isIndianMobile(nationalNumber(v.mobile))) problems.mobile = MESSAGES.mobile;
   // Login access shows the email box whatever the school's fields say: the invitation goes to it.
   const loginEmail = options.login && v.giveLogin;
   if ((shown("email") || loginEmail) && v.email.trim() !== "" && (!isEmail(v.email) || v.email.trim().length > 254)) problems.email = MESSAGES.email;

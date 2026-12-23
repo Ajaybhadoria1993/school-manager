@@ -61,12 +61,13 @@ describe("the previous school on Add student follows the class", () => {
   });
 });
 
-describe("the address on Add student is always needed", () => {
-  it("whatever the school's rules say (an older setting that made it optional is ignored)", () => {
+describe("the address on Add student is the school's to decide (2026-12-22)", () => {
+  it("needed by default; optional or not asked when the school says so", () => {
+    const { unmount } = render(<Cards />);
+    for (const id of ["address-line1", "address-city", "address-state", "address-pincode"]) expect(optional(id), id).toBe(false);
+    unmount();
     render(<Cards rules={{ ...DEFAULT_FIELD_RULES, addressLine1: "optional", addressCity: "hidden", addressState: "optional", addressPincode: "optional" }} />);
-    for (const id of ["address-line1", "address-city", "address-state", "address-pincode"]) {
-      expect(label(id), id).not.toBe("");
-      expect(optional(id), id).toBe(false);
-    }
+    for (const id of ["address-line1", "address-state", "address-pincode"]) expect(optional(id), id).toBe(true);
+    expect(label("address-city")).toBe("");
   });
 });

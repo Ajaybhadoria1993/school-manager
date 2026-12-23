@@ -255,6 +255,27 @@ describe("a form number twice in one file (dry run and import)", () => {
   });
 });
 
+describe("two children on one number with different fathers (2026-12-22)", () => {
+  it("links the number once and keeps each child's own father's name from the file", async () => {
+    const s = await school();
+    const res = await importRows(s.token, {
+      dryRun: false,
+      rows: [
+        row(3, studentBody(s.class5, s.a, { firstName: "Aman", ...family("Ravi Rawat", "9876500077") })),
+        row(4, studentBody(s.class5, s.a, { firstName: "Kabir", ...family("Suresh Rawat", "9876500077") })),
+        row(5, studentBody(s.class5, s.a, { firstName: "Mira", ...family("ravi  rawat", "9876500077") })),
+      ],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r]));
+    expect(byRow[4].warnings[0]).toContain("Suresh Rawat is kept as this child's own father");
+    expect(byRow[5].warnings[0]).not.toContain("kept as this child's own");
+    expect(await Guardian.countDocuments({ tenantId: s.tenantId, mobile: "9876500077" })).toBe(1);
+    const fatherOf = async (n: number) => (await request(app).get(`${api}/${byRow[n].student.id}`).set(auth(s.token))).body.data.guardians[0].name;
+    expect([await fatherOf(3), await fatherOf(4), await fatherOf(5)]).toEqual(["Ravi Rawat", "Suresh Rawat", "Ravi Rawat"]);
+  });
+});
+
 describe("checking the rows (dry run)", () => {
   it("judges each row like an admission, says what is wrong by box, and writes nothing", async () => {
     const s = await school();
@@ -572,7 +593,9 @@ describe("an upload is never stopped by a missing or wrong detail (2026-12-17)",
     const brother = await add(kabir, { name: "Someone Else", relation: "Father", mobile: "9876543210", familyRelation: "Brother" });
     expect(brother.status).toBe(201);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId, mobile: "9876543210" })).toBe(1);
-    expect(brother.body.data.guardians[0].name).toBe("Ravi Verma");
+    // The number is the same parent record, but this child keeps the father's name it was given (2026-12-22).
+    expect(brother.body.data.guardians[0]).toMatchObject({ name: "Someone Else", own: true });
+    expect((await detail(s.token, asha)).body.data.guardians[0]).toMatchObject({ name: "Ravi Verma", own: false });
     // Each page names the other with the relation; the other direction is turned round by the gender of the one named.
     expect(brother.body.data.siblings).toMatchObject([{ name: "Asha", familyRelation: "Brother or sister" }]);
     expect((await detail(s.token, asha)).body.data.siblings).toMatchObject([{ name: "Kabir", familyRelation: "Brother" }]);

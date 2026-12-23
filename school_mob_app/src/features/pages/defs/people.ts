@@ -1,6 +1,7 @@
 /** Teachers and Staff: who works at the school (the website's People menu). */
 import { initialsOf } from '@/core/utils/dates';
 import { dot, fullDay, plural } from '../format';
+import { ownLines, readOwnFields, type OwnAnswers } from '../ownFields';
 import { read } from '../http';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import { askPersonBus } from '@/features/personbus/asks';
@@ -16,6 +17,8 @@ interface TeacherItem {
   qualification: string | null;
   experienceYears: number | null;
   joiningDate: string | null;
+  dateOfBirth?: string | null;
+  custom?: OwnAnswers;
   isActive: boolean;
   load?: { sections: number; periodsAllotted: number };
   login: { pending: boolean; isActive: boolean } | null;
@@ -54,9 +57,10 @@ export const teachers: PageDef = {
     route: 'AddTeacher',
   }),
   async load({ tab }) {
-    const [list, summary] = await Promise.all([
+    const [list, summary, own] = await Promise.all([
       read<{ items: TeacherItem[] }>('/staff/teachers', { status: tab }),
       read<TeacherSummary>('/staff/teachers/summary'),
+      readOwnFields('/staff/teachers/settings'),
     ]);
     const rows: PRow[] = list.items.map(t => ({
       id: t.id,
@@ -69,6 +73,12 @@ export const teachers: PageDef = {
           ? `Class teacher ${t.classTeacherOf.join(', ')}`
           : '',
       ),
+      attendance: {
+        kind: 'teacher',
+        id: t.id,
+        name: t.name,
+        needs: ['attendance.teachers'],
+      },
       documents: {
         base: ApiEndpoints.teacherDocuments(t.id),
         name: t.name,
@@ -93,27 +103,31 @@ export const teachers: PageDef = {
         ? 'green'
         : 'red',
       details: [
-        ['Mobile', t.mobile ?? ''],
-        ['Email', t.email ?? ''],
-        ['Qualification', t.qualification ?? ''],
-        [
-          'Experience',
-          t.experienceYears != null ? plural(t.experienceYears, 'year') : '',
-        ],
-        ['Joined', fullDay(t.joiningDate)],
-        [
-          'Teaching',
-          t.load
-            ? dot(
-                plural(t.load.sections, 'class'),
-                plural(t.load.periodsAllotted, 'period'),
-              )
-            : '',
-        ],
-        ...(t.assignments ?? []).map(
-          a => [a.label, a.subjectNames.join(', ')] as [string, string],
-        ),
-      ].filter(([, v]) => v) as [string, string][],
+        ...[
+          ['Mobile', t.mobile ?? ''],
+          ['Email', t.email ?? ''],
+          ['Qualification', t.qualification ?? ''],
+          [
+            'Experience',
+            t.experienceYears != null ? plural(t.experienceYears, 'year') : '',
+          ],
+          ['Joined', fullDay(t.joiningDate)],
+          ['Date of birth', fullDay(t.dateOfBirth ?? null)],
+          [
+            'Teaching',
+            t.load
+              ? dot(
+                  plural(t.load.sections, 'class'),
+                  plural(t.load.periodsAllotted, 'period'),
+                )
+              : '',
+          ],
+          ...(t.assignments ?? []).map(
+            a => [a.label, a.subjectNames.join(', ')] as [string, string],
+          ),
+        ].filter(([, v]) => v) as [string, string][],
+        ...ownLines(own, t.custom),
+      ],
     }));
     return {
       stats: [
@@ -147,6 +161,10 @@ interface StaffItem {
   designation: string | null;
   employeeCode: string | null;
   joiningDate: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  address?: { line1: string | null; city: string | null; state: string | null; pincode: string | null };
+  custom?: OwnAnswers;
   alsoTeacher: boolean;
   status: 'invited' | 'active' | 'inactive';
 }
@@ -167,10 +185,13 @@ export const staff: PageDef = {
     route: 'AddStaff',
   }),
   async load({ tab }) {
-    const list = await read<{
-      items: StaffItem[];
-      counts: Record<string, number>;
-    }>('/staff/members', { status: tab });
+    const [list, own] = await Promise.all([
+      read<{ items: StaffItem[]; counts: Record<string, number> }>(
+        '/staff/members',
+        { status: tab },
+      ),
+      readOwnFields('/staff/members/settings'),
+    ]);
     return {
       stats: [
         { value: list.counts.active ?? 0, label: 'Active', tone: 'green' },
@@ -184,6 +205,12 @@ export const staff: PageDef = {
             id: s.id,
             title: s.name,
             lead: initialsOf(s.name),
+            attendance: {
+              kind: 'staff',
+              id: s.id,
+              name: s.name,
+              needs: ['attendance.staff'],
+            },
             documents: {
               base: ApiEndpoints.staffDocuments(s.id),
               name: s.name,
@@ -217,12 +244,26 @@ export const staff: PageDef = {
                 ? 'amber'
                 : 'grey',
             details: [
-              ['Email', s.email ?? ''],
-              ['Designation', s.designation ?? ''],
-              ['Employee code', s.employeeCode ?? ''],
-              ['Joined', fullDay(s.joiningDate)],
-              ['Also teaches', s.alsoTeacher ? 'Yes' : ''],
-            ].filter(([, v]) => v) as [string, string][],
+              ...[
+                ['Email', s.email ?? ''],
+                ['Designation', s.designation ?? ''],
+                ['Employee code', s.employeeCode ?? ''],
+                ['Joined', fullDay(s.joiningDate)],
+                ['Also teaches', s.alsoTeacher ? 'Yes' : ''],
+                ['Gender', s.gender ?? ''],
+                ['Date of birth', fullDay(s.dateOfBirth ?? null)],
+                [
+                  'Address',
+                  dot(
+                    s.address?.line1,
+                    s.address?.city,
+                    s.address?.state,
+                    s.address?.pincode,
+                  ),
+                ],
+              ].filter(([, v]) => v) as [string, string][],
+              ...ownLines(own, s.custom),
+            ],
           })),
         },
       ],

@@ -12,6 +12,8 @@ import { schoolDayOnOrBefore } from "../../../test/schoolDay";
  * holiday or a leave, the same thing twice, a mobile given to two staff, and what a teacher may see of the others.
  */
 const day = (offset: number) => new Date(Date.parse(`${todayInIndia()}T00:00:00.000Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+/** The newest day on or before the day `offset` days from today that the school runs: attendance is refused on a Sunday, so a test that saves a mark must not land on one. */
+const schoolDay = (offset: number) => schoolDayOnOrBefore(day(offset));
 const call = (method: "get" | "post" | "put" | "patch", token: string, path: string, body?: object) => {
   const r = request(app)[method](`/api/v1${path}`).set(auth(token));
   return body ? r.send(body) : r;
@@ -32,28 +34,29 @@ const save = (date: string, marks: { studentId: string; status: string }[]) => c
 const register = async () => (await call("get", s.tokens.admin, `/attendance/students?classId=${s.a.classId}&sectionId=${s.a.sectionId}&from=${day(-10)}&to=${day(0)}`)).body.data;
 
 describe("attendance before a child joined", () => {
+  const earlier = schoolDay(-3); // before the day they joined (-1), and a day the school runs
   beforeEach(async () => {
     await joined(s.kabir.id, day(-1));
   });
 
   it("the sheet of an earlier day does not list the child", async () => {
-    const res = await sheetOf(day(-3));
+    const res = await sheetOf(earlier);
     expect(res.status).toBe(200);
     expect(res.body.data.students.map((c: { id: string }) => c.id)).toEqual([s.asha.id]);
     expect(res.body.data.total).toBe(1);
   });
 
   it("saving that day does not count the child, and a mark sent for them is refused", async () => {
-    const bad = await save(day(-3), [{ studentId: s.kabir.id, status: "present" }]);
+    const bad = await save(earlier, [{ studentId: s.kabir.id, status: "present" }]);
     expect(bad.status).toBe(400);
     expect(bad.body.code).toBe("NOT_JOINED");
-    expect((await save(day(-3), [{ studentId: s.asha.id, status: "present" }])).status).toBe(200);
+    expect((await save(earlier, [{ studentId: s.asha.id, status: "present" }])).status).toBe(200);
     const kabir = (await register()).students.find((c: { id: string }) => c.id === s.kabir.id);
     expect(kabir.tally.days).toBe(0);
   });
 
   it("one cell of the register is refused too", async () => {
-    const res = await call("put", s.tokens.meena, "/classroom/attendance/student", { studentId: s.kabir.id, date: day(-3), status: "absent" });
+    const res = await call("put", s.tokens.meena, "/classroom/attendance/student", { studentId: s.kabir.id, date: earlier, status: "absent" });
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("NOT_JOINED");
   });
@@ -64,9 +67,8 @@ describe("attendance before a child joined", () => {
 });
 
 describe("a holiday declared over a taken day", () => {
+  const taken = schoolDay(-2);
   it("is not counted in anyone's tally, and counts again when the holiday is taken off", async () => {
-    // Attendance is not taken on a Sunday: two days back, or the Saturday before it.
-    const taken = schoolDayOnOrBefore(day(-2));
     await save(taken, [{ studentId: s.asha.id, status: "absent" }, { studentId: s.kabir.id, status: "present" }]);
     expect((await register()).summary.absent).toBe(1);
     const holiday = await call("post", s.tokens.admin, "/classroom/calendar", { title: "Rain", kind: "holiday", startDate: taken });

@@ -141,7 +141,7 @@ export class SeatingService {
           id: s._id.toString(),
           name: fullName(s),
           admissionNumber: s.admissionNumber,
-          fatherName: father ? (fathers.get(father.guardianId.toString()) ?? null) : null,
+          fatherName: father ? ((father as { name?: string | null }).name || fathers.get(father.guardianId.toString()) || null) : null,
           classId: e.classId.toString(),
           className: classRow.get(e.classId.toString())?.name ?? "A class",
           sectionId: e.sectionId ? e.sectionId.toString() : null,

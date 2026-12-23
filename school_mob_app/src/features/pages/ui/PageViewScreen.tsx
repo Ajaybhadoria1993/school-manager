@@ -277,6 +277,10 @@ function Row({ row }: { row: PRow }) {
     row.documents && user && canOnSchool(user, ...row.documents.needs)
       ? row.documents
       : null;
+  const sessionAttendance =
+    row.attendance && user && canOnSchool(user, ...row.attendance.needs)
+      ? row.attendance
+      : null;
   const collects =
     row.collect && user && canOnSchool(user, 'fees.collect')
       ? row.collect
@@ -322,6 +326,7 @@ function Row({ row }: { row: PRow }) {
         onPress={
           details.length ||
           docs ||
+          sessionAttendance ||
           letters ||
           row.lazy ||
           row.paper ||
@@ -420,6 +425,20 @@ function Row({ row }: { row: PRow }) {
                 navigation.navigate('History', {
                   label: row.title,
                   record: history,
+                })
+              }
+            />
+          )}
+          {sessionAttendance && (
+            <AppButton
+              title="Attendance"
+              icon="cal"
+              ghost
+              onPress={() =>
+                navigation.navigate('AttendanceSummary', {
+                  kind: sessionAttendance.kind,
+                  id: sessionAttendance.id,
+                  name: sessionAttendance.name,
                 })
               }
             />

@@ -112,7 +112,7 @@ export class ImportMatchService {
     const nameOfGuardian = new Map(guardians.map((g) => [g._id.toString(), fatherKey(g.name)]));
     const fatherOf = (s: (typeof students)[number]) => {
       const link = s.guardians.find((g) => g.relation === "Father");
-      return link ? (nameOfGuardian.get(link.guardianId.toString()) ?? null) : null;
+      return link ? (fatherKey(link.name) ?? nameOfGuardian.get(link.guardianId.toString()) ?? null) : null;
     };
     const primaryMobile = (s: (typeof students)[number]) => {
       const primary = s.guardians.find((g) => g.isPrimary);

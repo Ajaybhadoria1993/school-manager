@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { salarySlipPdf, slipBelongsTo } from "../../payroll/services/salarySlip.service";
-import { feeBillPdf, feeReceiptPdf, refundVoucherPdf, type PdfFile } from "../../fees/services/feeInvoices.service";
+import { feeBillPdf, feeReceiptPdf, feeTotalPdf, refundVoucherPdf, type PdfFile } from "../../fees/services/feeInvoices.service";
 import { subscriptionReceiptPdf } from "../../subscription/services/subscriptionReceipt.service";
 import { expenseVoucherPdf } from "../../expenses/services/expenseVoucher.service";
 import { eventReceiptPdf } from "../../schoolEvents/services/eventReceipt.service";
@@ -28,6 +28,7 @@ export const PAPERS: Partial<Record<PaperKind, PaperMaker>> = {
   "salary-slip": { allowed: ["payroll.view", "payroll.manage"], make: (school, id) => salarySlipPdf(school, id), owns: slipBelongsTo },
   "expense-voucher": { allowed: ["expenses.view", "expenses.manage"], make: (school, id) => expenseVoucherPdf(school, id) },
   "fee-bill": { allowed: ["fees.collect", "fees.manage"], make: (school, id, sub) => feeBillPdf(school, id, sub) },
+  "fee-total": { allowed: ["fees.collect", "fees.manage"], make: (school, id, sub) => feeTotalPdf(school, id, sub) },
   "event-receipt": { allowed: ["events.view", "events.collect", "events.manage"], make: (school, id) => eventReceiptPdf(school, id) },
 };
 

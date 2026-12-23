@@ -1,6 +1,6 @@
 /** The accountant's desk (docs/accounts.md): papers to share, expenses and vendors, salary, and the day book. */
 
-export type PaperKind = "fee-receipt" | "fee-bill" | "refund-voucher" | "salary-slip" | "expense-voucher" | "event-receipt" | "subscription-receipt";
+export type PaperKind = "fee-receipt" | "fee-bill" | "fee-total" | "refund-voucher" | "salary-slip" | "expense-voucher" | "event-receipt" | "subscription-receipt";
 
 /** The link that opens a paper without signing in, and whether the parents were told in their app. */
 export interface SharedPaper {

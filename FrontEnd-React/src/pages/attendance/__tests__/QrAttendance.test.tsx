@@ -48,7 +48,7 @@ const posts = (calls: { method: string; path: string }[]) => calls.filter((c) =>
 describe("Attendance > QR code", () => {
   it("is a row under Attendance, after Staff, for the school admin and the principal", () => {
     const rows = NAV_ITEMS.filter((i) => i.submenu === "Attendance");
-    expect(rows.map((i) => i.label)).toEqual(["Student", "Teacher", "Staff", "QR code"]);
+    expect(rows.map((i) => i.label)).toEqual(["Student", "Teacher", "Staff", "QR code", "Paid leave"]);
     expect(rows[3]).toMatchObject({ href: "/attendance/qr", title: "QR attendance", roles: ["school_admin", "principal"] });
   });
 

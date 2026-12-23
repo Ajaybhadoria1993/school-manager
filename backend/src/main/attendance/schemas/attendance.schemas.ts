@@ -4,6 +4,7 @@ import { STAFF_MEMBER_ROLE_KEYS } from "../../staff/constants";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_RANGE_DAYS } from "../constants";
 import { ATTENDANCE_METHODS } from "../models/AttendanceQr";
+import { HALF_DAY_CUTS, MAX_PAID_LEAVE_DAYS, MAX_PAID_PER_MONTH, PAID_LEAVE_PEOPLE } from "../models/PaidLeaveRule";
 import { MAX_NOTE, SCHOOL_MARKS } from "../models/TeacherAttendance";
 
 /** The request shapes of attendance for the school. */
@@ -69,6 +70,7 @@ export const monthQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-
 export type MonthQuery = z.infer<typeof monthQuerySchema>;
 
 export const teacherIdParamSchema = z.object({ teacherId: objectId });
+export const studentIdParamSchema = z.object({ studentId: objectId });
 
 /** The school marks a teacher's day: Present (with the time they came, now or the start of school when left out), Absent or Leave, with a note. */
 export const setTeacherDaySchema = z.object({
@@ -193,3 +195,21 @@ export const attendanceRuleSchema = z.object({
   scanOut: z.boolean({ required_error: "Say whether they scan when leaving", invalid_type_error: "Say whether they scan when leaving" }),
 });
 export type AttendanceRuleInput = z.infer<typeof attendanceRuleSchema>;
+export const staffIdParamSchema = z.object({ staffId: objectId });
+
+/** The school's paid leave rule (2026-12-23): whole days a year; a role and a person once each. */
+const paidDays = z.number({ invalid_type_error: "Write the days as a number" }).int("Write whole days").min(0, "Days cannot be less than 0").max(MAX_PAID_LEAVE_DAYS, `Up to ${MAX_PAID_LEAVE_DAYS} days`);
+/** The most paid days in one month: left empty, there is no limit a month. */
+const perMonth = z.number({ invalid_type_error: "Write the days as a number" }).int("Write whole days").min(0, "Days cannot be less than 0").max(MAX_PAID_PER_MONTH, `Up to ${MAX_PAID_PER_MONTH} days a month`).nullable().default(null);
+export const paidLeaveRuleSchema = z.object({
+  teacherDays: paidDays,
+  teacherPerMonth: perMonth,
+  staffDays: paidDays,
+  staffPerMonth: perMonth,
+  roles: z.array(z.object({ role: z.enum(STAFF_MEMBER_ROLE_KEYS, { errorMap: () => ({ message: "Choose a role of the list" }) }), days: paidDays, perMonth })).max(40),
+  extras: z.array(z.object({ personType: z.enum(PAID_LEAVE_PEOPLE), personId: objectId, days: paidDays })).max(500),
+  /** What a half day costs in pay (a share of a day), and whether it takes half a day of paid leave first. */
+  halfDayCut: z.number().refine((v) => (HALF_DAY_CUTS as readonly number[]).includes(v), "A half day costs nothing, half a day or a whole day").default(0),
+  halfDayUsesLeave: z.boolean().default(false),
+});
+export type PaidLeaveRuleInput = z.infer<typeof paidLeaveRuleSchema>;

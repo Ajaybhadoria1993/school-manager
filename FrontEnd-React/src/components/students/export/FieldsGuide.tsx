@@ -52,8 +52,8 @@ export function FieldsGuide() {
                 first to take it out).
               </li>
               <li>
-                <strong className="text-foreground">Always</strong>: Add student always asks it, whatever you choose here (the first name, the last name, the date of birth...). In the
-                Excel the same details are always columns.
+                <strong className="text-foreground">Always</strong>: Add student always asks it and it is always mandatory (the first name and the class). Everything else is your
+                choice: switch it off, or make it optional while you are still collecting your data. A parent is always asked, but you choose whether the name and mobile number are mandatory.
               </li>
               <li>
                 <strong className="text-foreground">Student Name</strong> is only the full name in one column of the Excel, made from the first and the last name.
@@ -63,7 +63,7 @@ export function FieldsGuide() {
               <strong className="text-foreground">Where each detail goes</strong>: Add student asks in steps (Personal info, Academic, Parents, More details, and the steps you add yourself with
               Add a step). The Add student form card shows them as the form does. There you can put the details a school may move (blood group, religion, the IDs, health, fees, the bus)
               and your own fields in the step you want (drag them by the grip, or use their Move list), and press Preview to see Add student as it will look. The name, gender, date of
-              birth, category, class, parents, address and previous school stay in their own step. A step is shown on Add student only when something is asked in it.
+              birth, category, class, parents, address and previous school stay in their own step (you can still switch them off or make them optional). A step is shown on Add student only when something is asked in it.
             </p>
             <p>Your own fields belong to your school alone: no other school sees them.</p>
           </div>

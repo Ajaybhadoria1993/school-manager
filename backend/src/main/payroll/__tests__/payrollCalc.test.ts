@@ -19,6 +19,13 @@ describe("a salary slip", () => {
     expect(slipFigures({ ...BASE, leaveDays: 3, paidLeaves: 0 }).lossOfPay).toBe(3000);
   });
 
+  it("takes the school's share of a day for each half day no paid leave covered, and nothing when the school takes nothing", () => {
+    expect(slipFigures({ ...BASE, halfDaysUncovered: 2, halfDayCut: 0.5 })).toMatchObject({ unpaidDays: 1, lossOfPay: 1000 });
+    expect(slipFigures({ ...BASE, halfDaysUncovered: 2, halfDayCut: 1 }).unpaidDays).toBe(2);
+    expect(slipFigures({ ...BASE, halfDaysUncovered: 2, halfDayCut: 0 }).unpaidDays).toBe(0);
+    expect(slipFigures({ ...BASE, halfDaysUncovered: 3 }).unpaidDays).toBe(0);
+  });
+
   it("works a percentage deduction out of the basic pay, and a fixed one as it is", () => {
     const f = slipFigures({ ...BASE, deductions: [{ name: "Provident fund", kind: "percent", value: 12 }, { name: "Professional tax", kind: "amount", value: 200 }] });
     expect(f.deductions).toEqual([{ name: "Provident fund", amount: 2400 }, { name: "Professional tax", amount: 200 }]);

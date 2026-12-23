@@ -1,6 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { examsApi } from "./examsApi";
-import type { TeacherMedium,
+import type { ClassSubjects, TeacherMedium,
   ApiResponse,
   ArrangementDay,
   ArrangementInput,
@@ -91,6 +91,11 @@ export const timetableApi = createApi({
     getSubjects: build.query<ApiResponse<{ items: Subject[] }>, "active" | "archived" | "all">({
       query: (status) => ({ url: "/subjects", params: { status } }),
       providesTags: ["Subject"],
+    }),
+    // Every class with what it studies, in one read (the Subjects page).
+    getSubjectsByClass: build.query<ApiResponse<{ classes: ClassSubjects[] }>, void>({
+      query: () => "/subjects/by-class",
+      providesTags: ["Subject", "Allotment"],
     }),
     createSubject: build.mutation<ApiResponse<Subject>, SubjectInput>({
       query: (body) => ({ url: "/subjects", method: "POST", body }),
@@ -511,6 +516,7 @@ export const timetableApi = createApi({
 
 export const {
   useGetSubjectsQuery,
+  useGetSubjectsByClassQuery,
   useCreateSubjectMutation,
   useQuickAddSubjectsMutation,
   useUpdateSubjectMutation,

@@ -8,7 +8,7 @@ import { describeUnits } from "../../staff/services/classTeacher.service";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Guardian, type IGuardian } from "../../students/models/Guardian";
 import { Student, type IStudent } from "../../students/models/Student";
-import { addressOf, day, fullName, placesOf, STUDENT_NOT_FOUND, type PlaceDto, type StudentRowDto } from "../../students/services/shared";
+import { addressOf, day, fullName, parentOf, placesOf, STUDENT_NOT_FOUND, type PlaceDto, type StudentRowDto } from "../../students/services/shared";
 import { taughtIn, taughtUnits } from "../../timetable/services/myWeek.service";
 import { loadWorld, unitKey } from "../../timetable/services/world";
 import { coveredToday, NO_ACCESS, sameUnit, teacherOfUser, unitsAllowing } from "./access";
@@ -197,7 +197,7 @@ export class MyClassService {
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
       .flatMap((link) => {
         const g = guardians.get(link.guardianId.toString());
-        return g ? [{ g, link }] : [];
+        return g ? [{ g: parentOf(link, g), link }] : [];
       });
     if (!here.post) return { ...withoutPhone(row), guardians: parents.map(({ g, link }) => ({ name: g.name, relation: link.relation, isPrimary: link.isPrimary })) };
     return {

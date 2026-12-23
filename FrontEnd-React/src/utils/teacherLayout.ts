@@ -31,7 +31,7 @@ export interface TeacherFieldsDraft {
 
 const RULE_KEYS = new Set<string>(TEACHER_DETAILS.map((d) => d.key));
 /** Asked on Add teacher whatever the school says: the person and the login. */
-const ALWAYS = new Set(["name", "mobile", "gender", "username"]);
+const ALWAYS = new Set(["name", "username"]);
 
 export const OWN_GROUP = "Your own";
 
@@ -101,7 +101,7 @@ export function detailOfColumn(key: string, custom: CustomFieldDef[]): TeacherDe
   return RULE_KEYS.has(key) ? { kind: "rule", rule: key as TeacherDetailKey } : null;
 }
 
-/** The column has to stay in the Excel: the name and the mobile number, or the column of a mandatory detail. */
+/** The column has to stay in the Excel: the name, or the column of a mandatory detail. */
 export function columnIsMandatory(draft: TeacherFieldsDraft, key: string): boolean {
   if (infoOf(key, draft.custom).locked) return true;
   const detail = detailOfColumn(key, draft.custom);

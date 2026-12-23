@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Power, RotateCcw, Save, UserMinus } from "lucide-react";
-import { useGetLeaderOptionsQuery, useGetStaffMemberQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
+import { Save, UserMinus } from "lucide-react";
+import { useGetLeaderOptionsQuery, useGetStaffMemberQuery, useGetStaffSettingsQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
 import type { StaffMember } from "../../types";
+import { DEFAULT_STAFF_RULES } from "../../constants/staffFields";
+import { askedFields, ownAnswersOf, ownFieldId, ownProblems, ownValuesOf, refusedOwn, type OwnValues } from "../../utils/teacherOwn";
+import { OwnFieldsCard } from "../../components/teachers/OwnFieldsCard";
 import { getApiError } from "../../utils/apiErrors";
 import { emailLocked } from "../../utils/loginAccess";
 import { accessToSend, formFromStaff, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
@@ -18,14 +21,12 @@ import { Button } from "../../components/ui/Button";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
-import { useResultModal } from "../../components/ui/ResultModal";
-import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import { RoleAboveModal } from "../../components/staff/RoleAboveModal";
 import { useRoleAbove } from "../../hooks/useRoleAbove";
 import { useAuth } from "../../hooks/useAuth";
-import { LEADER_ROLES } from "../../constants/staffMembers";
+import { useStaffSwitch } from "../../components/staff/useStaffSwitch";
 import { canOnSchool } from "../../utils/permissions";
 
 const outlineLink =
@@ -74,30 +75,40 @@ export default function StaffEditPage() {
 
 function EditForm({ member }: { member: StaffMember }) {
   const navigate = useNavigate();
-  const readOnly = useReadOnlyYear();
   const { push } = useToast();
   const [update, { isLoading: saving }] = useUpdateStaffMemberMutation();
   const leaders = useGetLeaderOptionsQuery().data?.data;
-  const result = useResultModal();
-  const [asking, setAsking] = useState<"off" | "on" | "stop" | null>(null);
+  const switching = useStaffSwitch(member);
+  const [asking, setAsking] = useState<"stop" | null>(null);
   const initial = useMemo(() => formFromStaff(member), [member]);
   const [values, setValues] = useState<StaffFormValues>(initial);
   const [revealed, setRevealed] = useState<ReadonlySet<StaffFormKey>>(new Set());
   const [refused, setRefused] = useState<StaffProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  const problems = staffProblems(values, { editing: true });
+  // What the school asks (Staff > Manage fields).
+  const settings = useGetStaffSettingsQuery().data?.data;
+  const rules = { ...DEFAULT_STAFF_RULES, ...settings?.fields };
+  const own = askedFields(settings?.customFields);
+  // Only what was typed here is kept: the rest is what is saved (the settings may arrive after the page).
+  const [ownEdits, setOwnEdits] = useState<OwnValues>({});
+  const [ownShown, setOwnShown] = useState(false);
+  const [ownServer, setOwnServer] = useState<Record<string, string>>({});
+  const ownSaved = ownValuesOf(own, member.custom);
+  const ownValues = { ...ownSaved, ...ownEdits };
+  const ownChanged = own.some((f) => ownValues[f.key] !== ownSaved[f.key]);
+  const ownErrors = { ...(ownShown ? ownProblems(own, ownValues) : {}), ...ownServer };
+
+  const problems = staffProblems(values, { editing: true, rules });
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
   const bus = usePersonBus("staff", member.id);
   const [busShown, setBusShown] = useState(false);
-  // Making inactive or active, and teaching on or off: the main admin and whoever was given the box (2026-12-20). The people who run the
-  // school are switched off and on by the admin alone.
+  // Teaching on or off: the main admin and whoever was given the box (2026-12-20).
   const { user } = useAuth();
-  const maySwitch = user?.role === "school_admin" || (!LEADER_ROLES.includes(member.role) && canOnSchool(user, "staff.status"));
   const mayTeach = canOnSchool(user, "staff.teaching");
   const roleAbove = useRoleAbove(leaders, values.role === member.role ? "" : values.role);
   const formChanged = JSON.stringify(values) !== JSON.stringify(initial);
-  const changed = formChanged || bus.changed;
+  const changed = formChanged || ownChanged || bus.changed;
 
   const change = <K extends StaffFormKey>(key: K, value: StaffFormValues[K]) => {
     setValues((now) => ({ ...now, [key]: value }));
@@ -105,26 +116,18 @@ function EditForm({ member }: { member: StaffMember }) {
   };
   const focus = (key: StaffFormKey) => document.getElementById(staffFieldId(key))?.focus();
 
-  /** Makes the person inactive (a login closes) or active again; they stay on this page, which shows the new state. */
-  async function turn(on: boolean) {
-    try {
-      await update({ id: member.id, isActive: on }).unwrap();
-      const said = on ? (member.login ? "They can sign in again." : "They are on the staff list again.") : member.login ? "Their login is closed: they cannot sign in until they are made active again." : "They stay on the list as inactive.";
-      result.done(on ? `${member.name} is active again` : `${member.name} is inactive`, said);
-    } catch (err) {
-      result.failed(on ? "Not made active" : "Not made inactive", getApiError(err)?.message ?? "Could not save. Please try again.");
-    }
-  }
-
   function save(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
     setFormError(null);
     const wrong = Object.keys(problems) as StaffFormKey[];
-    if (wrong.length > 0) {
+    const ownWrong = Object.keys(ownProblems(own, ownValues));
+    if (wrong.length > 0 || ownWrong.length > 0) {
       setRevealed((now) => new Set([...now, ...wrong]));
+      setOwnShown(true);
       setFormError("Some boxes need a change: see the messages in red.");
-      focus(wrong[0]);
+      if (wrong.length > 0) focus(wrong[0]);
+      else document.getElementById(ownFieldId(ownWrong[0]))?.focus();
       return;
     }
     if (bus.missing) {
@@ -145,11 +148,14 @@ function EditForm({ member }: { member: StaffMember }) {
   async function send(reason?: string) {
     roleAbove.setOpen(false);
     try {
-      if (formChanged) await update({ id: member.id, ...toStaffInput(values, { editing: true }), ...accessToSend(values, leaders, member) }).unwrap();
+      if (formChanged || ownChanged) {
+        const answers = own.length > 0 ? { custom: ownAnswersOf(own, ownValues, "change") } : {};
+        await update({ id: member.id, ...toStaffInput(values, { editing: true }), ...accessToSend(values, leaders, member), ...answers }).unwrap();
+      }
       await bus.save(member.id);
       await roleAbove.sendRequest(reason);
       push("success", `${values.name.trim()} is saved`);
-      navigate("/staff");
+      navigate(`/staff/${member.id}`);
     } catch (err) {
       const error = getApiError(err);
       const found: StaffProblems = {};
@@ -157,10 +163,12 @@ function EditForm({ member }: { member: StaffMember }) {
         const key = typeof row.path === "string" ? staffKeyOfPath(row.path) : null;
         if (key && typeof row.message === "string" && found[key] === undefined) found[key] = row.message;
       }
-      if (Object.keys(found).length > 0) {
+      const ownRefused = refusedOwn(error?.details);
+      if (Object.keys(found).length > 0 || Object.keys(ownRefused).length > 0) {
         setRefused(found);
+        setOwnServer(ownRefused);
         setFormError("Some boxes need a change: see the messages in red.");
-        focus(Object.keys(found)[0] as StaffFormKey);
+        if (Object.keys(found).length > 0) focus(Object.keys(found)[0] as StaffFormKey);
       } else {
         setFormError(error?.message ?? "Could not save. Please try again.");
       }
@@ -177,19 +185,7 @@ function EditForm({ member }: { member: StaffMember }) {
         actions={
           <>
             {member.status === "inactive" && <Badge tone="neutral">Inactive</Badge>}
-            {!readOnly &&
-              maySwitch &&
-              (member.status === "inactive" ? (
-                <Button type="button" variant="outline" aria-label={`Make ${member.name} active`} onClick={() => setAsking("on")}>
-                  <RotateCcw className="size-4" aria-hidden />
-                  Make active
-                </Button>
-              ) : (
-                <Button type="button" variant="outline" aria-label={`Make ${member.name} inactive`} onClick={() => setAsking("off")}>
-                  <Power className="size-4" aria-hidden />
-                  Make inactive
-                </Button>
-              ))}
+            {switching.button}
           </>
         }
       />
@@ -202,6 +198,21 @@ function EditForm({ member }: { member: StaffMember }) {
         editing
         teachingLocked={!mayTeach && (member.isTeacher || !member.alsoTeacher)}
         saved={member}
+        rules={rules}
+        ownCard={
+          own.length > 0 && (
+            <OwnFieldsCard
+              index={3}
+              fields={own}
+              values={ownValues}
+              errors={ownErrors}
+              onChange={(key, value) => {
+                setOwnEdits((now) => ({ ...now, [key]: value }));
+                setOwnServer(({ [key]: _gone, ...rest }) => rest);
+              }}
+            />
+          )
+        }
         lockedEmail={emailLocked(member.login) && !!member.email}
         photo={<PersonPhotoField kind="staff" id={member.id} name={member.name} canChange label="Photo" />}
       />
@@ -214,38 +225,6 @@ function EditForm({ member }: { member: StaffMember }) {
         </Button>
       </FormActionBar>
     </form>
-      {asking === "on" && (
-        <ConfirmModal
-          title={`Make ${member.name} active?`}
-          confirmLabel="Make active"
-          icon={RotateCcw}
-          tone="primary"
-          tick={`Yes, make ${member.name} active`}
-          onClose={() => setAsking(null)}
-          onConfirm={async () => {
-            setAsking(null);
-            await turn(true);
-          }}
-        >
-          <p>
-            {member.login ? "They are on the staff again and can sign in again." : "They are on the staff list again."}
-            {member.isTeacher ? " Classes they had before are not given back by themselves." : ""}
-          </p>
-        </ConfirmModal>
-      )}
-      {asking === "off" && (
-        <ConfirmModal
-          title={`Make ${member.name} inactive?`}
-          confirmLabel="Make inactive"
-          onClose={() => setAsking(null)}
-          onConfirm={async () => {
-            setAsking(null);
-            await turn(false);
-          }}
-        >
-          <p>{member.login ? "Their login is closed at once: they cannot sign in until you make them active again. Nothing they did is lost." : "They stay on the list as inactive. Nothing they did is lost."}</p>
-        </ConfirmModal>
-      )}
       {asking === "stop" && (
         <ConfirmModal
           title={`Stop ${member.name} teaching?`}
@@ -263,7 +242,7 @@ function EditForm({ member }: { member: StaffMember }) {
       {roleAbove.open && roleAbove.above && (
         <RoleAboveModal editing adminPost={roleAbove.adminPost} role={roleAbove.above.label} waiting={roleAbove.waiting} onAdd={(reason) => void send(reason)} onClose={() => roleAbove.setOpen(false)} />
       )}
-      {result.modal}
+      {switching.modals}
     </>
   );
 }

@@ -69,7 +69,7 @@ export class CertificateService {
     const name = new Map(guardians.map((g) => [g._id.toString(), g.name]));
     const nameOf = (relation: string) => {
       const link = student.guardians.find((g) => g.relation === relation);
-      return link ? (name.get(link.guardianId.toString()) ?? null) : null;
+      return link ? (link.name || name.get(link.guardianId.toString()) || null) : null;
     };
 
     let classLabel: string | null = null;

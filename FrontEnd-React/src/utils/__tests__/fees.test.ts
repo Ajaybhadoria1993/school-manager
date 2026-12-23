@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassFees, FeeItem } from "../../types";
-import { busMonthName, monthsOf, countWords, dayInIndia, discountPlan, dueNowLines, equalSplit, feeNameChoices, fieldErrorsOf, fitsRupees, newPaymentKey, nextFee, ordinal, payNowRows, planDates, studentPlan, rupees, rupeesInWords, sumOf, whatsappLink, whereMoneyGoes } from "../fees";
+import { busMonthName, monthsOf, countWords, dayInIndia, daysLate, discountPlan, dueNowLines, equalSplit, feeNameChoices, fieldErrorsOf, fitsRupees, lateFeeFor, newPaymentKey, perDayRate, nextFee, ordinal, payNowRows, planDates, studentPlan, rupees, rupeesInWords, sumOf, whatsappLink, whereMoneyGoes } from "../fees";
 
 describe("fee words and sums", () => {
   it("writes an amount in words, the Indian way, as a receipt does", () => {
@@ -207,5 +207,33 @@ describe("nextFee", () => {
     const l = (dueDate: string, due: number, status = "upcoming") => ({ dueDate, due, status });
     expect(nextFee([l("2026-04-10", 500, "late"), l("2027-02-10", 100), l("2027-01-10", 0.1), l("2027-01-10", 0.2), l("2026-12-10", 0, "paid")])).toEqual({ dueDate: "2027-01-10", amount: 0.3 });
     expect(nextFee([l("2026-04-10", 500, "late"), l("2027-01-10", 0)])).toBeNull();
+  });
+});
+
+describe("the late fee of a payment (2026-12-22)", () => {
+  it("counts the days from the due date to the day paid, never below 0", () => {
+    expect(daysLate("2026-04-10", "2026-11-28")).toBe(232);
+    expect(daysLate("2026-11-28", "2026-11-28")).toBe(0);
+    expect(daysLate("2027-01-10", "2026-11-28")).toBe(0);
+    expect(daysLate("", "2026-11-28")).toBe(0);
+  });
+
+  it("is the days times the amount for a day, in paise, or nothing when no amount for a day is typed", () => {
+    expect(lateFeeFor(232, 1)).toBe(232);
+    expect(lateFeeFor(3, 0.1)).toBe(0.3);
+    expect(lateFeeFor(10, 12.5)).toBe(125);
+    expect(lateFeeFor(0, 5)).toBe(0);
+    expect(lateFeeFor(5, Number.NaN)).toBe(0);
+    expect(lateFeeFor(5, -2)).toBe(0);
+  });
+});
+
+describe("the amount for a day a late fee starts from", () => {
+  it("is the school's rule as an amount for each day, or nothing without a rule", () => {
+    expect(perDayRate(null)).toBe("");
+    expect(perDayRate({ per: "day", amount: 10 })).toBe("10");
+    expect(perDayRate({ per: "month", amount: 300 })).toBe("10");
+    expect(perDayRate({ per: "month", amount: 100 })).toBe("3.33");
+    expect(perDayRate({ per: "year", amount: 365 })).toBe("1");
   });
 });

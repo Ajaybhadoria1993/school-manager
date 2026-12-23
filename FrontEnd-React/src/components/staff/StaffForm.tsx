@@ -4,6 +4,7 @@ import { useGetRoleChoicesQuery } from "../../redux/api/permissionsApi";
 import { useGetLeaderOptionsQuery } from "../../redux/api/staffApi";
 import { LEADER_ROLES, MAX_ROLE_OTHER, ROLES_KEEPING_THEIR_LOGIN, STAFF_ROLES } from "../../constants/staffMembers";
 import { STATES } from "../../constants/schoolOptions";
+import { DEFAULT_STAFF_RULES, type StaffDetailKey, type StaffFieldRules } from "../../constants/staffFields";
 import { EMAIL_LOCKED_HINT } from "../../utils/loginAccess";
 import { TEACHER_LIMITS } from "../../constants/teachers";
 import { namedRoleKey, staffFieldId, tickedAccess, tickedSubscription, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
@@ -34,7 +35,8 @@ type TextKey = Exclude<StaffFormKey, "gender" | "role" | "state" | "dateOfBirth"
  * name of a role of the school's own for Other, whether they also teach and what, the designation, the employee code and the joining date).
  * `editing`: no login access box (the Staff list gives it). `teachingLocked`: whoever looks is not the main
  * admin, so *Also a teacher* stays as it is. `lockedEmail`: their login's password is set, so the email box is off. A box says what is
- * wrong under it once `errors` has a message for it; nothing is sent from here.
+ * wrong under it once `errors` has a message for it; nothing is sent from here. `rules`: what the school asks (Staff > Manage fields): a
+ * detail it does not ask has no box, a mandatory one has the star; `ownCard` is the card of the school's own fields.
  */
 export function StaffForm({
   values,
@@ -47,6 +49,8 @@ export function StaffForm({
   photo,
   afterLogin,
   saved,
+  rules = DEFAULT_STAFF_RULES,
+  ownCard,
 }: {
   values: StaffFormValues;
   errors: StaffProblems;
@@ -60,8 +64,10 @@ export function StaffForm({
   photo?: React.ReactNode;
   /** Under "Give login access" (Add staff: the other boards the person works in). */
   afterLogin?: React.ReactNode;
-  /** The person being changed, as they are saved: their role and access. */
-  saved?: Pick<StaffMember, "role" | "access">;
+  /** The person being changed, as they are saved: their role, access and email. */
+  saved?: Pick<StaffMember, "role" | "access" | "email">;
+  rules?: StaffFieldRules;
+  ownCard?: React.ReactNode;
 }) {
   // The roles the school named (made on Permissions > New role, or typed under Other before), offered before Other (2026-11-26). Chosen, it is sent
   // as Other with its name. Choosing Other itself opens the Role name box to write a new one (and keeps it open while a name is typed).
@@ -94,6 +100,10 @@ export function StaffForm({
     }
     onChange("role", next);
   };
+  const asked = (key: StaffDetailKey) => rules[key] !== "hidden";
+  const optional = (key: StaffDetailKey) => rules[key] !== "required";
+  // A login is the email: its box stays while a login is being given, and for someone who has an email already.
+  const loginEmail = !editing && values.giveLogin;
   const born = birthDateRange(todayInIndia());
   const age = /^\d{4}-\d{2}-\d{2}$/.test(values.dateOfBirth) ? ageOn(values.dateOfBirth, todayInIndia()) : null;
   const text = (key: TextKey, keep?: (typed: string) => string) => ({
@@ -113,7 +123,8 @@ export function StaffForm({
           <Field id={staffFieldId("name")} label="Name" error={errors.name}>
             <Input {...text("name")} maxLength={TEACHER_LIMITS.name} autoComplete="off" placeholder="For example Asha Rao" />
           </Field>
-          <Field id={staffFieldId("dateOfBirth")} label="Date of birth" optional error={errors.dateOfBirth}>
+          {asked("dateOfBirth") && (
+          <Field id={staffFieldId("dateOfBirth")} label="Date of birth" optional={optional("dateOfBirth")} error={errors.dateOfBirth}>
             <DateBox
               id={staffFieldId("dateOfBirth")}
               label="Date of birth"
@@ -126,36 +137,53 @@ export function StaffForm({
             />
             {age !== null && age >= 0 && <p className="mt-1.5 text-xs font-medium text-foreground-muted">{ageText(values.dateOfBirth)}</p>}
           </Field>
-          <Field id={staffFieldId("gender")} label="Gender" optional error={errors.gender}>
+          )}
+          {asked("gender") && (
+          <Field id={staffFieldId("gender")} label="Gender" optional={optional("gender")} error={errors.gender}>
             <ChipPicker label="Gender" value={values.gender} options={GENDERS.map((g) => ({ value: g, label: g }))} onChange={(g) => onChange("gender", g as StaffFormValues["gender"])} />
           </Field>
-          <Field id={staffFieldId("mobile")} label="Mobile number" optional={editing} error={errors.mobile}>
+          )}
+          {asked("mobile") && (
+          <Field id={staffFieldId("mobile")} label="Mobile number" optional={optional("mobile")} error={errors.mobile}>
             <Input {...text("mobile", mobileDigits)} icon={Phone} prefix="+91" type="tel" inputMode="numeric" autoComplete="off" placeholder="98765 43210" />
           </Field>
-          <Field id={staffFieldId("email")} label="Email" optional={editing || !values.giveLogin} error={errors.email} hint={lockedEmail ? EMAIL_LOCKED_HINT : undefined}>
+          )}
+          {(asked("email") || loginEmail || (editing && !!saved?.email)) && (
+          <Field id={staffFieldId("email")} label="Email" optional={!loginEmail && optional("email")} error={errors.email} hint={lockedEmail ? EMAIL_LOCKED_HINT : undefined}>
             <Input {...text("email")} icon={Mail} type="email" autoComplete="off" placeholder="asha@school.example" disabled={lockedEmail} />
           </Field>
+          )}
         </div>
         {!editing && <LoginAccessBox id={staffFieldId("giveLogin")} className="mt-5 w-fit" checked={values.giveLogin} onChange={(on) => onChange("giveLogin", on)} />}
         {afterLogin}
       </FormCard>
 
+      {(asked("address") || asked("city") || asked("state") || asked("pincode")) && (
       <FormCard index={1} icon={Home} tone="success" title="Address">
         <div className={GRID}>
-          <Field id={staffFieldId("addressLine1")} label="Address" optional error={errors.addressLine1} className="sm:col-span-2 lg:col-span-3">
+          {asked("address") && (
+          <Field id={staffFieldId("addressLine1")} label="Address" optional={optional("address")} error={errors.addressLine1} className="sm:col-span-2 lg:col-span-3">
             <Input {...text("addressLine1")} maxLength={200} autoComplete="off" placeholder="House, street and area" />
           </Field>
-          <Field id={staffFieldId("city")} label="City or village" optional error={errors.city}>
+          )}
+          {asked("city") && (
+          <Field id={staffFieldId("city")} label="City or village" optional={optional("city")} error={errors.city}>
             <Input {...text("city")} maxLength={80} autoComplete="off" />
           </Field>
-          <Field id={staffFieldId("state")} label="State" optional error={errors.state}>
+          )}
+          {asked("state") && (
+          <Field id={staffFieldId("state")} label="State" optional={optional("state")} error={errors.state}>
             <Select id={staffFieldId("state")} value={values.state} options={STATES} placeholder="Choose the state" onChange={(s) => onChange("state", s)} />
           </Field>
-          <Field id={staffFieldId("pincode")} label="PIN code" optional error={errors.pincode}>
+          )}
+          {asked("pincode") && (
+          <Field id={staffFieldId("pincode")} label="PIN code" optional={optional("pincode")} error={errors.pincode}>
             <Input {...text("pincode", onlyDigits(6))} inputMode="numeric" autoComplete="off" placeholder="462001" />
           </Field>
+          )}
         </div>
       </FormCard>
+      )}
 
       <FormCard index={2} icon={Briefcase} tone="navy" title="Role">
         <div className={GRID}>
@@ -202,13 +230,18 @@ export function StaffForm({
         </div>
 
         <div className={`${GRID} mt-5`}>
-          <Field id={staffFieldId("designation")} label="Designation" optional error={errors.designation}>
+          {asked("designation") && (
+          <Field id={staffFieldId("designation")} label="Designation" optional={optional("designation")} error={errors.designation}>
             <Input {...text("designation")} maxLength={TEACHER_LIMITS.designation} autoComplete="off" placeholder="For example Front desk" />
           </Field>
-          <Field id={staffFieldId("employeeCode")} label="Employee code" optional error={errors.employeeCode}>
+          )}
+          {asked("employeeCode") && (
+          <Field id={staffFieldId("employeeCode")} label="Employee code" optional={optional("employeeCode")} error={errors.employeeCode}>
             <Input {...text("employeeCode")} icon={Hash} maxLength={TEACHER_LIMITS.employeeCode} autoComplete="off" placeholder="S-014" />
           </Field>
-          <Field id={staffFieldId("joiningDate")} label="Joining date" optional error={errors.joiningDate}>
+          )}
+          {asked("joiningDate") && (
+          <Field id={staffFieldId("joiningDate")} label="Joining date" optional={optional("joiningDate")} error={errors.joiningDate}>
             <DateBox
               id={staffFieldId("joiningDate")}
               label="Joining date"
@@ -221,8 +254,11 @@ export function StaffForm({
               shortcuts={joiningShortcuts(todayInIndia())}
             />
           </Field>
+          )}
         </div>
       </FormCard>
+
+      {ownCard}
 
       {access && (
         <LeaderAccess

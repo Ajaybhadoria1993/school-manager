@@ -11,6 +11,15 @@ export interface IGuardianLink {
   guardianId: Types.ObjectId;
   relation: Relation;
   isPrimary: boolean;
+  /**
+   * This child's own parent details (2026-12-22, the owner): one mobile number is one parent record, but two children on it can have different
+   * parents (a brother's and one's own child). A detail kept here belongs to this child alone and wins over the shared parent's; null / absent
+   * means the shared parent's is used. Only a detail that differs from the shared parent's is kept (services/shared.ts `parentOf`).
+   */
+  name?: string | null;
+  occupation?: string | null;
+  email?: string | null;
+  alternateMobile?: string | null;
 }
 
 /** Each part may be empty when the school does not need it (its fields, on Students > Export). */
@@ -115,6 +124,10 @@ const guardianLinkSchema = new Schema<IGuardianLink>(
     guardianId: { type: Schema.Types.ObjectId, ref: "Guardian", required: true },
     relation: { type: String, enum: RELATIONS, required: true },
     isPrimary: { type: Boolean, required: true, default: false },
+    name: { type: String, default: null, trim: true, maxlength: 80 },
+    occupation: { type: String, default: null, trim: true, maxlength: 60 },
+    email: { type: String, default: null, lowercase: true, trim: true, maxlength: 254 },
+    alternateMobile: { type: String, default: null, match: /^[6-9]\d{9}$/ },
   },
   { _id: false }
 );

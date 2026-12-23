@@ -64,7 +64,7 @@ describe("an exam on a day that has passed", () => {
     rule(true);
     const renamed = await change(running, { name: "Mid Term", startDate: ago(20), endDate: ago(18) });
     expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
-    // The next school day after the old end, so it never snaps back onto it when day 17 and day 18 fall on a weekend.
+    // A later day that has passed too: it is the school day after the old last day, so it is never the same day (on a Saturday and a Sunday ago(18) and ago(17) are one day).
     expect(details(await change(running, { endDate: schoolDayAfter(ago(18), 1) }))).toEqual([{ path: "endDate", message: PASSED }]);
   });
 });

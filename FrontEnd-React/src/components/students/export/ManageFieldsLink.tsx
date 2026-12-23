@@ -22,7 +22,7 @@ export function ManageFieldsLink({
   to = "/school/students/fields",
   tip = "Choose what Add student asks, step by step, and the columns of the Excel. A mandatory detail is in both.",
 }: {
-  from: FieldsFrom | TeacherFieldsFrom;
+  from?: FieldsFrom | TeacherFieldsFrom;
   guard?: () => boolean;
   className?: string;
   to?: string;

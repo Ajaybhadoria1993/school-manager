@@ -75,11 +75,14 @@ describe("the page's draft", () => {
   it("says what each column's Mandatory is: the school's decision, always, or made by the software", () => {
     expect(infoOf("dateOfBirth", []).need).toEqual({ kind: "rule", rule: "dateOfBirth" });
     expect(infoOf("address", []).need).toEqual({ kind: "rule", rule: "address" });
-    for (const key of ["name", "mobile", "gender", "username"]) expect(infoOf(key, []).need.kind, key).toBe("always");
+    for (const key of ["name", "username"]) expect(infoOf(key, []).need.kind, key).toBe("always");
+    // The mobile number and the gender are details like the rest (2026-12-22).
+    for (const key of ["mobile", "gender"]) expect(infoOf(key, []).need, key).toEqual({ kind: "rule", rule: key });
     for (const key of ["status", "classTeacherOf", "given"]) expect(infoOf(key, []).need.kind, key).toBe("auto");
     expect(infoOf("c_pan00001", [PAN])).toMatchObject({ heading: "PAN Number", group: "Your own", need: { kind: "custom" } });
     expect(infoOf("name", []).locked).toBe(true);
     expect(infoOf("gender", []).locked).toBe(false);
+    expect(infoOf("mobile", []).locked).toBe(false);
   });
 });
 
@@ -99,11 +102,13 @@ describe("one Mandatory for the form and the Excel", () => {
     expect(columnIsMandatory(optional, "dateOfBirth")).toBe(false);
   });
 
-  it("does not let a mandatory column, or the name and the mobile number, leave the file", () => {
+  it("does not let a mandatory column, or the name, leave the file", () => {
     const draft = setTeacherRequired(teacherDraftOf(settings()), { kind: "rule", rule: "email" }, true);
     expect(switchTeacherRow(draft, "email", false)).toBe(draft);
     expect(switchTeacherRow(draft, "name", false)).toBe(draft);
-    expect(switchTeacherRow(draft, "mobile", false)).toBe(draft);
+    // The mobile number may leave the file while it is not mandatory.
+    expect(keys(switchTeacherRow(draft, "mobile", false))).not.toContain("mobile");
+    expect(switchTeacherRow(setTeacherRequired(draft, { kind: "rule", rule: "mobile" }, true), "mobile", false).rows.find((r) => r.key === "mobile")!.on).toBe(true);
     expect(keys(switchTeacherRow(draft, "qualification", false))).not.toContain("qualification");
   });
 
