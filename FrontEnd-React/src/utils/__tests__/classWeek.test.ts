@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule, Slot } from "../../types";
-import { classDayBody, classHours, classOwnTimings, classTimingBody, classWeek, daySummaryOf, periodCount, resolveSlots, rowsBetween, rowsForPeriods, usualRows } from "../classWeek";
+import { classDayBody, classHours, classOwnTimings, classTimingBody, classWeek, daySummaryOf, outsideSchoolProblem, periodCount, resolveSlots, rowsBetween, rowsForPeriods, schoolHours, usualRows } from "../classWeek";
 
 const p = (start: string, end: string, label = ""): Slot => ({ kind: "period", label, start, end });
 const lunch = (start: string, end: string): Slot => ({ kind: "lunch", label: "Lunch", start, end });
@@ -271,5 +271,35 @@ describe("a class's own timing, from the School timings page (rows given, not ho
     expect(usualRows(weekOf([timing("Regular", { days: [1, 2, 3, 4, 5] })]))).toEqual(EIGHT);
     // A class with no school at all starts from the school's default day.
     expect(periodCount(usualRows(weekOf([])))).toBe(8);
+  });
+});
+
+/** 2026-12-24, owner: a class's or a department's timing stays inside the school's. */
+describe("outsideSchoolProblem", () => {
+  const school = [timing("Regular", { slots: [p("08:30", "09:10"), p("09:10", "12:00")] })];
+  const on = (days: number[], slots: Slot[]) => days.map((day) => ({ day, slots }));
+
+  it("knows the school's hours of a day, and that it is closed on a day nobody has school", () => {
+    expect(schoolHours(school, 1)).toEqual({ start: "08:30", end: "12:00" });
+    expect(schoolHours(school, 7)).toBeNull();
+    // A timing for one class does not make the school's hours.
+    expect(schoolHours([...school, timing("Own", { scope: "only", classIds: ["a"], slots: [p("07:00", "07:40")] })], 1)).toEqual({ start: "08:30", end: "12:00" });
+  });
+
+  it("says nothing for hours inside the school's, holidays included", () => {
+    expect(outsideSchoolProblem(on([1, 2], [p("09:00", "10:00")]), school, "Class 5")).toBeNull();
+    expect(outsideSchoolProblem(on([1], [p("08:30", "09:10"), p("09:10", "12:00")]), school, "Class 5")).toBeNull();
+    expect(outsideSchoolProblem(on([7], []), school, "Class 5")).toBeNull();
+  });
+
+  it("says it in the server's words: before the school starts, after it ends, on a closed day", () => {
+    expect(outsideSchoolProblem(on([3], [p("07:00", "07:40")]), school, "Class 5")).toBe("Class 5 cannot start at 7:00 AM: the school starts at 8:30 AM");
+    expect(outsideSchoolProblem(on([3], [p("11:00", "13:00")]), school, "Class 5")).toBe("Class 5 cannot go on till 1:00 PM: the school ends at 12:00 PM");
+    expect(outsideSchoolProblem(on([7], [p("09:00", "10:00")]), school, "Pre-Primary")).toBe("Pre-Primary has school on Sunday, but the school is closed that day");
+  });
+
+  it("names the day only when the school's hours differ from day to day", () => {
+    const week = [{ ...school[0], days: [1, 2, 3, 4, 5] }, timing("Saturday", { days: [6], slots: [p("08:30", "10:00")] })];
+    expect(outsideSchoolProblem(on([6], [p("09:00", "11:00")]), week, "Class 5")).toBe("Class 5 cannot go on till 11:00 AM on Saturday: the school ends at 10:00 AM");
   });
 });

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@heroui/react";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { useGuardedSave } from "../../hooks/useGuardedSave";
 import { useSave } from "./useSave";
 
 /**
@@ -17,12 +18,12 @@ export function ConfirmModal({
   icon = Trash2,
   tone = "danger",
   tick,
-  disabled = false,
+  problem = null,
   children,
 }: {
   tick?: string;
-  /** Something asked in the body is not filled in yet. */
-  disabled?: boolean;
+  /** What is not filled in yet in the body: the button is not switched off for it (2026-12-24); pressing it says this, brings it into view and shakes it. */
+  problem?: string | null;
   title: string;
   confirmLabel: string;
   onConfirm: () => Promise<unknown>;
@@ -33,6 +34,7 @@ export function ConfirmModal({
 }) {
   const { busy, error, run } = useSave(onClose);
   const [ticked, setTicked] = useState(false);
+  const { guard, message } = useGuardedSave(problem, "confirm-problem");
 
   return (
     <AppModal
@@ -46,7 +48,7 @@ export function ConfirmModal({
           <Button variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </Button>
-          <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy} isDisabled={disabled || (tick !== undefined && !ticked)} onPress={() => run(onConfirm)}>
+          <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy} isDisabled={tick !== undefined && !ticked} onPress={guard(() => void run(onConfirm))}>
             {confirmLabel}
           </Button>
         </>
@@ -59,6 +61,7 @@ export function ConfirmModal({
           {tick}
         </label>
       )}
+      {message}
       <ModalError message={error?.message ?? null} />
     </AppModal>
   );

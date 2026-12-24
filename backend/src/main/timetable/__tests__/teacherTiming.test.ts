@@ -92,12 +92,29 @@ describe("teacher timings", () => {
     expect(periodsIn(day.rows)).toEqual([1, 2, 3, 4]);
   });
 
-  it("a teacher who comes later has no free period before they come, but a lesson then is still shown", async () => {
+  it("a teacher who comes later has no free period before they come, up to their first lesson", async () => {
     const { junior, set, week } = await ready();
-    await set(junior, { start: "11:00", end: "14:20", days: WEEKDAYS });
+    await set(junior, { start: "09:10", end: "14:20", days: WEEKDAYS });
     const tuesday = (await week()).days[1];
-    // Period 2 is their lesson (09:10), before they usually come: it stays. Periods 1 and 3 do not.
-    expect(periodsIn(tuesday.rows).slice(0, 2)).toEqual([2, 4]);
+    // Period 2 is their lesson (09:10): they come for it. Period 1 is before they come.
+    expect(periodsIn(tuesday.rows).slice(0, 2)).toEqual([2, 3]);
+  });
+
+  it("will not send a teacher home before a lesson of theirs, nor have them come after one (2026-12-24)", async () => {
+    const { junior, set, list } = await ready();
+    const got = (await list()).departments.find((d: { departmentId: string }) => d.departmentId === junior);
+    expect(got.lessonHours).toEqual([{ day: 2, first: expect.objectContaining({ label: expect.any(String), start: "09:10", end: "09:50" }), last: expect.objectContaining({ start: "09:10", end: "09:50" }) }]);
+    const leaves = await set(junior, { start: "08:15", end: "09:30", days: WEEKDAYS });
+    expect(leaves.status).toBe(409);
+    expect(leaves.body.code).toBe("TEACHER_HAS_LESSONS");
+    expect(leaves.body.message).toMatch(/ has .* on Tuesday till 9:50 AM: set the leaving time after 9:50 AM, or take that period out of the timetable$/);
+    const comes = await set(junior, { start: "09:30", end: "14:20", days: WEEKDAYS });
+    expect(comes.status).toBe(409);
+    expect(comes.body.message).toMatch(/ on Tuesday from 9:10 AM: set the coming time before 9:10 AM, or take that period out of the timetable$/);
+    // Nothing was saved; a day without the lesson, or hours that hold it, are fine.
+    expect((await list()).departments.find((d: { departmentId: string }) => d.departmentId === junior).timing).toBeNull();
+    expect((await set(junior, { start: "08:15", end: "09:30", days: [1, 3, 4, 5] })).status).toBe(200);
+    expect((await set(junior, { start: "09:10", end: "09:50", days: WEEKDAYS })).status).toBe(200);
   });
 
   it("only on the days chosen; the other days are the school's", async () => {

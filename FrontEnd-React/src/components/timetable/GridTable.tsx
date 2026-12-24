@@ -56,7 +56,7 @@ export function GridTable({
   // The rows follow the day with the most rows; a day that has fewer periods has nothing in the rest.
   const reference = view.days.reduce((best, d) => (d.slots.length > best.slots.length ? d : best), view.days[0]);
   if (!reference) return null;
-  const ends = dayEnds(view, cells);
+  const ends = dayEnds(view);
   // Every day ends at the same time (or none has a lesson yet): one band, the time in the first column (the second reference picture).
   const endTimes = view.days.map((d) => ends.get(d.day) ?? null);
   const sameEnd = endTimes.every((e) => e === endTimes[0]);

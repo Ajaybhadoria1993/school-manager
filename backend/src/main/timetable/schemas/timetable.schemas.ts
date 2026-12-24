@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
 import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES, MIN_PERIOD_MINUTES, MAX_PERIOD_MINUTES } from "../constants";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
+import { slotProblems } from "../services/scheduleRules";
 import { clockToMinutes } from "../time";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
 
@@ -361,7 +362,13 @@ export const specialDaySchema = z
   // No money here since 2026-12-07: an event's money is on the Events tab (docs/events.md). Sent anyway, it is dropped.
 })
   .refine((v) => !v.endDate || v.endDate >= v.date, { message: "The last day cannot be before the first", path: ["endDate"] })
-  .refine((v) => !v.endDate || (Date.parse(v.endDate) - Date.parse(v.date)) / 86_400_000 < MAX_SPECIAL_DAYS, { message: `Up to ${MAX_SPECIAL_DAYS} days in a row`, path: ["endDate"] });
+  .refine((v) => !v.endDate || (Date.parse(v.endDate) - Date.parse(v.date)) / 86_400_000 < MAX_SPECIAL_DAYS, { message: `Up to ${MAX_SPECIAL_DAYS} days in a row`, path: ["endDate"] })
+  // 2026-12-23: the same limits as the school's week (a period up to an hour, a lunch up to 40 minutes, no row inside another); no rows is a day without classes.
+  .superRefine((v, ctx) => {
+    if (v.slots.length === 0) return;
+    const [first] = slotProblems(v.slots);
+    if (first) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["slots"], message: first.message });
+  });
 export type SpecialDayInput = z.infer<typeof specialDaySchema>;
 
 /** The day the arrangement page shows. */

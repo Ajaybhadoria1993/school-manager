@@ -8,7 +8,7 @@ import { useGetTeacherTimingsQuery, useRemoveTeacherTimingMutation, useSaveTeach
 import type { ClassItem, TeacherTimings } from "../../types";
 import { classRange } from "../../utils/academics";
 import { getApiError } from "../../utils/apiErrors";
-import { teacherTimingWarnings } from "../../utils/teacherTiming";
+import { teacherLessonProblems, teacherTimingWarnings, usualClassHours } from "../../utils/teacherTiming";
 import { dayRange } from "../../utils/timetable";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
@@ -18,6 +18,7 @@ import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useShowProblem } from "../../hooks/useShowProblem";
 
 type Department = TeacherTimings["departments"][number];
 type School = NonNullable<TeacherTimings["school"]>;
@@ -69,6 +70,9 @@ export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
                     Change
                   </Button>
                 </div>
+                <p className="text-xs text-foreground-muted">
+                  {d.name} school time <span className="font-semibold tabular-nums text-foreground">{hoursText(d.classHours ?? [], school)}</span>
+                </p>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <Badge tone={d.timing ? "warning" : "neutral"}>{d.timing ? "Own timing" : "Same as school"}</Badge>
                   <p className="text-sm tabular-nums text-foreground">{d.timing ? `${clock12(d.timing.start)} to ${clock12(d.timing.end)} · ${dayRange(d.timing.days)}` : `${clock12(school.start)} to ${clock12(school.end)}`}</p>
@@ -83,6 +87,12 @@ export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
   );
 }
 
+/** "9:15 AM to 12:00 PM": the hours the department's classes are at school on a usual day (the school's when it has no class). */
+function hoursText(classHours: { day: number; start: string; end: string }[], school: School): string {
+  const usual = usualClassHours(classHours, school);
+  return `${clock12(usual.start)} to ${clock12(usual.end)}`;
+}
+
 /** One department's coming and leaving time, starting from what it has now; Same as school takes its own away. */
 function TeacherTimingDialog({ department, school, schoolDays, onClose }: { department: Department; school: School; schoolDays: number[]; onClose: () => void }) {
   const { push } = useToast();
@@ -92,7 +102,12 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
   const have = department.timing ?? { start: school.start, end: school.end, days: schoolDays };
   const [form, setForm] = useState(have);
   const changed = JSON.stringify(form) !== JSON.stringify(have);
-  const warnings = teacherTimingWarnings(form, department.name, department.classHours ?? [], school);
+  const show = useShowProblem();
+  // Save stays on while this is wrong (2026-12-24): it takes you to the words.
+  // And it never leaves a lesson of a teacher outside their hours: the words name the teacher, the class and the time to set.
+  const lessons = teacherLessonProblems(form, department.lessonHours ?? []);
+  const problem = !form.start || !form.end ? "Choose when the teachers come and when they leave" : form.days.length === 0 ? "Choose at least one day" : lessons.start ?? lessons.end;
+  const warnings = teacherTimingWarnings(form, department.name, department.classHours ?? [], school, { start: lessons.start !== null, end: lessons.end !== null });
   const edit = (next: Partial<typeof form>) => {
     clearError();
     setForm((was) => ({ ...was, ...next }));
@@ -113,12 +128,14 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
           <HeroButton
             variant="primary"
             isPending={busy}
-            isDisabled={!changed || !form.start || !form.end || form.days.length === 0}
+            isDisabled={!changed}
             onPress={() =>
-              void run(async () => {
-                await save({ departmentId: department.departmentId, ...form }).unwrap();
-                push("success", `${department.name} teachers: ${clock12(form.start)} to ${clock12(form.end)}`);
-              })
+              problem
+                ? show("teacher-timing-problem")
+                : void run(async () => {
+                    await save({ departmentId: department.departmentId, ...form }).unwrap();
+                    push("success", `${department.name} teachers: ${clock12(form.start)} to ${clock12(form.end)}`);
+                  })
             }
           >
             Save
@@ -127,7 +144,10 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <p className="rounded-lg bg-primary-soft/60 px-3 py-2 text-sm text-foreground-muted">
+          {department.name} school time <span className="font-semibold tabular-nums text-foreground">{hoursText(department.classHours ?? [], school)}</span>
+        </p>
+        <div className="flex flex-wrap gap-x-5 gap-y-3">
           <Field quiet id="teacher-timing-start" label="Comes at">
             <TimeBox id="teacher-timing-start" label="Comes at" value={form.start} onChange={(start) => edit({ start })} />
           </Field>
@@ -135,6 +155,11 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
             <TimeBox id="teacher-timing-end" label="Leaves at" value={form.end} onChange={(end) => edit({ end })} />
           </Field>
         </div>
+        {problem && (
+          <p id="teacher-timing-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
+            {problem}
+          </p>
+        )}
         <fieldset className="flex flex-wrap gap-x-4 gap-y-2">
           <legend className="mb-1.5 text-xs font-bold text-foreground">Days</legend>
           {schoolDays.map((day) => (

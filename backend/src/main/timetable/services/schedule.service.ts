@@ -4,7 +4,7 @@ import { Department } from "../../academics/models/Department";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
-import { DAY_NAMES, MAX_SCHEDULE_NAME, MAX_SCHEDULES, type ScheduleScope, type SlotKind } from "../constants";
+import { DAYS, DAY_NAMES, MAX_SCHEDULE_NAME, MAX_SCHEDULES, type ScheduleScope, type SlotKind } from "../constants";
 import { Section } from "../../academics/models/Section";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { BellSchedule, type IBellSchedule } from "../models/BellSchedule";
@@ -14,7 +14,7 @@ import { minutesToClock } from "../time";
 import { rememberTimings } from "./scheduleHistory";
 import { assertNoNewClashes } from "./timingClashes";
 import { unitLabel } from "./unit";
-import { FUTURE_CLASS, clashes, periodsOf, resolveSchedule, slotProblems, type Clash, type ScheduleRule, type Slot } from "./scheduleRules";
+import { FUTURE_CLASS, clashes, outsideSchool, outsideSchoolMessage, periodsOf, resolveSchedule, slotProblems, type Clash, type OutsideSchool, type ScheduleRule, type Slot } from "./scheduleRules";
 
 /** One row of a day as it leaves the API: times as "08:30". */
 export interface SlotDto {
@@ -100,6 +100,7 @@ export async function loadRules(tenantId: string): Promise<ScheduleRule[]> {
   return schedules.map((s) => toRule(s, departments));
 }
 
+const outsideKey = (o: OutsideSchool) => `${o.id}:${o.day}:${o.kind}`;
 const dayList = (days: number[]) => days.map((d) => DAY_NAMES[d]).join(", ");
 
 /** The days whose rows are the same, as one group: the days with school first, the group with the most days first. */
@@ -380,6 +381,11 @@ export class ScheduleService {
 
     const proposed = [...kept.filter((r) => !gone.has(r.id)).map((r) => changed.get(r.id) ?? r), ...extra, ...named];
     await ScheduleService.assertNoClashes(tenantId, proposed, [...named, ...changed.values(), ...extra]);
+    // A department's week stays inside the school's hours; a school week must not leave a class's or a department's timing outside them (one that
+    // was already outside is not blamed on this save).
+    const wasOutside = new Set(outsideSchool(rules).map(outsideKey));
+    const ours = new Set(named.map((r) => r.id));
+    ScheduleService.assertInsideSchool(proposed, (o) => (departmentId ? ours.has(o.id) : !ours.has(o.id) && !wasOutside.has(outsideKey(o))), department ? () => department.name : (o) => o.name);
     await ScheduleService.assertNoOrphans(tenantId, proposed);
     await assertNoNewClashes(tenantId, proposed);
 
@@ -458,6 +464,8 @@ export class ScheduleService {
 
     const proposed = [...kept, ...named];
     await ScheduleService.assertNoClashes(tenantId, proposed, named);
+    const ours = new Set(named.map((r) => r.id));
+    ScheduleService.assertInsideSchool(proposed, (o) => ours.has(o.id), () => klass.name);
     // Lessons of other classes that were already without a period are not this save's to settle: they stop it, as they stop any timing change.
     const lost = await ScheduleService.findOrphans(tenantId, proposed);
     const others = lost.filter((u) => u.classId !== classId);
@@ -490,6 +498,15 @@ export class ScheduleService {
     await rememberTimings(tenantId);
     await BellSchedule.deleteMany({ tenantId: school, departmentId: new Types.ObjectId(departmentId) });
     return ScheduleService.list(tenantId);
+  }
+
+  /** No timing that `blame` picks may be outside the school's hours (2026-12-24): the first is told, in words, with the hours it has to be inside. */
+  private static assertInsideSchool(proposed: ScheduleRule[], blame: (o: OutsideSchool) => boolean, who: (o: OutsideSchool) => string): void {
+    const found = outsideSchool(proposed).filter(blame);
+    if (found.length === 0) return;
+    const hours = new Set(DAYS.flatMap((d) => { const s = resolveSchedule(proposed, FUTURE_CLASS, d); return s ? [s.slots[0].start + "-" + s.slots[s.slots.length - 1].end] : []; }));
+    const o = found[0];
+    throw ApiError.conflict(outsideSchoolMessage(o, who(o), DAY_NAMES, hours.size > 1), "OUTSIDE_SCHOOL_TIME", [{ path: "days", message: "Inside the school's hours" }]);
   }
 
   /** No class would follow two of the proposed timings on one day (one of `mine` is always one of the two). */

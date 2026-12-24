@@ -81,7 +81,7 @@ describe("Forgot your password?: the form is on the picture's circle", () => {
   it("keeps what it did: the email box, Send reset link, and the way back to sign in", async () => {
     open("/forgot-password", <ForgotPassword />);
     expect(await screen.findByLabelText("Email")).toHaveAttribute("type", "email");
-    expect(screen.getByRole("button", { name: "Send reset link" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send reset link" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login");
   });
 
@@ -120,7 +120,7 @@ describe("Register your school: the form is on the picture's circle", () => {
     // No lines of help under the boxes: the boxes say what to type (2026-11-21, the user asked for them to go).
     expect(screen.queryByText(/Add the city if the name is common/)).not.toBeInTheDocument();
     expect(screen.queryByText(/We send the confirmation link here/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     expectNoOldSplitScreen();
   });
@@ -166,7 +166,7 @@ describe("The screens an email link opens: the same picture, the form on the cir
     expect(frameOf("Set up Sunrise Public School")?.className).not.toContain("login-main--tall");
     expect(screen.getByText("admin@school.example")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Your full name/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create my account" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create my account" })).toBeEnabled();
     expect(screen.getByRole("link", { name: /Already have an account\? Sign in/ })).toHaveAttribute("href", "/login");
     expectNoOldSplitScreen();
   });

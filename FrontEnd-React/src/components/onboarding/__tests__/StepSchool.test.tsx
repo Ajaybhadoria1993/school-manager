@@ -182,10 +182,10 @@ describe("saving the step", () => {
   });
 
   it("shows what the server says under the box it is about", async () => {
-    const onSubmit = vi.fn(async () => ({ "boards.0.plans.0.week.usual": "Up to 12 periods in a day" }));
+    const onSubmit = vi.fn(async () => ({ "boards.0.plans.0.week.usual": "Up to 10 periods in a day" }));
     const { user } = show(initial({ boards: [board([savedPlan("English")])] }), onSubmit);
     await save(user);
-    expect(await within(card("English Medium")).findByText("Up to 12 periods in a day")).toBeInTheDocument();
+    expect(await within(card("English Medium")).findByText("Up to 10 periods in a day")).toBeInTheDocument();
   });
 });
 

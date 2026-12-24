@@ -55,22 +55,11 @@ export function placedCounts(cells: readonly GridCell[]): Map<string, number> {
 export const cellAt = (cells: readonly GridCell[], day: number, period: number) => cells.find((c) => c.day === day && c.period === period);
 
 /**
- * When the class's day ends, day by day: the end of the last period that has a lesson (the class is there for as many periods as it has
- * lessons that day, nobody sets an end time). Null for a day with no lesson. It reads the lessons given now, so it follows a change before
- * it is saved; a lesson in a period the day does not have counts for nothing.
+ * When the class's day ends, day by day: the end of the day's last period, as the school's timing sets it (2026-12-24, the owner: "class ends 3:25 PM hai
+ * to 10:15 AM kyu dikha raha h": it was the end of the last period that had a lesson, which said 10:15 while one lesson was in). Null for a day with no period.
  */
-export function dayEnds(view: Pick<GridView, "days">, cells: readonly GridCell[]): Map<number, string | null> {
-  const ends = new Map<number, string | null>();
-  for (const day of view.days) {
-    let last: { period: number; end: string } | null = null;
-    for (const cell of cells) {
-      if (cell.day !== day.day || cell.lessons.length === 0) continue;
-      const slot = day.slots.find((s) => s.period === cell.period);
-      if (slot?.period != null && (!last || slot.period > last.period)) last = { period: slot.period, end: slot.end };
-    }
-    ends.set(day.day, last?.end ?? null);
-  }
-  return ends;
+export function dayEnds(view: Pick<GridView, "days">): Map<number, string | null> {
+  return new Map(view.days.map((day) => [day.day, day.slots.filter((s) => s.period !== null).at(-1)?.end ?? null]));
 }
 
 /** The periods of a day, in order, with where each is in the day's rows. */

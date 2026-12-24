@@ -12,7 +12,7 @@ import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
 import { documentForm, documentTooBig } from "../../../utils/documents";
 import { MAX_PHOTO_BYTES, photoForm, shrinkPhoto } from "../../../utils/image";
-import { Button } from "../../ui/Button";
+import { Button, quietButtonClass } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
@@ -172,7 +172,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
       <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-4">
         <h3 className="text-sm font-bold text-foreground">Documents</h3>
         {can("students.settings") && !readOnlyYear && (
-          <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-deep hover:underline" onClick={() => setChoosing(true)}>
+          <button type="button" className={quietButtonClass} onClick={() => setChoosing(true)}>
             <ListChecks className="size-3.5" aria-hidden />
             Documents list
           </button>

@@ -1,5 +1,5 @@
 import { clock12 } from "./clock";
-import { DAY_SHORT, MAX_BREAK_MINUTES, MAX_PERIODS, MAX_PERIOD_MINUTES, MIN_PERIOD_MINUTES, TIME_MESSAGE } from "../constants/timetable";
+import { DAY_SHORT, MAX_BREAK_MINUTES, MAX_LUNCH_MINUTES, MAX_PERIODS, MAX_PERIOD_MINUTES, MIN_PERIOD_MINUTES, TIME_MESSAGE } from "../constants/timetable";
 import type { Slot } from "../types";
 
 /**
@@ -330,6 +330,8 @@ export function setupProblems(setup: DaySetup): string[] {
     const end = to ? clockToMinutes(to) : null;
     if (start === null || end === null) found.push(`Enter the ${name} times`);
     else if (end <= start) found.push(`The ${name} must end after it starts`);
+    else if (name === "lunch" && end - start > MAX_LUNCH_MINUTES) found.push(`The lunch lasts up to ${MAX_LUNCH_MINUTES} minutes`);
+    else if (name === "short break" && end - start > MAX_BREAK_MINUTES) found.push(`The short break lasts up to ${MAX_BREAK_MINUTES} minutes`);
     else spans.push({ name, start, end });
   }
   if (spans.length === 2 && spans[0].start < spans[1].end && spans[1].start < spans[0].end) found.push("The short break and the lunch overlap");
@@ -379,6 +381,8 @@ export function slotProblems(slots: readonly Slot[]): SlotProblem[] {
     if (length <= 0) found.push({ path: `slots.${i}.end`, message: "The end must be after the start" });
     else if (slot.kind === "period" && (length < MIN_PERIOD_MINUTES || length > MAX_PERIOD_MINUTES)) {
       found.push({ path: `slots.${i}.end`, message: `A period lasts ${MIN_PERIOD_MINUTES} to ${MAX_PERIOD_MINUTES} minutes` });
+    } else if (slot.kind === "lunch" && length > MAX_LUNCH_MINUTES) {
+      found.push({ path: `slots.${i}.end`, message: `A lunch lasts up to ${MAX_LUNCH_MINUTES} minutes` });
     } else if (slot.kind !== "period" && length > MAX_BREAK_MINUTES) {
       found.push({ path: `slots.${i}.end`, message: `A break lasts up to ${MAX_BREAK_MINUTES} minutes` });
     }

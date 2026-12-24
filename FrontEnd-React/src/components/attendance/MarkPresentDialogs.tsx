@@ -3,6 +3,7 @@ import { Undo2, UserRoundCheck } from "lucide-react";
 import { Button } from "@heroui/react";
 import type { MyDay } from "../../types/attendance";
 import { clock12 } from "../../utils/exams";
+import { useGuardedSave } from "../../hooks/useGuardedSave";
 import { AppModal } from "../ui/AppModal";
 
 /** The time of an ISO moment, as the school's clock says it ("8:40 AM"). */
@@ -24,7 +25,8 @@ function Tick({ checked, onChange, children }: { checked: boolean; onChange: (on
 export function MarkPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDay; busy: boolean; onClose: () => void; onConfirm: (evenOnLeave: boolean) => void }) {
   const [here, setHere] = useState(false);
   const [cameAnyway, setCameAnyway] = useState(false);
-  const ready = here && (!day.onLeave || cameAnyway);
+  const missing = !here ? "Tick the box to say you are at school" : day.onLeave && !cameAnyway ? "Tick the box to say you came even though you are on leave" : null;
+  const { guard, message } = useGuardedSave(missing, "present-problem");
   return (
     <AppModal
       title="Mark yourself present?"
@@ -37,7 +39,7 @@ export function MarkPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
           <Button variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" isPending={busy} isDisabled={!ready} onPress={() => onConfirm(day.onLeave)}>
+          <Button variant="primary" isPending={busy} onPress={guard(() => onConfirm(day.onLeave))}>
             I am present
           </Button>
         </>
@@ -59,6 +61,7 @@ export function MarkPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
             I came to school even though I am on leave
           </Tick>
         )}
+        {message}
       </div>
     </AppModal>
   );
@@ -68,7 +71,8 @@ export function MarkPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
 export function UndoPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDay; busy: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
   const [reason, setReason] = useState("");
   const [sure, setSure] = useState(false);
-  const ready = sure && reason.trim().length >= 3;
+  const missing = reason.trim().length < 3 ? "Write why (at least 3 letters)" : !sure ? "Tick the box to confirm" : null;
+  const { guard, message } = useGuardedSave(missing, "undo-present-problem");
   return (
     <AppModal
       title="Take back your present?"
@@ -82,7 +86,7 @@ export function UndoPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
           <Button variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </Button>
-          <Button variant="danger" isPending={busy} isDisabled={!ready} onPress={() => onConfirm(reason.trim())}>
+          <Button variant="danger" isPending={busy} onPress={guard(() => onConfirm(reason.trim()))}>
             Take back
           </Button>
         </>
@@ -107,6 +111,7 @@ export function UndoPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
         <Tick checked={sure} onChange={setSure}>
           I marked present by mistake
         </Tick>
+        {message}
       </div>
     </AppModal>
   );

@@ -4,6 +4,7 @@ import { Button } from "@heroui/react";
 import { useCreateRequestMutation } from "../../redux/api/requestsApi";
 import type { ChangeTarget } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
+import { useGuardedSave } from "../../hooks/useGuardedSave";
 import { AppModal } from "../ui/AppModal";
 import { useToast } from "../ui/toast-context";
 
@@ -13,7 +14,7 @@ export function RequestChangeDialog({ target, label, onClose }: { target: Change
   const { push } = useToast();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const ready = reason.trim().length >= 3;
+  const { guard, message } = useGuardedSave(reason.trim().length < 3 ? "Write why you need the change (at least 3 letters)" : null, "request-problem");
 
   async function send() {
     setProblem(null);
@@ -39,7 +40,7 @@ export function RequestChangeDialog({ target, label, onClose }: { target: Change
           <Button variant="secondary" onPress={onClose} isDisabled={isLoading}>
             Cancel
           </Button>
-          <Button variant="primary" isPending={isLoading} isDisabled={!ready} onPress={() => void send()}>
+          <Button variant="primary" isPending={isLoading} onPress={guard(() => void send())}>
             Send request
           </Button>
         </>
@@ -60,6 +61,7 @@ export function RequestChangeDialog({ target, label, onClose }: { target: Change
           onChange={(e) => setReason(e.target.value)}
         />
       </label>
+      {message}
       {problem && (
         <p role="alert" className="text-sm font-semibold text-danger">
           {problem}

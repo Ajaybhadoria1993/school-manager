@@ -1,5 +1,6 @@
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { myClassesOf } from "../../classroom/services/myClass.service";
+import { withPapersGiven } from "./markers";
 import { chapterSubjects } from "../../timetable/services/mainTeacher";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Exam } from "../models/Exam";
@@ -88,7 +89,7 @@ export class TeacherExamsService {
     const [described, seating, mine] = await Promise.all([
       describePapers(tenantId, papers.filter((p) => p.examId.toString() === open.id)),
       SeatingService.rooms(tenantId, open.id),
-      myClassesOf(tenantId, userId),
+      myClassesOf(tenantId, userId).then((m) => withPapersGiven(tenantId, m)),
     ]);
     const me = mine?.teacher._id.toString() ?? null;
     const taught = new Map<string, Set<string>>();

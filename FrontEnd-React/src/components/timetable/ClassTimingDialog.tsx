@@ -4,13 +4,14 @@ import { Clock3, Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@heroui/react";
 import { MAX_PERIODS } from "../../constants/timetable";
 import { useGetSchedulesQuery, useSaveClassDayMutation } from "../../redux/api/timetableApi";
-import { classHours, classTimingBody, classWeek, daySummaryOf, periodCount, referenceDay, rowsBetween, rowsForPeriods } from "../../utils/classWeek";
+import { classHours, classTimingBody, classWeek, daySummaryOf, outsideSchoolProblem, periodCount, referenceDay, rowsBetween, rowsForPeriods } from "../../utils/classWeek";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Label } from "../ui/Input";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useShowProblem } from "../../hooks/useShowProblem";
 
 const stepButton =
   "flex h-10 w-10 cursor-pointer items-center justify-center text-foreground transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
@@ -64,11 +65,14 @@ export function ClassTimingDialog({
     setTyped({ start, end, ...next });
   };
 
-  const sent = classTimingBody(classId, days, start, end, false);
+  const show = useShowProblem();
+  const sentBody = classTimingBody(classId, days, start, end, false);
+  // Inside the school's hours too (2026-12-24).
+  const sent = { body: sentBody.body, problem: sentBody.problem ?? (schedules ? outsideSchoolProblem(sentBody.body.days, schedules, className) : null) };
   // The day as these hours make it, from a day the class has (or the usual day): what the three boxes are measured on.
   const sample = days.find((d) => d.current.length > 0);
   const reference = sample ? (sample.inherited.length > 0 ? sample.inherited : sample.current) : referenceDay(days);
-  const rows = sent.problem ? null : rowsBetween(start, end, reference);
+  const rows = sentBody.problem ? null : rowsBetween(start, end, reference);
   const periods = rows ? periodCount(rows) : 0;
   const endOf = (made: ReturnType<typeof rowsForPeriods>) => (made ? made[made.length - 1].end : null);
   /** Another number of periods: the end is where the last of them ends. */
@@ -112,7 +116,7 @@ export function ClassTimingDialog({
             <Button variant="secondary" onPress={onClose} isDisabled={busy}>
               Cancel
             </Button>
-            <Button variant="primary" isPending={busy} isDisabled={!schedules || !dirty || !!sent.problem} onPress={() => void save(false)}>
+            <Button variant="primary" isPending={busy} isDisabled={!schedules || !dirty} onPress={() => (sent.problem ? show("class-timing-problem") : void save(false))}>
               Save
             </Button>
           </>
@@ -138,7 +142,7 @@ export function ClassTimingDialog({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="flex flex-wrap gap-x-5 gap-y-3">
             <Field quiet id="class-timing-start" label="Class starts">
               <TimeBox id="class-timing-start" label="Class starts" value={start} onChange={withStart} />
             </Field>
@@ -167,7 +171,7 @@ export function ClassTimingDialog({
             </p>
           )}
           {sent.problem && (
-            <p role="alert" className="text-sm font-medium text-danger">
+            <p id="class-timing-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
               {sent.problem}
             </p>
           )}

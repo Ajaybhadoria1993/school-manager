@@ -32,6 +32,9 @@ const FOUR = [
   { kind: "period", start: "10:20", end: "11:00" },
   { kind: "period", start: "11:00", end: "11:40" },
 ];
+/** Ten periods of 32 minutes from 08:30, no lunch: more periods than the school's day (eight), and still inside its hours (08:30 to 14:20). */
+const hm = (m: number) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const TEN = Array.from({ length: 10 }, (_, i) => ({ kind: "period", start: hm(510 + 32 * i), end: hm(510 + 32 * (i + 1)) }));
 const cell = (d: number, p: number, subjectId: string) => ({ day: d, period: p, lessons: [{ subjectId }] });
 
 async function department(token: string, name: string, classIds: string[]): Promise<string> {
@@ -76,18 +79,34 @@ describe("a class's own periods in a day", () => {
     expect(own.map((t) => `${t.name} ${t.days.join(",")} ${t.periods}`)).toEqual(["Nursery 1,2 5", "Nursery - Saturday 6 4"]);
   });
 
-  it("can give a class more periods than the school's day has, after the last one", async () => {
+  it("will not keep a class at school after the school ends, before it starts, or on a day the school is closed (2026-12-24)", async () => {
     const r = await ready();
-    const ten = [...REGULAR_DAY, { kind: "period", start: "14:20", end: "15:00" }, { kind: "period", start: "15:00", end: "15:40" }];
-    expect((await put(r.token, { classId: r.one, days: [day(3, ten)] })).status).toBe(200);
+    const late = [...REGULAR_DAY, { kind: "period", start: "14:20", end: "15:00" }];
+    const after = await put(r.token, { classId: r.one, days: [day(3, late)] });
+    expect(after.status).toBe(409);
+    expect(after.body.code).toBe("OUTSIDE_SCHOOL_TIME");
+    expect(after.body.message).toBe("Class 1 cannot go on till 3:00 PM: the school ends at 2:20 PM");
+    const early = await put(r.token, { classId: r.one, days: [day(3, [{ kind: "period", start: "07:00", end: "07:40" }])] });
+    expect(early.status).toBe(409);
+    expect(early.body.message).toBe("Class 1 cannot start at 7:00 AM: the school starts at 8:30 AM");
+    const sunday = await put(r.token, { classId: r.one, days: [day(7, FOUR)] });
+    expect(sunday.status).toBe(409);
+    expect(sunday.body.message).toBe("Class 1 has school on Sunday, but the school is closed that day");
+    // Nothing was written.
+    expect((await list(r.token)).filter((t) => t.scope === "only")).toHaveLength(0);
+  });
+
+  it("can give a class more periods than the school's day has, when they are shorter and stay inside the school's hours", async () => {
+    const r = await ready();
+    expect((await put(r.token, { classId: r.one, days: [day(3, TEN)] })).status).toBe(200);
     expect(await gridDays(r.token, r.one)).toEqual(["1:8", "2:8", "3:10", "4:8", "5:8", "6:8"]);
     expect(await gridDays(r.token, r.nursery)).toEqual(["1:8", "2:8", "3:8", "4:8", "5:8", "6:8"]);
   });
 
   it("a day sent with no rows is a holiday for the class (the school and the other classes still have school), and a day that had none can be given rows", async () => {
     const r = await ready();
-    await put(r.token, { classId: r.nursery, days: [holiday(6), day(7, FOUR)] });
-    expect(await gridDays(r.token, r.nursery)).toEqual(["1:8", "2:8", "3:8", "4:8", "5:8", "7:4"]);
+    await put(r.token, { classId: r.nursery, days: [holiday(6), day(1, FOUR)] });
+    expect(await gridDays(r.token, r.nursery)).toEqual(["1:4", "2:8", "3:8", "4:8", "5:8"]);
     expect(await gridDays(r.token, r.one)).toEqual(["1:8", "2:8", "3:8", "4:8", "5:8", "6:8"]);
   });
 
@@ -228,8 +247,7 @@ describe("a class's own periods when lessons are already in the timetable", () =
     expect(await gridDays(r.token, r.two.id, r.two.sections[0].id)).toEqual(["1:8", "3:8", "4:8", "5:8", "6:8"]);
 
     // Its own Monday has ten periods and a lesson in the ninth; following the school (eight) again loses it.
-    const ten = [...REGULAR_DAY, { kind: "period", start: "14:20", end: "15:00" }, { kind: "period", start: "15:00", end: "15:40" }];
-    await put(r.token, { classId: r.one, days: [day(1, ten)] });
+    await put(r.token, { classId: r.one, days: [day(1, TEN)] });
     await saveGrid(r.token, { classId: r.one, sectionId: null }, [cell(1, 9, r.maths)]);
     const back = await put(r.token, { classId: r.one, days: [] });
     expect(back.status).toBe(409);
@@ -248,8 +266,7 @@ describe("a class's own periods when lessons are already in the timetable", () =
 
   it("makes more periods without asking anything (nothing is lost)", async () => {
     const r = await withLessons();
-    const ten = [...REGULAR_DAY, { kind: "period", start: "14:20", end: "15:00" }, { kind: "period", start: "15:00", end: "15:40" }];
-    expect((await put(r.token, { classId: r.two.id, days: [day(1, ten)] })).status).toBe(200);
+    expect((await put(r.token, { classId: r.two.id, days: [day(1, TEN)] })).status).toBe(200);
     expect(await cellsOf(r.tenantId, r.two.id, r.two.sections[0].id)).toEqual(["1:1", "1:6", "1:8", "2:7"]);
   });
 });

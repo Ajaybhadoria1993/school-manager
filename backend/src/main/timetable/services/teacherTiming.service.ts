@@ -2,12 +2,14 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { Department } from "../../academics/models/Department";
 import { SchoolClass } from "../../academics/models/SchoolClass";
-import { DAYS } from "../constants";
+import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { DAYS, DAY_NAMES } from "../constants";
 import { TeacherTiming } from "../models/TeacherTiming";
 import type { TeacherTimingInput } from "../schemas/timetable.schemas";
-import { minutesToClock } from "../time";
+import { clock12, clockToMinutes, minutesToClock } from "../time";
 import { loadRules } from "./schedule.service";
 import { FUTURE_CLASS, resolveSchedule, type ScheduleRule } from "./scheduleRules";
+import { loadWorld, shownLabelOf, unitDays } from "./world";
 
 const asId = (id: string) => new Types.ObjectId(id);
 
@@ -29,7 +31,18 @@ export interface TeacherTimingsDto {
     timing: { start: string; end: string; days: number[] } | null;
     /** When its classes are at school each day (the earliest start and the latest end of them): the window warns against it. */
     classHours: { day: number; start: string; end: string }[];
+    /**
+     * Each day's first and last LESSON of the department's classes with a teacher (2026-12-24): who has it, in which class, and when. A teacher's
+     * coming time may not be after the first, nor the leaving time before the last.
+     */
+    lessonHours: LessonHours[];
   }[];
+}
+
+export interface LessonHours {
+  day: number;
+  first: { teacher: string; label: string; start: string; end: string };
+  last: { teacher: string; label: string; start: string; end: string };
 }
 
 /** The day of a class (or, for `FUTURE_CLASS`, the school's own) on a weekday, first row to last. */
@@ -41,6 +54,40 @@ const schoolSpan = (rules: readonly ScheduleRule[], weekday: number) => daySpan(
 const covering = (spans: readonly Span[]): Span => ({ start: Math.min(...spans.map((s) => s.start)), end: Math.max(...spans.map((s) => s.end)) });
 
 const clockSpan = (span: Span) => ({ start: minutesToClock(span.start), end: minutesToClock(span.end) });
+
+/** The first and the last lesson with a teacher, each day, in the classes of each department (the timetables of the running year). */
+async function lessonHoursOf(tenantId: string, classDepartment: Map<string, string>): Promise<Map<string, LessonHours[]>> {
+  const found = new Map<string, Map<number, { first: Span & { teacher: string; label: string }; last: Span & { teacher: string; label: string } }>>();
+  const yearId = await AcademicYearService.activeYearId(tenantId);
+  if (!yearId) return new Map();
+  const world = await loadWorld(tenantId, yearId);
+  for (const [key, timetable] of world.timetables) {
+    const department = classDepartment.get(timetable.classId);
+    if (!department) continue;
+    const periods = new Map(unitDays(world, timetable.classId).map((d) => [d.day, new Map(d.periods.map((p) => [p.period, p]))]));
+    const label = shownLabelOf(world, timetable.classId, timetable.sectionId);
+    for (const cell of timetable.cells) {
+      const span = periods.get(cell.day)?.get(cell.period);
+      if (!span) continue;
+      for (const lesson of cell.lessons) {
+        const teacherId = lesson.teacherId ?? world.allotments.get(key)?.get(lesson.subjectId)?.teacherId ?? null;
+        const teacher = teacherId ? world.teachers.get(teacherId) : undefined;
+        if (!teacher) continue;
+        const days = found.get(department) ?? new Map();
+        found.set(department, days);
+        const here = days.get(cell.day);
+        const row = { start: span.start, end: span.end, teacher: teacher.name, label };
+        if (!here) days.set(cell.day, { first: row, last: row });
+        else {
+          if (row.start < here.first.start) here.first = row;
+          if (row.end > here.last.end) here.last = row;
+        }
+      }
+    }
+  }
+  const text = (r: Span & { teacher: string; label: string }) => ({ teacher: r.teacher, label: r.label, start: minutesToClock(r.start), end: minutesToClock(r.end) });
+  return new Map([...found].map(([department, days]) => [department, [...days].sort(([a], [b]) => a - b).map(([day, v]) => ({ day, first: text(v.first), last: text(v.last) }))]));
+}
 
 export class TeacherTimingService {
   static async get(tenantId: string): Promise<TeacherTimingsDto> {
@@ -63,6 +110,7 @@ export class TeacherTimingService {
     }
     const usual = [...counted.values()].sort((a, b) => b.n - a.n)[0]?.span;
     const ownOf = new Map(own.map((o) => [o.departmentId.toString(), o]));
+    const lessons = await lessonHoursOf(tenantId, new Map(classes.flatMap((c) => (c.departmentId ? [[c._id.toString(), c.departmentId.toString()] as [string, string]] : []))));
     return {
       school: usual ? clockSpan(usual) : null,
       days: spans.map((s) => s.day),
@@ -74,6 +122,7 @@ export class TeacherTimingService {
           name: d.name,
           classCount: here.length,
           timing: mine ? { ...clockSpan(mine), days: mine.days } : null,
+          lessonHours: lessons.get(d._id.toString()) ?? [],
           classHours: DAYS.flatMap((day) => {
             const theirs = here.flatMap((c) => daySpan(rules, c._id.toString(), day) ?? []);
             return theirs.length > 0 ? [{ day, ...clockSpan(covering(theirs)) }] : [];
@@ -89,8 +138,25 @@ export class TeacherTimingService {
   }
 
   static async save(tenantId: string, departmentId: string, input: TeacherTimingInput): Promise<TeacherTimingsDto> {
+    // A teacher cannot be sent home before a lesson of theirs, nor come after one (2026-12-24, owner): the first such lesson is told.
+    const mine = (await this.get(tenantId)).departments.find((d) => d.departmentId === departmentId);
+    for (const hours of mine?.lessonHours ?? []) {
+      if (!input.days.includes(hours.day)) continue;
+      if (input.start > clockToMinutes(hours.first.start)!) throw this.lessonError(hours.first, hours.day, "comes", input.start, hours.first.start);
+      if (input.end < clockToMinutes(hours.last.end)!) throw this.lessonError(hours.last, hours.day, "leaves", input.end, hours.last.end);
+    }
     await TeacherTiming.updateOne({ tenantId: asId(tenantId), departmentId: asId(departmentId) }, { $set: { start: input.start, end: input.end, days: input.days } }, { upsert: true });
     return this.get(tenantId);
+  }
+
+  private static lessonError(lesson: LessonHours["first"], day: number, what: "comes" | "leaves", typed: number, limit: string): ApiError {
+    const [h, m] = limit.split(":").map(Number);
+    const at = clock12(h * 60 + m);
+    const message =
+      what === "leaves"
+        ? `${lesson.teacher} has ${lesson.label} on ${DAY_NAMES[day]} till ${at}: set the leaving time after ${at}, or take that period out of the timetable`
+        : `${lesson.teacher} has ${lesson.label} on ${DAY_NAMES[day]} from ${at}: set the coming time before ${at}, or take that period out of the timetable`;
+    return ApiError.conflict(message, "TEACHER_HAS_LESSONS", [{ path: what === "leaves" ? "end" : "start", message, teacher: lesson.teacher, typed }]);
   }
 
   static async remove(tenantId: string, departmentId: string): Promise<TeacherTimingsDto> {

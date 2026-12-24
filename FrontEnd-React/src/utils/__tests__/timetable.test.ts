@@ -226,21 +226,16 @@ describe("what is wrong with a teacher at a period", () => {
 });
 
 describe("when a class's day ends", () => {
-  it("is the end of the last period that has a lesson, day by day, as the grid is now", () => {
-    const ends = dayEnds(VIEW, [cell(1, 1, "maths"), cell(1, 4, "maths"), cell(2, 2, "sanskrit")]);
-    expect(ends.get(1)).toBe("11:40");
-    expect(ends.get(2)).toBe("09:50");
+  // 2026-12-24, the owner: "class ends 3:25 PM hai to 10:15 AM kyu": the day ends with its last period, not with the last lesson put in so far.
+  it("is the end of the day's last period, day by day, whatever lessons are in the grid", () => {
+    const short = { ...VIEW, days: [VIEW.days[0], { ...VIEW.days[1], slots: VIEW.days[1].slots.slice(0, 3) }] } as unknown as GridView;
+    for (const ends of [dayEnds(short), dayEnds(VIEW)]) expect(ends.get(1)).toBe("12:20");
+    expect(dayEnds(short).get(2)).toBe("10:30");
   });
 
-  it("is nothing for a day with no lesson, and a lesson in a period the day does not have is not counted", () => {
-    const ends = dayEnds(VIEW, [cell(1, 9, "maths")]);
-    expect(ends.get(1)).toBeNull();
-    expect(ends.get(2)).toBeNull();
-  });
-
-  it("follows a change that is not saved yet (the lessons given, not the stored ones)", () => {
-    expect(dayEnds(VIEW, [cell(1, 5, "maths")]).get(1)).toBe("12:20");
-    expect(dayEnds(VIEW, []).get(1)).toBeNull();
+  it("is nothing for a day that has no period", () => {
+    const none = { days: [{ day: 1, name: "Monday", slots: [{ kind: "lunch" as const, label: "Lunch", start: "10:30", end: "11:00", period: null }] }] } as unknown as GridView;
+    expect(dayEnds(none).get(1)).toBeNull();
   });
 });
 

@@ -69,6 +69,8 @@ export interface ExamPaper {
   /** The lines the paper is split into (Written, Oral, Rhymes: the school's own); none: one box. */
   parts?: PaperPart[];
   topic: string | null;
+  /** Who enters this paper's marks when the paper names its own teacher (an oral, a practical); null: the subject's teachers of the class. */
+  teacher?: { id: string; name: string } | null;
   /** The chapters of each class of the paper (written by the subject's teacher). */
   chapters?: PaperChapters[];
   /** How many children have a result in this paper, in all its classes. */
@@ -128,6 +130,8 @@ export interface PaperInput {
   /** Two lines or more, or none (an empty list takes the lines off a paper); the paper is then out of what they add up to. */
   parts?: PaperPart[];
   topic?: string | null;
+  /** The teacher who enters this paper's marks (a paper that is no subject of the class); null takes it off. */
+  teacherId?: string | null;
 }
 
 // ---- A class's exams for its teachers and the school, a child's for their parent, and the marks (2026-11-06) ------------------------------

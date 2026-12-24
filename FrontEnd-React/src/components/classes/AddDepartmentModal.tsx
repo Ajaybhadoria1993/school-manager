@@ -5,6 +5,7 @@ import { useAssignDepartmentMutation } from "../../redux/api/academicsApi";
 import { departmentChoices, departmentIcon, departmentTone, keyOf, OTHER, plural, usualClassIds } from "../../utils/academics";
 import type { ClassItem, DepartmentItem } from "../../types";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { quietButtonClass } from "../ui/Button";
 import { ChipPicker, type Chip } from "../ui/ChipPicker";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -191,12 +192,12 @@ export function AddDepartmentModal({
               <span className="flex gap-3 text-xs font-semibold">
                 <button
                   type="button"
-                  className="text-primary-deep underline-offset-2 hover:underline"
+                  className={quietButtonClass}
                   onClick={() => setManual(new Set(classes.map((c) => c.id)))}
                 >
                   Tick all
                 </button>
-                <button type="button" className="text-foreground-muted underline-offset-2 hover:underline" onClick={() => setManual(new Set())}>
+                <button type="button" className={quietButtonClass} onClick={() => setManual(new Set())}>
                   Clear
                 </button>
               </span>

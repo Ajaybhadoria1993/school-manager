@@ -1,5 +1,5 @@
 import { clock12 } from "./clock";
-import { MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
+import { MAX_LUNCH_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
 import type { Schedule, Slot } from "../types";
 import { daySummaryOf } from "./classWeek";
 import { dayProblem, daySummary, departmentRows, readWeek } from "./schoolWeek";
@@ -155,6 +155,7 @@ function hoursBasics(hours: Hours): string | undefined {
     const lunchTo = hours.lunchEnd ? clockToMinutes(hours.lunchEnd) : null;
     if (lunchFrom === null || lunchTo === null) return "Enter the lunch times";
     if (lunchTo <= lunchFrom) return "The lunch must end after it starts";
+    if (lunchTo - lunchFrom > MAX_LUNCH_MINUTES) return `The lunch lasts up to ${MAX_LUNCH_MINUTES} minutes`;
     if (lunchFrom < from || lunchTo > to) return "The lunch must be inside the school hours";
     if (lunchFrom < from + arrival) return "The lunch must start after classes start";
   }

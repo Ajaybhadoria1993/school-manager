@@ -34,6 +34,8 @@ export const MAX_PART_NAME = 20;
 export const MIN_DURATION = 5;
 export const MAX_DURATION = 600;
 export const MAX_PAPERS_AT_ONCE = 60;
+/** The most papers one class has in one exam (2026-12-24, the owner: "15 se zyada subject add mat karo"): the subjects, and an oral or a practical besides. */
+export const MAX_PAPERS_PER_CLASS = 15;
 /** The longest name of an exam room ("Room 101", "Science lab", "Hall B"). */
 export const MAX_ROOM = 40;
 /** The most roll numbers saved at once: every child of the school at once from Exam > Students > All (2026-12-03). */

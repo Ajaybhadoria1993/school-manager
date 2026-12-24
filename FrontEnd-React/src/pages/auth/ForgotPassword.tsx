@@ -9,6 +9,7 @@ import { Turnstile } from "../../components/shared/Turnstile";
 import { useCaptcha } from "../../hooks/useCaptcha";
 import { Button } from "../../components/ui/Button";
 import { Input, Label } from "../../components/ui/Input";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 // Matches the server, which ignores a second request for the same account within a minute.
 const RESEND_SECONDS = 60;
@@ -43,6 +44,7 @@ export default function ForgotPassword() {
     setError(null);
     if (!isEmail(email)) {
       setError("Enter a valid email address.");
+      showFirstProblem();
       return;
     }
     setSubmitting(true);
@@ -115,7 +117,7 @@ export default function ForgotPassword() {
           </p>
         )}
 
-        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={!email || captcha.waiting}>
+        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={captcha.waiting}>
           Send reset link
         </Button>
       </form>

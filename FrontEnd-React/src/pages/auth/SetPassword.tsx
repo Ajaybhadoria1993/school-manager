@@ -14,6 +14,7 @@ import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
 import { useToast } from "../../components/ui/toast-context";
 import type { LoginInviteInfo } from "../../types";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 type LinkState = { kind: "checking" } | { kind: "valid"; info: LoginInviteInfo } | { kind: "problem"; code: string; message: string };
 
@@ -74,10 +75,12 @@ export default function SetPassword() {
     setError(null);
     if (!isPasswordValid(password)) {
       setError("The password does not meet all the requirements below.");
+      showFirstProblem();
       return;
     }
     if (password !== confirm) {
       setError("The two passwords do not match.");
+      showFirstProblem();
       return;
     }
     setSubmitting(true);
@@ -161,7 +164,7 @@ export default function SetPassword() {
           </p>
         )}
 
-        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={!password || !confirm}>
+        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting}>
           Set password
         </Button>
       </form>

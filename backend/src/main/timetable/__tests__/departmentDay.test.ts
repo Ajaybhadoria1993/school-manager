@@ -23,6 +23,9 @@ const SHORT = [
   { kind: "period", start: "10:20", end: "11:00" },
   { kind: "period", start: "11:00", end: "11:40" },
 ];
+/** Ten periods of 30 minutes from 08:30, no lunch: more periods than the school's day has (eight), inside its hours (08:30 to 14:20). */
+const hm = (m: number) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const TEN = Array.from({ length: 10 }, (_, i) => ({ kind: "period", start: hm(510 + 30 * i), end: hm(510 + 30 * (i + 1)) }));
 const day = (d: number, slots: object[] = REGULAR_DAY) => ({ day: d, slots });
 const holiday = (d: number) => ({ day: d, slots: [] });
 /** Pre-Primary: Monday to Friday short days, Saturday and Sunday off. */
@@ -74,10 +77,10 @@ describe("a department's own timing", () => {
   it("is replaced when saved again, and a save of the whole school leaves it alone", async () => {
     const r = await ready();
     await put(r.token, preWeek(r.pre));
-    await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5, 6, 7].map((d) => day(d, SHORT)) });
-    expect((await list(r.token)).filter((t) => t.departmentId === r.pre).map((t) => t.days.join(","))).toEqual(["1,2,3,4,5,6,7"]);
+    await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5, 6].map((d) => day(d, SHORT)) });
+    expect((await list(r.token)).filter((t) => t.departmentId === r.pre).map((t) => t.days.join(","))).toEqual(["1,2,3,4,5,6"]);
     await put(r.token, { days: [1, 2, 3, 4, 5].map((d) => day(d)) });
-    expect(await gridDays(r.token, r.nursery)).toEqual(["1:4", "2:4", "3:4", "4:4", "5:4", "6:4", "7:4"]);
+    expect(await gridDays(r.token, r.nursery)).toEqual(["1:4", "2:4", "3:4", "4:4", "5:4", "6:4"]);
   });
 
   it("can be taken away: the department follows the school again", async () => {
@@ -104,9 +107,12 @@ describe("a department's own timing", () => {
 
     // Under its own timing, a lesson in period 4: taking the timing away keeps it (the school's day has a period 4) ...
     await request(app).put("/api/v1/timetable/grid").set(auth(r.token)).send({ ...unit, cells: [] });
-    await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5, 6, 7].map((d) => day(d, SHORT)) });
-    await request(app).put("/api/v1/timetable/grid").set(auth(r.token)).send({ ...unit, cells: [{ day: 7, period: 4, lessons: [{ subjectId: maths }] }] });
-    // ... but not on Sunday, which the school does not have.
+    await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5, 6].map((d) => day(d, TEN)) });
+    await request(app).put("/api/v1/timetable/grid").set(auth(r.token)).send({ ...unit, cells: [{ day: 1, period: 4, lessons: [{ subjectId: maths }] }] });
+    expect((await remove(r.token, r.pre)).status).toBe(200);
+    await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5, 6].map((d) => day(d, TEN)) });
+    await request(app).put("/api/v1/timetable/grid").set(auth(r.token)).send({ ...unit, cells: [{ day: 1, period: 9, lessons: [{ subjectId: maths }] }] });
+    // ... but not in period 9, which the school's day does not have.
     const away = await remove(r.token, r.pre);
     expect(away.status).toBe(409);
     expect(away.body.code).toBe("SCHEDULE_IN_USE");
@@ -117,7 +123,30 @@ describe("a department's own timing", () => {
     expect((await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5, 6, 7].map(holiday) })).status).toBe(400);
     const res = await put(r.token, { departmentId: r.pre, days: [day(1, [{ kind: "period", start: "09:00", end: "09:05" }])] });
     expect(res.status).toBe(400);
-    expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 120 minutes" }]);
+    expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 60 minutes" }]);
+  });
+
+  it("stays inside the school's hours, and the school cannot be changed to leave it outside (2026-12-24)", async () => {
+    const r = await ready();
+    const early = await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5].map((d) => day(d, [{ kind: "period", start: "07:30", end: "08:10" }])) });
+    expect(early.status).toBe(409);
+    expect(early.body.code).toBe("OUTSIDE_SCHOOL_TIME");
+    expect(early.body.message).toBe("Pre-Primary cannot start at 7:30 AM: the school starts at 8:30 AM");
+    const late = await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5].map((d) => day(d, [{ kind: "period", start: "13:40", end: "14:30" }])) });
+    expect(late.body.message).toBe("Pre-Primary cannot go on till 2:30 PM: the school ends at 2:20 PM");
+    expect((await list(r.token)).some((t) => t.departmentId === r.pre)).toBe(false);
+
+    // Pre-Primary 09:00 to 11:40 is inside; the school then cannot start after it, nor close on a day Pre-Primary works.
+    await put(r.token, preWeek(r.pre));
+    const tenOclock = [{ kind: "period", start: "10:00", end: "10:40" }, { kind: "period", start: "10:40", end: "11:20" }];
+    const laterStart = await put(r.token, { days: [1, 2, 3, 4, 5, 6].map((d) => day(d, tenOclock)) });
+    expect(laterStart.status).toBe(409);
+    expect(laterStart.body.message).toBe("Pre-Primary cannot start at 9:00 AM: the school starts at 10:00 AM");
+    const noMonday = await put(r.token, { days: [2, 3, 4, 5, 6].map((d) => day(d)) });
+    expect(noMonday.status).toBe(409);
+    expect(noMonday.body.message).toBe("Pre-Primary has school on Monday, but the school is closed that day");
+    // Saturday is Pre-Primary's holiday: the school may close on it.
+    expect((await put(r.token, { days: [1, 2, 3, 4, 5].map((d) => day(d)) })).status).toBe(200);
   });
 
   it("is only for a department of this school", async () => {

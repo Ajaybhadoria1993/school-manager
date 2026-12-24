@@ -86,9 +86,9 @@ const table = (name = "Class 1") => screen.findByRole("table", { name: `Timetabl
 const rowOf = (t: HTMLElement, sheetDate: string) => within(t).getByRole("row", { name: new RegExp(sheetDate.replace(/\./g, "\\.")) });
 const ALLOTMENTS = {
   rows: [
-    { subjectId: "s2", subjectName: "English", subjectActive: true, periodsPerWeek: 5 },
-    { subjectId: "s1", subjectName: "Mathematics", subjectActive: true, periodsPerWeek: 6 },
-    { subjectId: "s4", subjectName: "Hindi", subjectActive: true, periodsPerWeek: 5 },
+    { subjectId: "s2", subjectName: "English", subjectActive: true, periodsPerWeek: 5, teacherId: "t2", teacherName: "Dev Patel" },
+    { subjectId: "s1", subjectName: "Mathematics", subjectActive: true, periodsPerWeek: 6, teacherId: "t1", teacherName: "Meena Singh" },
+    { subjectId: "s4", subjectName: "Hindi", subjectActive: true, periodsPerWeek: 5, teacherId: "t4", teacherName: "Asha Nair" },
     { subjectId: "s5", subjectName: "Science", subjectActive: true, periodsPerWeek: 5 },
   ],
 };
@@ -117,7 +117,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(within(filters as HTMLElement).getByText("Exam")).toBeInTheDocument();
     // The first class is chosen (not all classes); only the days with a paper are rows, and the Saturday left out between them says Gap.
     expect(screen.getByRole("combobox", { name: "Class" })).toHaveValue("Class 1");
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Marks", "Topic", "Change"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Topic", "Change"]);
     expect(rowOf(t, "06.11.2026")).toHaveTextContent("Mathematics");
     expect(rowOf(t, "09.11.2026")).toHaveTextContent("English");
     expect(rowOf(t, "07.11.2026")).toHaveTextContent("Gap");
@@ -235,11 +235,11 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(within(row).queryByRole("button", { name: /Add another subject on/ })).not.toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Change Mathematics" })).toHaveTextContent("");
     expect(within(row).getByRole("button", { name: "Take Mathematics off Class 1" })).toHaveTextContent("");
-    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "Friday", "06.11.2026", "Mathematics", "50", "–", ""]);
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "Friday", "06.11.2026", "Mathematics", "–", "50", "–", ""]);
     await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t2 = await table("Class 2");
-    const cell = within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[5];
+    const cell = within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[6];
     expect(cell.textContent).toBe("Topic");
     await user.click(within(cell).getByRole("button", { name: "Topic" }));
     const window = await screen.findByRole("dialog", { name: "Topic: Mathematics" });
@@ -319,7 +319,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     const t = await table("Class 2");
     await user.click(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Change Mathematics" }));
     const editing = within(t).getByRole("combobox", { name: "Subject" }).closest("tr") as HTMLElement;
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Marks", "Topic", "Change"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Topic", "Change"]);
     expect(editing).toHaveTextContent("10.11.2026");
     expect(editing.querySelectorAll("input[type=text]").length).toBeGreaterThan(0);
     expect(within(editing).queryByLabelText("Starts")).not.toBeInTheDocument();
@@ -607,5 +607,58 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     openPage(undefined, { "GET /exams/class": () => ({ label: "Class 1", items: [], week: { from: "2026-11-02", to: "2026-11-08", days: [] } }) });
     expect(await screen.findByText("No exam or test yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Add (another )?subject$/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("The teacher of each paper (2026-12-24, the owner: an oral or a practical that is no subject of the class, and who enters its marks)", () => {
+  const KIRAN = { id: "t9", name: "Kiran Rao" };
+  const TEACHERS = { items: [{ id: "t1", name: "Meena Singh" }, KIRAN] };
+
+  it("says beside each saved paper who teaches its subject in the class, or the teacher the paper itself names", async () => {
+    const oral = paper("p4", { subject: { id: "s3", name: "Maths Oral" }, date: "2026-11-12", teacher: KIRAN, maxMarks: 20 });
+    openPage([P1, P2, oral], { "GET /subjects/allotments": () => ALLOTMENTS });
+    const t = await table();
+    await waitFor(() => expect(rowOf(t, "06.11.2026")).toHaveTextContent("Meena Singh"));
+    expect(rowOf(t, "09.11.2026")).toHaveTextContent("Dev Patel");
+    expect(rowOf(t, "12.11.2026")).toHaveTextContent("Maths Oral");
+    expect(rowOf(t, "12.11.2026")).toHaveTextContent("Kiran Rao");
+  });
+
+  it("a subject the class studies shows its teacher in the row and asks for no teacher; the paper is sent with none", async () => {
+    const { calls, user } = openPage(undefined, { "POST /exams/e1/papers": () => ({ items: [] }), "GET /subjects/allotments": () => ALLOTMENTS, "GET /staff/teachers": () => TEACHERS });
+    const t = await table();
+    await user.click(screen.getByRole("button", { name: "Add another subject" }));
+    const editing = rowNow(t);
+    expect(within(editing).queryByRole("combobox", { name: "Teacher" })).not.toBeInTheDocument();
+    await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
+    await user.click(await screen.findByRole("option", { name: "Hindi" }));
+    expect(within(editing).getByText("Asha Nair")).toBeInTheDocument();
+    expect(within(editing).queryByRole("combobox", { name: "Teacher" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ papers: [{ subjectId: "s4", teacherId: null }] });
+  });
+
+  it("a subject the class does not study (an oral, a practical) asks who enters its marks, and sends that teacher", async () => {
+    const { calls, user } = openPage(undefined, { "POST /exams/e1/papers": () => ({ items: [] }), "GET /subjects/allotments": () => ALLOTMENTS, "GET /staff/teachers": () => TEACHERS });
+    const t = await table();
+    await user.click(screen.getByRole("button", { name: "Add another subject" }));
+    const editing = rowNow(t);
+    await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
+    await user.keyboard("Lab Practical");
+    await user.click(await screen.findByRole("option", { name: "Add “Lab Practical”" }));
+    await user.click(await within(editing).findByRole("combobox", { name: "Teacher" }));
+    await user.click(await screen.findByRole("option", { name: "Kiran Rao" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ papers: [{ subjectId: "s3", teacherId: "t9" }] });
+  });
+
+  it("a class has up to 15 papers in an exam: with 15 the Add button is off", async () => {
+    const days = Array.from({ length: 15 }, (_, i) => `2026-11-${String(i + 6).padStart(2, "0")}`);
+    const subjects = days.map((d, i) => paper(`q${i}`, { subject: { id: `x${i}`, name: `Paper ${i + 1}` }, date: d }));
+    openPage(subjects, { "GET /subjects/allotments": () => ALLOTMENTS });
+    await table();
+    expect(screen.getByRole("button", { name: "Add another subject" })).toBeDisabled();
   });
 });

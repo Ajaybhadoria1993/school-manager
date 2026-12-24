@@ -80,7 +80,7 @@ describe("the school day: one save for every day of the week", () => {
     const s = await timetableSchool();
     const res = await put(s.token, { days: [day(1, [{ kind: "period", start: "08:30", end: "08:35" }])] });
     expect(res.status).toBe(400);
-    expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 120 minutes" }]);
+    expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 60 minutes" }]);
   });
 
   it("needs at least one school day, each day once", async () => {

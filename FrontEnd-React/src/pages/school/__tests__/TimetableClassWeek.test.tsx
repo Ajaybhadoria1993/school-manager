@@ -391,7 +391,9 @@ describe("A class's timetable: saving and copying", () => {
     await screen.findByRole("table", { name: "Weekly timetable" });
     await user.click(await screen.findByRole("button", { name: "Copy to other sections" }));
     const d = await screen.findByRole("dialog", { name: "Copy to the other sections" });
-    expect(within(d).getByRole("button", { name: "Copy" })).toBeDisabled();
+    await user.click(within(d).getByRole("button", { name: "Copy" }));
+    expect(await within(d).findByText("Choose the sections to copy to")).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/timetable/grid/copy")).toBe(false);
     expect(within(d).queryByRole("button", { name: "Section A" })).not.toBeInTheDocument();
     await user.click(within(d).getByRole("button", { name: "Section B" }));
     await user.click(within(d).getByRole("button", { name: "Copy" }));
@@ -450,25 +452,18 @@ describe("A class's timetable: when its day ends", () => {
     return Array.from({ length: 5 }, () => time);
   };
 
-  it("says for each day when the class ends: the end of the last period that has a lesson, with nothing to set; a day with no lesson has none", async () => {
+  it("says for each day when the class ends: the end of the day's last period, whatever lessons are in (2026-12-24)", async () => {
     openPage({ ...GRID, cells: [{ day: 1, period: 3, lessons: [lesson("maths")] }, { day: 2, period: 5, lessons: [lesson("english")] }] });
     await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(endsOf()).toEqual(["10:30 AM", "12:20 PM", "–", "–", "–"]);
+    expect(endsOf()).toEqual(["2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM"]);
   });
 
-  it("follows the lessons as they are put in, before anything is saved", async () => {
+  it("does not move as lessons are put in or taken out: with one lesson in, the class still ends with the last period", async () => {
     const { user } = openPage();
     await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(endsOf()).toEqual(["–", "–", "–", "–", "–"]);
+    expect(endsOf()).toEqual(["2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM"]);
     await put(user, MON1(), "Mathematics");
-    expect(endsOf()[0]).toBe("9:10 AM");
-    await put(user, MON2(), "English");
-    expect(endsOf()[0]).toBe("9:50 AM");
-    // Period 2 went on every day too; a day whose lessons are taken out ends earlier.
-    expect(endsOf().slice(0, 2)).toEqual(["9:50 AM", "9:50 AM"]);
-    await user.click(MON2());
-    await user.click(await screen.findByRole("button", { name: "Take it out" }));
-    expect(endsOf().slice(0, 2)).toEqual(["9:10 AM", "9:50 AM"]);
+    expect(endsOf()).toEqual(["2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM"]);
   });
 });
 

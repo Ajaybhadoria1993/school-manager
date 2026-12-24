@@ -249,18 +249,28 @@ export default function PaidLeavePage() {
         <Section icon={Scissors} title="Half day" summary={HALF_DAY_CUTS.find((c) => c.cut === draft.halfDayCut)?.label}>
           <div className="space-y-4">
             <div role="radiogroup" aria-label="Pay cut for a half day" className="grid gap-2 sm:grid-cols-3">
-              {HALF_DAY_CUTS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.halfDayCut === c.cut}
-                  onClick={() => set({ halfDayCut: c.cut })}
-                  className={cn("cursor-pointer rounded-xl border px-4 py-3 text-left text-sm font-semibold", draft.halfDayCut === c.cut ? "border-primary bg-primary-soft text-primary-deep" : "border-border bg-surface hover:bg-surface-muted")}
-                >
-                  {c.label}
-                </button>
-              ))}
+              {HALF_DAY_CUTS.map((c) => {
+                const on = draft.halfDayCut === c.cut;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => set({ halfDayCut: c.cut })}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
+                      on ? "border-primary bg-primary-soft text-primary-deep" : "border-border bg-surface text-foreground hover:border-primary/50 hover:bg-surface-muted"
+                    )}
+                  >
+                    {/* A round dot: empty to pick, filled when it is the one chosen. */}
+                    <span aria-hidden="true" className={cn("flex size-5 shrink-0 items-center justify-center rounded-full border-2", on ? "border-primary bg-primary" : "border-foreground-muted bg-surface")}>
+                      {on && <span className="size-2 rounded-full bg-white" />}
+                    </span>
+                    {c.label}
+                  </button>
+                );
+              })}
             </div>
             <Switch checked={draft.halfDayUsesLeave} onChange={(on) => set({ halfDayUsesLeave: on })}>
               A half day takes half a day of paid leave first

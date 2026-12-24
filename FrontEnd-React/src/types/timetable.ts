@@ -629,7 +629,21 @@ export interface TeacherTimings {
   /** The days the school has. */
   days: number[];
   /** `classHours`: when the department's classes are at school each day; the window warns against it. */
-  departments: { departmentId: string; name: string; classCount: number; timing: { start: string; end: string; days: number[] } | null; classHours?: { day: number; start: string; end: string }[] }[];
+  departments: {
+    departmentId: string;
+    name: string;
+    classCount: number;
+    timing: { start: string; end: string; days: number[] } | null;
+    classHours?: { day: number; start: string; end: string }[];
+    /** Each day's first and last lesson that has a teacher: the teacher timing may not leave them outside (2026-12-24). */
+    lessonHours?: LessonHours[];
+  }[];
+}
+
+export interface LessonHours {
+  day: number;
+  first: { teacher: string; label: string; start: string; end: string };
+  last: { teacher: string; label: string; start: string; end: string };
 }
 
 /** `GET /timetable/my-week`. */

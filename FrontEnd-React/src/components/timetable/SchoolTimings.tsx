@@ -12,10 +12,11 @@ import { cn } from "../../utils/helpers";
 import { deptRows, deptSummary, storedSetup } from "../../utils/departmentDay";
 import { WEEK_DAYS, daySummary, followSchool, mainTiming, moveStart, readWeek, setupOf, usualDays, weekBody, weekProblems, type DayMode, type WeekPlan } from "../../utils/schoolWeek";
 import { clockToMinutes, generateDay, type DaySetup } from "../../utils/timings";
+import { showProblem } from "../../utils/showFirstProblem";
 import type { ClassItem, DepartmentItem, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { AppModal, ModalError } from "../ui/AppModal";
-import { Button } from "../ui/Button";
+import { Button, quietButtonClass } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { PageTabs } from "../ui/PageTabs";
 import { TabPanel } from "../ui/TabPanel";
@@ -226,7 +227,7 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
             <DayFields adaptive idPrefix={`day-school-${d}`} name={name} value={day.setup} onChange={(next) => setOwn(d, next)} />
             <DayPreview name={name} value={day.setup} />
             {problemOf(d) && (
-              <p role="alert" className="text-sm font-medium text-danger">
+              <p id={`timing-problem-${d}`} tabIndex={-1} role="alert" className="scroll-mt-24 text-sm font-medium text-danger outline-none">
                 {problemOf(d)}
               </p>
             )}
@@ -281,6 +282,11 @@ function SaveFirstModal({
   const [error, setError] = useState<string | null>(null);
 
   async function saveAndGo() {
+    // Not switched off for a wrong number (2026-12-24): the reason, which is under the words, shakes.
+    if (problem) {
+      showProblem("save-first-problem");
+      return;
+    }
     setBusy(true);
     setError(null);
     const why = await save();
@@ -303,7 +309,7 @@ function SaveFirstModal({
           <HeroButton variant="secondary" onPress={onContinue} isDisabled={busy}>
             Don't save
           </HeroButton>
-          <HeroButton variant="primary" isPending={busy} isDisabled={problem !== null} onPress={() => void saveAndGo()}>
+          <HeroButton variant="primary" isPending={busy} onPress={() => void saveAndGo()}>
             Save and continue
           </HeroButton>
         </>
@@ -311,7 +317,7 @@ function SaveFirstModal({
     >
       <p className="text-sm text-foreground-muted">You changed {what} and have not saved it.</p>
       {problem && (
-        <p role="alert" className="text-sm font-medium text-danger">
+        <p id="save-first-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
           {problem}
         </p>
       )}
@@ -385,6 +391,22 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     setFailure(null);
   };
   const firstProblem = problems[0]?.message ?? null;
+  // Save stays on while something is wrong (2026-12-23, owner: "save enable rahe, error ke paas scroll karke le jao"): pressing it takes you to the
+  // first error (opening the Usual tab first when another tab is open) instead of sending. `jump` is a new object each press, so it runs each time.
+  const [jump, setJump] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    // The Usual tab may not be drawn yet (it was opened by the same press): wait for it, then go.
+    if (!document.getElementById(jump.id) && tab !== "usual") return;
+    showProblem(jump.id);
+    setJump(null);
+  }, [jump, tab]);
+  const goToProblem = () => {
+    const first = problems[0];
+    if (!first) return;
+    if (tab !== "usual") openTab("usual");
+    setJump({ id: `timing-problem-${first.where}` });
+  };
 
   // ---- The departments --------------------------------------------------------------------------------------------------------------------
   // The school's length of a period: a department set by hours (Pre-Primary) gets periods of it.
@@ -532,7 +554,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
               <DayFields adaptive idPrefix="usual" name="Usual day" value={plan.usual} onChange={editUsual} />
             </div>
             {problemOf("usual") && (
-              <p role="alert" className="text-sm font-medium text-danger">
+              <p id="timing-problem-usual" tabIndex={-1} role="alert" className="scroll-mt-24 text-sm font-medium text-danger outline-none">
                 {problemOf("usual")}
               </p>
             )}
@@ -549,7 +571,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             </p>
           )}
           {problemOf("week") && (
-            <p role="alert" className="text-sm font-medium text-danger">
+            <p id="timing-problem-week" tabIndex={-1} role="alert" className="scroll-mt-24 text-sm font-medium text-danger outline-none">
               {problemOf("week")}
             </p>
           )}
@@ -565,7 +587,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             </div>
           )}
           {!dirty && (
-            <button type="button" onClick={onNext} className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-primary-deep hover:underline">
+            <button type="button" onClick={onNext} className={quietButtonClass}>
               Now make each class's timetable
               <ArrowRight className="size-4" aria-hidden />
             </button>
@@ -629,7 +651,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             Discard
           </Button>
         )}
-        <Button variant="accent" onClick={() => void saveAll()} loading={saving} disabled={!dirty || firstProblem !== null} className="disabled:bg-orange-soft disabled:text-orange-hover/60 disabled:opacity-100 disabled:shadow-none">
+        <Button variant="accent" onClick={() => (firstProblem ? goToProblem() : void saveAll())} loading={saving} disabled={!dirty} className="disabled:bg-orange-soft disabled:text-orange-hover/60 disabled:opacity-100 disabled:shadow-none">
           {!saving && <Check className="size-4" aria-hidden />}
           Save changes
         </Button>

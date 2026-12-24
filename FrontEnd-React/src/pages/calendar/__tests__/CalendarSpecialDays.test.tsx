@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -10,6 +10,7 @@ import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { REGULAR } from "../../../test/timetableFixtures";
 import type { SpecialDay, SpecialDayInput, UserRole } from "../../../types";
+import { setClock, clockOf } from "../../../test/clock";
 import CalendarPage from "../CalendarPage";
 
 /**
@@ -121,7 +122,7 @@ describe("special days on the calendar", () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Change Annual day" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Change Annual day" }));
     expect(dialog.getByLabelText(/^Program name/)).toHaveValue("Annual function");
-    expect(dialog.getByLabelText("Program from")).toHaveValue("9:00 AM");
+    expect(clockOf(dialog.getByLabelText("Program from"))).toBe("9:00 AM");
     expect(dialog.getByLabelText(/^Note for parents/)).toHaveValue("Come in white dress");
     expect(dialog.queryByRole("checkbox", { name: "Money to bring" })).toBeNull();
     expect(dialog.queryByLabelText(/^Amount/)).toBeNull();
@@ -145,10 +146,13 @@ describe("the special day window", () => {
     await user.click(dialog.getByRole("checkbox", { name: "Classes this day" }));
     await user.click(dialog.getByRole("checkbox", { name: "Program or activity" }));
     const save = dialog.getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
+    // Save stays on; a click says what is missing and sends nothing.
+    await user.click(save);
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Enter the program name");
+    expect(writes(calls)).toHaveLength(0);
     await user.type(dialog.getByLabelText(/^Program name/), "Flag hoisting");
-    fireEvent.change(dialog.getByLabelText("Program from"), { target: { value: "08:00" } });
-    fireEvent.change(dialog.getByLabelText("Program to"), { target: { value: "10:00" } });
+    await setClock(dialog.getByLabelText("Program from"), "08:00");
+    await setClock(dialog.getByLabelText("Program to"), "10:00");
     await user.type(dialog.getByLabelText(/^Note for parents/), "White dress");
     await user.click(save);
     await waitFor(() => expect(writes(calls)).toHaveLength(1));

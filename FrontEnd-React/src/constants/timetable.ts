@@ -42,10 +42,12 @@ export const SUBJECT_PRESETS = [
 ] as const;
 
 /** The limits the server holds (the screens say the same words before anything is sent). */
-export const MAX_PERIODS = 12;
+export const MAX_PERIODS = 10;
 export const MIN_PERIOD_MINUTES = 10;
-export const MAX_PERIOD_MINUTES = 120;
-export const MAX_BREAK_MINUTES = 180;
+// 2026-12-23 (owner, "real world"): a period is an hour at most and a lunch 40 minutes at most, on every screen and at the server.
+export const MAX_PERIOD_MINUTES = 60;
+export const MAX_LUNCH_MINUTES = 40;
+export const MAX_BREAK_MINUTES = 60;
 export const MAX_PERIODS_PER_WEEK = 20;
 /** Teachers after the main one (priority 2, 3...) a subject of a class can have; the server refuses more. */
 export const MAX_BACKUP_TEACHERS = 4;

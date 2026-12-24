@@ -23,11 +23,12 @@ function plus(clock: string, minutes: number): string {
   const total = h * 60 + m + minutes;
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
+/** Pre-Primary's and Class 1's own day: from 09:30, so it stays inside the school's hours also when the school starts an hour later. */
 const SHORT = [
-  { kind: "period", start: "09:00", end: "09:40" },
-  { kind: "period", start: "09:40", end: "10:20" },
-  { kind: "lunch", start: "10:20", end: "10:50" },
-  { kind: "period", start: "10:50", end: "11:30" },
+  { kind: "period", start: "09:30", end: "10:10" },
+  { kind: "period", start: "10:10", end: "10:50" },
+  { kind: "lunch", start: "10:50", end: "11:20" },
+  { kind: "period", start: "11:20", end: "12:00" },
 ];
 
 type Listed = { id: string; name: string; days: number[]; scope: string; classIds: string[]; departmentId: string | null; slots: { kind: string; start: string; end: string }[] };
@@ -42,7 +43,7 @@ async function ready() {
   const pre = (await request(app).post("/api/v1/academics/departments/assign").set(auth(s.token)).send({ name: "Pre-Primary", classIds: [nursery.id] })).body.data.department.id as string;
   // Pre-Primary keeps a shorter day (Monday to Friday); Class 1 keeps hours of its own.
   await put(s.token, { departmentId: pre, days: [1, 2, 3, 4, 5].map((d) => day(d, SHORT)) });
-  await request(app).put(classDay).set(auth(s.token)).send({ classId: one.id, days: [1, 2, 3, 4, 5].map((d) => day(d, SHORT.map((x) => ({ ...x, start: plus(x.start, -30), end: plus(x.end, -30) })))) });
+  await request(app).put(classDay).set(auth(s.token)).send({ classId: one.id, days: [1, 2, 3, 4, 5].map((d) => day(d, SHORT)) });
   return { ...s, nursery: nursery.id, one: one.id, pre };
 }
 
@@ -54,24 +55,24 @@ describe("shiftOthers: the timings of the classes and departments move with the 
   it("moves a department's timing and a class's own timing by the same minutes as the school's start, in the same save", async () => {
     const r = await ready();
     const before = await list(r.token);
-    expect(before.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:00-11:30"]);
-    expect(before.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["08:30-11:00"]);
+    expect(before.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:30-12:00"]);
+    expect(before.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
 
     const res = await put(r.token, { days: week(LATER), shiftOthers: 60 });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const after = await list(r.token);
     // The school's week is exactly what was sent; the department and the class moved an hour, rows and lunch together.
     expect(after.find((t) => t.scope === "all")?.slots.map((s) => s.start)).toEqual(LATER.map((s) => s.start));
-    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["10:00-12:30"]);
-    expect(after.filter((t) => t.departmentId === r.pre)[0].slots.map((s) => `${s.kind} ${s.start}`)).toEqual(["period 10:00", "period 10:40", "lunch 11:20", "period 11:50"]);
-    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
+    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["10:30-13:00"]);
+    expect(after.filter((t) => t.departmentId === r.pre)[0].slots.map((s) => `${s.kind} ${s.start}`)).toEqual(["period 10:30", "period 11:10", "lunch 11:50", "period 12:20"]);
+    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["10:30-13:00"]);
   });
 
   it("moves them earlier too (a negative number)", async () => {
     const r = await ready();
     const res = await put(r.token, { days: week(REGULAR_DAY.map((s) => ({ ...s, start: plus(s.start, -30), end: plus(s.end, -30) }))), shiftOthers: -30 });
     expect(res.status).toBe(200);
-    expect((await list(r.token)).filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["08:30-11:00"]);
+    expect((await list(r.token)).filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:00-11:30"]);
   });
 
   it("without it (or with 0) the other timings stay where they are", async () => {
@@ -79,8 +80,8 @@ describe("shiftOthers: the timings of the classes and departments move with the 
     await put(r.token, { days: week(LATER) });
     await put(r.token, { days: week(LATER), shiftOthers: 0 });
     const after = await list(r.token);
-    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:00-11:30"]);
-    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["08:30-11:00"]);
+    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:30-12:00"]);
+    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
   });
 
   it("keeps the number of periods of every class: only their hours moved", async () => {
@@ -98,11 +99,13 @@ describe("shiftOthers: the timings of the classes and departments move with the 
     expect(res.status).toBe(400);
     const after = await list(r.token);
     expect(after.find((t) => t.scope === "all")?.slots[0].start).toBe("08:30");
-    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:00-11:30"]);
+    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:30-12:00"]);
   });
 
   it("names the timing that would go past midnight", async () => {
     const r = await ready();
+    // The school has an evening period, so Class 1 can be there at 20:00 (and moving it four hours later would go past midnight).
+    await put(r.token, { days: week([...REGULAR_DAY, { kind: "period", start: "20:00", end: "20:40" }]) });
     await request(app)
       .put(classDay)
       .set(auth(r.token))
@@ -126,8 +129,8 @@ describe("shiftOthers: the timings of the classes and departments move with the 
     const res = await put(r.token, { days: week(LATER), shiftOthers: 60, shiftOnly: pre });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const after = await list(r.token);
-    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["10:00-12:30"]);
-    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["08:30-11:00"]);
+    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["10:30-13:00"]);
+    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
   });
 
   it("shiftOnly with no timing moves none of them; a timing it names that is not another of the school's is not moved", async () => {
@@ -135,8 +138,8 @@ describe("shiftOthers: the timings of the classes and departments move with the 
     expect((await put(r.token, { days: week(LATER), shiftOthers: 60, shiftOnly: [] })).status).toBe(200);
     expect((await put(r.token, { days: week(LATER), shiftOthers: 60, shiftOnly: ["5f0000000000000000000000"] })).status).toBe(200);
     const after = await list(r.token);
-    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:00-11:30"]);
-    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["08:30-11:00"]);
+    expect(after.filter((t) => t.departmentId === r.pre).map(starts)).toEqual(["09:30-12:00"]);
+    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
   });
 
   it("a timing past midnight that is not moved does not stop the save", async () => {
@@ -187,7 +190,7 @@ describe("retimed: other timings' days and rows, saved with the school's week", 
     expect(preOf(after, r.pre)).toHaveLength(1);
     expect(rows(preOf(after, r.pre)[0])).toEqual(ROWS);
     expect(preOf(after, r.pre)[0].days).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["08:30-11:00"]);
+    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
   });
 
   it("days with other rows become a timing of their own, for the same classes", async () => {
@@ -226,7 +229,7 @@ describe("retimed: other timings' days and rows, saved with the school's week", 
     const res = await put(r.token, { days: week(LATER), retimed: [{ id: theirs.id, days: on([1]) }] });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect((await list(other.token))[0]).toEqual(theirs);
-    expect(preOf(await list(r.token), r.pre)[0].slots[0].start).toBe("09:00");
+    expect(preOf(await list(r.token), r.pre)[0].slots[0].start).toBe("09:30");
   });
 
   it("rows that make no day refuse the whole save", async () => {
@@ -261,7 +264,7 @@ describe("a cut period remembers its length", () => {
     expect((await put(r.token, { days: week(CUT) })).status).toBe(200);
     expect(full((await list(r.token))[0])).toEqual([null, 40, null]);
     await request(app).put(classDay).set(auth(r.token)).send({ classId: (await addClass(r.token, "Class 1")).id, days: [day(1, CUT)] });
-    expect((await put(r.token, { days: week(LATER), shiftOthers: 30 })).status).toBe(200);
+    expect((await put(r.token, { days: week(LATER), shiftOthers: 60 })).status).toBe(200);
     const own = (await list(r.token)).find((t) => t.scope !== "all")!;
     expect(full(own)).toEqual([null, 40, null]);
   });

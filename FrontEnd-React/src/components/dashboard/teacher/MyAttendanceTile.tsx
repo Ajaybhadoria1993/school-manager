@@ -7,7 +7,7 @@ import { getApiError } from "../../../utils/apiErrors";
 import { lateText, teacherLook } from "../../../utils/attendance";
 import { clock12 } from "../../../utils/exams";
 import { cn } from "../../../utils/helpers";
-import { Button } from "../../ui/Button";
+import { Button, quietButtonClass } from "../../ui/Button";
 import { PersonAttendanceDialog } from "../../attendance/PersonAttendanceDialog";
 import { MyDays } from "../MyAttendanceCard";
 import { STAT_FRAME, STAT_VALUE, StatHead } from "./StatCard";
@@ -62,14 +62,14 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
           </Button>
         )}
         {day?.undoUntil && (
-          <button type="button" onClick={() => askUndo(day)} className="cursor-pointer text-xs font-bold text-danger hover:underline">
+          <button type="button" onClick={() => askUndo(day)} className={cn(quietButtonClass, "text-danger")}>
             Marked by mistake?
           </button>
         )}
-        <button type="button" onClick={() => setShowSummary(true)} className="ml-auto cursor-pointer text-xs font-bold text-primary-deep hover:underline">
+        <button type="button" onClick={() => setShowSummary(true)} className={cn(quietButtonClass, "ml-auto")}>
           Summary
         </button>
-        <button type="button" onClick={() => setShowMonth(true)} className="cursor-pointer text-xs font-bold text-primary-deep hover:underline">
+        <button type="button" onClick={() => setShowMonth(true)} className={quietButtonClass}>
           My days <span aria-hidden>→</span>
         </button>
       </div>

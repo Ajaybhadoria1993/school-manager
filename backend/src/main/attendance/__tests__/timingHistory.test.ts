@@ -106,17 +106,17 @@ describe("a change of the timing does not change the days before it", () => {
     expect(await dayOf("2026-12-05")).toMatchObject({ working: true, start: "10:00" });
   });
 
-  it("a class's own hours, saved later, do not change the hours of the days before", async () => {
+  it("a class's own hours (inside the school's, since 2026-12-24), saved later, leave the school's hours of every day as they were", async () => {
     const { s, save, dayOf } = await setUp();
     at("2026-11-10");
     await save([1, 2, 3, 4, 5, 6].map((d) => day(d)));
     at("2026-11-17");
-    const early = [{ kind: "period", start: "07:30", end: "08:10" }, { kind: "period", start: "08:10", end: "08:50" }];
+    const early = [{ kind: "period", start: "09:30", end: "10:10" }, { kind: "period", start: "10:10", end: "10:50" }];
     const res = await request(app).put("/api/v1/timetable/class-day").set(auth(s.token)).send({ classId: s.class1.id, days: [1, 2, 3, 4, 5].map((d) => day(d, early)) });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     at("2026-11-23");
     expect(await dayOf("2026-11-16")).toMatchObject({ start: "08:30" });
-    expect(await dayOf("2026-11-18")).toMatchObject({ start: "07:30" });
+    expect(await dayOf("2026-11-18")).toMatchObject({ start: "08:30", end: "14:20" });
   });
 
   it("the first timing a school makes has no older timing to keep: it reads for the days before too, as it always did", async () => {

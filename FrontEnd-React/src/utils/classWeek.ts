@@ -1,4 +1,5 @@
 import { clock12 } from "./clock";
+import { DAY_NAMES } from "../constants/timetable";
 import { MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
 import type { ClassDayInput, Schedule, Slot } from "../types";
 import { DEFAULT_SETUP, clockToMinutes, generateDay, setupFromSlots, withArrival, type DaySetup } from "./timings";
@@ -238,4 +239,31 @@ export function daySummaryOf(rows: readonly Slot[]): string {
   if (rows.length === 0) return "No school";
   const lunch = rows.find((s) => s.kind === "lunch");
   return [`${clock12(rows[0].start)} to ${clock12(rows[rows.length - 1].end)}`, lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : null].filter(Boolean).join(" · ");
+}
+
+/** The school's own hours on a weekday (the timing for all classes; "*" is a class nobody has yet): null when the school is closed that day. */
+export function schoolHours(schedules: readonly Schedule[], day: number): { start: string; end: string } | null {
+  const rows = resolveSlots(schedules, "*", day);
+  return rows && rows.length > 0 ? { start: rows[0].start, end: rows[rows.length - 1].end } : null;
+}
+
+/**
+ * What a class's or a department's own hours may not be (2026-12-24, owner: "school time ke andar hi class timing"): before the school starts, after it
+ * ends, or on a day it is closed. The first day that is outside, in the words the server uses when it refuses; null when every day is inside. The
+ * day is named only when the school's hours are not the same every day.
+ */
+export function outsideSchoolProblem(days: readonly { day: number; slots: readonly Slot[] }[], schedules: readonly Schedule[], who: string): string | null {
+  const school = [1, 2, 3, 4, 5, 6, 7].map((d) => schoolHours(schedules, d));
+  const varies = new Set(school.flatMap((h) => (h ? [`${h.start}-${h.end}`] : []))).size > 1;
+  for (const { day, slots } of days) {
+    if (periodCount(slots) === 0) continue;
+    const hours = school[day - 1];
+    if (!hours) return `${who} has school on ${DAY_NAMES[day]}, but the school is closed that day`;
+    const start = Math.min(...slots.map((s) => clockToMinutes(s.start) ?? Infinity));
+    const end = Math.max(...slots.map((s) => clockToMinutes(s.end) ?? -Infinity));
+    const on = varies ? ` on ${DAY_NAMES[day]}` : "";
+    if (start < clockToMinutes(hours.start)!) return `${who} cannot start at ${clock12(slots.reduce((a, s) => ((clockToMinutes(s.start) ?? Infinity) < (clockToMinutes(a) ?? Infinity) ? s.start : a), slots[0].start))}${on}: the school starts at ${clock12(hours.start)}`;
+    if (end > clockToMinutes(hours.end)!) return `${who} cannot go on till ${clock12(slots.reduce((a, s) => ((clockToMinutes(s.end) ?? -Infinity) > (clockToMinutes(a) ?? -Infinity) ? s.end : a), slots[0].end))}${on}: the school ends at ${clock12(hours.end)}`;
+  }
+  return null;
 }

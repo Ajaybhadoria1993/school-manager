@@ -24,6 +24,7 @@ import { MultiSelect, Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
 import { DayFields } from "./DayFields";
 import { DayFigures, ToggleRow } from "./TimingParts";
+import { useShowProblem } from "../../hooks/useShowProblem";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -77,6 +78,9 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
     set(v);
   };
 
+  // Set once Save was pressed with something wrong, so even "Choose the date" is said.
+  const [tried, setTried] = useState(false);
+  const show = useShowProblem();
   const rows = hasClasses ? generateDay(setup).slots : [];
   // Days in a row that have begun keep their first day when changed.
   const started = day !== null && date === day.date && date < today;
@@ -132,7 +136,16 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
           <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </HeroButton>
-          <HeroButton variant="primary" isPending={busy} isDisabled={problem !== undefined} onPress={() => void send()}>
+          <HeroButton
+            variant="primary"
+            isPending={busy}
+            onPress={() => {
+              // Not switched off for a wrong box (2026-12-24): the reason is shown, brought into view and shaken.
+              if (problem === undefined) return void send();
+              setTried(true);
+              show("special-day-problem");
+            }}
+          >
             Save
           </HeroButton>
         </>
@@ -199,7 +212,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
           </>
         )}
         <ToggleRow title="Program or activity" sub="Function, practice, PTM" switchLabel="Program or activity" on={hasProgram} onToggle={edit(setHasProgram)} offText="Nothing besides the classes">
-          <div className="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem]">
+          <div className="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <Field id="program-name" label="Program name">
               <Input id="program-name" placeholder="Dance practice" maxLength={MAX_PROGRAM_NAME} value={program.name} onChange={(e) => edit(setProgram)({ ...program, name: e.target.value })} />
             </Field>
@@ -214,8 +227,8 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
         <Field id="special-note" label="Note for parents" optional>
           <Textarea id="special-note" rows={2} placeholder="Come in white dress" maxLength={MAX_SPECIAL_NOTE} value={note} onChange={(e) => edit(setNote)(e.target.value)} />
         </Field>
-        {problem && date && title && (
-          <p role="alert" className="text-sm font-medium text-danger">
+        {problem && ((date && title) || tried) && (
+          <p id="special-day-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
             {problem}
           </p>
         )}

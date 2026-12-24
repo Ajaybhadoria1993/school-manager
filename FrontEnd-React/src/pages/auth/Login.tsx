@@ -16,6 +16,7 @@ import { useCaptcha } from "../../hooks/useCaptcha";
 import { SUPPORT_EMAIL } from "../../constants/contact";
 import { Button } from "../../components/ui/Button";
 import { Input, Label } from "../../components/ui/Input";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 const REASON_MESSAGES: Record<string, string> = {
   expired: "Your session has expired. Please sign in again.",
@@ -49,6 +50,12 @@ export default function Login() {
     const who = identifier.trim().toLowerCase();
     if (!isEmail(who) && !isUsername(who)) {
       setError("Enter a valid email address or username.");
+      showFirstProblem();
+      return;
+    }
+    if (!password) {
+      setError("Enter your password.");
+      showFirstProblem();
       return;
     }
     await signIn(() => login(who, password, rememberMe, captcha.token));
@@ -178,7 +185,7 @@ export default function Login() {
           </p>
         )}
 
-        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={!identifier || !password || captcha.waiting}>
+        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={captcha.waiting}>
           {submitting ? "Logging in" : "Login"}
           {!submitting && (
             <span aria-hidden className="ml-1 flex size-8 items-center justify-center rounded-full bg-white text-primary">

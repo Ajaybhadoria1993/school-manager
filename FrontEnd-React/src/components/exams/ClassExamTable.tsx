@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useAddPapersMutation, useSetPaperActiveMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
-import { useCreateSubjectMutation, useGetAllotmentsQuery, useGetSubjectsQuery } from "../../redux/api/timetableApi";
+import { useCreateSubjectMutation, useGetAllotmentsQuery, useGetSubjectsQuery, useGetTeachersQuery } from "../../redux/api/timetableApi";
 import type { ExamClassRef, ExamDetail, ExamPaper, TestOnDay } from "../../types";
 import { PaperChaptersList } from "./PaperChaptersList";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -38,6 +38,8 @@ interface Draft {
   /** The lines the paper is split into (Written, Oral, Rhymes ...): none is one box, the marks above. */
   parts: DraftPart[];
   topic: string;
+  /** The teacher who enters the marks of a paper that is no subject of the class (an oral, a practical); "" for none. */
+  teacherId: string;
 }
 
 /** A row being written: a new paper (`paperId` null) or a paper of the class being changed. Nothing is sent until the Save under the table. */
@@ -53,6 +55,8 @@ interface Row {
 
 /** The longest topic the server keeps. */
 const MAX_TOPIC = 200;
+/** The most papers a class has in one exam (2026-12-24, the owner: "15 se zyada na ho"): the server says the same. */
+const MAX_PAPERS = 15;
 /** The round, tinted icon buttons of a row (the reference's blue pencil and red bin). */
 const roundButton = "inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 const isSunday = (day: string) => new Date(`${day}T00:00:00.000Z`).getUTCDay() === 0;
@@ -88,10 +92,13 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   const [editingNotes, setEditingNotes] = useState(false);
   const subjects = useGetSubjectsQuery("active", { skip: !opened });
   // What the class studies (its list of subjects): a row's subject list shows these, and a name typed that is not there offers "Add" (a practical, say).
-  // The unit is its first section, or the class itself when it has none; read when a row is first opened.
-  const structure = useGetStructureQuery(undefined, { skip: !opened });
+  // The unit is its first section, or the class itself when it has none. Read with the sheet, since each subject's teacher is said beside it (2026-12-24).
+  const structure = useGetStructureQuery();
   const sectionId = structure.data?.data.classes.find((c) => c.id === klass.id)?.sections[0]?.id ?? null;
-  const studied = useGetAllotmentsQuery({ classId: klass.id, sectionId }, { skip: !opened || !structure.data });
+  const studied = useGetAllotmentsQuery({ classId: klass.id, sectionId }, { skip: !structure.data });
+  // The teachers to pick from for a paper that is no subject of the class: read when a row is first opened.
+  const teachers = useGetTeachersQuery({ status: "active" }, { skip: !opened });
+  const teacherOptions = (teachers.data?.data.items ?? []).map((t) => ({ value: t.id, label: t.name }));
   const [makeSubject] = useCreateSubjectMutation();
   // Subjects made from the dropdown in this session (the list is read again, but the name must show at once).
   const [made, setMade] = useState<{ id: string; name: string }[]>([]);
@@ -106,6 +113,10 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   const known = [...school, ...made.filter((m) => !school.some((s) => s.id === m.id))];
   const subjectOptions = known.sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ value: s.id, label: s.name }));
   const studiedIds = new Set((studied.data?.data.rows ?? []).filter((r) => r.subjectActive).map((r) => r.subjectId));
+  /** Each subject of the class and its teacher: said beside a paper (2026-12-24, the owner: "subject ke saath uska teacher bhi dikhe"). */
+  const teacherOfSubject = new Map((studied.data?.data.rows ?? []).map((r) => [r.subjectId, r.teacherName]));
+  /** The teacher of a paper: the one it names (an oral, a practical), else its subject's teacher in the class. */
+  const teacherNameOf = (p: ExamPaper) => p.teacher?.name ?? teacherOfSubject.get(p.subject.id) ?? null;
   const ofClass = subjectOptions.filter((o) => studiedIds.has(o.value));
   // The list is the class's subjects (every subject while the class has no list yet), plus the paper's own subject when the class does not study it.
   // A name typed that is not in it offers "Add this": a subject the school already has is just picked, a new one is made.
@@ -163,7 +174,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   function openNew(date: string, times?: { startTime: string; endTime: string }, later = false) {
     setOpened(true);
     setFailed(null);
-    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft: { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", parts: [], topic: "" } }]);
+    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft: { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", parts: [], topic: "", teacherId: "" } }]);
   }
   function openPaper(p: ExamPaper) {
     setOpened(true);
@@ -171,7 +182,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     setRows((now) =>
       now.some((r) => r.paperId === p.id)
         ? now
-        : [...now, { key: p.id, at: p.date, paperId: p.id, draft: { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), parts: draftPartsOf(p.parts), topic: p.topic ?? "" } }]
+        : [...now, { key: p.id, at: p.date, paperId: p.id, draft: { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), parts: draftPartsOf(p.parts), topic: p.topic ?? "", teacherId: p.teacher?.id ?? "" } }]
     );
   }
   const discard = (key: string) => setRows((now) => now.filter((r) => r.key !== key));
@@ -193,14 +204,16 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     while (date <= exam.endDate && isOffDay(date)) date = addDays(date, 1);
     return date > exam.endDate ? null : { date, times: last ? { startTime: last.startTime, endTime: last.endTime } : undefined };
   };
-  const full = nextFree() === null;
-  // The page's "Add another subject" button is off once the exam's last day is reached (2026-12-09, the user).
+  // A class has up to MAX_PAPERS papers in an exam: the saved ones and the new rows open.
+  const atMost = papers.length + rows.filter((r) => r.paperId === null).length >= MAX_PAPERS;
+  const full = nextFree() === null || atMost;
+  // The page's "Add another subject" button is off once the exam's last day is reached (2026-12-09, the user), or the class has all its papers.
   useEffect(() => {
     onFull?.(full);
   }, [full, onFull]);
   useImperativeHandle(handle, () => ({
     addSubject() {
-      if (readOnly) return;
+      if (readOnly || atMost) return;
       const next = nextFree();
       if (next) openNew(next.date, next.times, true);
     },
@@ -248,6 +261,8 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     maxMarks: d.parts.length > 0 ? totalOfDraft(d.parts) : d.marks.trim() === "" ? null : Number(d.marks),
     parts: partsBody(d.parts),
     topic: d.topic.trim() || null,
+    // A subject the class studies has its own teacher; the teacher is set on the paper only for one that is not (an oral, a practical).
+    teacherId: studiedIds.has(d.subjectId) ? null : d.teacherId || null,
   });
 
   /** The one Save: the new rows go in one request, each changed paper in its own. What is saved leaves the open rows; what is not stays, with the reason. */
@@ -354,7 +369,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
               <SearchSelect
                 id={`cell-subject-${row.key}`}
                 aria-label="Subject"
-                placeholder="Pick a subject"
+                placeholder="Pick or type a subject (Maths Oral)"
                 value={draft.subjectId}
                 options={listedFor(draft.subjectId, row.key)}
                 create={{ idle: "", typed: (t) => `Add “${t}”`, onCreate: (t) => addSubject(row.key, t), inPlace: true }}
@@ -364,6 +379,15 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
           </div>
           {shown("subject") && <p className="text-xs font-medium text-danger">{shown("subject")}</p>}
           {shown("time") && <p className="text-xs font-medium text-danger">{shown("time")}</p>}
+        </td>
+        <td>
+          {draft.subjectId === "" ? (
+            <span className="text-foreground-muted">–</span>
+          ) : studiedIds.has(draft.subjectId) ? (
+            <span className="text-sm font-medium text-foreground">{teacherOfSubject.get(draft.subjectId) ?? <span className="text-foreground-muted">No teacher yet</span>}</span>
+          ) : (
+            <SearchSelect id={`cell-teacher-${row.key}`} aria-label="Teacher" placeholder="Who enters the marks" value={draft.teacherId} options={teacherOptions} onChange={(v) => setDraft(row.key, { teacherId: v })} />
+          )}
         </td>
         {showTime && (
           <td className="whitespace-nowrap">
@@ -398,7 +422,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
       </tr>
       {lined && (
         <tr className="bg-primary-soft/30">
-          <td colSpan={showTime ? 8 : 7}>
+          <td colSpan={showTime ? 9 : 8}>
             <div role="group" aria-label="Lines of this paper" className="space-y-2 py-1">
               <p className="text-xs text-foreground-muted">The lines of this paper: name each one yourself (Written, Oral, Rhymes ...) and say what it is out of. Tick Grade for a line that gets a grade, not marks.</p>
               {draft.parts.map((part, i) => (
@@ -487,6 +511,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
               <th scope="col" className="w-28">Day</th>
               <th scope="col" className="w-36">Date</th>
               <th scope="col" className="w-60">Subject</th>
+              <th scope="col" className="w-44">Teacher</th>
               {showTime && <th scope="col">Time</th>}
               <th scope="col" className="w-20">Marks</th>
               <th scope="col">Topic</th>
@@ -498,7 +523,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
           <tbody>
             {shownDays.length === 0 && (
               <tr>
-                <td colSpan={showTime ? 7 : 6} className="py-6 text-center text-foreground-muted">
+                <td colSpan={showTime ? 8 : 7} className="py-6 text-center text-foreground-muted">
                   No subject yet{readOnly ? "" : ": Add subject puts the first one"}
                 </td>
               </tr>
@@ -527,6 +552,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
                         </span>
                       )}
                     </td>
+                    <td>{teacherNameOf(p) ?? <span className="text-foreground-muted">–</span>}</td>
                     {showTime && (
                       <td className="whitespace-nowrap">
                         {clock12(p.startTime)} to {clock12(p.endTime)}
@@ -567,10 +593,10 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
               return [
                 <tr key={date}>
                   {dayCells(date, "–")}
-                  <td colSpan={showTime ? 5 : 4}>
+                  <td colSpan={showTime ? 6 : 5}>
                     <span className="inline-flex items-center gap-2">
                       <span className="rounded-md bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">Gap</span>
-                      {!readOnly && date >= today && (
+                      {!readOnly && !atMost && date >= today && (
                         <button
                           type="button"
                           aria-label={`Add subject on ${dayLabel(date)}`}
