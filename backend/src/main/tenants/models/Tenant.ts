@@ -10,9 +10,6 @@ import { BOARDS, CLASS_LEVELS, MEDIUMS, SCHOOL_TYPES, STATE_BOARDS } from "../co
 export const APPROVAL_STATUSES = ["invited", "onboarding", "pending", "approved", "rejected"] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
-export const SUBSCRIPTION_TIERS = ["basic", "standard", "premium"] as const;
-export type SubscriptionTier = (typeof SUBSCRIPTION_TIERS)[number];
-
 export const ONBOARDING_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"] as const;
 export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number];
 
@@ -76,6 +73,8 @@ export interface IOtherBranch {
 export interface ITenant {
   /** Features the super admin switched off (features/catalog.ts), on the school's own record only. Missing: everything is on. */
   disabledFeatures?: string[];
+  /** Features the school's running plan leaves off (a Basic plan without the add-on): kept by the subscription (main/subscription/services/planFeatures.ts), never by hand. */
+  planDisabledFeatures?: string[];
   _id: Types.ObjectId;
   name: string;
   /** Lower-cased, trimmed name: makes "Sunrise School" and "sunrise  school" the same school. */
@@ -94,7 +93,6 @@ export interface ITenant {
    * its other mediums), the branch's key otherwise; `name` is what the top bar says. Missing for a school with one branch.
    */
   branch?: { key: string; name: string };
-  subscriptionTier: SubscriptionTier;
   isActive: boolean;
   approvalStatus: ApprovalStatus;
   /** How the school got here: invited by the super admin, or registered itself from the login page. */
@@ -277,7 +275,6 @@ const tenantSchema = new Schema<ITenant>(
     parentTenantId: { type: Schema.Types.ObjectId, ref: "Tenant", default: null },
     medium: { type: new Schema({ key: { type: String, required: true }, label: { type: String, required: true, maxlength: 120 } }, { _id: false }), default: undefined },
     branch: { type: new Schema({ key: { type: String, required: true }, name: { type: String, required: true, maxlength: 80 } }, { _id: false }), default: undefined },
-    subscriptionTier: { type: String, enum: SUBSCRIPTION_TIERS, default: "basic" },
     isActive: { type: Boolean, default: true },
     approvalStatus: { type: String, enum: APPROVAL_STATUSES, required: true, default: "invited" },
     source: { type: String, enum: ["invite", "signup"], default: "invite" },
@@ -308,6 +305,7 @@ const tenantSchema = new Schema<ITenant>(
     },
 
     disabledFeatures: { type: [String], default: undefined },
+    planDisabledFeatures: { type: [String], default: undefined },
 
     whatsapp: {
       allowed: { type: Boolean },

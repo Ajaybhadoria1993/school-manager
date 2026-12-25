@@ -49,6 +49,10 @@ services:
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
       # Plans can be "paid" with no money here.
       PAYMENT_TEST_MODE: "true"
+      # Razorpay (docs/subscription.md): all three set = schools pay through Razorpay; empty = no online payment.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     depends_on:
       test-mongo:
         condition: service_healthy

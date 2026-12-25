@@ -1,7 +1,7 @@
 # Subscription: what a school pays for the software
 
 Built 2026-12-05. Backend `backend/src/main/subscription`, web `pages/superAdmin/Plans.tsx` and `pages/subscription/Subscription.tsx`.
-Online payment is a **test step** for now; Razorpay comes later.
+Online payment goes through **Razorpay** when its keys are set (below); without them it is the **test step**.
 
 ## Rules
 
@@ -30,6 +30,23 @@ Online payment is a **test step** for now; Razorpay comes later.
   Nothing is switched off. No warning before a price is set.
 - **No slip changes a setting.** On the Plan page the values are only shown; each is changed in a window that then asks again with what
   is there now and what it will be.
+- **Two plans.** *Pro*: every feature, the slab price per student (monthly or yearly). *Basic*: one flat price a year for the whole school
+  (`basicYearly`, 20,000 to begin with; yearly only), with **photo upload, document upload, WhatsApp and the bus tracking map off**
+  (`BASIC_OFF_FEATURES`). The **add-on** (one for all four, `addonRate` per student per month, 5 to begin with) switches them on:
+  Basic + add-on yearly = `basicYearly + students × addonRate × 12`. A price left empty (null) is not offered.
+- **The add-on in the middle of the year.** A school on a running Basic plan can take the add-on any day: `POST /subscription/orders`
+  `{ cycle: "yearly", tier: "basic", addonOnly: true }`. It costs students × `addonRate` × the months left of the plan (a part of a month
+  counts as one; GST on top) and covers no new days: the payment has `kind: "addon"`, `from` = the day it is paid, `to` = the Basic plan's last
+  day, and `paidTill` is not touched. The four features come on at once. Refused with `NO_BASIC_PLAN` (no Basic plan running) or
+  `ADDON_ALREADY_ON`. `GET /subscription` gives `addonNow` (until, months, rate, quote) while there is something to add. At the next renewal
+  the school chooses Basic or Basic + add-on again.
+- **How Basic switches features off.** `Tenant.planDisabledFeatures`, kept by `PlanFeatures` (`planFeatures.service.ts`) after each payment and
+  every 30 minutes. `disabledFeaturesOf()` gives it together with the super admin's own switches (`disabledFeatures`), so the two never
+  overwrite each other. Free time and a lapsed plan switch nothing off.
+- **GST.** `gstPercent` (0 to begin with) is added **on top** of every price. A payment keeps `base`, `gst`, `gstPercent` and `amount` (the
+  total charged); the receipt shows the rows.
+- **"Your price" on the school's page.** In plain words: the active students today, and the final amount of Pro (monthly and yearly), Basic and Basic + add-on worked out for them, with the GST.
+- **Super admin's Plan page.** Money cards, the schools table with each school's plan, add-on and renewal day, and the list of payments (`GET /plans/payments`).
 - **Who.** The price and the list are the super admin's. A school's subscription is its administrator's alone (not a permission).
 
 ## API
@@ -37,11 +54,14 @@ Online payment is a **test step** for now; Razorpay comes later.
 | | |
 |---|---|
 | `GET/PUT /plans` | slabs, yearly discount, free months (super admin) |
+| `GET/PUT /plans/offers` | `{ basicYearly, addonRate, gstPercent }` (super admin); null = not offered |
+| `GET /plans/payments` | super admin's money page: totals (all time, this month, GST), each school's plan (Pro / Basic / add-on), the day it renews, and every paid payment with the Razorpay payment id |
 | `GET /plans/schools` | each approved school: students, monthly charge, state, free and paid till |
 | `PUT /plans/schools/:id/free-till` | `{ freeTill }` |
 | `GET /subscription` | the school's state, price, next periods and payments |
-| `POST /subscription/orders` | `{ cycle: "monthly" \| "yearly" }`: the server works out the amount |
-| `POST /subscription/orders/:id/confirm` | marks it paid and extends the cover |
+| `POST /subscription/orders` | `{ cycle, tier?: "pro" \| "basic", addon? }`: the server works out the amount; with Razorpay it answers `razorpay: { keyId, orderId, amountPaise }` |
+| `POST /subscription/orders/:id/confirm` | `{ razorpayPaymentId, razorpaySignature }` (nothing in the test step): checks the signature, marks it paid, extends the cover |
+| `POST /subscription/webhook/razorpay` | public; checks `x-razorpay-signature` over the raw body; `payment.captured` / `order.paid` settle the order |
 
 `/auth/me` gives the administrator of an approved school `tenant.subscription` (`state`, `plan`, `validTill`, `daysLeft`, `warn`), so the
 home page, the window and the bar cost no request. `POST /tenants/:id/approve` takes `freeMonths`.
@@ -56,7 +76,13 @@ school's two belongs to an academic year: billing goes by calendar months.
 `env.paymentTestMode` is on in development and tests. On a live server it is **off** (orders are refused, the buttons are disabled) unless
 `PAYMENT_TEST_MODE=true`, because the test step lets a school cover itself without paying. Do not set it on a server real schools use.
 
-To add Razorpay: `order()` creates a Razorpay order and stores `gatewayOrderId`; the web opens Razorpay checkout; `confirm()` takes the
-payment id and signature and verifies the signature **before** anything is written; a webhook covers a browser that closed in between.
+**Razorpay** (built): the account is Alpha Techno IT's own; EduCentrex is one more website in it and every order carries `notes.product="educentrex"`.
+`order()` creates the Razorpay order (`razorpay.service.ts`) and stores `gatewayOrderId`; the web opens Razorpay checkout
+(`utils/razorpayCheckout.ts`); `confirm()` verifies the signature (HMAC-SHA256 of `orderId|paymentId` with the key secret) **before** anything is
+written; the webhook covers a browser that closed in between, and a payment is counted once whichever arrives first. A Razorpay order has no
+30-minute expiry (money may already be taken).
 
-**Not built:** GST invoice or PDF receipt, email reminders, automatic monthly debit, refunds.
+Dashboard steps: add `educentrex.in` under Website and app; create the webhook with the URL above and the events `payment.captured` and
+`order.paid`; put the same secret in `RAZORPAY_WEBHOOK_SECRET`; set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (test keys first).
+
+**Not built:** GST invoice or PDF receipt, email reminders, automatic monthly debit (Phase 2: Razorpay e-mandate, ₹15,000 limit, 24 h notice before each debit), refunds, a GST invoice number.

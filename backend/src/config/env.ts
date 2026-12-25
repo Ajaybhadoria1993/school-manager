@@ -42,6 +42,13 @@ export const env = {
   // Subscription payments have no gateway yet: "Pay" marks the order paid with no money. On by itself only in development and tests; a live
   // server must ask for it, or any school could cover itself for free.
   paymentTestMode: !isProduction || process.env.PAYMENT_TEST_MODE === "true",
+  // Razorpay for the subscription (docs/subscription.md). With the key id and secret set, payments go through Razorpay (test keys `rzp_test_...` move no
+  // money); the webhook secret is the one typed in Razorpay's Webhooks page, and lets a payment count even when the browser closed in between.
+  razorpay: {
+    keyId: process.env.RAZORPAY_KEY_ID ?? "",
+    keySecret: process.env.RAZORPAY_KEY_SECRET ?? "",
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET ?? "",
+  },
   // First entry is the public URL of the web app, used to build links in emails (the React app: 5173 in development).
   clientUrls: (process.env.CLIENT_URL ?? "http://localhost:5173")
     .split(",")

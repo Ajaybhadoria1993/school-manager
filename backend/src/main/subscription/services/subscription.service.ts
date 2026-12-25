@@ -2,14 +2,18 @@ import { Types } from "mongoose";
 import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
+import { reportError } from "../../../utils/logger";
 import { Student } from "../../students/models/Student";
 import { Tenant } from "../../tenants/models/Tenant";
+import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
-import { ORDER_MINUTES, WARN_DAYS, type BillingCycle } from "../constants";
+import { ORDER_MINUTES, UNPAID_GATEWAY_ORDER_HOURS, WARN_DAYS, type BillingCycle, type Tier } from "../constants";
 import { SchoolSubscription } from "../models/SchoolSubscription";
 import { SubscriptionPayment, type ISubscriptionPayment } from "../models/SubscriptionPayment";
 import { addDays, addMonths, daysBetween } from "./days";
-import { PricingService, type Pricing } from "./pricing.service";
+import { PlanFeatures } from "./planFeatures.service";
+import { PricingService, type Pricing, type Quote } from "./pricing.service";
+import { isRazorpayOn, RazorpayService } from "./razorpay.service";
 
 export type SubscriptionState = "free" | "paid" | "due";
 
@@ -61,6 +65,13 @@ function periodsOf(payments: { cycle: BillingCycle; from: string | null; to: str
 }
 
 const indiaDay = (date: Date) => new Date(date.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+/** Months left from `from` to `to`, a part of a month counted as a whole one (so a plan with 40 days left has 2 months). At least 1. */
+function monthsLeft(from: string, to: string): number {
+  let months = 1;
+  while (addDays(addMonths(from, months), -1) < to && months < 12) months += 1;
+  return months;
+}
+
 const later = (a: string, b: string | null) => (b && b > a ? b : a);
 
 function standingOf(cover: Cover, today: string): Standing {
@@ -80,9 +91,17 @@ const toPaymentDto = (p: ISubscriptionPayment & { _id: Types.ObjectId }) => ({
   id: p._id.toString(),
   number: p.number,
   cycle: p.cycle,
+  // An older payment has no tier, or the first name of Pro ("standard").
+  tier: p.tier === "basic" ? "basic" : "pro",
+  addon: p.addon ?? false,
+  kind: p.kind ?? "plan",
   students: p.students,
   rate: p.rate,
+  /** What was charged. `base` and `gst` are the price and the GST in it (an older payment had no GST). */
   amount: p.amount,
+  base: p.base ?? p.amount,
+  gst: p.gst ?? 0,
+  gstPercent: p.gstPercent ?? 0,
   discountPercent: p.discountPercent,
   status: p.status,
   gateway: p.gateway,
@@ -90,6 +109,16 @@ const toPaymentDto = (p: ISubscriptionPayment & { _id: Types.ObjectId }) => ({
   to: p.to,
   paidOn: p.paidAt ? indiaDay(p.paidAt) : null,
 });
+
+/** The prices a school can pick from, with the GST on each, for the Subscription page's cards. Null where a plan is not offered. */
+function plansOf(pricing: Pricing, students: number) {
+  const quote = (tier: Tier, addon: boolean, cycle: BillingCycle): Quote | null => PricingService.quote(pricing, students, { tier, addon, cycle });
+  return {
+    gstPercent: pricing.gstPercent,
+    pro: { monthly: quote("pro", false, "monthly"), yearly: quote("pro", false, "yearly") },
+    basic: pricing.basicYearly === null ? null : { yearly: quote("basic", false, "yearly"), yearlyWithAddon: quote("basic", true, "yearly"), addonRate: pricing.addonRate },
+  };
+}
 
 /** A school's subscription (docs/subscription.md). Every method takes the school's OWN record: one bill for all its mediums and branches. */
 export class SubscriptionService {
@@ -153,6 +182,7 @@ export class SubscriptionService {
     ]);
     const price = PricingService.priceFor(pricing, students);
     const today = indiaNow().date;
+    const plans = payments.filter((p) => (p.kind ?? "plan") === "plan");
     return {
       students,
       priceSet: price !== null,
@@ -162,13 +192,35 @@ export class SubscriptionService {
       yearlyDiscountPercent: pricing.yearlyDiscountPercent,
       freeFrom,
       ...standingOf(cover, today),
-      ...periodsOf(payments, today),
+      ...periodsOf(plans, today),
       next: { monthly: nextPeriod(cover, "monthly", today), yearly: nextPeriod(cover, "yearly", today) },
-      /** Payments are the test step until Razorpay is added; false where that step is switched off (a live server). */
-      canPay: env.paymentTestMode,
-      testMode: env.paymentTestMode,
+      plans: plansOf(pricing, students),
+      addonNow: await SubscriptionService.addonNow(root, pricing, students, today),
+      /** Through Razorpay when its keys are set; else the test step (no money), which a live server has switched off. */
+      canPay: isRazorpayOn() || env.paymentTestMode,
+      testMode: !isRazorpayOn() && env.paymentTestMode,
       payments: payments.map(toPaymentDto),
     };
+  }
+
+  /**
+   * The add-on for the rest of a Basic plan that is running now: until when, how many months are left (a part of a month counts as a month) and
+   * what it costs for today's students. Null when there is nothing to add: no Basic plan running, the add-on already taken, or not offered.
+   */
+  private static async addonNow(root: string, pricing: Pricing, students: number, today: string) {
+    const running = await SubscriptionService.runningBasic(root, today);
+    if (!running || running.addonTaken || students === 0) return null;
+    const months = monthsLeft(today, running.to);
+    const quote = PricingService.addonQuote(pricing, students, months);
+    return quote && { until: running.to, months, rate: pricing.addonRate!, quote };
+  }
+
+  /** The Basic plan covering today, and whether the add-on (in it, or bought for its rest) is already on. */
+  private static async runningBasic(root: string, today: string) {
+    const covering = await SubscriptionPayment.find({ tenantId: root, status: "paid", from: { $lte: today }, to: { $gte: today } }).select("tier addon kind from to").sort({ from: -1 }).lean();
+    const plan = covering.find((p) => (p.kind ?? "plan") === "plan");
+    if (!plan || plan.tier !== "basic" || !plan.to) return null;
+    return { to: plan.to, addonTaken: plan.addon || covering.some((p) => p.kind === "addon") };
   }
 
   /** For the administrator's session. Nothing is written here. */
@@ -178,59 +230,144 @@ export class SubscriptionService {
     const { state, plan, validTill, daysLeft } = standingOf(await SubscriptionService.coverOf(tenantId, pricing), today);
     const session: SessionSubscription = { state, plan, validTill, daysLeft, warn: pricing.slabs.length > 0 && daysLeft <= WARN_DAYS[plan] };
     if (state !== "paid") return session;
-    const { running, upcoming } = periodsOf(await SubscriptionPayment.find({ tenantId, status: "paid", to: { $gte: today } }).select("cycle from to").lean(), today);
+    const { running, upcoming } = periodsOf(await SubscriptionPayment.find({ tenantId, status: "paid", kind: { $ne: "addon" }, to: { $gte: today } }).select("cycle from to").lean(), today);
     const next = running && upcoming.find((p) => p.cycle !== running.cycle);
     return running && next ? { ...session, change: { running: running.cycle, next: next.cycle, on: next.from } } : session;
   }
 
   /** Step 1 of paying: the amount is worked out here, never taken from the browser. A new order replaces an unpaid one. */
-  static async order(tenantId: string, cycle: BillingCycle, userId: string) {
-    if (!env.paymentTestMode) throw new ApiError(503, "Online payment is not set up yet.", undefined, "PAYMENTS_NOT_READY");
+  static async order(tenantId: string, input: { cycle: BillingCycle; tier?: Tier; addon?: boolean; addonOnly?: boolean }, userId: string) {
+    const gateway = isRazorpayOn() ? "razorpay" : env.paymentTestMode ? "test" : null;
+    if (!gateway) throw new ApiError(503, "Online payment is not set up yet.", undefined, "PAYMENTS_NOT_READY");
+    const addonOnly = input.addonOnly === true;
+    const tier = addonOnly ? "basic" : (input.tier ?? "pro");
+    // The add-on belongs to Basic: Pro already has every feature.
+    const addon = addonOnly || (tier === "basic" && input.addon === true);
+    const { cycle } = input;
     const root = await SubscriptionService.rootOf(tenantId);
     const pricing = await PricingService.get();
     const cover = await SubscriptionService.ensure(root, pricing);
     const students = await SubscriptionService.countStudents(root);
-    const price = PricingService.priceFor(pricing, students);
-    if (!price) throw ApiError.conflict(`The price is not set yet. Please contact ${env.supportEmail}.`, "PRICE_NOT_SET");
-    if (students === 0) throw ApiError.conflict("There are no active students to pay for.", "NO_STUDENTS");
+    if (tier === "basic") {
+      if (pricing.basicYearly === null) throw ApiError.conflict(`The Basic plan is not offered yet. Please contact ${env.supportEmail}.`, "PLAN_NOT_OFFERED");
+      if (cycle !== "yearly") throw ApiError.badRequest("The Basic plan is paid for a year.", "BASIC_IS_YEARLY");
+      if (addon && pricing.addonRate === null) throw ApiError.conflict(`The all-features add-on is not offered yet. Please contact ${env.supportEmail}.`, "PLAN_NOT_OFFERED");
+    }
+    // The add-on alone is for the days left of the Basic plan running now: no new days, a price for the months left.
+    let addonDays: { from: string; to: string } | null = null;
+    if (addonOnly) {
+      const running = await SubscriptionService.runningBasic(root, indiaNow().date);
+      if (!running) throw ApiError.conflict("The add-on can be added to a Basic plan that is running. Choose Basic with the add-on when you pay for the plan.", "NO_BASIC_PLAN");
+      if (running.addonTaken) throw ApiError.conflict("You already have all the features till the end of your plan.", "ADDON_ALREADY_ON");
+      if (pricing.addonRate === null) throw ApiError.conflict(`The all-features add-on is not offered yet. Please contact ${env.supportEmail}.`, "PLAN_NOT_OFFERED");
+      addonDays = { from: indiaNow().date, to: running.to };
+    }
+    const quote = addonDays ? PricingService.addonQuote(pricing, students, monthsLeft(addonDays.from, addonDays.to)) : PricingService.quote(pricing, students, { tier, addon, cycle });
+    if (!quote) throw ApiError.conflict(`The price is not set yet. Please contact ${env.supportEmail}.`, "PRICE_NOT_SET");
+    // Basic by itself costs the same for any number of students; Pro and the add-on are charged for each student.
+    if (students === 0 && (tier === "pro" || addon)) throw ApiError.conflict("There are no active students to pay for.", "NO_STUDENTS");
 
-    await SubscriptionPayment.deleteMany({ tenantId: root, status: "created" });
+    // An unpaid test order is dropped at once. An unpaid Razorpay order is kept a day: a payment can still come in for it (webhook).
+    const staleBefore = new Date(Date.now() - UNPAID_GATEWAY_ORDER_HOURS * 3_600_000);
+    await SubscriptionPayment.deleteMany({ tenantId: root, status: "created", $or: [{ gateway: "test" }, { orderedAt: { $lt: staleBefore } }] });
     const id = new Types.ObjectId();
     const now = indiaNow();
+    const number = `SUB-${now.date.replace(/-/g, "")}-${id.toString().slice(-6).toUpperCase()}`;
     const payment = await SubscriptionPayment.create({
       _id: id,
       tenantId: root,
-      number: `SUB-${now.date.replace(/-/g, "")}-${id.toString().slice(-6).toUpperCase()}`,
+      number,
       cycle,
+      tier,
+      addon,
+      kind: addonDays ? "addon" : "plan",
+      // The days of an add-on are known now; those of a plan are set when it is paid.
+      ...(addonDays ? { to: addonDays.to } : {}),
       students,
-      rate: price.rate,
-      amount: PricingService.amountFor(price, cycle),
-      discountPercent: cycle === "yearly" ? pricing.yearlyDiscountPercent : 0,
-      gateway: "test",
+      rate: quote.rate,
+      amount: quote.total,
+      base: quote.base,
+      gst: quote.gst,
+      gstPercent: pricing.gstPercent,
+      discountPercent: tier === "pro" && cycle === "yearly" ? pricing.yearlyDiscountPercent : 0,
+      gateway,
       orderedBy: new Types.ObjectId(userId),
       orderedAt: now.at,
     });
-    return { ...toPaymentDto(payment.toObject()), ...nextPeriod(cover, cycle, now.date) };
+    const dto = { ...toPaymentDto(payment.toObject()), ...(addonDays ?? nextPeriod(cover, cycle, now.date)) };
+    if (gateway === "test") return dto;
+
+    try {
+      const order = await RazorpayService.createOrder(quote.total, number, { school: root, payment: id.toString(), tier, addon: String(addon) });
+      await SubscriptionPayment.updateOne({ _id: id, tenantId: root }, { $set: { gatewayOrderId: order.id } });
+      // What checkout needs: the public key and the order. The secret stays here.
+      return { ...dto, razorpay: { keyId: RazorpayService.publicKey(), orderId: order.id, amountPaise: Math.round(quote.total * 100) } };
+    } catch (err) {
+      await SubscriptionPayment.deleteOne({ _id: id, tenantId: root });
+      throw err;
+    }
   }
 
   /**
-   * Step 2: the money has come, so the school is covered for the days after what it had. Today this is the test step (no money moves); with
-   * Razorpay, its signature is checked here before anything is written.
+   * Step 2: the money has come, so the school is covered for the days after what it had. A Razorpay payment is believed only after its signature is
+   * checked, before anything is written. The test step (no money) exists only where it is switched on.
    */
-  static async confirm(tenantId: string, orderId: string) {
-    if (!env.paymentTestMode) throw new ApiError(503, "Online payment is not set up yet.", undefined, "PAYMENTS_NOT_READY");
+  static async confirm(tenantId: string, orderId: string, proof?: { paymentId?: string; signature?: string }) {
     const root = await SubscriptionService.rootOf(tenantId);
-    const paidAlready = () => ApiError.conflict("This payment is already done.", "ALREADY_PAID");
     const order = await SubscriptionPayment.findOne({ _id: orderId, tenantId: root }).lean();
     if (!order) throw ApiError.notFound("That payment order was not found.");
-    if (order.status === "paid") throw paidAlready();
+    if (order.status === "paid") throw ApiError.conflict("This payment is already done.", "ALREADY_PAID");
     const now = indiaNow();
+
+    if (order.gateway === "razorpay") {
+      if (!order.gatewayOrderId || !proof?.paymentId || !RazorpayService.paymentIsGenuine(order.gatewayOrderId, proof.paymentId, proof.signature)) {
+        throw ApiError.badRequest("The payment could not be checked. If money was taken from you, it will be counted within a few minutes; otherwise try again.", "PAYMENT_NOT_VERIFIED");
+      }
+      // Money was taken, so the 30 minutes of the test step do not apply.
+      return SubscriptionService.settle(root, order, proof.paymentId, now);
+    }
+
+    if (!env.paymentTestMode) throw new ApiError(503, "Online payment is not set up yet.", undefined, "PAYMENTS_NOT_READY");
     if (now.at.getTime() - order.orderedAt.getTime() > ORDER_MINUTES * 60_000) {
       throw ApiError.conflict("This payment took too long. Start it again.", "ORDER_EXPIRED");
     }
+    return SubscriptionService.settle(root, order, null, now);
+  }
+
+  /**
+   * Razorpay's webhook says a payment was taken (event `payment.captured` or `order.paid`). It counts exactly as if the browser had confirmed it,
+   * and once only: a payment already counted is left alone. False for an order this server did not make (nothing to do).
+   */
+  static async confirmFromGateway(gatewayOrderId: string, paymentId: string): Promise<boolean> {
+    // Spans schools on purpose: the webhook names only Razorpay's order id.
+    const order = await SubscriptionPayment.findOne({ gatewayOrderId, gateway: "razorpay" }).setOptions(ALL_TENANTS).lean();
+    if (!order) return false;
+    if (order.status === "paid") return true;
+    try {
+      await SubscriptionService.settle(order.tenantId.toString(), order, paymentId, indiaNow());
+    } catch (err) {
+      if ((err as { code?: string }).code === "ALREADY_PAID") return true;
+      throw err;
+    }
+    return true;
+  }
+
+  /** Marks the order paid and covers the school from the day after what it had. Of two calls at once (browser and webhook), one pays. */
+  private static async settle(root: string, order: ISubscriptionPayment & { _id: Types.ObjectId }, paymentId: string | null, now: ReturnType<typeof indiaNow>) {
+    const paidAlready = () => ApiError.conflict("This payment is already done.", "ALREADY_PAID");
     // Claimed in one step: of two clicks at once, one pays.
-    const claimed = await SubscriptionPayment.findOneAndUpdate({ _id: order._id, tenantId: root, status: "created" }, { $set: { status: "paid", paidAt: now.at } });
+    const claimed = await SubscriptionPayment.findOneAndUpdate(
+      { _id: order._id, tenantId: root, status: "created" },
+      { $set: { status: "paid", paidAt: now.at, ...(paymentId ? { gatewayPaymentId: paymentId } : {}) } }
+    );
     if (!claimed) throw paidAlready();
+
+    // The add-on alone covers no new days: the Basic plan's own cover is left as it is, and the features come on from today.
+    if (order.kind === "addon" && order.to) {
+      const paid = await SubscriptionPayment.findOneAndUpdate({ _id: order._id, tenantId: root }, { $set: { from: now.date, to: order.to } }, { new: true }).lean();
+      await PlanFeatures.sync(root).catch((err) => reportError(err, { source: "planFeatures", tenantId: root }));
+      return toPaymentDto(paid!);
+    }
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const cover = await SubscriptionService.ensure(root);
@@ -239,6 +376,9 @@ export class SubscriptionService {
       const moved = await SchoolSubscription.updateOne({ tenantId: root, paidTill: cover.paidTill }, { $set: { paidTill: period.to, paidCycle: order.cycle } });
       if (moved.matchedCount === 0) continue;
       const paid = await SubscriptionPayment.findOneAndUpdate({ _id: order._id, tenantId: root }, { $set: period }, { new: true }).lean();
+      // A plan that begins today changes what the school has now; one that begins later is picked up by the half-hourly sync.
+      // The money is taken and the days are covered: a failure here must not look like a failed payment. The half-hourly sync does it again.
+      await PlanFeatures.sync(root).catch((err) => reportError(err, { source: "planFeatures", tenantId: root }));
       return toPaymentDto(paid!);
     }
     await SubscriptionPayment.updateOne({ _id: order._id, tenantId: root }, { $set: { status: "created", paidAt: null } });
@@ -263,6 +403,57 @@ export class SubscriptionService {
       })
     );
     return { items };
+  }
+
+  /**
+   * The super admin's money page: every paid payment of every school (newest first, the last 500), the totals, and where each school stands:
+   * its running plan (Pro, Basic, add-on), the day it renews, and what it paid last.
+   */
+  static async payments() {
+    const today = indiaNow().date;
+    const { items: schools } = await SubscriptionService.schools();
+    const paid = await SubscriptionPayment.find({ status: "paid" }).setOptions(ALL_TENANTS).sort({ paidAt: -1 }).limit(500).lean();
+    const nameOf = new Map(schools.map((s) => [s.id, s.name]));
+
+    const payments = paid.map((p) => ({ ...toPaymentDto(p), schoolId: p.tenantId.toString(), school: nameOf.get(p.tenantId.toString()) ?? "-", gatewayPaymentId: p.gatewayPaymentId }));
+    const month = today.slice(0, 7);
+    const sum = (rows: typeof payments, pick: (p: (typeof payments)[number]) => number) => rows.reduce((total, p) => total + pick(p), 0);
+    const thisMonth = payments.filter((p) => p.paidOn?.startsWith(month));
+
+    const standings = schools.map((school) => {
+      const mine = payments.filter((p) => p.schoolId === school.id);
+      // The plan of today: the payment whose days include today; else the one that ended last (the school is overdue on it).
+      const plans = mine.filter((p) => p.kind === "plan");
+      const running = plans.find((p) => p.from && p.to && p.from <= today && today <= p.to) ?? plans.find((p) => p.to) ?? null;
+      const addonOn = !!running && (running.addon || mine.some((p) => p.kind === "addon" && p.from && p.to && p.from <= today && today <= p.to));
+      const renewsOn = school.state === "free" ? school.freeTill : school.validTill;
+      return {
+        id: school.id,
+        name: school.name,
+        state: school.state,
+        students: school.students,
+        tier: running?.tier ?? null,
+        addon: addonOn,
+        cycle: running?.cycle ?? null,
+        from: running?.from ?? null,
+        to: running?.to ?? null,
+        renewsOn,
+        daysLeft: daysBetween(today, renewsOn),
+        lastPaid: mine[0] ? { on: mine[0].paidOn, amount: mine[0].amount } : null,
+      };
+    });
+
+    return {
+      totals: {
+        payments: payments.length,
+        collected: sum(payments, (p) => p.amount),
+        gst: sum(payments, (p) => p.gst),
+        thisMonth: sum(thisMonth, (p) => p.amount),
+        thisMonthCount: thisMonth.length,
+      },
+      schools: standings,
+      payments,
+    };
   }
 
   static async setFreeTill(schoolId: string, freeTill: string): Promise<void> {

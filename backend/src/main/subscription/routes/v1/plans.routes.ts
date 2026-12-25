@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { requireAuth, requireSuperAdmin } from "../../../../middleware/auth";
 import { validate } from "../../../../middleware/validate";
-import { getPricing, listSchoolPlans, savePricing, setFreeTill } from "../../controllers/subscription.controller";
-import { freeTillSchema, idParamSchema, pricingSchema } from "../../schemas/subscription.schemas";
+import { getOffers, getPricing, listPayments, listSchoolPlans, saveOffers, savePricing, setFreeTill } from "../../controllers/subscription.controller";
+import { freeTillSchema, idParamSchema, offersSchema, pricingSchema } from "../../schemas/subscription.schemas";
 
 const router = Router();
 
@@ -11,7 +11,12 @@ router.use(requireAuth, requireSuperAdmin);
 
 router.get("/", getPricing);
 router.put("/", validate(pricingSchema), savePricing);
+// The Basic plan, its all-features add-on and the GST (docs/subscription.md).
+router.get("/offers", getOffers);
+router.put("/offers", validate(offersSchema), saveOffers);
 router.get("/schools", listSchoolPlans);
+// Every school's payments and plan: who paid what, which plan, add-on or not, and when it renews.
+router.get("/payments", listPayments);
 router.put("/schools/:id/free-till", validate(idParamSchema, "params"), validate(freeTillSchema), setFreeTill);
 
 export default router;

@@ -1,6 +1,8 @@
 import { Building2, Clock3, MapPin, Send, Sparkles, UserPlus } from "lucide-react";
 import { Avatar, Chip, ProgressCircle } from "@heroui/react";
 import { useCountUp } from "../../hooks/useMotion";
+import { useGetPaymentsQuery } from "../../redux/api/subscriptionApi";
+import { tierName } from "../../utils/subscription";
 import { STATUS_META, formatDateTime, timeAgo } from "../../utils/status";
 import { initials } from "../../utils/helpers";
 import { boardNames, type Signal } from "../../utils/review";
@@ -47,6 +49,10 @@ export function ReviewHero({ data, signals, now }: { data: SchoolReview; signals
   const s2 = steps[2];
   const boards = boardNames(steps);
   const status = tenant.approvalStatus;
+  // The plan the school is really on (docs/subscription.md): only an approved school has one.
+  const standings = useGetPaymentsQuery(undefined, { skip: status !== "approved" });
+  const standing = standings.data?.data.schools.find((s) => s.id === tenant.id);
+  const planLabel = !standing ? null : standing.tier && standing.cycle ? `${tierName(standing)}, ${standing.cycle}` : standing.state === "free" ? "Free period" : "No plan yet";
   const meta = STATUS_META[status];
 
   const submitted = status === "pending" || status === "approved" || status === "rejected";
@@ -96,10 +102,12 @@ export function ReviewHero({ data, signals, now }: { data: SchoolReview; signals
                   {place}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1.5">
-                <Sparkles className="size-4" aria-hidden />
-                {tenant.subscriptionTier.charAt(0).toUpperCase() + tenant.subscriptionTier.slice(1)} plan
-              </span>
+              {planLabel && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="size-4" aria-hidden />
+                  {planLabel}
+                </span>
+              )}
             </p>
 
             {boards.length > 0 && (

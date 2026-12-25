@@ -9,7 +9,6 @@ export interface TenantListItem {
   name: string;
   slug: string;
   isActive: boolean;
-  subscriptionTier: string;
   approvalStatus: ApprovalStatus;
   source: TenantSource;
   adminName: string | null;
@@ -49,7 +48,6 @@ export async function toListItems(tenants: ITenant[]): Promise<TenantListItem[]>
       name: t.name,
       slug: t.slug,
       isActive: t.isActive,
-      subscriptionTier: t.subscriptionTier,
       approvalStatus: t.approvalStatus,
       source: t.source ?? "invite",
       adminName: admin?.name ?? null,

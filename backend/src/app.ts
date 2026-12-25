@@ -26,7 +26,15 @@ app.use(cors({ origin: env.clientUrls }));
 if (env.nodeEnv !== "test") app.use(requestLog(env.nodeEnv === "development" ? "dev" : "combined"));
 // The general limit comes BEFORE the body is read: a flood of big bodies is stopped before each one costs a parse.
 app.use("/api/v1", apiLimiter);
-app.use(express.json({ limit: "1mb" }));
+app.use(
+  express.json({
+    limit: "1mb",
+    // Razorpay's webhook is signed over the exact bytes it sent: kept for that one address only (main/subscription/controllers).
+    verify: (req, _res, buf) => {
+      if ((req as express.Request).originalUrl.startsWith("/api/v1/subscription/webhook/")) (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 // Straight after the body is read, before anything looks inside it (the sanitizer below and every validator): a small body that holds
 // hundreds of thousands of items, or nests very deep, is refused here, so the work one request can cause has a ceiling.
 app.use(limitBodyShape);

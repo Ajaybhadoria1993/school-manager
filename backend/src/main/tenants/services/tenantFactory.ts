@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { generateToken } from "../../../utils/authUtils";
-import { Tenant, type ApprovalStatus, type ITenant, type SubscriptionTier, type TenantSource } from "../models/Tenant";
+import { Tenant, type ApprovalStatus, type ITenant, type TenantSource } from "../models/Tenant";
 
 /** "Sunrise  School" and "sunrise school" are the same school. */
 export function nameKeyOf(name: string): string {
@@ -37,7 +37,7 @@ async function uniqueSlug(name: string): Promise<string> {
  * Its key cannot be typed as a school's name, so a side never takes one away. A side made a moment ago is returned as it is.
  */
 export async function createMediumSide(
-  parent: Pick<ITenant, "_id" | "name" | "nameKey" | "slug" | "subscriptionTier" | "source" | "contactEmail" | "schoolEmail" | "contactPhone" | "website" | "address" | "profile" | "review" | "isActive">,
+  parent: Pick<ITenant, "_id" | "name" | "nameKey" | "slug" | "source" | "contactEmail" | "schoolEmail" | "contactPhone" | "website" | "address" | "profile" | "review" | "isActive">,
   medium: { key: string; label: string },
   entry: NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number],
   range: { lowestClass: NonNullable<ITenant["profile"]>["lowestClass"]; highestClass: NonNullable<ITenant["profile"]>["highestClass"] },
@@ -53,7 +53,6 @@ export async function createMediumSide(
       parentTenantId: parent._id,
       medium,
       ...(where.branch ? { branch: where.branch } : {}),
-      subscriptionTier: parent.subscriptionTier,
       approvalStatus: "approved",
       source: parent.source,
       isActive: parent.isActive,
@@ -89,7 +88,6 @@ export interface NewTenantInput {
   contactEmail: string;
   approvalStatus: ApprovalStatus;
   source: TenantSource;
-  subscriptionTier?: SubscriptionTier;
   invitedBy?: string;
 }
 
@@ -104,7 +102,6 @@ export async function createTenant(input: NewTenantInput): Promise<ITenant> {
         name: input.name.trim(),
         nameKey: nameKeyOf(input.name),
         slug: await uniqueSlug(input.name),
-        subscriptionTier: input.subscriptionTier ?? "basic",
         approvalStatus: input.approvalStatus,
         source: input.source,
         isActive: true,
