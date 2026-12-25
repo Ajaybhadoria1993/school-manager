@@ -8,7 +8,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
-import { colors, tones } from '@/core/theme/theme';
+import { colors, tones, layout } from '@/core/theme/theme';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { ClassChips } from '@/shared/ui/filters';
@@ -148,9 +148,11 @@ function Choices({
         <EmptyCard icon="book" text={empty} />
       ) : (
         <>
-          <AppText size={13} color={colors.muted}>
-            Every child takes every subject of the class unless said here. Marks already entered are never removed.
-          </AppText>
+          <Card>
+            <AppText size={13} color={colors.muted}>
+              Every child takes every subject of the class unless said here. Marks already entered are never removed.
+            </AppText>
+          </Card>
           {!data.canWrite && (
             <Note tone="blue" icon="eye" text="Only the school or the class teacher changes these. You can read them." />
           )}
@@ -345,6 +347,14 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.navy, borderColor: colors.navy },
   boxOff: { opacity: 0.5 },
-  foot: { gap: 10 },
+  foot: {
+    gap: 10,
+    paddingHorizontal: layout.side,
+    paddingTop: 10,
+    paddingBottom: 10,
+    backgroundColor: colors.page,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   footButtons: { flexDirection: 'row', gap: 10 },
 });

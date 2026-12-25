@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
-import { colors, tones } from '@/core/theme/theme';
+import { colors, tones, layout } from '@/core/theme/theme';
 import { shortDay, todayInIndia } from '@/core/utils/dates';
 import { rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -218,9 +218,14 @@ function Sheet({
       onRefresh={onRefresh}
       footer={footer}
     >
-      <AppText size={13} color={colors.muted}>
-        {`${data.exam.name}: parents see their child's marks and report card only after you send it. ${sentCount} of ${data.children.length} sent so far.`}
-      </AppText>
+      <Card>
+        <AppText size={14} weight={700}>
+          {data.exam.name}
+        </AppText>
+        <AppText size={13} color={colors.muted}>
+          {`Parents see their child's marks and report card only after you send it. ${sentCount} of ${data.children.length} sent so far.`}
+        </AppText>
+      </Card>
       {data.everyoneSees && (
         <Note
           tone="blue"
@@ -342,5 +347,13 @@ const styles = StyleSheet.create({
   boxOn: { backgroundColor: colors.navy, borderColor: colors.navy },
   boxOff: { opacity: 0.4 },
   boxDone: { borderColor: tones.green[1], backgroundColor: tones.green[1] },
-  foot: { gap: 10 },
+  foot: {
+    gap: 10,
+    paddingHorizontal: layout.side,
+    paddingTop: 10,
+    paddingBottom: 10,
+    backgroundColor: colors.page,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
 });

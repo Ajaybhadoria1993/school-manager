@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
-import { colors, font, tones } from '@/core/theme/theme';
+import { colors, font, tones, layout } from '@/core/theme/theme';
 import { STAFF_ROLES } from '@/features/staff/add/model';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -391,6 +391,14 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   remove: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', paddingVertical: 4 },
-  foot: { gap: 10 },
+  foot: {
+    gap: 10,
+    paddingHorizontal: layout.side,
+    paddingTop: 10,
+    paddingBottom: 10,
+    backgroundColor: colors.page,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   footButtons: { flexDirection: 'row', gap: 10 },
 });
