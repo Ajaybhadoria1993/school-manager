@@ -21,6 +21,8 @@ import { payWithRazorpay } from "../../utils/razorpayCheckout";
 import { tierName, withPlan } from "../../utils/subscription";
 
 const CYCLE_NAME: Record<BillingCycle, string> = { monthly: "Monthly", yearly: "Yearly" };
+/** "1 student", "40 students". */
+const studentsOf = (n: number) => `${n} ${n === 1 ? "student" : "students"}`;
 const period = (p: { from: string | null; to: string | null }) => (p.from && p.to ? `${formatDate(p.from)} to ${formatDate(p.to)}` : "");
 
 /**
@@ -60,7 +62,7 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
     <>
       <Standing overview={overview} />
 
-      {overview.priceSet && overview.students > 0 && <YourPrice overview={overview} />}
+      {(overview.priceSet || !!overview.plans?.basic?.yearly) && overview.students > 0 && <YourPrice overview={overview} />}
       {overview.priceSet && overview.students === 0 && (
         <Card className="p-5 text-sm text-foreground-muted">
           Your school has no active students yet. Pro is priced for each student, so add your students first and the price will appear here. The Basic plan does not depend on the number of students.
@@ -98,7 +100,7 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
         </ul>
       </Card>
 
-      {overview.priceSet && <HowItWorks overview={overview} />}
+      {(overview.priceSet || !!overview.plans?.basic?.yearly) && <HowItWorks overview={overview} />}
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">Payment history</h2>
@@ -250,7 +252,7 @@ function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overvi
         <div className="flex justify-between gap-3">
           <dt className="text-foreground-muted">For</dt>
           <dd className="font-semibold text-foreground">
-            {overview.students} students × {rupees(overview.rate ?? 0)}
+            {studentsOf(overview.students)} × {rupees(overview.rate ?? 0)}
             {cycle === "yearly" ? " × 12" : ""}
           </dd>
         </div>
@@ -285,11 +287,13 @@ function YourPrice({ overview }: { overview: SubscriptionOverview }) {
         or down, the price changes with them when you pay next.
       </p>
       <ul className="mt-4 space-y-3 text-sm text-foreground">
-        <li>
-          <span className="font-semibold">Pro (everything included).</span> Each student costs {rupees(overview.rate ?? 0)} a month. {students} students × {rupees(overview.rate ?? 0)} ={" "}
+        {overview.priceSet && (
+          <li>
+            <span className="font-semibold">Pro (everything included).</span> Each student costs {rupees(overview.rate ?? 0)} a month. {studentsOf(students)} × {rupees(overview.rate ?? 0)} ={" "}
           <span className="font-semibold">{rupees(monthly)} a month</span>, or <span className="font-semibold">{rupees(yearly)} a year</span> if you pay for the whole year at once{overview.yearlyDiscountPercent > 0 ? ` (${overview.yearlyDiscountPercent}% off)` : ""}.
           {withGst(plans?.pro.monthly)}
         </li>
+        )}
         {basic?.yearly && (
           <li>
             <span className="font-semibold">Basic.</span> One price of <span className="font-semibold">{rupees(basic.yearly.base)} a year</span> for the whole school, however many students you have.
@@ -298,7 +302,7 @@ function YourPrice({ overview }: { overview: SubscriptionOverview }) {
         )}
         {basic?.yearlyWithAddon && basic.addonRate !== null && (
           <li>
-            <span className="font-semibold">Basic with the add-on.</span> The add-on switches those four features on. It costs {rupees(basic.addonRate)} for each student, each month: {students} students ×{" "}
+            <span className="font-semibold">Basic with the add-on.</span> The add-on switches those four features on. It costs {rupees(basic.addonRate)} for each student, each month: {studentsOf(students)} ×{" "}
             {rupees(basic.addonRate)} × 12 months = {rupees(addonBase)}. Together with Basic, your final amount is{" "}
             <span className="font-semibold">{rupees(basic.yearlyWithAddon.base)} a year</span>.{withGst(basic.yearlyWithAddon)}
           </li>
@@ -441,7 +445,7 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
         </div>
       </div>
       <p className="mt-4 text-sm text-foreground">
-        Your Basic plan runs till {formatDate(addon.until)}, that is {addon.months} {addon.months === 1 ? "month" : "months"} from today. You have {students} active students, so it is {students} × {rupees(addon.rate)} ×{" "}
+        Your Basic plan runs till {formatDate(addon.until)}, that is {addon.months} {addon.months === 1 ? "month" : "months"} from today. You have {students} active {students === 1 ? "student" : "students"}, so it is {students} × {rupees(addon.rate)} ×{" "}
         {addon.months} {addon.months === 1 ? "month" : "months"} = <span className="font-semibold">{rupees(quote.base)}</span>. You pay only for the months left, and the features start as soon as you pay.
       </p>
       {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
@@ -530,7 +534,7 @@ function BasicPlan({
               <span>
                 <span className="block text-sm font-semibold text-foreground">Add all four features</span>
                 <span className="block text-xs text-foreground-muted">
-                  {rupees(basic.addonRate ?? 0)} for each student, each month: {students} students × {rupees(basic.addonRate ?? 0)} × 12 = {rupees(basic.yearlyWithAddon ? basic.yearlyWithAddon.base - basic.yearly!.base : 0)} a year
+                  {rupees(basic.addonRate ?? 0)} for each student, each month: {studentsOf(students)} × {rupees(basic.addonRate ?? 0)} × 12 = {rupees(basic.yearlyWithAddon ? basic.yearlyWithAddon.base - basic.yearly!.base : 0)} a year
                 </span>
               </span>
             </label>
@@ -578,15 +582,21 @@ function PayDialog({
   const pay = () => {
     setFailed(null);
     if (!order.razorpay) return void settle({});
+    // Our dialog steps aside while Razorpay's window is open: a modal blocks every click outside itself, and Razorpay's window is outside it.
     setPaying(true);
-    payWithRazorpay(order.razorpay, `EduCentrex ${tierName(order)} ${order.cycle} subscription`)
-      .then(
-        (result) => (result ? settle({ razorpayPaymentId: result.razorpay_payment_id, razorpaySignature: result.razorpay_signature }) : undefined),
-        (err: unknown) => setFailed(err instanceof Error ? err.message : "The payment did not go through.")
-      )
-      .finally(() => setPaying(false));
+    payWithRazorpay(order.razorpay, `EduCentrex ${tierName(order)} ${order.cycle} subscription`).then(
+      (result) => {
+        setPaying(false);
+        return result ? settle({ razorpayPaymentId: result.razorpay_payment_id, razorpaySignature: result.razorpay_signature }) : undefined;
+      },
+      (err: unknown) => {
+        setPaying(false);
+        setFailed(err instanceof Error ? err.message : "The payment did not go through.");
+      }
+    );
   };
   const busy = confirming.isLoading || paying;
+  if (paying) return null;
 
   return (
     <AppModal
@@ -608,15 +618,15 @@ function PayDialog({
     >
       {order.kind === "addon" ? (
         <p className="text-sm text-foreground">
-          All features for the rest of your Basic plan, {order.students} students × {rupees(order.rate)} a month. Till {order.to ? formatDate(order.to) : ""}.
+          All features for the rest of your Basic plan, {studentsOf(order.students)} × {rupees(order.rate)} a month. Till {order.to ? formatDate(order.to) : ""}.
         </p>
       ) : order.tier === "basic" ? (
         <p className="text-sm text-foreground">
-          {tierName(order)}, yearly{order.addon ? `: ${order.students} students on the add-on` : ""}
+          {tierName(order)}, yearly{order.addon ? `: ${studentsOf(order.students)} on the add-on` : ""}
         </p>
       ) : (
         <p className="text-sm text-foreground">
-          {CYCLE_NAME[order.cycle]}: {order.students} students × {rupees(order.rate)}
+          {CYCLE_NAME[order.cycle]}: {studentsOf(order.students)} × {rupees(order.rate)}
           {order.cycle === "yearly" ? " × 12 months" : ""}
           {order.discountPercent > 0 ? `, ${order.discountPercent}% off` : ""}
         </p>
