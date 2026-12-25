@@ -42,6 +42,13 @@ export const env = resolveEnv(Config ?? {});
  * map is a web view), so restrict it in the Google Cloud console to the school server's address, never leave it open.
  */
 export const mapsKey: string = (Config?.GOOGLE_MAPS_KEY ?? '').trim();
+/**
+ * The Android phone map's key (Maps SDK for Android: no charge per use). A different key from the one above: restrict it in the Google Cloud console to
+ * "Android apps" (package com.educentrex.parent and the app's SHA-1), never to websites. Empty = the Android bus screen says the map is unavailable.
+ */
+export const mapsAndroidKey: string = (
+  Config?.GOOGLE_MAPS_ANDROID_KEY ?? ''
+).trim();
 /** A Cloud Map ID (free to make in the Google Cloud console); "DEMO_MAP_ID" only for trials. */
 export const mapsId: string =
   (Config?.GOOGLE_MAP_ID ?? '').trim() || 'DEMO_MAP_ID';

@@ -7542,6 +7542,14 @@
       "_id": {
         "type": "ObjectId"
       },
+      "addonRate": {
+        "type": "Number",
+        "default": null
+      },
+      "basicYearly": {
+        "type": "Number",
+        "default": null
+      },
       "createdAt": {
         "type": "Date",
         "immutable": true
@@ -7549,6 +7557,10 @@
       "freeMonths": {
         "type": "Number",
         "default": 3
+      },
+      "gstPercent": {
+        "type": "Number",
+        "default": 0
       },
       "key": {
         "type": "String",
@@ -11429,6 +11441,13 @@
     "indexes": [
       {
         "keys": {
+          "gatewayOrderId": 1
+        },
+        "sparse": true,
+        "background": true
+      },
+      {
+        "keys": {
           "tenantId": 1,
           "status": 1,
           "paidAt": -1
@@ -11443,9 +11462,16 @@
       "_id": {
         "type": "ObjectId"
       },
+      "addon": {
+        "type": "Boolean",
+        "default": false
+      },
       "amount": {
         "type": "Number",
         "required": true
+      },
+      "base": {
+        "type": "Number"
       },
       "createdAt": {
         "type": "Date",
@@ -11482,6 +11508,20 @@
       "gatewayPaymentId": {
         "type": "String",
         "default": null
+      },
+      "gst": {
+        "type": "Number"
+      },
+      "gstPercent": {
+        "type": "Number"
+      },
+      "kind": {
+        "type": "String",
+        "enum": [
+          "plan",
+          "addon"
+        ],
+        "default": "plan"
       },
       "number": {
         "type": "String",
@@ -11521,6 +11561,14 @@
         "required": true,
         "immutable": true,
         "ref": "Tenant"
+      },
+      "tier": {
+        "type": "String",
+        "enum": [
+          "pro",
+          "basic"
+        ],
+        "default": "pro"
       },
       "to": {
         "type": "String",
@@ -12570,6 +12618,12 @@
         "ref": "Tenant",
         "default": null
       },
+      "planDisabledFeatures": {
+        "type": "Array",
+        "items": {
+          "type": "String"
+        }
+      },
       "profile.approxStudents": {
         "type": "Number"
       },
@@ -13213,15 +13267,6 @@
           "signup"
         ],
         "default": "invite"
-      },
-      "subscriptionTier": {
-        "type": "String",
-        "enum": [
-          "basic",
-          "standard",
-          "premium"
-        ],
-        "default": "basic"
       },
       "suspension.note": {
         "type": "String",

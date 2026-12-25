@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { BILLING_CYCLES, MAX_SLABS } from "../constants";
+import { BILLING_CYCLES, MAX_SLABS, TIERS } from "../constants";
 
 export const idParamSchema = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, "Invalid id") });
 
@@ -28,5 +28,14 @@ export const pricingSchema = z
     });
   });
 
+/** The Basic plan, its all-features add-on and the GST on top of every price: kept apart from the slabs, which older screens read as they are. */
+export const offersSchema = z.object({
+  basicYearly: z.number().positive("Enter the yearly price").max(10_000_000, "That price is too high").nullable(),
+  addonRate: z.number().positive("Enter the price for a student").max(10_000, "That price is too high").nullable(),
+  gstPercent: z.number().min(0, "0 or more").max(50, "Up to 50%"),
+});
+
 export const freeTillSchema = z.object({ freeTill: z.string().refine(isRealDay, "Enter a real date") });
-export const orderSchema = z.object({ cycle: z.enum(BILLING_CYCLES) });
+export const orderSchema = z.object({ cycle: z.enum(BILLING_CYCLES), tier: z.enum(TIERS).optional(), addon: z.boolean().optional(), addonOnly: z.boolean().optional() });
+/** What Razorpay checkout gave the browser after paying: checked on the server before the payment counts. Nothing for the test step. */
+export const confirmSchema = z.object({ razorpayPaymentId: z.string().max(100).optional(), razorpaySignature: z.string().max(200).optional() });

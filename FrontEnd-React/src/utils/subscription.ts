@@ -1,5 +1,9 @@
-import type { PlanPeriod, PriceSlab, SessionSubscription } from "../types";
+import type { PlanPeriod, PriceSlab, SessionSubscription, Tier } from "../types";
 import { formatDate } from "./helpers";
+
+/** "Pro" (the per-student plan), "Basic" or "Basic + add-on": the plan a payment (or a school) is on. */
+export const tierName = (p: { tier?: Tier | null; addon?: boolean; kind?: "plan" | "addon" }) =>
+  p.kind === "addon" ? "Add-on only" : p.tier === "basic" ? (p.addon ? "Basic + add-on" : "Basic") : "Pro";
 
 /** "Your free period ends on 04 Mar 2027 (6 days left)." and, once over, "... ended on ...". */
 export function renewalMessage({ plan, validTill, daysLeft }: SessionSubscription): string {

@@ -14,6 +14,12 @@ export interface IPricingPlan {
   yearlyDiscountPercent: number;
   /** For schools approved from now on. */
   freeMonths: number;
+  /** The Basic plan: rupees for a year, whatever the students. Null: Basic is not offered. */
+  basicYearly: number | null;
+  /** The all-features add-on of a Basic school: rupees for each student for one month. Null: no add-on. */
+  addonRate: number | null;
+  /** GST added on top of every price (18). 0: none is added. */
+  gstPercent: number;
 }
 
 const slabSchema = new Schema<IPriceSlab>({ upTo: { type: Number, default: null }, rate: { type: Number, required: true } }, { _id: false });
@@ -25,6 +31,9 @@ const pricingPlanSchema = new Schema<IPricingPlan>(
     slabs: { type: [slabSchema], default: [] },
     yearlyDiscountPercent: { type: Number, default: 0 },
     freeMonths: { type: Number, default: DEFAULT_FREE_MONTHS },
+    basicYearly: { type: Number, default: null },
+    addonRate: { type: Number, default: null },
+    gstPercent: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

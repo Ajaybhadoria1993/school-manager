@@ -133,7 +133,6 @@ describe("inviting a school", () => {
   it("validates the input", async () => {
     expect((await invite({ schoolName: "A", contactEmail: school.contactEmail })).status).toBe(400);
     expect((await invite({ schoolName: "Good Name", contactEmail: "not-an-email" })).status).toBe(400);
-    expect((await invite({ schoolName: "Good Name", contactEmail: school.contactEmail, subscriptionTier: "gold" })).status).toBe(400);
   });
 
   it("keeps the school and reports emailSent:false when the mail server fails, then resend works", async () => {

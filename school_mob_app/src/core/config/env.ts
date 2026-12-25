@@ -43,6 +43,13 @@ export const env = resolveEnv(Config ?? {});
  */
 export const mapsKey: string = (Config?.GOOGLE_MAPS_KEY ?? '').trim();
 /**
+ * The Android phone map's key (Maps SDK for Android: no charge per use). A different key from the one above: restrict it in the Google Cloud console to
+ * "Android apps" (package com.educentrex.school and the app's SHA-1), never to websites. Empty = the Android My bus screen says the map is unavailable.
+ */
+export const mapsAndroidKey: string = (
+  Config?.GOOGLE_MAPS_ANDROID_KEY ?? ''
+).trim();
+/**
  * The OAuth *Web* client ID of the school server (the same value as the server's GOOGLE_CLIENT_ID; it is public). The Google button asks Google for
  * a token made for this client, and the server accepts only tokens made for it. Empty = "Continue with Google" says it is not set up.
  */

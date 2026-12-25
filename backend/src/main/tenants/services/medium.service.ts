@@ -41,7 +41,7 @@ const toDto = (record: SideRecord): MediumDto => ({
 });
 
 type BoardEntry = NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number];
-type TenantLean = Pick<ITenant, "_id" | "name" | "nameKey" | "slug" | "subscriptionTier" | "source" | "contactEmail" | "schoolEmail" | "contactPhone" | "website" | "address" | "profile" | "review" | "isActive">;
+type TenantLean = Pick<ITenant, "_id" | "name" | "nameKey" | "slug" | "source" | "contactEmail" | "schoolEmail" | "contactPhone" | "website" | "address" | "profile" | "review" | "isActive">;
 
 interface Side {
   key: string;

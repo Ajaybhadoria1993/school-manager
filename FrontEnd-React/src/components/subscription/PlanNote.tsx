@@ -7,7 +7,9 @@ import { dayAfter } from "../../utils/subscription";
  * What runs now and what comes after it, said wherever the administrator looks at paying. `free`: the school is in its free time (since when,
  * till when). Else `running` is the paid plan of today. `plans` are those paid for (or being paid) that have not started, first one first.
  */
-export function PlanNote({ free, running, plans }: { free?: { from: string; till: string }; running?: PlanPeriod | null; plans: PlanPeriod[] }) {
+export function PlanNote({ free, running, plans, basicFrom }: { free?: { from: string; till: string }; running?: PlanPeriod | null; plans: PlanPeriod[]; basicFrom?: string }) {
+  /** The paid Basic plan is named as Basic; every other plan by how it is paid. */
+  const name = (p: PlanPeriod) => (p.from === basicFrom ? "Basic yearly" : p.cycle);
   const Icon = free ? Gift : CalendarClock;
   return (
     <div role="note" className="flex gap-3 rounded-xl border !border-info-line bg-info-soft p-3.5 text-sm">
@@ -23,13 +25,13 @@ export function PlanNote({ free, running, plans }: { free?: { from: string; till
         ) : (
           running && (
             <p className="text-foreground">
-              Your {running.cycle} plan goes on till {formatDate(running.to)}.
+              Your {name(running)} plan goes on till {formatDate(running.to)}.
             </p>
           )
         )}
         {plans.map((plan) => (
           <p key={plan.from} className="font-semibold text-foreground">
-            Your {plan.cycle} plan starts on {formatDate(plan.from)} and runs till {formatDate(plan.to)}.
+            Your {name(plan)} plan starts on {formatDate(plan.from)} and runs till {formatDate(plan.to)}.
           </p>
         ))}
         {free && plans.length === 0 && <p className="font-semibold text-foreground">If you subscribe now, the paid plan starts on {formatDate(dayAfter(free.till))}.</p>}

@@ -8,13 +8,16 @@ import { FEATURE_KEYS, type FeatureKey } from "../catalog";
 export const FEATURE_OFF = () => ApiError.forbidden("This feature is turned off for your school. Please contact EduCentrex.", "FEATURE_DISABLED");
 
 const known = (keys: readonly string[] | null | undefined): FeatureKey[] => FEATURE_KEYS.filter((key) => keys?.includes(key));
+/** Off by the super admin's switch, or by the school's plan (a Basic plan without the add-on). */
+const offOf = (school: { disabledFeatures?: string[]; planDisabledFeatures?: string[] } | null | undefined) =>
+  known([...(school?.disabledFeatures ?? []), ...(school?.planDisabledFeatures ?? [])]);
 
 /** The switches live on the school's own record: every medium and branch of a school goes by it. */
 export async function disabledFeaturesOf(tenantId: string | Types.ObjectId): Promise<FeatureKey[]> {
-  const record = await Tenant.findById(tenantId).select("parentTenantId disabledFeatures").lean();
-  if (!record?.parentTenantId) return known(record?.disabledFeatures);
-  const root = await Tenant.findById(record.parentTenantId).select("disabledFeatures").lean();
-  return known(root?.disabledFeatures);
+  const record = await Tenant.findById(tenantId).select("parentTenantId disabledFeatures planDisabledFeatures").lean();
+  if (!record?.parentTenantId) return offOf(record);
+  const root = await Tenant.findById(record.parentTenantId).select("disabledFeatures planDisabledFeatures").lean();
+  return offOf(root);
 }
 
 export async function isFeatureOff(tenantId: string | Types.ObjectId, feature: FeatureKey): Promise<boolean> {

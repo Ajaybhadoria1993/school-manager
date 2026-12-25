@@ -9,6 +9,7 @@ import { NotificationService } from "./main/notifications/services/notification.
 import { WhatsAppMessages } from "./main/whatsapp/services/whatsappMessages";
 import { startReminders } from "./main/classroom/services/reminders.service";
 import { startFeeReminders } from "./main/fees/services/feeReminders.job";
+import { startPlanFeatures } from "./main/subscription/services/planFeatures.service";
 import { startStaffReports } from "./main/whatsapp/services/staffReport.job";
 import { startYearRollover } from "./main/students/services/yearRollover.service";
 import { startRealtime, stopRealtime } from "./realtime/socket";
@@ -56,6 +57,8 @@ async function main() {
   const stopFeeReminders = startFeeReminders();
   // The staff attendance report on WhatsApp, once a school day at the time each school chose (docs/whatsapp.md).
   const stopStaffReports = startStaffReports();
+  // The features a school's plan leaves off (a Basic plan without the add-on), kept right as plans begin and end (docs/subscription.md).
+  const stopPlanFeatures = startPlanFeatures();
   // The next academic year starts by itself when the running one is over (docs/academic-years.md). Also only while the server runs.
   const stopYearRollover = startYearRollover();
 
@@ -64,6 +67,7 @@ async function main() {
     stopReminders();
     stopFeeReminders();
     stopStaffReports();
+    stopPlanFeatures();
     stopYearRollover();
     await stopRealtime(); // closes the sockets, and the HTTP server with them
     httpServer.close();

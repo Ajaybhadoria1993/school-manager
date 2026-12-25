@@ -31,7 +31,7 @@ export class InviteService {
     input: InviteSchoolInput,
     invitedBy: string
   ): Promise<{ tenant: TenantListItem } & InviteDelivery> {
-    const { schoolName, contactEmail, subscriptionTier } = input;
+    const { schoolName, contactEmail } = input;
 
     if (await User.exists({ email: contactEmail })) {
       throw ApiError.conflict("A user with this email already exists.", "EMAIL_IN_USE");
@@ -48,7 +48,6 @@ export class InviteService {
       contactEmail,
       approvalStatus: "invited",
       source: "invite",
-      subscriptionTier,
       invitedBy,
     });
 

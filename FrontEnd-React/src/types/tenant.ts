@@ -48,15 +48,12 @@ export interface TenantState {
   subscription?: SessionSubscription;
 }
 
-export type SubscriptionTier = "basic" | "standard" | "premium";
-
 /** One row of the super admin's schools table. */
 export interface TenantListItem {
   id: string;
   name: string;
   slug: string;
   isActive: boolean;
-  subscriptionTier: SubscriptionTier;
   approvalStatus: ApprovalStatus;
   adminName: string | null;
   adminEmail: string | null;
@@ -139,7 +136,6 @@ export type InviteResult = { tenant: TenantListItem } & InviteDelivery;
 export interface InviteSchoolInput {
   schoolName: string;
   contactEmail: string;
-  subscriptionTier: SubscriptionTier;
 }
 
 /** The four decisions the super admin can take on a school. */

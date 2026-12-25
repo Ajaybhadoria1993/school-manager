@@ -30,11 +30,13 @@ android {
         applicationId "com.educentrex.parent"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "1.0.3"
+        versionCode 5
+        versionName "1.0.4"
         manifestPlaceholders = [appCleartext: "false"]
         // react-native-config reads BuildConfig from this package.
         resValue "string", "build_config_package", "com.educentrex.parent"
+        // The Android bus map's key, read from .env at build time (empty: the app says the map is unavailable).
+        resValue "string", "google_maps_android_key", (project.env.get("GOOGLE_MAPS_ANDROID_KEY") ?: "")
     }
     signingConfigs {
         debug {

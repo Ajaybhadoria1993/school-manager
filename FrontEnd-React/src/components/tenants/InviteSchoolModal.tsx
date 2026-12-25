@@ -5,23 +5,15 @@ import { getApiError } from "../../utils/apiErrors";
 import { isEmail } from "../../utils/validators";
 import { Button } from "../ui/Button";
 import { Input, Label } from "../ui/Input";
-import { Select } from "../ui/Select";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/toast-context";
-import type { InviteResult, SubscriptionTier } from "../../types";
-
-const PLAN_OPTIONS: { value: SubscriptionTier; label: string }[] = [
-  { value: "basic", label: "Basic" },
-  { value: "standard", label: "Standard" },
-  { value: "premium", label: "Premium" },
-];
+import type { InviteResult } from "../../types";
 
 export function InviteSchoolModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { push } = useToast();
   const [inviteSchool] = useInviteSchoolMutation();
   const [schoolName, setSchoolName] = useState("");
   const [email, setEmail] = useState("");
-  const [tier, setTier] = useState<SubscriptionTier>("basic");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<InviteResult | null>(null);
@@ -30,7 +22,6 @@ export function InviteSchoolModal({ open, onClose }: { open: boolean; onClose: (
   function reset() {
     setSchoolName("");
     setEmail("");
-    setTier("basic");
     setError(null);
     setResult(null);
     setCopied(false);
@@ -53,7 +44,6 @@ export function InviteSchoolModal({ open, onClose }: { open: boolean; onClose: (
       const res = await inviteSchool({
         schoolName: schoolName.trim(),
         contactEmail: email.trim(),
-        subscriptionTier: tier,
       }).unwrap();
       if (res.data.emailSent) {
         push("success", `Invitation sent to ${res.data.tenant.contactEmail}`);
@@ -129,13 +119,6 @@ export function InviteSchoolModal({ open, onClose }: { open: boolean; onClose: (
               required
             />
             <p className="mt-1 text-xs text-foreground-muted">The invitation goes here, and they will sign in with it.</p>
-          </div>
-
-          <div>
-            <Label id="tier-label" htmlFor="tier">
-              Plan
-            </Label>
-            <Select id="tier" value={tier} onChange={(value) => setTier(value as SubscriptionTier)} options={PLAN_OPTIONS} />
           </div>
 
           {error && (
