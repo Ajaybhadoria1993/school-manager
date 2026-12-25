@@ -4,7 +4,7 @@ import type { AddressInfo } from "net";
 import request from "supertest";
 import { io as connect, type Socket } from "socket.io-client";
 import app from "../../../app";
-import { startRealtime, stopRealtime } from "../../../realtime/socket";
+import { recheckSockets, startRealtime, stopRealtime } from "../../../realtime/socket";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
@@ -238,6 +238,37 @@ describe("on the socket", () => {
     await settle();
     expect(admin).toHaveLength(2);
     expect(admin[1].position.status).toBe("offline");
+  });
+
+  it("one who loses the right to watch stops hearing the vehicles at the next look, though their tab stays open; the others keep hearing", async () => {
+    const s = await createSchool("Sunrise Public School");
+    const id = await vehicleOf(s.token);
+    const link = await linkOf(s.token, id);
+    const reception = await addColleague(s.tenantId, "management");
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.view"] });
+
+    const hear = async (token: string) => {
+      const socket = await open(token);
+      const got: { vehicleId: string }[] = [];
+      socket.on("vehicle:position", (p) => got.push(p));
+      return { socket, got };
+    };
+    const admin = await hear(s.token);
+    const desk = await hear(reception);
+    await settle();
+    await ping(link, { lat: 23.3, lng: 77.5 });
+    await settle();
+    expect(desk.got).toHaveLength(1);
+
+    // The school takes the right away while the tab is open.
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: [] });
+    await recheckSockets();
+
+    await ping(link, { lat: 23.3002, lng: 77.5002 });
+    await settle();
+    expect(desk.got, "no more positions once the right is gone").toHaveLength(1);
+    expect(desk.socket.connected, "the line itself stays open: only the vehicles stop").toBe(true);
+    expect(admin.got, "the school admin always may").toHaveLength(2);
   });
 });
 

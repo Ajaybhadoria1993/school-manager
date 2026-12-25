@@ -1,6 +1,6 @@
-Every /api/v1 address first passes: query; expressInit; helmetMiddleware; compression; corsMiddleware; apiLimiter; jsonParser; (unnamed); announceChanges; notifications.tellActivity; history.recordHistory
+Every /api/v1 address first passes: query; expressInit; helmetMiddleware; compression; corsMiddleware; apiLimiter; jsonParser; limitBodyShape; (unnamed); announceChanges; notifications.tellActivity; history.recordHistory
 
-GET /health  [query; expressInit; helmetMiddleware; compression; corsMiddleware; jsonParser; (unnamed); (unnamed)]
+GET /health  [query; expressInit; helmetMiddleware; compression; corsMiddleware; jsonParser; limitBodyShape; (unnamed); (unnamed)]
 POST /api/v1/auth/login  [loginIpLimiter; loginLimiter; captcha (the apps send their key); validate(body); auth.login]
 POST /api/v1/auth/google  [loginIpLimiter; validate(body); auth.googleLogin]
 POST /api/v1/auth/google/signup  [signupLimiter; validate(body); auth.googleSignup]

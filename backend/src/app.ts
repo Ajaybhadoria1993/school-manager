@@ -1,6 +1,5 @@
 import express from "express";
 import cors from "cors";
-import morgan from "morgan";
 import helmet from "helmet";
 import compression from "compression";
 import mongoSanitize from "express-mongo-sanitize";
@@ -8,6 +7,8 @@ import { env } from "./config/env";
 import routes from "./routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { apiLimiter } from "./middleware/rateLimit";
+import { limitBodyShape } from "./middleware/bodyShape";
+import { requestLog } from "./middleware/requestLog";
 import { announceChanges } from "./realtime/dataChanges";
 import { tellActivity } from "./main/notifications/services/activity";
 import { recordHistory } from "./main/history/services/recordHistory";
@@ -21,10 +22,14 @@ app.use(helmet());
 app.use(compression());
 // Auth uses the Authorization header, not cookies, so credentialed CORS is not needed.
 app.use(cors({ origin: env.clientUrls }));
-if (env.nodeEnv !== "test") app.use(morgan(env.nodeEnv === "development" ? "dev" : "combined"));
+// The access log writes a shared link's token as ":token" (middleware/requestLog.ts): the token is the key to a paper.
+if (env.nodeEnv !== "test") app.use(requestLog(env.nodeEnv === "development" ? "dev" : "combined"));
 // The general limit comes BEFORE the body is read: a flood of big bodies is stopped before each one costs a parse.
 app.use("/api/v1", apiLimiter);
 app.use(express.json({ limit: "1mb" }));
+// Straight after the body is read, before anything looks inside it (the sanitizer below and every validator): a small body that holds
+// hundreds of thousands of items, or nests very deep, is refused here, so the work one request can cause has a ceiling.
+app.use(limitBodyShape);
 // Strips keys starting with "$" or containing "." from the body/query so user input can
 // never be interpreted as a MongoDB operator (e.g. { "email": { "$ne": null } }).
 app.use(mongoSanitize());

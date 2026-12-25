@@ -112,7 +112,8 @@ export function startRealtime(httpServer: HttpServer): Server {
     const changesRoom = socket.data.changesRoom as string | null;
     if (changesRoom) void socket.join(changesRoom);
     // The live map: the vehicles' positions go to the people of the SAME school who may see Transport, and to nobody else. The right is
-    // read when the socket connects, so a change in Permissions reaches a tab that is already open when it next reconnects.
+    // read when the socket connects, and again at every re-check (`dropVehicleWatchers`): one taken away leaves the room within a minute.
+    // One given later is met when the tab next reconnects.
     mayWatchVehicles(user)
       .then((may) => may && void socket.join(trackingRoomOf(user.tenantId!)))
       .catch((err) => logger.warn("Socket tracking right not read", { error: err instanceof Error ? err.message : String(err) }));
@@ -148,9 +149,30 @@ export async function recheckSockets(): Promise<void> {
         } catch (err) {
           if (err instanceof ApiError) for (const socket of byToken.get(token) ?? []) socket.disconnect(true);
           else logger.warn("Socket re-check failed", { error: err instanceof Error ? err.message : String(err) });
+          return;
         }
+        await dropVehicleWatchers(byToken.get(token) ?? []);
       })
     );
+  }
+}
+
+/**
+ * The right to watch the vehicles is read when a line connects, and a school may take it away later (Permissions). A line of one person
+ * (their tabs share it) that is in the vehicles' room and may not be any more leaves that room; the line itself stays open, as it carries
+ * everything else. A database that cannot answer changes nothing.
+ */
+async function dropVehicleWatchers(sockets: Socket[]): Promise<void> {
+  const user = sockets[0]?.data.user as { userId: string; role: string; tenantId: string | null } | undefined;
+  if (!user?.tenantId) return;
+  const room = trackingRoomOf(user.tenantId);
+  const inRoom = sockets.filter((socket) => socket.rooms.has(room));
+  if (inRoom.length === 0) return;
+  try {
+    if (await mayWatchVehicles(user)) return;
+    for (const socket of inRoom) void socket.leave(room);
+  } catch (err) {
+    logger.warn("Socket tracking right re-check failed", { error: err instanceof Error ? err.message : String(err) });
   }
 }
 
