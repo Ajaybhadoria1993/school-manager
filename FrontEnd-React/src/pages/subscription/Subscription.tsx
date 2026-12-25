@@ -191,7 +191,7 @@ function Standing({ overview }: { overview: SubscriptionOverview }) {
       </div>
       {(state === "free" || (state === "paid" && overview.upcoming.length > 0)) && (
         <div className="px-5 pb-5">
-          <PlanNote free={freeOf(overview)} running={overview.running} plans={overview.upcoming} />
+          <PlanNote free={freeOf(overview)} running={overview.running} plans={overview.upcoming} basicFrom={overview.basicPaid?.from} />
         </div>
       )}
       <dl className="grid divide-y divide-border border-t border-border bg-background sm:grid-cols-2 sm:divide-x sm:divide-y-0">
@@ -259,8 +259,10 @@ function ProSection({ overview, busy, onChoose }: { overview: SubscriptionOvervi
 
 function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overview: SubscriptionOverview; busy: boolean; onChoose: () => void }) {
   // The plan of today is the current one; one paid for that has not started is marked with its first day.
-  const running = overview.state === "paid" && overview.running?.cycle === cycle;
-  const coming = overview.upcoming.find((p) => p.cycle === cycle);
+  // The period of the Basic plan is not Pro's: its days are shown on the Basic card, not as a tag here.
+  const isBasic = (p: { from: string }) => p.from === overview.basicPaid?.from;
+  const running = overview.state === "paid" && overview.running?.cycle === cycle && !isBasic(overview.running);
+  const coming = overview.upcoming.find((p) => p.cycle === cycle && !isBasic(p));
   const tag = running ? "Current plan" : coming ? `Starts ${formatDate(coming.from)}` : null;
   const last = overview.plan === cycle && overview.state !== "due";
   const quote = overview.plans?.pro[cycle] ?? null;
