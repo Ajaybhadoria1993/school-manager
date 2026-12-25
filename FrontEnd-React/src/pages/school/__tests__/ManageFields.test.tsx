@@ -141,11 +141,13 @@ describe("Manage fields: the form and the Excel, on a page of their own", () => 
     expect(within(dialog).getByText(/It is one setting: change it on the form or in the Excel list and both follow/)).toBeInTheDocument();
     // The words that were confusing (a name in one column, or the first and last name): said once.
     expect(within(dialog).getByText(/is only the full name in one column of the Excel/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/Add student always asks it, whatever you choose here/)).toBeInTheDocument();
-    // The details every school keeps, said once (they have no switch).
-    expect(within(dialog).getByText(/every school keeps these/i).closest("p")).toHaveTextContent(
-      "Student Name, Gender, Date of Birth, Age, Category, Class and Section, both parents' names and mobile numbers, the Address (always needed) and the Previous School (needed from Class 1; Nursery, LKG and UKG may leave it empty). Section is asked when the class has sections"
+    // Since 2026-12-22 only the first name and the class are always asked and always mandatory; the rest is the school's choice.
+    expect(within(dialog).getByText(/Add student always asks it and it is always mandatory \(the first name and the class\)/)).toBeInTheDocument();
+    // What is always asked, said once (the rest is the school's choice; it has switches).
+    expect(within(dialog).getByText(/Always asked/).closest("p")).toHaveTextContent(
+      "Always asked, in Add student and in the Excel, whatever you choose: the first name, the class (and the section, when the class has sections) and the roll number. Only the first name and the class are always mandatory. Everything else is your choice: switch it off, or make it optional while you are still collecting your data. The previous school is needed only from Class 1; Nursery, LKG and UKG may leave it empty."
     );
+    expect(within(dialog).queryByText(/Every school keeps these/)).not.toBeInTheDocument();
     // A bulk upload is held to the same Mandatory as Add student.
     expect(within(dialog).getByText(/Bulk upload asks the same/).closest("p")).toHaveTextContent("A row without a mandatory detail is shown in red and is not uploaded until it is filled");
     // The steps: what can be moved and what stays.

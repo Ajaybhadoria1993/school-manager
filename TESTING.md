@@ -1,46 +1,60 @@
-# Testing: kya test hona hai
+# Testing: how every feature gets checked
 
-## Poore tests shuru karne ki line
+We do not write new tests. We test: run the tests that already exist and try to break the feature by hand, like a real user. The goal is a feature
+that is professional and hard to break. No results are saved in this file; they and the suggestions go in the chat.
 
-Chat mein bas ye likhiye:
+## The steps, in order
 
-> **SAB TEST CHALAO**
+1. **Look at what already exists.** Find a similar module and follow its pattern for routes, guards and screens.
+2. **Think through the cases** (below) while building, so the feature handles each one. Nothing is written down: no test cases, no case lists.
+3. **Check the wiring.** The route is connected and has the right guard (login, role, permission); one school never sees another's data
+   (`tenantScope`); the frontend calls the right route. For a new route, error code or field run `npm run test:contracts -- -u`, read the diff
+   and commit it with the change.
+4. **Run the related existing tests** of the module, `npm run test:contracts`, and `npm run typecheck` (backend and frontend).
+5. **Try to break it** (below), on the running app or with a quick throwaway request; nothing from this is saved as a test file.
+6. **Use it in the real app.** For a screen, click through: the normal path, the empty and error states, a small screen. Phone app work is batched
+   for later, when the owner asks.
+7. **Review your own diff** with `/code-review`.
+8. **Give suggestions** in the chat (below).
 
-Tab tak poore tests nahi chalte. Har badlaav ke saath sirf usse jude chhote tests chalte hain (1-2 minute).
+## Which cases to think about
 
-## "SAB TEST CHALAO" likhne par kya hota hai
+- **The normal path:** create, change, delete and restore all do what they should.
+- **Bad input:** empty, only spaces, very long, wrong type, negative, zero, huge numbers, Hindi text, emoji, special characters, the same record
+  twice. The server decides, not the frontend: same rule and same message on both sides.
+- **Who is allowed:** each role (admin, principal, teacher, accountant, receptionist, parent), no login, and an admin of another school (404 and no
+  data; check the record exists before validating the body).
+- **Awkward situations:** a button pressed twice, two people at once, use after delete, an old academic year, inactive or departed people, an empty
+  list, one item, thousands.
+- **Money:** exact to the paisa, rounding, part payments, cancellations; the total equals the sum of the parts.
+- **Dates:** holidays, Sundays, year boundaries, midnight in IST, future and very old days.
+- **Failing halfway:** no half-written data (no transactions here: check everything first, then write, undo on failure, unique indexes settle races).
+- **Attacks:** huge or deeply nested bodies, `$` operators, script text, wrong or oversized files, someone else's ids, tampered tokens, floods.
+- **Old data and old apps:** a new rule must not break existing records; an API change must not break phone apps already installed.
+- **The screen:** loading, error, empty, refresh, Back, small phone, slow internet, double click, closing a popup halfway.
+- **Everywhere it shows:** web, phone app and parent app; changes appear without a refresh (live data tags); notifications reach the right people.
 
-| Kram | Kya | Command | Kahan se |
-|---|---|---|---|
-| 1 | Frontend ke saare tests | `npm test` | `FrontEnd-React` |
-| 2 | Frontend typecheck | `npm run typecheck` | `FrontEnd-React` |
-| 3 | Frontend lint | `npm run lint` | `FrontEnd-React` |
-| 4 | Frontend build | `npm run build` | `FrontEnd-React` |
-| 5 | Backend ke saare tests | `npm test` | `backend` |
-| 6 | Backend typecheck | `npm run typecheck` | `backend` |
-| 7 | Chalte server naya code de rahe hain | `localhost:5000` aur `localhost:5173` | |
-| 8 | Neeche "Poore test baaki" ki har line ka result likhna, aur pass hue kaam ko "Pass ho chuka" mein le jaana | | |
+## Break it like a real user
 
-- Lagbhag **50 minute** (frontend 10, backend 40).
-- Backend ke liye Docker wala MongoDB chalu hona chahiye (`docker ps`). Ek samay mein ek hi backend test run (sab ek hi test database use karte hain).
-- Tests PowerShell se chalane hain, path `E:\School\school-manager\...` (capital **E**).
-- Koi test load ki wajah se fail ho to use akele dobara chalakar hi "fail" maana jaata hai.
+- Press Save five times quickly; open the same thing in two tabs; two people edit one record at once.
+- Fill half a form, refresh, press Back, come back.
+- Log in with the wrong role and open a URL directly; try another school's id.
+- Paste anything: very long text, a messy Excel file, `0`, `-1`, `99999999`.
+- Lose the internet halfway, or slow the request.
+- Use data that existed before the new rule.
 
-## Poore test baaki
+## Load
 
-**Adhura run (2026-12-22, owner ne raat ke liye roka): "bacha hua test chalo" par ye karna hai**
+For a new or heavy route (lists, reports, uploads, imports, payments, attendance) try many users at once on the test database (`school_erp_test`, never
+live), for example with `npx autocannon` on a local server. Look for: no 5xx, no duplicates (one payment must never make two receipts), correct
+totals, and with 50 users a list within 1 second and a save within 2 (starting limits, the owner can change them).
 
-- Run 18:00 par shuru hua, 19:15 par maine roka. Backend ka run beech mein tha, uska koi nateeja nahi aaya.
-- **Ho chuka:** Frontend tests 3876 pass, 3 fail; Frontend typecheck, lint, build teeno clean.
-- **Frontend ke 3 fail (akele chalakar dekhna; #3 pakka Manage fields badlav se hai, #1 aur #2 ka karan abhi dekha nahi):**
-  1. `src/realtime/__tests__/liveData.test.ts`: `documentsApi: Marksheet` tag kisi change se stale nahi hota.
-  2. `src/utils/__tests__/studentImport.test.ts`: ek shabd ke naam par last name maangne wala test.
-  3. `src/pages/school/__tests__/ManageFields.test.tsx`: purana text "Add student always asks it, whatever you choose here" ab page par nahi.
-- **Baaki:** Backend ke saare tests (`npm test`, ek hi run, Docker Mongo chalu ho), backend typecheck, school_mob_app `npx tsc --noEmit` aur `npx jest`, chalte server (5000, 5173) par naya code.
-- Backend ka ek pehle se pata fail: `promotion.test.ts` (principal approve par 403 chahiye, 200 aata hai). Mere kaam se nahi, 20 Dec ke leaders/permissions kaam se lagta hai.
-- Frontend dobara poora chalane ki zaroorat nahi: sirf upar ke 3 fail theek karke unhi files ko chalana hai.
+## Suggestions
 
+At the end of every feature, tell the owner in the chat, in three short parts: **Important** (what is still weak), **Nice to have**, and **Not done
+and why**. Three to five points.
 
+## Full run
 
 Naya badlaav hote hi uski ek line yahan judti hai. (2026-12-03: "SAB TEST CHALAO" ke baad sab lines "Pass ho chuka" mein gayi; neeche sirf wo kaam jo abhi bhi khula hai.)
 
@@ -466,3 +480,6 @@ Fees wale kaam ko browser mein aapne na dekha ho to: Fee structure ke New / Old 
 ## Dhyan rahe
 
 Abhi tak ka kaam **commit nahi** hua hai.
+Only when the owner writes **SAB TEST CHALAO**: the full frontend (`npm test`, `typecheck`, `lint`, `build`) and backend (`npm test`, `typecheck`)
+checks, reported in the chat. A test that fails is re-run on its own first; a failure caused only by load does not count. MongoDB must run on port
+27017, one backend run at a time.
