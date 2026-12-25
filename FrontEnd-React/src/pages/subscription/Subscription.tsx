@@ -445,6 +445,18 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
           <p className="text-sm text-foreground-muted">Photo upload, document upload, WhatsApp and the bus tracking map</p>
         </div>
       </div>
+      <p className="mt-4 text-sm font-semibold text-foreground">What the add-on switches on</p>
+      <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        {BASIC_NOT_INCLUDED.map((feature) => (
+          <li key={feature.title} className="flex gap-2.5">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+            <div>
+              <p className="text-sm font-semibold text-foreground">{feature.title}</p>
+              <p className="text-xs text-foreground-muted">{feature.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
       <p className="mt-4 text-sm text-foreground">
         Your Basic plan {addon.startsLater ? `starts on ${formatDate(addon.from)} and` : "runs"} till {formatDate(addon.until)}, that is {addon.months} {addon.months === 1 ? "month" : "months"}. You have {students} active {students === 1 ? "student" : "students"}, so it is {students} × {rupees(addon.rate)} ×{" "}
         {addon.months} {addon.months === 1 ? "month" : "months"} = <span className="font-semibold">{rupees(quote.base)}</span>. You pay only for those months, and the features {addon.startsLater ? "come on the day your Basic plan starts" : "start as soon as you pay"}.
@@ -570,6 +582,7 @@ function BasicPlan({
               <input type="checkbox" className="mt-1 size-4 accent-[var(--color-primary)]" checked={addon} onChange={(e) => setAddon(e.target.checked)} />
               <span>
                 <span className="block text-sm font-semibold text-foreground">Add the 4 missing features</span>
+                <span className="block text-xs text-foreground-muted">Switches on photo upload, document upload, WhatsApp messages and the bus tracking map.</span>
                 <span className="block text-xs text-foreground-muted">
                   {rupees(basic.addonRate ?? 0)} for each student, each month: {studentsOf(students)} × {rupees(basic.addonRate ?? 0)} × 12 = {rupees(basic.yearlyWithAddon ? basic.yearlyWithAddon.base - basic.yearly!.base : 0)} a year
                 </span>
