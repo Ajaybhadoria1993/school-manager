@@ -77,9 +77,9 @@ function ChangeDayForm({ teacher, record, onDone, onCancel }: { teacher: Teacher
           </label>
         ))}
       </div>
-      <div className="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
+      <div className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)]">
         {came(status) && (
-          <TimeBox label="Time" value={time} onChange={setTime} inputClassName="h-9" />
+          <TimeBox label="Time" clearable value={time} onChange={setTime} />
         )}
         <input
           aria-label="Note"

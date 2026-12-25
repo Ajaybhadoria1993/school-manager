@@ -159,8 +159,30 @@ export function clashError(errors: Issue[]): ApiError {
   return ApiError.conflict(message, "TIMETABLE_CLASHES", errors.map((e) => ({ path: e.day && e.period ? `d${e.day}p${e.period}` : "cells", message: e.message, code: e.code })));
 }
 
-/** What is stored of a class's timetable that the view cannot say (when it was changed and published), and the unit's class teacher. */
-async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ publishedAt: string | null; updatedAt: string | null; classTeacher: GridView["classTeacher"]; oneDay: OneDayDto[] }> {
+/** A week's lessons as one line, to tell whether two weeks hold the same. */
+const canon = (cells: { day: number; period: number; lessons: { subjectId: unknown; teacherId?: unknown; room?: string | null }[] }[]) =>
+  [...cells]
+    .sort((a, b) => a.day - b.day || a.period - b.period)
+    .map((c) => `${c.day}.${c.period}:${c.lessons.map((l) => `${String(l.subjectId)}/${l.teacherId ? String(l.teacherId) : ""}/${l.room ?? ""}`).sort().join("+")}`)
+    .join("|");
+
+/**
+ * Which weeks have a timetable of their own (2026-12-25, the owner: "khali rkha h fir bh aa rah confusion h"): a week that is stored but holds exactly
+ * what Week 1 holds (both empty, say) is not shown as its own, so it has no dot and no "Same as Week 1". Week 1 is always its own.
+ */
+async function weeksOf(tenantId: string, unit: Unit): Promise<GridView["weeks"]> {
+  const docs = await Timetable.find({ tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null })
+    .select("week cells")
+    .lean();
+  const base = canon(docs.find((d) => (d.week ?? 1) === 1)?.cells ?? []);
+  return TIMETABLE_WEEKS.map((w) => {
+    const doc = docs.find((d) => (d.week ?? 1) === w);
+    return { week: w, own: !!doc && (w === 1 || canon(doc.cells) !== base) };
+  });
+}
+
+/** What is stored of a class's timetable that the view cannot say (when it was changed and published), the unit's class teacher and which weeks are its own. */
+async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ publishedAt: string | null; updatedAt: string | null; classTeacher: GridView["classTeacher"]; oneDay: OneDayDto[]; weeks: GridView["weeks"] }> {
   const doc = await Timetable.findOne({ tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week: BASE_WEEK })
     .select("publishedAt updatedAt")
     .lean();
@@ -168,7 +190,31 @@ async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ pub
     .select("teacherId")
     .lean();
   const teacher = head ? world.teachers.get(head.teacherId.toString()) : undefined;
-  return { publishedAt: doc?.publishedAt ? doc.publishedAt.toISOString() : null, updatedAt: doc ? doc.updatedAt.toISOString() : null, classTeacher: teacher ? { id: teacher.id, name: teacher.name } : null, oneDay: await oneDayList(tenantId, unit, world) };
+  return { publishedAt: doc?.publishedAt ? doc.publishedAt.toISOString() : null, updatedAt: doc ? doc.updatedAt.toISOString() : null, classTeacher: teacher ? { id: teacher.id, name: teacher.name } : null, oneDay: await oneDayList(tenantId, unit, world), weeks: await weeksOf(tenantId, unit) };
+}
+
+/**
+ * Clear > Only the teachers (2026-12-25): the class's subjects name no main teacher. The other weeks' documents keep who they had: a lesson of
+ * theirs that followed the main teacher names them now. (A week that follows Week 1 follows its document, so it is kept or cleared with it.)
+ */
+async function dropMainTeachers(filter: { tenantId: Types.ObjectId; academicYearId: Types.ObjectId; classId: Types.ObjectId; sectionId: Types.ObjectId | null }, week: number, dropped: Map<string, string>) {
+  const docs = await Timetable.find(filter).select("week cells").lean();
+  for (const doc of docs) {
+    const docWeek = doc.week === 2 || doc.week === 3 || doc.week === 4 ? doc.week : 1;
+    if (docWeek === week) continue;
+    let changed = false;
+    const cells = doc.cells.map((c) => ({
+      ...c,
+      lessons: c.lessons.map((l) => {
+        const main = l.teacherId ? undefined : dropped.get(l.subjectId.toString());
+        if (!main) return l;
+        changed = true;
+        return { ...l, teacherId: new Types.ObjectId(main) };
+      }),
+    }));
+    if (changed) await Timetable.updateOne({ _id: doc._id, tenantId: filter.tenantId }, { $set: { cells } });
+  }
+  await Allotment.updateMany({ ...filter, subjectId: { $in: [...dropped.keys()].map((id) => new Types.ObjectId(id)) } }, { $set: { teacherId: null } });
 }
 
 export class GridService {
@@ -208,6 +254,16 @@ export class GridService {
       if (!subject) throw ApiError.conflict("A subject in this timetable is not one of your school's subjects.", "SUBJECT_NOT_AVAILABLE");
       if (!subject.isActive) throw ApiError.conflict(`${subject.name} is archived. Bring it back on the Subjects page first.`, "SUBJECT_NOT_AVAILABLE");
       allotments.set(subjectId, { subjectId, subjectName: subject.name, periodsPerWeek: Math.min(count, MAX_PERIODS_PER_WEEK), blockSize: 1, teacherId: null, group: null });
+    }
+
+    // Clear > Only the teachers: the subject list names nobody from here on (what it named is kept for the other weeks, below).
+    const dropped = new Map<string, string>();
+    if (input.clearTeachers) {
+      for (const [subjectId, info] of allotments) {
+        if (!info.teacherId) continue;
+        dropped.set(subjectId, info.teacherId);
+        allotments.set(subjectId, { ...info, teacherId: null });
+      }
     }
 
     // What the school answered about a new teacher: the main teachers it changes are used for everything below.
@@ -271,7 +327,8 @@ export class GridService {
     }
     if (cells.length > 0) await GridService.goLive(tenantId, userId, unit);
     await applySubjectPlans(tenantId, unit, week, plans);
-    await adoptMainTeachers(tenantId, unit);
+    if (dropped.size > 0) await dropMainTeachers(filter, week, dropped);
+    else await adoptMainTeachers(tenantId, unit);
     return GridService.reload(tenantId, unit, week);
   }
 

@@ -9,6 +9,7 @@ import { cn } from "../../utils/helpers";
 import type { ClassSubjects, Subject, SubjectCategory } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { useSave } from "../../components/classes/useSave";
+import { useShowProblem } from "../../hooks/useShowProblem";
 import { StudentPager } from "../../components/students/StudentPager";
 import { FilterSelect } from "../../components/ui/FilterBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -46,6 +47,7 @@ function SubjectDialog({ subject, onClose }: { subject: Subject; onClose: () => 
   const { busy, error, run } = useSave(onClose);
   const boxes = fieldErrors(error);
   const nameProblem = name.trim() === "" ? "Enter the subject name" : boxes.name;
+  const show = useShowProblem();
 
   return (
     <AppModal
@@ -61,12 +63,13 @@ function SubjectDialog({ subject, onClose }: { subject: Subject; onClose: () => 
           <HeroButton
             variant="primary"
             isPending={busy}
-            isDisabled={name.trim() === ""}
             onPress={() =>
-              void run(async () => {
-                await update({ id: subject.id, name: name.trim(), code: code.trim(), category }).unwrap();
-                push("success", "Subject saved");
-              })
+              name.trim() === ""
+                ? show("subject-edit-name")
+                : void run(async () => {
+                    await update({ id: subject.id, name: name.trim(), code: code.trim(), category }).unwrap();
+                    push("success", "Subject saved");
+                  })
             }
           >
             Save
@@ -94,8 +97,15 @@ function UsualSubjects({ have }: { have: Set<string> }) {
   const { push } = useToast();
   const [picked, setPicked] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  const show = useShowProblem();
 
   async function add() {
+    // Not switched off with nothing ticked (2026-12-24): it says so, brings the words into view and shakes them.
+    if (picked.length === 0) {
+      setFailure("Tick the subjects to add");
+      show("usual-subjects-problem");
+      return;
+    }
     setFailure(null);
     try {
       const res = await quickAdd(picked).unwrap();
@@ -132,8 +142,12 @@ function UsualSubjects({ have }: { have: Set<string> }) {
           );
         })}
       </div>
-      {failure && <p role="alert" className="text-sm font-medium text-danger">{failure}</p>}
-      <Button onClick={add} loading={isLoading} disabled={picked.length === 0}>
+      {failure && (
+        <p id="usual-subjects-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
+          {failure}
+        </p>
+      )}
+      <Button onClick={add} loading={isLoading}>
         <Plus className="size-4" aria-hidden />
         {picked.length === 0 ? "Add the ticked subjects" : `Add ${picked.length} subject${picked.length === 1 ? "" : "s"}`}
       </Button>

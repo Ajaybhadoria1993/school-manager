@@ -4,6 +4,8 @@ import {
   FUTURE_CLASS,
   appliesTo,
   clashes,
+  outsideSchool,
+  outsideSchoolMessage,
   periodsOf,
   resolveSchedule,
   slotProblems,
@@ -165,10 +167,13 @@ describe("the rows of a day's timing", () => {
     expect(problems([period("09:10", "09:10")])).toEqual(["slots.0.end: The end must be after the start"]);
   });
 
-  it("keep a period between 10 minutes and 2 hours, and a break up to 3 hours", () => {
-    expect(problems([period("08:30", "08:35")])).toEqual(["slots.0.end: A period lasts 10 to 120 minutes"]);
-    expect(problems([period("08:30", "11:00")])).toEqual(["slots.0.end: A period lasts 10 to 120 minutes"]);
-    expect(problems([period("08:30", "09:10"), rest("09:10", "12:30")])).toEqual(["slots.1.end: A break lasts up to 180 minutes"]);
+  it("keep a period between 10 minutes and 1 hour, a lunch up to 40 minutes, and another break (short break, assembly) up to 1 hour (2026-12-24, owner)", () => {
+    expect(problems([period("08:30", "08:35")])).toEqual(["slots.0.end: A period lasts 10 to 60 minutes"]);
+    expect(problems([period("08:30", "09:30")])).toEqual([]);
+    expect(problems([period("08:30", "09:31")])).toEqual(["slots.0.end: A period lasts 10 to 60 minutes"]);
+    expect(problems([period("08:30", "09:10"), lunch("09:10", "09:50")])).toEqual([]);
+    expect(problems([period("08:30", "09:10"), lunch("09:10", "09:51")])).toEqual(["slots.1.end: A lunch lasts up to 40 minutes"]);
+    expect(problems([period("08:30", "09:10"), rest("09:10", "12:30")])).toEqual(["slots.1.end: A break lasts up to 60 minutes"]);
   });
 
   it("refuse a row that starts before the row above ends, naming the time", () => {
@@ -179,10 +184,42 @@ describe("the rows of a day's timing", () => {
     expect(problems([period("08:30", "09:10"), lunch("09:10", "09:40"), period("09:40", "10:20"), lunch("10:20", "10:50")])).toEqual(["slots.3.kind: A day has one lunch break"]);
   });
 
-  it("allow up to 12 periods and 24 rows", () => {
-    const thirteen = Array.from({ length: 13 }, (_, i) => period(minutesToClock(480 + i * 30), minutesToClock(480 + i * 30 + 30)));
-    expect(problems(thirteen)).toEqual(["slots: Up to 12 periods in a day"]);
+  it("allow up to 10 periods and 24 rows", () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => period(minutesToClock(480 + i * 30), minutesToClock(480 + i * 30 + 30)));
+    expect(problems(eleven)).toEqual(["slots: Up to 10 periods in a day"]);
     const many = Array.from({ length: 25 }, (_, i) => rest(minutesToClock(300 + i * 10), minutesToClock(300 + i * 10 + 5)));
     expect(problems([period("04:00", "04:40"), ...many])).toContain("slots: Up to 24 rows in a day");
+  });
+});
+
+describe("a class's or department's hours against the school's (2026-12-24)", () => {
+  const school = rule("school", { days: [1, 2, 3, 4, 5], slots: [period("08:30", "09:10"), period("09:10", "12:00")] });
+  const own = (id: string, slots: Slot[], over: Partial<ScheduleRule> = {}) => rule(id, { scope: "only", classIds: ["c1"], slots, ...over });
+  const DAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  it("finds a start before the school, an end after it, and a day the school is closed; hours inside are fine", () => {
+    expect(outsideSchool([school, own("inside", [period("09:00", "10:00")])])).toEqual([]);
+    expect(outsideSchool([school, own("edge", [period("08:30", "09:10"), period("09:10", "12:00")])])).toEqual([]);
+    const early = outsideSchool([school, own("early", [period("07:00", "07:40")], { days: [1] })]);
+    expect(early).toEqual([{ id: "early", name: "early", day: 1, kind: "start", at: t("07:00"), school: { start: t("08:30"), end: t("12:00") } }]);
+    expect(outsideSchool([school, own("late", [period("11:00", "13:00")], { days: [2] })])[0]).toMatchObject({ kind: "end", at: t("13:00") });
+    expect(outsideSchool([school, own("sun", [period("09:00", "10:00")], { days: [7] })])[0]).toMatchObject({ kind: "closed", day: 7, school: null });
+  });
+
+  it("does not check the school's own timings, a holiday, or a timing for all but some classes", () => {
+    const short = rule("saturday", { days: [6], slots: [period("07:00", "08:00")] });
+    expect(outsideSchool([school, short])).toEqual([]);
+    expect(outsideSchool([school, own("off", [], { days: [7] })])).toEqual([]);
+    expect(outsideSchool([school, rule("except", { scope: "except", classIds: ["c9"], days: [6], slots: [period("07:00", "08:00")] })])).toEqual([]);
+  });
+
+  it("says it in words: AM / PM, the day only when the school's hours differ from day to day", () => {
+    const early = outsideSchool([school, own("early", [period("07:00", "07:40")], { days: [1] })])[0];
+    expect(outsideSchoolMessage(early, "Class 5", DAY_NAMES, false)).toBe("Class 5 cannot start at 7:00 AM: the school starts at 8:30 AM");
+    expect(outsideSchoolMessage(early, "Class 5", DAY_NAMES, true)).toBe("Class 5 cannot start at 7:00 AM on Monday: the school starts at 8:30 AM");
+    const late = outsideSchool([school, own("late", [period("11:00", "13:00")], { days: [2] })])[0];
+    expect(outsideSchoolMessage(late, "Class 5", DAY_NAMES, false)).toBe("Class 5 cannot go on till 1:00 PM: the school ends at 12:00 PM");
+    const sun = outsideSchool([school, own("sun", [period("09:00", "10:00")], { days: [7] })])[0];
+    expect(outsideSchoolMessage(sun, "Class 5", DAY_NAMES, false)).toBe("Class 5 has school on Sunday, but the school is closed that day");
   });
 });

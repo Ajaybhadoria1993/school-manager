@@ -311,11 +311,15 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
         <ClassHeader week={week} live={readOnly ? null : live} />
       </div>
       {/* One line (2026-12-04): the box that chooses the class, then the buttons of the class picked (not while a year that is over is open: it is only read). */}
-      <div role="group" aria-label="Class tools" className="flex flex-wrap items-center gap-2 print:hidden">
-        <div className="w-full sm:w-64">
-          <ClassPicker week={week} units={overview.units} picked={picked} search={search} onSearch={setSearch} departmentOf={departmentOf} onPick={pick} />
+      {/* 2026-12-24 (user: "ek hi line rakho, yeh responsive nahi hai"): from 72rem of room it never wraps (the class teacher's name is the one that is cut short, the
+          two buttons keep their icons only until there is room for their words); a narrower page wraps as before. */}
+      <div className="@container print:hidden">
+        <div role="group" aria-label="Class tools" className="flex flex-wrap items-center gap-2 @6xl:flex-nowrap">
+          <div className="w-full sm:w-64 @6xl:w-52 @6xl:shrink-0">
+            <ClassPicker week={week} units={overview.units} picked={picked} search={search} onSearch={setSearch} departmentOf={departmentOf} onPick={pick} />
+          </div>
+          <div ref={setTools} className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 transition-opacity duration-200 @6xl:flex-nowrap", switching && "pointer-events-none opacity-60")} />
         </div>
-        <div ref={setTools} className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 transition-opacity duration-200", switching && "pointer-events-none opacity-60")} />
       </div>
 
       {giving && (

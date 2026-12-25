@@ -2,15 +2,10 @@ import { Plus, X } from "lucide-react";
 import { DAY_SHORT } from "../../constants/timetable";
 import { removeStream } from "../../utils/mediumPlans";
 import { cn } from "../../utils/helpers";
-import type { DaySetup } from "../../utils/timings";
 import type { MediumPlanDraft } from "../../types";
 import { DayFields, DayPreview } from "../timetable/DayFields";
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
-const SATURDAY = 6;
-
-/** A half day to change from, when Saturday first gets its own timing. */
-const halfDay = (usual: DaySetup): DaySetup => ({ ...usual, periods: Math.min(4, usual.periods || 4), lunchStart: null, lunchEnd: null, breakStart: null, breakEnd: null });
 
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -75,7 +70,7 @@ export function PlanStreams({ plan, onChange, onChoose, error }: { plan: MediumP
   );
 }
 
-/** When the medium has school: the days, the timing of the usual day and, when Saturday is a school day, its own timing. */
+/** When the medium has school: the days and the one timing every school day has (no Saturday of its own since 2026-12-24, the owner). */
 export function PlanWeek({
   plan,
   title,
@@ -115,23 +110,6 @@ export function PlanWeek({
         <Problem message={error("week.usual")} />
       </div>
 
-      {plan.days.includes(SATURDAY) && (
-        <div>
-          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
-            <input type="checkbox" className="size-4 accent-primary" checked={plan.saturday !== null} onChange={(e) => onChange({ ...plan, saturday: e.target.checked ? halfDay(plan.usual) : null })} />
-            Saturday has its own timing
-          </label>
-          {plan.saturday && (
-            <div className="mt-3">
-              <DayFields idPrefix={`${id}-saturday`} name={`${title} Saturday`} value={plan.saturday} onChange={(saturday) => onChange({ ...plan, saturday })} />
-              <div className="mt-3">
-                <DayPreview name={`${title} Saturday`} value={plan.saturday} />
-              </div>
-              <Problem message={error("week.saturday")} />
-            </div>
-          )}
-        </div>
-      )}
     </>
   );
 }

@@ -127,7 +127,7 @@ export default function RoleChangesPage() {
           title="Reject this role change?"
           confirmLabel="Reject"
           icon={X}
-          disabled={reason.trim().length < 3}
+          problem={reason.trim().length < 3 ? "Write the reason (at least 3 letters)" : null}
           onClose={() => setRejecting(null)}
           onConfirm={async () => {
             await reject({ id: rejecting.id, reason: reason.trim() }).unwrap();

@@ -63,15 +63,16 @@ describe("Pre-Primary's day as hours: from when to when, the periods follow from
     expect(hoursProblem(hours({ lunchStart: "10:30", lunchEnd: "" }), 40)).toBe("Enter the lunch times");
     expect(hoursProblem(hours({ lunchStart: "11:00", lunchEnd: "10:30" }), 40)).toBe("The lunch must end after it starts");
     expect(hoursProblem(hours({ lunchStart: "08:00", lunchEnd: "08:30" }), 40)).toBe("The lunch must be inside the school hours");
-    expect(hoursProblem(hours({ lunchStart: "11:30", lunchEnd: "12:30" }), 40)).toBe("The lunch must be inside the school hours");
+    expect(hoursProblem(hours({ lunchStart: "11:50", lunchEnd: "12:30" }), 40)).toBe("The lunch must be inside the school hours");
   });
 });
 
 describe("a day of hours lines up with whole periods (2026-11-22)", () => {
   it("a lunch inside a period: how many minutes earlier or later it goes", () => {
-    const clash = hoursClash(hours({ end: "12:30", lunchStart: "10:30", lunchEnd: "11:20" }), 40);
+    // A lunch of 40 minutes at most (2026-12-24).
+    const clash = hoursClash(hours({ end: "12:30", lunchStart: "10:30", lunchEnd: "11:10" }), 40);
     expect(clash.end).toBeNull();
-    expect(clash.lunch).toMatchObject({ period: 3, periodStart: "10:20", periodEnd: "11:00", earlier: { start: "10:20", end: "11:10" }, moveTo: { start: "11:00", end: "11:50" } });
+    expect(clash.lunch).toMatchObject({ period: 3, periodStart: "10:20", periodEnd: "11:00", earlier: { start: "10:20", end: "11:00" }, moveTo: { start: "11:00", end: "11:40" } });
   });
 
   it("an end inside a period: where the day could end instead (not before the first period)", () => {

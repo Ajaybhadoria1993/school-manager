@@ -9,6 +9,14 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Save" }).className).toContain("cursor-pointer");
   });
 
+  it("looks like a button even in its quiet variant: a border and a background, not bare text (2026-12-24, owner: 'Same as school' and 'Make inactive' did not look like buttons)", () => {
+    render(<Button variant="ghost">Same as school</Button>);
+    const classes = screen.getByRole("button", { name: "Same as school" }).className;
+    expect(classes).toContain("border");
+    expect(classes).toContain("bg-surface");
+    expect(classes).not.toMatch(/(^| )text-foreground-muted( |$)/);
+  });
+
   it("has an orange look for the one main action of a page (2026-11-22, the reference pictures), in place of the primary colour", () => {
     render(<Button variant="accent">Save attendance</Button>);
     const button = screen.getByRole("button", { name: "Save attendance" });

@@ -110,12 +110,8 @@ export const mediumPlanSchema = z
     });
     const [usual] = slotProblems(plan.week.usual);
     if (usual) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["week", "usual"], message: usual.message });
-    if (plan.week.saturday && plan.week.days.includes(6)) {
-      const [saturday] = slotProblems(plan.week.saturday);
-      if (saturday) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["week", "saturday"], message: saturday.message });
-    }
   })
-  // Saturday's own timing only means something when Saturday is a school day.
-  .transform((plan) => ({ ...plan, week: { ...plan.week, saturday: plan.week.days.includes(6) ? plan.week.saturday : null } }));
+  // Saturday has no timing of its own (2026-12-24, the owner): an older form that still sends one is kept to the usual day.
+  .transform((plan) => ({ ...plan, week: { ...plan.week, saturday: null } }));
 
 export type MediumPlanInput = z.infer<typeof mediumPlanSchema>;

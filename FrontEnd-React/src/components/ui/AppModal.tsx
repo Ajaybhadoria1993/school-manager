@@ -15,6 +15,8 @@ export function AppModal({
   size = "md",
   wide = false,
   inlineHeader = false,
+  label,
+  dialogClassName,
   onClose,
   children,
   footer,
@@ -30,6 +32,10 @@ export function AppModal({
   wide?: boolean;
   /** The icon and the title on one line, not the icon above the title (a paper's window: less height). */
   inlineHeader?: boolean;
+  /** What a screen reader calls the window, when it is more than the heading (the period's window: "Monday, Period 1: choose the subject"). */
+  label?: string;
+  /** A width of its own when neither "lg" nor `wide` fits (the period window: 44rem, 2026-12-24). */
+  dialogClassName?: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -47,7 +53,7 @@ export function AppModal({
       }}
     >
       <Modal.Container size={size}>
-        <Modal.Dialog aria-label={title} className={wide ? "sm:max-w-[52rem]!" : undefined}>
+        <Modal.Dialog aria-label={label ?? title} className={dialogClassName ?? (wide ? "sm:max-w-[52rem]!" : undefined)}>
           <Modal.CloseTrigger />
           <Modal.Header className={inlineHeader ? "flex-row items-center gap-3" : undefined}>
             <Modal.Icon className={tone === "danger" ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary"}>

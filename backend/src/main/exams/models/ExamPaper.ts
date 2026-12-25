@@ -26,6 +26,11 @@ export interface IExamPaper {
   parts?: { name: string; max: number | null }[];
   topic: string | null;
   /**
+   * The teacher who enters this paper's marks (2026-12-24, the owner: a "Maths Oral" is no subject of the class, so no subject list names a teacher for it):
+   * set on the paper, that teacher sees it in My papers and writes its marks, in the app too. Null: the subject's own teachers of the class, as always.
+   */
+  teacherId?: Types.ObjectId | null;
+  /**
    * A paper is never deleted (2026-12-17, the owner): taking it off makes it inactive, and bringing it back clears this. Its marks, chapters, photos and
    * marks sheets all stay. Every read of papers asks for `LIVE` ones (exams/services/live.ts); a missing field is live too.
    */
@@ -49,6 +54,7 @@ const examPaperSchema = new Schema<IExamPaper>(
       default: [],
     },
     topic: { type: String, default: null, trim: true, maxlength: MAX_TOPIC },
+    teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
     inactiveAt: { type: Date, default: null },
   },
   { timestamps: true }

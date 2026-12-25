@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -10,6 +10,7 @@ import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { GRID, OVERVIEW, REGULAR, REGULAR_ROWS } from "../../../test/timetableFixtures";
 import type { AcademicStructure, GridView, Schedule, Slot } from "../../../types";
 import { periodCount } from "../../../utils/classWeek";
+import { setClock, clockOf } from "../../../test/clock";
 import ClassTimetablesPage from "../ClassTimetables";
 
 /**
@@ -101,9 +102,9 @@ async function openBox(user: User) {
 }
 const starts = (dialog: HTMLElement) => within(dialog).getByLabelText("Class starts");
 const ends = (dialog: HTMLElement) => within(dialog).getByLabelText("Class ends");
-const setHours = (dialog: HTMLElement, from: string, to: string) => {
-  fireEvent.change(starts(dialog), { target: { value: from } });
-  fireEvent.change(ends(dialog), { target: { value: to } });
+const setHours = async (dialog: HTMLElement, from: string, to: string) => {
+  await setClock(starts(dialog), from);
+  await setClock(ends(dialog), to);
 };
 const save = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Save" });
 
@@ -113,8 +114,8 @@ describe("the Periods & time box", () => {
     const dialog = await openBox(user);
     expect(screen.queryByRole("button", { name: "Periods per day" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Periods & teachers" })).not.toBeInTheDocument();
-    expect(starts(dialog)).toHaveValue("8:30 AM");
-    expect(ends(dialog)).toHaveValue("2:20 PM");
+    expect(clockOf(starts(dialog))).toBe("8:30 AM");
+    expect(clockOf(ends(dialog))).toBe("2:20 PM");
     expect(within(dialog).getByText("8 periods · 8:30 AM to 2:20 PM · lunch 10:30 AM to 11:00 AM")).toBeInTheDocument();
     expect(save(dialog)).toBeDisabled();
     // No stepper for the periods of each day: they follow the lessons.
@@ -127,9 +128,9 @@ describe("the Periods & time box", () => {
   it("other hours (9 to 2): the day is shown in words, Save sends the days that differ from the school's, and the week is read again", async () => {
     const { calls, user } = openPage();
     const dialog = await openBox(user);
-    setHours(dialog, "08:30", "12:20");
+    await setHours(dialog, "08:30", "12:20");
     expect(within(dialog).getByText("5 periods · 8:30 AM to 12:20 PM · lunch 10:30 AM to 11:00 AM")).toBeInTheDocument();
-    setHours(dialog, "09:00", "14:00");
+    await setHours(dialog, "09:00", "14:00");
     expect(within(dialog).getByText(/^8 periods · 9:00 AM to 2:00 PM · lunch 10:30 AM to 11:00 AM$/)).toBeInTheDocument();
     const before = gets(calls, "/timetable/grid");
     await user.click(save(dialog));
@@ -147,7 +148,7 @@ describe("the Periods & time box", () => {
   it("shorter hours: five periods from the usual start, and only those days are sent", async () => {
     const { calls, user } = openPage();
     const dialog = await openBox(user);
-    setHours(dialog, "08:30", "12:20");
+    await setHours(dialog, "08:30", "12:20");
     await user.click(save(dialog));
     await waitFor(() => expect(classDays(calls)).toHaveLength(1));
     const sent = classDays(calls)[0].body as Sent;
@@ -155,26 +156,28 @@ describe("the Periods & time box", () => {
     expect(sent.days[0].slots).toEqual(FIVE_ROWS);
   });
 
-  it("says when the hours make no day, and offers no Save", async () => {
+  it("says when the hours make no day; Save stays on (2026-12-24) and sends nothing", async () => {
     const { calls, user } = openPage();
     const dialog = await openBox(user);
-    setHours(dialog, "12:00", "09:00");
+    await setHours(dialog, "12:00", "09:00");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("The class must end after it starts");
-    expect(save(dialog)).toBeDisabled();
-    setHours(dialog, "08:30", "08:35");
+    expect(save(dialog)).toBeEnabled();
+    await user.click(save(dialog));
+    await setHours(dialog, "08:30", "08:35");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("These hours are too short for a period");
-    expect(save(dialog)).toBeDisabled();
+    expect(save(dialog)).toBeEnabled();
+    await user.click(save(dialog));
     expect(classDays(calls)).toHaveLength(0);
   });
 
   it("a class with hours of its own shows them, and Back to the school's timing puts the school's hours back (Save then sends no days)", async () => {
     const { calls, user } = openPage([REGULAR, own()]);
     const dialog = await openBox(user);
-    expect(starts(dialog)).toHaveValue("8:30 AM");
-    expect(ends(dialog)).toHaveValue("12:20 PM");
+    expect(clockOf(starts(dialog))).toBe("8:30 AM");
+    expect(clockOf(ends(dialog))).toBe("12:20 PM");
     expect(save(dialog)).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "Back to the school's timing" }));
-    expect(ends(dialog)).toHaveValue("2:20 PM");
+    expect(clockOf(ends(dialog))).toBe("2:20 PM");
     await user.click(save(dialog));
     await waitFor(() => expect(classDays(calls)).toHaveLength(1));
     expect((classDays(calls)[0].body as Sent).days).toEqual([]);
@@ -195,7 +198,7 @@ describe("the Periods & time box: lessons in the periods that go", () => {
     let first = true;
     const { calls, user } = openPage([REGULAR], { "PUT /timetable/class-day": () => (first ? ((first = false), refusal()) : { items: [REGULAR] }) });
     const dialog = await openBox(user);
-    setHours(dialog, "08:30", "12:20");
+    await setHours(dialog, "08:30", "12:20");
     await user.click(save(dialog));
     expect(await within(dialog).findByText(LESSONS)).toBeInTheDocument();
     expect(within(dialog).getByText(/those lessons are taken out of the timetable of every section of Class 5/)).toBeInTheDocument();
@@ -210,11 +213,11 @@ describe("the Periods & time box: lessons in the periods that go", () => {
   it("'Go back' returns to the hours that were set, and nothing is taken out", async () => {
     const { calls, user } = openPage([REGULAR], { "PUT /timetable/class-day": refusal });
     const dialog = await openBox(user);
-    setHours(dialog, "08:30", "12:20");
+    await setHours(dialog, "08:30", "12:20");
     await user.click(save(dialog));
     await within(dialog).findByText(LESSONS);
     await user.click(within(dialog).getByRole("button", { name: "Go back" }));
-    expect(ends(dialog)).toHaveValue("12:20 PM");
+    expect(clockOf(ends(dialog))).toBe("12:20 PM");
     expect(within(dialog).queryByText(LESSONS)).not.toBeInTheDocument();
     expect(classDays(calls)).toHaveLength(1);
   });
@@ -224,10 +227,10 @@ describe("the Periods & time box: what the server refuses, and other ways in", (
   it("says why when the server refuses (two timings for the class on one day), and stays open with the hours kept", async () => {
     const { user } = openPage([REGULAR], { "PUT /timetable/class-day": server(409, 'Class 5 already follows "Little ones" on Monday. A class follows one timing a day: give one of them other days or other classes.', "SCHEDULE_CLASH") });
     const dialog = await openBox(user);
-    setHours(dialog, "08:30", "12:20");
+    await setHours(dialog, "08:30", "12:20");
     await user.click(save(dialog));
     expect(await within(dialog).findByText(/Class 5 already follows "Little ones" on Monday/)).toBeInTheDocument();
-    expect(ends(dialog)).toHaveValue("12:20 PM");
+    expect(clockOf(ends(dialog))).toBe("12:20 PM");
     expect(screen.getByRole("dialog", { name: "Periods & time: Class 5" })).toBeInTheDocument();
   });
 
@@ -249,20 +252,19 @@ describe("the Periods & time box: what the server refuses, and other ways in", (
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/timings"));
   });
 
-  it("a class with no timing at all can be given hours right on its page: Monday to Friday, made from the usual day", async () => {
+  it("a class with no timing at all, in a school with none either: the hours are refused in words (the school is closed, 2026-12-24)", async () => {
     const { calls, user } = openPage([], {}, { ...GRID, days: [] });
     expect(await screen.findByText(/This class has no school timing yet/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Set periods & time" }));
     const dialog = await screen.findByRole("dialog", { name: "Periods & time: Class 5" });
     await within(dialog).findByLabelText("Class starts");
-    expect(starts(dialog)).toHaveValue("8:30 AM");
-    expect(ends(dialog)).toHaveValue("2:20 PM");
+    expect(clockOf(starts(dialog))).toBe("8:30 AM");
+    expect(clockOf(ends(dialog))).toBe("2:20 PM");
     // The usual day is given as it is: that is something to save for a class that had nothing.
-    setHours(dialog, "08:30", "12:20");
+    await setHours(dialog, "08:30", "12:20");
     await user.click(save(dialog));
-    await waitFor(() => expect(classDays(calls)).toHaveLength(1));
-    const sent = (classDays(calls)[0].body as Sent).days;
-    expect(sent.map((d) => `${d.day}:${periodCount(d.slots)}`)).toEqual(["1:5", "2:5", "3:5", "4:5", "5:5"]);
+    expect(await within(dialog).findByText("Class 5 has school on Monday, but the school is closed that day")).toBeInTheDocument();
+    expect(classDays(calls)).toHaveLength(0);
   });
 });
 
@@ -283,8 +285,8 @@ describe("the Periods & time box: how many periods a class has", () => {
     const dialog = await openBox(user);
     for (let i = 0; i < 3; i += 1) await user.click(fewer(dialog));
     expect(number(dialog)).toBe("5");
-    expect(starts(dialog)).toHaveValue("8:30 AM");
-    expect(ends(dialog)).toHaveValue("12:20 PM");
+    expect(clockOf(starts(dialog))).toBe("8:30 AM");
+    expect(clockOf(ends(dialog))).toBe("12:20 PM");
     expect(within(dialog).getByText("5 periods · 8:30 AM to 12:20 PM · lunch 10:30 AM to 11:00 AM")).toBeInTheDocument();
     await user.click(save(dialog));
     await waitFor(() => expect(classDays(calls)).toHaveLength(1));
@@ -294,21 +296,22 @@ describe("the Periods & time box: how many periods a class has", () => {
     expect(sent.days[0].slots).toEqual(FIVE_ROWS);
   });
 
-  it("more periods than the school's day: nine go on after the last one, to 3:00 PM", async () => {
+  it("more periods than the school's day would go on after it ends: Save says so and sends nothing (2026-12-24)", async () => {
     const { calls, user } = openPage();
     const dialog = await openBox(user);
     await user.click(more(dialog));
     expect(number(dialog)).toBe("9");
-    expect(ends(dialog)).toHaveValue("3:00 PM");
+    expect(clockOf(ends(dialog))).toBe("3:00 PM");
+    expect(save(dialog)).toBeEnabled();
     await user.click(save(dialog));
-    await waitFor(() => expect(classDays(calls)).toHaveLength(1));
-    expect((classDays(calls)[0].body as Sent).days.map((d) => periodCount(d.slots))).toEqual([9, 9, 9, 9, 9]);
+    expect(await within(dialog).findByText("Class 5 cannot go on till 3:00 PM: the school ends at 2:20 PM")).toBeInTheDocument();
+    expect(classDays(calls)).toHaveLength(0);
   });
 
   it("the number follows the hours typed: an end of 12:20 is five periods", async () => {
     const { user } = openPage();
     const dialog = await openBox(user);
-    fireEvent.change(ends(dialog), { target: { value: "12:20" } });
+    await setClock(ends(dialog), "12:20");
     expect(number(dialog)).toBe("5");
   });
 
@@ -316,19 +319,19 @@ describe("the Periods & time box: how many periods a class has", () => {
     const { user } = openPage();
     const dialog = await openBox(user);
     for (let i = 0; i < 3; i += 1) await user.click(fewer(dialog));
-    fireEvent.change(starts(dialog), { target: { value: "09:10" } });
+    await setClock(starts(dialog), "09:10");
     expect(number(dialog)).toBe("5");
-    expect(ends(dialog)).toHaveValue("1:00 PM");
+    expect(clockOf(ends(dialog))).toBe("1:00 PM");
   });
 
-  it("goes down to one period and up to twelve, and no further", async () => {
+  it("goes down to one period and up to ten, and no further", async () => {
     const { user } = openPage();
     const dialog = await openBox(user);
     for (let i = 0; i < 7; i += 1) await user.click(fewer(dialog));
     expect(number(dialog)).toBe("1");
     expect(fewer(dialog)).toBeDisabled();
-    for (let i = 0; i < 11; i += 1) await user.click(more(dialog));
-    expect(number(dialog)).toBe("12");
+    for (let i = 0; i < 9; i += 1) await user.click(more(dialog));
+    expect(number(dialog)).toBe("10");
     expect(more(dialog)).toBeDisabled();
   });
 

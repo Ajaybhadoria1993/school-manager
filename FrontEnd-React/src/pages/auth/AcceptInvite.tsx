@@ -16,6 +16,7 @@ import { Field } from "../../components/ui/Field";
 import { Input } from "../../components/ui/Input";
 import { useToast } from "../../components/ui/toast-context";
 import type { InviteInfo } from "../../types";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 type LinkState =
   | { kind: "checking" }
@@ -107,7 +108,10 @@ export default function AcceptInvite() {
       next.password = "The password does not meet all the requirements below.";
     if (password !== confirm) next.confirm = "The two passwords do not match.";
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      showFirstProblem();
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -295,7 +299,6 @@ export default function AcceptInvite() {
           size="lg"
           className="h-[var(--lp-btn)] w-full rounded-full text-lg"
           loading={submitting}
-          disabled={!name || !password || !confirm}
         >
           Create my account
         </Button>

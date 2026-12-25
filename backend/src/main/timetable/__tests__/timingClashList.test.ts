@@ -166,7 +166,9 @@ describe("the clash list: other weeks, the next year, how many, and what a chang
     const one = await addClass(s.token, "Class 1");
     const two = await addClass(s.token, "Class 2");
     const six = (slots: object[]) => [1, 2, 3, 4, 5, 6].map((day) => ({ day, slots }));
-    await request(app).put(`${api}/school-day`).set(auth(s.token)).send({ days: six(REGULAR_DAY) });
+    // The school's day reaches into the evening (its last period is at 20:30), so Class 2 can be in the afternoon, inside its hours (2026-12-24).
+    const spread = [...REGULAR_DAY.slice(0, -1), { kind: "period", start: "20:30", end: "21:10" }];
+    expect((await request(app).put(`${api}/school-day`).set(auth(s.token)).send({ days: six(spread) })).status).toBe(200);
     // Class 2 is in the afternoon: nothing meets until the school moves there.
     await request(app).put(`${api}/class-day`).set(auth(s.token)).send({ classId: two.id, days: six(REGULAR_DAY.map((x) => ({ ...x, start: plus(x.start, 360), end: plus(x.end, 360) }))) });
     const teacher = await addTeacher(s.token, "Deepak Verma");

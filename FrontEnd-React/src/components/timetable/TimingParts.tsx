@@ -35,7 +35,7 @@ export function Stepper({ id, label, value, min, max, unit, step: by = 1, onChan
           min={min}
           max={max}
           value={value || ""}
-          onChange={(e) => onChange(e.target.value.trim() === "" || Number.isNaN(Number(e.target.value)) ? 0 : Math.max(0, Math.round(Number(e.target.value))))}
+          onChange={(e) => onChange(e.target.value.trim() === "" || Number.isNaN(Number(e.target.value)) ? 0 : Math.min(max, Math.max(0, Math.round(Number(e.target.value)))))}
           style={{ width: `${Math.max(2, String(value || "").length) + 0.5}ch` }}
           className="min-w-0 bg-transparent text-center text-sm font-semibold text-foreground tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />

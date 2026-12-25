@@ -3603,6 +3603,11 @@
         "required": true,
         "ref": "Subject"
       },
+      "teacherId": {
+        "type": "ObjectId",
+        "ref": "Teacher",
+        "default": null
+      },
       "tenantId": {
         "type": "ObjectId",
         "required": true,

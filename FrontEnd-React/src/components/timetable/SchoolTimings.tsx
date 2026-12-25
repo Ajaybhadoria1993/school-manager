@@ -12,16 +12,17 @@ import { cn } from "../../utils/helpers";
 import { deptRows, deptSummary, storedSetup } from "../../utils/departmentDay";
 import { WEEK_DAYS, daySummary, followSchool, mainTiming, moveStart, readWeek, setupOf, usualDays, weekBody, weekProblems, type DayMode, type WeekPlan } from "../../utils/schoolWeek";
 import { clockToMinutes, generateDay, type DaySetup } from "../../utils/timings";
+import { showProblem } from "../../utils/showFirstProblem";
 import type { ClassItem, DepartmentItem, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { AppModal, ModalError } from "../ui/AppModal";
-import { Button } from "../ui/Button";
+import { Button, quietButtonClass } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { PageTabs } from "../ui/PageTabs";
 import { TabPanel } from "../ui/TabPanel";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
-import { DayFields, DayPreview } from "./DayFields";
+import { DayFields } from "./DayFields";
 import { DepartmentTimingDialog } from "./DepartmentTimingDialog";
 import { ClassTimingsCard, DepartmentTimingsCard, type DepartmentRow } from "./GroupTimings";
 import { ClassOwnTimingDialog } from "./ClassOwnTimingDialog";
@@ -121,48 +122,28 @@ function PreviewWeekModal({ plan, onClose }: { plan: WeekPlan; onClose: () => vo
 
 /**
  * Days of the week (2026-11-22, the reference pictures): a pill for each day, dark when the school runs that day (a click turns it into a
- * holiday, and back). A day can have a timing of its own: **Set different Saturday timing** (the usual short day) or **Another day**; such a day
- * has a small dot in its pill and its own boxes under the pills, with **Use the usual timing** to follow the usual day again.
+ * holiday, and back). Every school day has the same timing (2026-12-24, the owner: no "Set different Saturday timing"; a short Saturday is
+ * made by leaving its last periods empty in the timetable).
  */
-function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; problemOf: (day: number) => string | undefined; setMode: (day: number, mode: DayMode) => void; setOwn: (day: number, setup: DaySetup) => void }) {
-  const [choosing, setChoosing] = useState(false);
+function WeekDays({ plan, setMode }: { plan: WeekPlan; setMode: (day: number, mode: DayMode) => void }) {
   const open = WEEK_DAYS.filter((d) => plan.days[d].mode !== "off");
-  const own = WEEK_DAYS.filter((d) => plan.days[d].mode === "own");
-  const usualOnes = WEEK_DAYS.filter((d) => plan.days[d].mode === "usual");
-  const saturdayFree = plan.days[6].mode === "usual";
-  const line = `${open.length}-day week · ${own.length === 0 ? "all days use the usual timing" : `${own.map((d) => DAY_NAMES[d]).join(", ")} ${own.length === 1 ? "has its" : "have their"} own timing`}`;
-  const link = "cursor-pointer text-sm font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  const line = `${open.length}-day week · every day has the same timing`;
 
   return (
     <Card className="space-y-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-            <CalendarDays className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-section-heading">Days of the week</h2>
-            <p className="text-sm text-foreground-muted">{line}</p>
-          </div>
+      <div className="flex min-w-0 items-start gap-3">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+          <CalendarDays className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-section-heading">Days of the week</h2>
+          <p className="text-sm text-foreground-muted">{line}</p>
         </div>
-        {usualOnes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {saturdayFree && (
-              <button type="button" className={link} onClick={() => setMode(6, "own")}>
-                Set different Saturday timing
-              </button>
-            )}
-            <button type="button" className={link} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}>
-              {saturdayFree ? "Another day" : "Set a different timing for a day"}
-            </button>
-          </div>
-        )}
       </div>
 
       <div role="group" aria-label="School days" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {WEEK_DAYS.map((d) => {
-          const mode = plan.days[d].mode;
-          const on = mode !== "off";
+          const on = plan.days[d].mode !== "off";
           const setup = setupOf(plan, d);
           const slots = setup ? generateDay(setup).slots : [];
           const hours = on && slots.length > 0 ? `${clock12(slots[0].start)}–${clock12(slots[slots.length - 1].end)}` : "Holiday";
@@ -172,7 +153,7 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
               type="button"
               aria-pressed={on}
               aria-label={DAY_NAMES[d]}
-              title={on ? (mode === "own" ? `${DAY_NAMES[d]}: its own timing` : `${DAY_NAMES[d]}: usual timing`) : `${DAY_NAMES[d]}: holiday`}
+              title={on ? `${DAY_NAMES[d]}: school` : `${DAY_NAMES[d]}: holiday`}
               onClick={() => setMode(d, on ? "off" : "usual")}
               className={cn(
                 "relative flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
@@ -183,56 +164,10 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
               <span aria-hidden className="text-xs font-medium tabular-nums opacity-80">
                 {hours}
               </span>
-              {mode === "own" && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange ring-2 ring-surface" />}
             </button>
           );
         })}
       </div>
-
-      {choosing && usualOnes.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5">
-          <span className="text-sm text-foreground-muted">Which day has a different timing?</span>
-          <div role="group" aria-label="Day with a different timing" className="flex flex-wrap gap-1.5">
-            {usualOnes.map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => {
-                  setMode(d, "own");
-                  setChoosing(false);
-                }}
-                className="h-8 cursor-pointer rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-foreground hover:border-primary/50 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-              >
-                {DAY_NAMES[d]}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {own.map((d) => {
-        const name = DAY_NAMES[d];
-        const day = plan.days[d];
-        return (
-          <section key={d} aria-label={`${name} timing`} className="space-y-3 rounded-xl border border-orange/30 bg-orange-soft/30 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-foreground">
-                {name} has its own timing <span className="font-normal text-foreground-muted">· {daySummary(day.setup)}</span>
-              </h3>
-              <Button variant="ghost" size="sm" onClick={() => setMode(d, "usual")}>
-                Use the usual timing
-              </Button>
-            </div>
-            <DayFields adaptive idPrefix={`day-school-${d}`} name={name} value={day.setup} onChange={(next) => setOwn(d, next)} />
-            <DayPreview name={name} value={day.setup} />
-            {problemOf(d) && (
-              <p role="alert" className="text-sm font-medium text-danger">
-                {problemOf(d)}
-              </p>
-            )}
-          </section>
-        );
-      })}
     </Card>
   );
 }
@@ -281,6 +216,11 @@ function SaveFirstModal({
   const [error, setError] = useState<string | null>(null);
 
   async function saveAndGo() {
+    // Not switched off for a wrong number (2026-12-24): the reason, which is under the words, shakes.
+    if (problem) {
+      showProblem("save-first-problem");
+      return;
+    }
     setBusy(true);
     setError(null);
     const why = await save();
@@ -303,7 +243,7 @@ function SaveFirstModal({
           <HeroButton variant="secondary" onPress={onContinue} isDisabled={busy}>
             Don't save
           </HeroButton>
-          <HeroButton variant="primary" isPending={busy} isDisabled={problem !== null} onPress={() => void saveAndGo()}>
+          <HeroButton variant="primary" isPending={busy} onPress={() => void saveAndGo()}>
             Save and continue
           </HeroButton>
         </>
@@ -311,7 +251,7 @@ function SaveFirstModal({
     >
       <p className="text-sm text-foreground-muted">You changed {what} and have not saved it.</p>
       {problem && (
-        <p role="alert" className="text-sm font-medium text-danger">
+        <p id="save-first-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
           {problem}
         </p>
       )}
@@ -385,6 +325,22 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     setFailure(null);
   };
   const firstProblem = problems[0]?.message ?? null;
+  // Save stays on while something is wrong (2026-12-23, owner: "save enable rahe, error ke paas scroll karke le jao"): pressing it takes you to the
+  // first error (opening the Usual tab first when another tab is open) instead of sending. `jump` is a new object each press, so it runs each time.
+  const [jump, setJump] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    // The Usual tab may not be drawn yet (it was opened by the same press): wait for it, then go.
+    if (!document.getElementById(jump.id) && tab !== "usual") return;
+    showProblem(jump.id);
+    setJump(null);
+  }, [jump, tab]);
+  const goToProblem = () => {
+    const first = problems[0];
+    if (!first) return;
+    if (tab !== "usual") openTab("usual");
+    setJump({ id: `timing-problem-${first.where}` });
+  };
 
   // ---- The departments --------------------------------------------------------------------------------------------------------------------
   // The school's length of a period: a department set by hours (Pre-Primary) gets periods of it.
@@ -441,12 +397,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     if (clockToMinutes(plan.usual.start) !== null) lastStart.current = plan.usual.start;
     editPlan(moveStart(plan, usual, lastStart.current));
   };
-  const setMode = (day: number, mode: DayMode) => {
-    const before = plan.days[day];
-    // A day that becomes different starts from the usual day, so only what differs has to be changed.
-    const setup = mode === "own" && before.mode !== "own" ? { ...plan.usual } : before.setup;
-    editPlan({ ...plan, days: { ...plan.days, [day]: { mode, setup } } });
-  };
+  const setMode = (day: number, mode: DayMode) => editPlan({ ...plan, days: { ...plan.days, [day]: { mode } } });
   const throwAway = () => {
     setSchoolEdit(null);
     setTicks(null);
@@ -532,7 +483,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
               <DayFields adaptive idPrefix="usual" name="Usual day" value={plan.usual} onChange={editUsual} />
             </div>
             {problemOf("usual") && (
-              <p role="alert" className="text-sm font-medium text-danger">
+              <p id="timing-problem-usual" tabIndex={-1} role="alert" className="scroll-mt-24 text-sm font-medium text-danger outline-none">
                 {problemOf("usual")}
               </p>
             )}
@@ -540,7 +491,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} />}
           </Card>
 
-          <WeekDays plan={plan} problemOf={(d) => problemOf(d)} setMode={setMode} setOwn={(d, next) => editPlan({ ...plan, days: { ...plan.days, [d]: { mode: "own", setup: next } } })} />
+          <WeekDays plan={plan} setMode={setMode} />
 
           {read.handMade.length > 0 && (
             <p className="flex items-start gap-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
@@ -549,7 +500,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             </p>
           )}
           {problemOf("week") && (
-            <p role="alert" className="text-sm font-medium text-danger">
+            <p id="timing-problem-week" tabIndex={-1} role="alert" className="scroll-mt-24 text-sm font-medium text-danger outline-none">
               {problemOf("week")}
             </p>
           )}
@@ -565,7 +516,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             </div>
           )}
           {!dirty && (
-            <button type="button" onClick={onNext} className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-primary-deep hover:underline">
+            <button type="button" onClick={onNext} className={quietButtonClass}>
               Now make each class's timetable
               <ArrowRight className="size-4" aria-hidden />
             </button>
@@ -629,7 +580,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             Discard
           </Button>
         )}
-        <Button variant="accent" onClick={() => void saveAll()} loading={saving} disabled={!dirty || firstProblem !== null} className="disabled:bg-orange-soft disabled:text-orange-hover/60 disabled:opacity-100 disabled:shadow-none">
+        <Button variant="accent" onClick={() => (firstProblem ? goToProblem() : void saveAll())} loading={saving} disabled={!dirty} className="disabled:bg-orange-soft disabled:text-orange-hover/60 disabled:opacity-100 disabled:shadow-none">
           {!saving && <Check className="size-4" aria-hidden />}
           Save changes
         </Button>

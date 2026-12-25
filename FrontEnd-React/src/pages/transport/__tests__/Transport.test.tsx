@@ -8,6 +8,7 @@ import { clock, paperWords } from "../../../utils/transport";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
+import { clockOf } from "../../../test/clock";
 import { signInAs, signOut } from "../../../test/session";
 import type { CrewMember, RouteRiders, StudentChoice, TransportRoute, TransportSummary, UserRole, Vehicle } from "../../../types";
 import DriversPage from "../Drivers";
@@ -736,7 +737,7 @@ describe("Transport > Routes", () => {
     await user.click(screen.getByRole("button", { name: "Change Arera Colony to School" }));
     const dialog = await screen.findByRole("dialog", { name: "Change Arera Colony to School" });
     expect(within(dialog).getByLabelText("Stop 1 name")).toHaveValue("Arera Colony");
-    expect(within(dialog).getByLabelText("Stop 2 pick-up time")).toHaveValue("7:25 AM");
+    expect(clockOf(within(dialog).getByLabelText("Stop 2 pick-up time"))).toBe("7:25 AM");
     await user.click(within(dialog).getByRole("button", { name: "Remove stop 2" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await screen.findByText("Route saved");

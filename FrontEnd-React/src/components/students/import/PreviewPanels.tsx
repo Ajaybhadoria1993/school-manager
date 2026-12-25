@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, MousePointerClick, Plus, Sparkles, Wand2, X } from "lucide-react";
 import { cn } from "../../../utils/helpers";
 import type { ColumnChoice } from "../../../utils/studentImport";
-import { Button } from "../../ui/Button";
+import { Button, quietButtonClass } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 
@@ -67,7 +67,7 @@ export function AddColumnPanel({
       ) : (
         <p className="mt-2 text-sm text-foreground-muted">Every detail already has a column.</p>
       )}
-      <button type="button" onClick={onCreate} className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-primary-deep hover:underline">
+      <button type="button" onClick={onCreate} className={cn(quietButtonClass, "mt-3")}>
         <Sparkles className="size-4" aria-hidden />
         Not in the list? Create a new field of your own
       </button>

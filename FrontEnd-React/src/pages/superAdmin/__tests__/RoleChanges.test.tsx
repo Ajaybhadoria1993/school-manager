@@ -52,7 +52,11 @@ describe("Role changes (super admin)", () => {
     await user.click(await screen.findByRole("button", { name: "Reject Sunrise Public School" }));
     const ask = await screen.findByRole("dialog", { name: "Reject this role change?" });
     const reject = within(ask).getByRole("button", { name: "Reject" });
-    expect(reject).toBeDisabled();
+    // 2026-12-24: the button is not switched off; pressed without a reason it says so and sends nothing.
+    expect(reject).toBeEnabled();
+    await user.click(reject);
+    expect(await within(ask).findByRole("alert")).toHaveTextContent("Write the reason");
+    expect(calls.some((c) => c.path === "/tenants/role-changes/r1/reject")).toBe(false);
     await user.type(within(ask).getByLabelText("Reason"), "Send the papers");
     await user.click(reject);
     await waitFor(() => expect(calls.find((c) => c.path === "/tenants/role-changes/r1/reject")?.body).toEqual({ reason: "Send the papers" }));

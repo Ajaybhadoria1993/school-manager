@@ -12,6 +12,7 @@ import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { useToast } from "../../ui/toast-context";
 import { FamilyRelationSelect } from "../FamilyRelationSelect";
+import { useGuardedSave } from "../../../hooks/useGuardedSave";
 
 type Answer = { related?: boolean; familyRelation: string; mobile: string };
 
@@ -44,6 +45,7 @@ export function RelationDialog({
     return a.related === true ? !!a.familyRelation : a.related === false && isIndianMobile(a.mobile);
   });
 
+  const { guard, message } = useGuardedSave(answered ? null : "Answer for every student first (related or not, and the relation or another number)", "relation-problem");
   const send = () =>
     run(async () => {
       const relations: ReactivateRelation[] = needs.map((n) => {
@@ -67,7 +69,7 @@ export function RelationDialog({
           <Button variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" isPending={busy} isDisabled={!answered} onPress={() => void send()}>
+          <Button variant="primary" isPending={busy} onPress={guard(() => void send())}>
             Make active
           </Button>
         </>
@@ -121,6 +123,7 @@ export function RelationDialog({
           </div>
         );
       })}
+      {message}
       <ModalError message={error?.message ?? null} />
     </AppModal>
   );

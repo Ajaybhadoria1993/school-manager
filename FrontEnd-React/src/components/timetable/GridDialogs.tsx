@@ -12,6 +12,7 @@ import { AppModal, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
+import { useGuardedSave } from "../../hooks/useGuardedSave";
 
 /**
  * One period's lessons: who teaches each (the usual teacher of the subject, or another one for this lesson) and the room, if it needs one.
@@ -100,6 +101,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
   const [replace, setReplace] = useState(false);
   const [answer, setAnswer] = useState<CopyAnswer | null>(null);
   const { busy, error, run } = useSave(() => undefined);
+  const { guard, message } = useGuardedSave(picked.length === 0 ? "Choose the sections to copy to" : null, "copy-problem");
 
   return (
     <AppModal
@@ -120,12 +122,12 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
             <Button
               variant="primary"
               isPending={busy}
-              isDisabled={picked.length === 0}
-              onPress={() =>
-                void run(async () => {
-                  setAnswer((await copy({ ...unit, toSections: picked, replace }).unwrap()).data);
-                })
-              }
+              onPress={guard(
+                () =>
+                  void run(async () => {
+                    setAnswer((await copy({ ...unit, toSections: picked, replace }).unwrap()).data);
+                  })
+              )}
             >
               Copy
             </Button>
@@ -182,6 +184,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
             <input type="checkbox" className="size-4 accent-primary" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
             Replace the lessons a section already has
           </label>
+          {message}
           <ModalError message={error?.message ?? null} />
         </>
       )}

@@ -63,10 +63,15 @@ function Figures({ stretch, label }: { stretch: Stretch; label: string }) {
   );
 }
 
-/** The paid days of leave: the session's (Yearly) or the month's paid and not paid with what the session still has (Monthly). */
+/**
+ * The paid days of leave: the days the leave days took and the days the half days took, the leave not paid, and what is left. Monthly also says what
+ * the month could still pay (with 1 a month, one half day leaves half a day), next to what the session has (the website says the same).
+ */
 function PaidLeaveFigures({ data, month }: { data: YearSummary; month?: YearMonth }) {
   const paid = data.paidLeave;
   if (!paid) return null;
+  const taken = month ? month.paidLeave ?? 0 : paid.used;
+  const byHalfDays = month ? month.paidFromHalfDays ?? 0 : paid.usedFromHalfDays ?? 0;
   const unpaid = month ? month.unpaidLeave ?? 0 : paid.unpaid;
   return (
     <>
@@ -74,15 +79,31 @@ function PaidLeaveFigures({ data, month }: { data: YearSummary; month?: YearMont
       <Stats
         items={[
           { label: 'Allowed in the session', value: paid.allowed, tone: 'blue', icon: 'cal' },
-          month
-            ? { label: 'Paid this month', value: month.paidLeave ?? 0, tone: 'green', icon: 'check' }
-            : { label: 'Paid leave taken', value: paid.used, tone: 'green', icon: 'check' },
+          { label: 'Paid by leave days', value: taken - byHalfDays, tone: 'green', icon: 'check' },
+          { label: 'Paid by half days', value: byHalfDays, tone: 'green', icon: 'check' },
           { label: month ? 'Not paid this month' : 'Leave not paid', value: unpaid, tone: unpaid > 0 ? 'red' : 'grey', icon: 'file' },
-          { label: 'Paid leave left', value: paid.left, tone: 'sky', icon: 'clock' },
+          ...(month ? [{ label: 'Paid leave left this month', value: month.paidLeftInMonth ?? 0, tone: 'sky' as const, icon: 'clock' as const }] : []),
+          { label: month ? 'Paid leave left in the session' : 'Paid leave left', value: paid.left, tone: 'sky', icon: 'clock' },
         ]}
       />
+      {ruleNotes(paid).map(text => (
+        <Note key={text} text={text} tone="grey" icon="bell" />
+      ))}
     </>
   );
+}
+
+const daysWord = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+
+/** What the school's paid leave rule says that the figures do not: the limit a month, and the half days. */
+function ruleNotes(paid: NonNullable<YearSummary['paidLeave']>): string[] {
+  const halfDays = paid.halfDays ?? 0;
+  const cut = paid.halfDayCut ?? 0;
+  const notes: string[] = [];
+  if (paid.perMonth != null) notes.push(`Paid leave is at most ${daysWord(paid.perMonth)} a month.`);
+  if (halfDays > 0 && paid.halfDayUsesLeave) notes.push(`${halfDays} half ${halfDays === 1 ? 'day takes' : 'days take'} half a day of paid leave each.`);
+  if (halfDays > 0 && cut > 0) notes.push(`A half day not covered by paid leave costs ${cut === 1 ? 'a whole' : 'half a'} day's pay.`);
+  return notes;
 }
 
 function notesOf(data: YearSummary, month?: YearMonth): string[] {

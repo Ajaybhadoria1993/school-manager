@@ -22,13 +22,20 @@ export const SCHEDULE_SCOPES = ["all", "only", "except"] as const;
 export type ScheduleScope = (typeof SCHEDULE_SCOPES)[number];
 
 /** Hard limits, so one school cannot fill the database by accident. */
+/**
+ * One timing for every school day (2026-12-24, the owner: "Saturday ka alag timing, aisa koi feature nahi"; a short Saturday is made by leaving its last
+ * periods empty in the timetable). A week, a department's week or a class's own days whose rows differ from day to day are refused with this.
+ */
+export const ONE_TIMING_EVERY_DAY = "Every school day has the same timing";
 export const MAX_SCHEDULES = 60;
 export const MAX_SLOTS = 24;
-export const MAX_PERIODS = 12;
+export const MAX_PERIODS = 10;
 export const MAX_LABEL = 30;
 export const MIN_PERIOD_MINUTES = 10;
-export const MAX_PERIOD_MINUTES = 120;
-export const MAX_BREAK_MINUTES = 180;
+// 2026-12-23 (owner, "real world"): a period is an hour at most and a lunch 40 minutes at most (the screens say the same).
+export const MAX_PERIOD_MINUTES = 60;
+export const MAX_LUNCH_MINUTES = 40;
+export const MAX_BREAK_MINUTES = 60;
 export const MAX_SCHEDULE_NAME = 40;
 
 /** What a timetable cell may hold: one lesson, or the lessons of a choice taught side by side (up to this many). */

@@ -4,6 +4,8 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Notify } from "../../notifications/services/events";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Subject } from "../../subjects/models/Subject";
+import { Teacher } from "../../staff/models/Teacher";
+import { MAX_PAPERS_PER_CLASS } from "../constants";
 import { takersOf } from "../../subjects/services/choices";
 import { Enrolment } from "../../students/models/Enrolment";
 import { clockToMinutes, overlaps } from "../../timetable/time";
@@ -43,6 +45,8 @@ export class PaperService {
     const exam = await ExamService.find(tenantId, examId);
     const rows: Row[] = input.papers.map((p) => ({ subjectId: p.subjectId, date: p.date, start: clockToMinutes(p.startTime)!, duration: p.durationMinutes }));
     const classNames = await PaperService.checkClassesAndSubjects(tenantId, exam, input.classIds, rows.map((r) => r.subjectId), (i, f) => `papers.${i}.${f}`);
+    await PaperService.checkMarkTeachers(tenantId, input.papers.map((p) => p.teacherId), (i) => `papers.${i}.teacherId`);
+    await PaperService.checkPaperCount(exam, input.classIds, classNames, input.papers.length);
     PaperService.checkRows(exam, rows, (i, f) => `papers.${i}.${f}`);
     const passed = rows.flatMap((r, i) => (dayPassed(r.date) ? [{ path: `papers.${i}.date`, message: DAY_PASSED }] : []));
     if (passed.length > 0) throw invalid(passed);
@@ -64,6 +68,7 @@ export class PaperService {
         maxMarks: p.parts && p.parts.length > 0 ? totalOfParts(p.parts) : (p.maxMarks ?? null),
         parts: p.parts ?? [],
         topic: p.topic ?? null,
+        teacherId: p.teacherId ? asId(p.teacherId) : null,
       }))
     );
     const items = await describePapers(tenantId, made.map((m) => m.toObject()));
@@ -99,6 +104,7 @@ export class PaperService {
     }
     await PaperService.marksStillFit(tenantId, current, { classIds, subjectId: row.subjectId, date: row.date, maxMarks, parts: lines });
     const classNames = await PaperService.checkClassesAndSubjects(tenantId, exam, classIds, [row.subjectId], (_i, f) => f);
+    await PaperService.checkMarkTeachers(tenantId, [input.teacherId], () => "teacherId");
     PaperService.checkRows(exam, [row], (_i, f) => f);
     // A paper that stays on its day may stay there though the day has passed or was declared off since: only a move to a day, and a class
     // that is added to it, are checked.
@@ -116,6 +122,7 @@ export class PaperService {
     if (maxMarks !== undefined) set.maxMarks = maxMarks;
     if (lines !== undefined) set.parts = lines;
     if (input.topic !== undefined) set.topic = input.topic;
+    if (input.teacherId !== undefined) set.teacherId = input.teacherId ? asId(input.teacherId) : null;
     const updated = await ExamPaper.findOneAndUpdate({ _id: current._id, tenantId: asId(tenantId), examId: exam._id }, { $set: set }, { new: true }).lean();
     if (!updated) throw PAPER_NOT_FOUND();
     const dto = (await describePapers(tenantId, [updated]))[0];
@@ -260,6 +267,26 @@ export class PaperService {
     });
     if (problems.length > 0) throw invalid(problems);
     return new Map(classes.map((c) => [c._id.toString(), { name: c.name, order: c.order }]));
+  }
+
+  /** The teacher set on a paper is one of the school's, still teaching (left out or null: none). */
+  private static async checkMarkTeachers(tenantId: string, teacherIds: (string | null | undefined)[], pathOf: (i: number) => string): Promise<void> {
+    const wanted = [...new Set(teacherIds.filter((t): t is string => !!t))];
+    if (wanted.length === 0) return;
+    const found = await Teacher.find({ tenantId: asId(tenantId), _id: { $in: wanted.map(asId) }, isActive: true }).select("_id").lean();
+    const known = new Set(found.map((t) => t._id.toString()));
+    const problems = teacherIds.flatMap((t, i): Detail[] => (t && !known.has(t) ? [{ path: pathOf(i), message: "Choose a teacher of this school who is still teaching" }] : []));
+    if (problems.length > 0) throw invalid(problems);
+  }
+
+  /** A class has up to `MAX_PAPERS_PER_CLASS` papers in an exam: its subjects, and an oral or a practical besides. */
+  private static async checkPaperCount(exam: IExam, classIds: string[], classNames: Map<string, { name: string }>, adding: number): Promise<void> {
+    for (const classId of classIds) {
+      const have = await ExamPaper.countDocuments({ ...LIVE, tenantId: exam.tenantId, examId: exam._id, classIds: asId(classId) });
+      if (have + adding > MAX_PAPERS_PER_CLASS) {
+        throw invalid([{ path: "papers", message: `${classNames.get(classId)?.name ?? "A class"} can have up to ${MAX_PAPERS_PER_CLASS} papers in an exam` }]);
+      }
+    }
   }
 
   /** Each paper is on a day of the exam, ends by midnight, and fits the school hours of a full exam. */

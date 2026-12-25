@@ -1,5 +1,6 @@
 import type { StudentType } from "../../types";
 import { cn } from "../../utils/helpers";
+import { quietButtonClass } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
 import { Field } from "../ui/Field";
 
@@ -36,7 +37,7 @@ export function CheckList({
   const all = items.length > 0 && items.every((i) => picked.includes(i.id));
   return (
     <div>
-      <button type="button" className="mb-2 cursor-pointer text-xs font-semibold text-primary hover:underline" onClick={() => onChange(all ? [] : items.map((i) => i.id))}>
+      <button type="button" className={cn(quietButtonClass, "mb-2")} onClick={() => onChange(all ? [] : items.map((i) => i.id))}>
         {all ? "Clear all" : "Select all"}
       </button>
       <ul aria-label={label} className="grid max-h-52 gap-1.5 overflow-y-auto rounded-xl border border-border p-2 sm:grid-cols-2">

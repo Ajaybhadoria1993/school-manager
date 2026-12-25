@@ -146,23 +146,16 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
           )}
         </Field>
         <Field id="route-afternoonStart" label="Leaves the school at" optional error={errors.afternoonStart}>
-          <TimeBox id="route-afternoonStart" label="Leaves the school at" value={form.afternoonStart} onChange={(v) => set("afternoonStart", v)} />
+          <TimeBox id="route-afternoonStart" label="Leaves the school at" clearable value={form.afternoonStart} onChange={(v) => set("afternoonStart", v)} />
         </Field>
       </div>
 
       <section aria-label="Stops" className="space-y-2">
         <h3 className="text-body-label font-semibold text-foreground">Stops, in the order the vehicle reaches them</h3>
         {errors.stops && <p className="text-sm text-danger">{errors.stops}</p>}
-        <div aria-hidden className="hidden grid-cols-[2rem_minmax(0,1fr)_9.5rem_9.5rem_8.5rem] gap-2 px-2.5 text-caption-subtle sm:grid">
-          <span />
-          <span>Stop name</span>
-          <span>Pick-up time (approx)</span>
-          <span>Drop time (approx)</span>
-          <span />
-        </div>
         <ul className="space-y-2">
           {form.stops.map((s, i) => (
-            <li key={i} aria-label={`Stop ${i + 1}`} className="grid items-center gap-2 rounded-xl border border-border bg-background/60 p-2.5 sm:grid-cols-[2rem_minmax(0,1fr)_9.5rem_9.5rem_8.5rem]">
+            <li key={i} aria-label={`Stop ${i + 1}`} className="grid items-center gap-x-2 gap-y-2 rounded-xl border border-border bg-background/60 p-2.5 grid-cols-[2rem_minmax(0,1fr)_auto]">
               <span className="text-center text-sm font-bold text-foreground-muted">{i + 1}</span>
               <Input
                 aria-label={`Stop ${i + 1} name`}
@@ -178,8 +171,6 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
                 placeholder="Stop name"
                 maxLength={60}
               />
-              <TimeBox label={`Stop ${i + 1} pick-up time`} value={s.pickupTime} onChange={(pickupTime) => setStop(i, { pickupTime })} />
-              <TimeBox label={`Stop ${i + 1} drop time`} value={s.dropTime} onChange={(dropTime) => setStop(i, { dropTime })} />
               <span className="flex justify-end gap-1">
                 <Button variant="ghost" size="sm" aria-label={`Move stop ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>
                   <ArrowUp className="size-4" aria-hidden />
@@ -191,6 +182,16 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
                   <Trash2 className="size-4" aria-hidden />
                 </Button>
               </span>
+              <div className="col-start-2 col-span-2 flex flex-wrap gap-x-5 gap-y-2">
+                <div className="space-y-1">
+                  <p className="text-caption-subtle">Pick-up time (approx)</p>
+                  <TimeBox label={`Stop ${i + 1} pick-up time`} clearable value={s.pickupTime} onChange={(pickupTime) => setStop(i, { pickupTime })} />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-caption-subtle">Drop time (approx)</p>
+                  <TimeBox label={`Stop ${i + 1} drop time`} clearable value={s.dropTime} onChange={(dropTime) => setStop(i, { dropTime })} />
+                </div>
+              </div>
             </li>
           ))}
         </ul>

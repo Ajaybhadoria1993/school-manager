@@ -14,6 +14,7 @@ import { useCaptcha } from "../../hooks/useCaptcha";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
 import { Input } from "../../components/ui/Input";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 const RESEND_SECONDS = 60;
 
@@ -52,7 +53,10 @@ export default function SignupPage() {
       next.schoolName = "Enter your school's name.";
     if (!isEmail(email)) next.email = "Enter a valid email address.";
     setErrors(next);
-    if (next.schoolName || next.email) return;
+    if (next.schoolName || next.email) {
+      showFirstProblem();
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -234,7 +238,7 @@ export default function SignupPage() {
           size="lg"
           className="h-[var(--lp-btn)] w-full rounded-full text-lg"
           loading={submitting}
-          disabled={!schoolName || !email || captcha.waiting}
+          disabled={captcha.waiting}
         >
           Continue
         </Button>

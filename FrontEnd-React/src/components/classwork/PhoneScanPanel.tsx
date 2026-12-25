@@ -6,6 +6,7 @@ import type { PhoneUploadCode } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { fileFromBase64, phoneUploadUrl } from "../../utils/diaryFiles";
 import { Badge } from "../ui/Badge";
+import { quietButtonClass } from "../ui/Button";
 
 const POLL_MS = 3000;
 const mmss = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -103,7 +104,7 @@ export function PhoneScanPanel({ onFile }: { onFile: (file: File) => void }) {
             <Badge tone={expired ? "danger" : "warning"}>{expired ? "Expired" : received ? "Received" : "Waiting"}</Badge>
             {code && !expired && <span className="tabular-nums">{`Expires in ${mmss(left)}`}</span>}
           </p>
-          <button type="button" className="min-h-9 cursor-pointer text-xs font-semibold text-primary underline underline-offset-4" onClick={() => setRound((r) => r + 1)}>
+          <button type="button" className={quietButtonClass} onClick={() => setRound((r) => r + 1)}>
             New QR code
           </button>
         </div>

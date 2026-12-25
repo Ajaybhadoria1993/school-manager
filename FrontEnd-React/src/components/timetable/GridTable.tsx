@@ -15,29 +15,65 @@ const shortName = (view: GridView, subjectId: string) => {
 };
 
 /**
+ * The holidays and events of a day as small tags (a holiday red, an event blue), at the right of the day's name and date (2026-12-25, the owner:
+ * "Christmas niche mat rakho, height badh rahi"), so the heading is no taller. A crowded day shows its first note and counts the rest.
+ */
+function DayNotes({ notes }: { notes: DayNote[] }) {
+  if (notes.length === 0) return null;
+  const tag = "block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-tight";
+  const shown = notes.length <= NOTES_FIT ? notes : notes.slice(0, NOTES_FIT - 1);
+  const rest = notes.slice(shown.length);
+  return (
+    <span className="flex min-w-0 flex-col items-end gap-0.5 font-normal">
+      {shown.map((n, i) => (
+        <span key={i} data-day-note={n.holiday ? "holiday" : "event"} title={n.title} className={cn(tag, n.holiday ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary")}>
+          {n.title}
+        </span>
+      ))}
+      {rest.length > 0 && (
+        <span data-day-note="more" title={rest.map((n) => n.title).join(", ")} className={cn(tag, "bg-surface text-foreground-muted")}>
+          +{rest.length}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** What the school calendar says about a day (a holiday or an event): shown beside the day's name and date. */
+export interface DayNote {
+  title: string;
+  holiday: boolean;
+}
+
+/** A day's heading has two lines (its name, its date): two notes fit beside them; more are one note and a count ("+2"). */
+const NOTES_FIT = 2;
+
+/**
  * The week as a table, in the look of the reference pictures (2026-11-22; 2026-11-23: white period boxes with a book and a down arrow, the lunch a band
  * with its times, the header row shaded): a column for each day the class has school, a row for each period
  * with its name and times at the left; the lunch (striped orange) and a break as a band across the days. A lesson is a card in its subject's
  * colour with a bar at its left, the subject and its teacher; an empty period is a dashed box with a +. A period is a button: clicking it opens
  * the box to pick its subject beside it (the page's job; this only says which period and which button), and the period being worked on has a
- * blue ring. A period that has something wrong has a red edge and says it (the whole of it in its title), one only worth a look an amber ring.
+ * blue ring. A period that has something wrong has a red edge and says it (the whole of it in its title); one only worth a look has no mark (2026-12-25).
  * The last row says when the class's day ends: the end of its last period that has a lesson.
  */
 export function GridTable({
   view,
   dateOf,
+  notesOf,
   isPast,
   model,
   cells,
   problems,
-  looks,
   openKey,
   onCell,
 }: {
   view: GridView;
   /** The date of a day under the heading ("14 Dec"), when the page knows it (the class timetable's week tabs). */
   dateOf?: (day: number) => string;
-  /** A day whose date is over: its periods are shut. */
+  /** The calendar's holidays and events on a day, shown under its date (2026-12-25, the owner: "Friday 25 h to Christmas aa jaye"). */
+  notesOf?: (day: number) => DayNote[];
+  /** A week whose dates are all over: its periods are shut. */
   isPast?: (day: number) => boolean;
   model: GridModel;
   cells: GridCell[];
@@ -47,8 +83,6 @@ export function GridTable({
   accents?: Map<string, { bar: string; dot: string }>;
   /** Periods with something wrong, by key, and what. */
   problems: Map<string, string[]>;
-  /** Periods that are only worth a look. */
-  looks: Set<string>;
   /** The period whose box is open now (`cellKey`), if any. */
   openKey: string | null;
   onCell: (day: number, period: number, button: HTMLButtonElement) => void;
@@ -56,7 +90,7 @@ export function GridTable({
   // The rows follow the day with the most rows; a day that has fewer periods has nothing in the rest.
   const reference = view.days.reduce((best, d) => (d.slots.length > best.slots.length ? d : best), view.days[0]);
   if (!reference) return null;
-  const ends = dayEnds(view, cells);
+  const ends = dayEnds(view);
   // Every day ends at the same time (or none has a lesson yet): one band, the time in the first column (the second reference picture).
   const endTimes = view.days.map((d) => ends.get(d.day) ?? null);
   const sameEnd = endTimes.every((e) => e === endTimes[0]);
@@ -70,8 +104,13 @@ export function GridTable({
             <th scope="col" className="w-32 rounded-l-lg bg-surface-muted/70 px-3 py-2.5">Period</th>
             {view.days.map((d, i) => (
               <th key={d.day} scope="col" className={cn("bg-surface-muted/70 px-3 py-2.5", i === view.days.length - 1 && "rounded-r-lg", isPast?.(d.day) && "text-foreground-muted")}>
-                {d.name}
-                {dateOf && <span className="mt-0.5 block text-xs font-medium text-foreground-muted">{dateOf(d.day)}</span>}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="shrink-0">
+                    {d.name}
+                    {dateOf && <span className="mt-0.5 block text-xs font-medium text-foreground-muted">{dateOf(d.day)}</span>}
+                  </div>
+                  {notesOf && <DayNotes notes={notesOf(d.day)} />}
+                </div>
               </th>
             ))}
           </tr>
@@ -120,10 +159,15 @@ export function GridTable({
                 {view.days.map((d) => {
                   const here = d.slots.find((s) => s.period === slot.period);
                   if (!here) {
+                    // A day that is shorter than the others (a Saturday of 5 periods, 2026-12-24: the owner read the old dash as a period that would not
+                    // open): it says it has no such period and when it ends. More periods on that day are set in School timings.
+                    const last = d.slots.filter((s) => s.period !== null).at(-1);
+                    const why = last ? `${d.name} ends at ${clock12(last.end)}, after ${last.label}` : `${d.name} has no periods`;
                     return (
                       <td key={d.day}>
-                        <div aria-hidden className="flex min-h-16 items-center justify-center rounded-lg bg-surface-muted/60 text-foreground-muted">
-                          –
+                        <div role="note" aria-label={`${d.name} has no ${slot.label}: ${why}`} title={`${why}. Add periods to this day in School timings.`} className="flex min-h-16 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-surface-muted/50 px-2 text-center text-foreground-muted">
+                          <span className="text-xs font-semibold">No period</span>
+                          {last && <span className="text-[11px]">Ends {clock12(last.end)}</span>}
                         </div>
                       </td>
                     );
@@ -141,12 +185,11 @@ export function GridTable({
                         aria-haspopup="dialog"
                         aria-expanded={openKey === key}
                         aria-label={cell ? `${where}: ${cell.lessons.map((l) => shortName(view, l.subjectId)).join(" and ")}` : `${where}: empty`}
-                        title={wrong?.join("\n") ?? (isPast?.(d.day) ? "This day is over" : undefined)}
+                        title={wrong?.join("\n") ?? (isPast?.(d.day) ? "This week is over" : undefined)}
                         className={cn(
                           "group relative flex min-h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-center transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
                           cell ? "border-primary/10 bg-primary-soft/45 text-foreground hover:border-primary/40" : "border-border bg-surface hover:border-primary/60 hover:bg-primary-soft/40",
                           wrong && "border-danger bg-danger-soft/70 ring-2 ring-danger/60",
-                          !wrong && looks.has(key) && "ring-2 ring-warning/60",
                           openKey === key && "border-primary ring-2 ring-primary/50",
                           "disabled:pointer-events-none disabled:opacity-45 disabled:grayscale print:disabled:opacity-100 print:disabled:grayscale-0"
                         )}
