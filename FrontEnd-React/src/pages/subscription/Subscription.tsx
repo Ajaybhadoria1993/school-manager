@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, CalendarRange, Check, CheckCircle2, CreditCard, GraduationCap, Repeat, Sparkles, X, XCircle } from "lucide-react";
+import { BadgeCheck, CalendarRange, CheckCircle2, CreditCard, GraduationCap, Repeat, Sparkles, XCircle } from "lucide-react";
 import { AppModal, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -62,7 +62,6 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
     <>
       <Standing overview={overview} />
 
-      {(overview.priceSet || !!overview.plans?.basic?.yearly) && overview.students > 0 && <YourPrice overview={overview} />}
       {overview.priceSet && overview.students === 0 && (
         <Card className="p-5 text-sm text-foreground-muted">
           Your school has no active students yet. Pro is priced for each student, so add your students first and the price will appear here. The Basic plan does not depend on the number of students.
@@ -72,33 +71,12 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
       {!overview.priceSet ? (
         <Card className="p-5 text-sm text-foreground-muted">The price is not set yet.<span className="mt-1 block">Pro, priced for each student, cannot be bought until EduCentrex sets it. Please contact EduCentrex.</span></Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {(["monthly", "yearly"] as const).map((cycle) => (
-            <Plan key={cycle} cycle={cycle} overview={overview} busy={making.isLoading} onChoose={() => start(cycle)} />
-          ))}
-        </div>
+        <ProSection overview={overview} busy={making.isLoading} onChoose={(cycle) => start(cycle)} />
       )}
 
       {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={() => start("yearly", "addonOnly")} />}
 
       {overview.plans?.basic?.yearly && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(addon) => start("yearly", { addon })} />}
-
-      {overview.plans?.basic?.yearly && <Compare plans={overview.plans} basic={overview.plans.basic} />}
-
-      <Card className="p-5">
-        <h2 className="text-base font-semibold text-foreground">What's included</h2>
-        <ul className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {SUBSCRIPTION_FEATURES.map((feature) => (
-            <li key={feature.title} className="flex gap-2.5">
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-              <div>
-                <p className="text-sm font-semibold text-foreground">{feature.title}</p>
-                <p className="text-xs text-foreground-muted">{feature.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Card>
 
       {(overview.priceSet || !!overview.plans?.basic?.yearly) && <HowItWorks overview={overview} />}
 
@@ -213,6 +191,65 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** The Pro plan: the price for each student, everything it includes (with ticks), and the two ways to pay for it. */
+function ProSection({ overview, busy, onChoose }: { overview: SubscriptionOverview; busy: boolean; onChoose: (cycle: BillingCycle) => void }) {
+  const gst = overview.plans?.gstPercent ?? 0;
+  const rate = overview.rate ?? 0;
+  return (
+    <Card className="p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-lg bg-primary-soft text-primary">
+            <Sparkles className="size-5" aria-hidden />
+          </span>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-foreground">Pro</h2>
+              <Badge tone="success">Everything included</Badge>
+            </div>
+            <p className="text-sm text-foreground-muted">Every feature, and you pay only for your active students</p>
+          </div>
+        </div>
+        <div className="sm:text-right">
+          <p className="flex items-baseline gap-2 sm:justify-end">
+            <span className="text-3xl font-extrabold text-foreground">{rupees(rate)}</span>
+            <span className="text-sm font-semibold text-foreground-muted">per student, per month</span>
+          </p>
+          {gst > 0 && <p className="text-xs text-foreground-muted">+ {gst}% GST</p>}
+        </div>
+      </div>
+      {overview.students > 0 && (
+        <p className="mt-4 rounded-lg bg-background px-4 py-3 text-sm text-foreground">
+          Your school has <span className="font-semibold">{studentsOf(overview.students)}</span>, so Pro is{" "}
+          <span className="font-semibold">{studentsOf(overview.students)} × {rupees(rate)} = {rupees(overview.monthly ?? 0)} a month</span>
+          {gst > 0 ? ` + ${gst}% GST` : ""}.
+        </p>
+      )}
+
+      <h3 className="mt-6 text-sm font-semibold text-foreground">What's included</h3>
+      <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[...SUBSCRIPTION_FEATURES, ...BASIC_NOT_INCLUDED].map((feature) => (
+          <li key={feature.title} className="flex gap-2.5">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+            <div>
+              <p className="text-sm font-semibold text-foreground">{feature.title}</p>
+              <p className="text-xs text-foreground-muted">{feature.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <h3 className="mt-6 text-sm font-semibold text-foreground">Choose how you pay for Pro</h3>
+      <p className="mt-1 text-sm text-foreground-muted">It is the same Pro plan. Pay month by month, or pay for the whole year at once.</p>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        {(["monthly", "yearly"] as const).map((cycle) => (
+          <Plan key={cycle} cycle={cycle} overview={overview} busy={busy} onChoose={() => onChoose(cycle)} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overview: SubscriptionOverview; busy: boolean; onChoose: () => void }) {
   // The plan of today is the current one; one paid for that has not started is marked with its first day.
   const running = overview.state === "paid" && overview.running?.cycle === cycle;
@@ -269,134 +306,6 @@ function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overvi
   );
 }
 
-/** "How much will it be for us?", in plain words: the active students, and the final amount of every plan worked out for them. */
-function YourPrice({ overview }: { overview: SubscriptionOverview }) {
-  const { students, plans } = overview;
-  const gst = plans?.gstPercent ?? 0;
-  const basic = plans?.basic?.yearly ? plans.basic : null;
-  const monthly = overview.monthly ?? 0;
-  const yearly = overview.yearly ?? 0;
-  const withGst = (quote?: Quote | null) => (quote && quote.gst > 0 ? ` With ${gst}% GST, you pay ${rupees(quote.total)}.` : "");
-  const addonBase = basic?.yearlyWithAddon && basic.yearly ? basic.yearlyWithAddon.base - basic.yearly.base : 0;
-
-  return (
-    <Card className="p-5">
-      <h2 className="text-base font-semibold text-foreground">Your price</h2>
-      <p className="mt-1 text-sm text-foreground-muted">
-        Your school has <span className="font-semibold text-foreground">{students} active {students === 1 ? "student" : "students"}</span> today. The price below is worked out for them. If your students go up
-        or down, the price changes with them when you pay next.
-      </p>
-      <ul className="mt-4 space-y-3 text-sm text-foreground">
-        {overview.priceSet && (
-          <li>
-            <span className="font-semibold">Pro (everything included).</span> Each student costs {rupees(overview.rate ?? 0)} a month. {studentsOf(students)} × {rupees(overview.rate ?? 0)} ={" "}
-          <span className="font-semibold">{rupees(monthly)} a month</span>, or <span className="font-semibold">{rupees(yearly)} a year</span> if you pay for the whole year at once{overview.yearlyDiscountPercent > 0 ? ` (${overview.yearlyDiscountPercent}% off)` : ""}.
-          {withGst(plans?.pro.monthly)}
-        </li>
-        )}
-        {basic?.yearly && (
-          <li>
-            <span className="font-semibold">Basic.</span> One price of <span className="font-semibold">{rupees(basic.yearly.base)} a year</span> for the whole school, however many students you have.
-            Photo upload, document upload, WhatsApp messages and the bus map are not part of it.{withGst(basic.yearly)}
-          </li>
-        )}
-        {basic?.yearlyWithAddon && basic.addonRate !== null && (
-          <li>
-            <span className="font-semibold">Basic with the add-on.</span> The add-on switches those four features on. It costs {rupees(basic.addonRate)} for each student, each month: {studentsOf(students)} ×{" "}
-            {rupees(basic.addonRate)} × 12 months = {rupees(addonBase)}. Together with Basic, your final amount is{" "}
-            <span className="font-semibold">{rupees(basic.yearlyWithAddon.base)} a year</span>.{withGst(basic.yearlyWithAddon)}
-          </li>
-        )}
-      </ul>
-    </Card>
-  );
-}
-
-/** A round tick or cross: included or not. The words are for screen readers. */
-function Mark({ on }: { on: boolean }) {
-  const Icon = on ? Check : X;
-  return (
-    <span className={cn("mx-auto grid size-7 place-items-center rounded-full", on ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
-      <Icon className="size-4" strokeWidth={3} aria-hidden />
-      <span className="sr-only">{on ? "Included" : "Not included"}</span>
-    </span>
-  );
-}
-
-/** A column's heading: the plan's name large, what it costs under it, and one line on who it is for. */
-function PlanHead({ name, price, note, highlight }: { name: string; price: string; note: string; highlight?: boolean }) {
-  return (
-    <Th className={cn("min-w-[11rem] px-4 py-4 text-center align-top normal-case tracking-normal", highlight && "bg-primary-soft")}>
-      <span className="block text-base font-bold text-foreground">{name}</span>
-      <span className="mt-1 block text-sm font-semibold text-primary">{price}</span>
-      <span className="mt-1 block text-xs font-normal text-foreground-muted">{note}</span>
-    </Th>
-  );
-}
-
-/** The plans side by side, in the app's own table (it scrolls sideways on a phone, the feature names stay in view): what each costs, and feature by feature what each has. */
-function Compare({ plans, basic }: { plans: NonNullable<SubscriptionOverview["plans"]>; basic: NonNullable<NonNullable<SubscriptionOverview["plans"]>["basic"]> }) {
-  const hasAddon = basic.yearlyWithAddon !== null;
-  const cols = hasAddon ? 3 : 2;
-  const facts: { label: string; pro: string; basic: string; addon: string }[] = [
-    { label: "How it is paid", pro: "Monthly or yearly", basic: "Yearly", addon: "Yearly" },
-    { label: "Charged by", pro: "Active students", basic: "One price for the whole school", addon: "Basic price + add-on for each active student" },
-  ];
-  const addonLine = basic.addonRate === null ? "" : `+ ${rupees(basic.addonRate)} per student, per month`;
-  const first = "sticky left-0 z-10 bg-surface px-4 py-3.5 text-left text-sm font-semibold text-foreground";
-
-  return (
-    <Card className="p-5">
-      <h2 className="text-base font-semibold text-foreground">Compare plans</h2>
-      <p className="mt-1 text-sm text-foreground-muted">Basic keeps the school running. Photos, documents, WhatsApp and the bus map are the four things it leaves out; the add-on brings them back.</p>
-      <div className="mt-4">
-        <Table className="min-w-[44rem]">
-          <Thead>
-            <tr>
-              <Th className="sticky left-0 z-10 bg-background px-4 py-4 normal-case tracking-normal">
-                <span className="text-sm font-bold text-foreground">Plan</span>
-              </Th>
-              <PlanHead name="Pro" price="Price for each student" note="Everything included" />
-              <PlanHead name="Basic" price={`${rupees(basic.yearly?.base ?? 0)} a year`} note="Core school modules" />
-              {hasAddon && <PlanHead name="Basic + add-on" price={`${rupees(basic.yearlyWithAddon?.base ?? 0)} a year`} note={addonLine} highlight />}
-            </tr>
-          </Thead>
-          <tbody>
-            {facts.map((row) => (
-              <Tr key={row.label}>
-                <Td className={first}>{row.label}</Td>
-                <Td className="text-center">{row.pro}</Td>
-                <Td className="text-center">{row.basic}</Td>
-                {hasAddon && <Td className="bg-primary-soft/40 text-center">{row.addon}</Td>}
-              </Tr>
-            ))}
-            <Tr className="bg-background hover:bg-background">
-              <Td colSpan={cols + 1} className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground-muted">
-                What you get
-              </Td>
-            </Tr>
-            <Tr>
-              <Td className={first}>All school modules</Td>
-              <Td><Mark on /></Td>
-              <Td><Mark on /></Td>
-              {hasAddon && <Td className="bg-primary-soft/40"><Mark on /></Td>}
-            </Tr>
-            {BASIC_NOT_INCLUDED.map((feature) => (
-              <Tr key={feature.title}>
-                <Td className={first}>{feature.title}</Td>
-                <Td><Mark on /></Td>
-                <Td><Mark on={false} /></Td>
-                {hasAddon && <Td className="bg-primary-soft/40"><Mark on /></Td>}
-              </Tr>
-            ))}
-          </tbody>
-        </Table>
-      </div>
-      {plans.gstPercent > 0 && <p className="mt-3 text-xs text-foreground-muted">Prices are without GST. {plans.gstPercent}% GST is added when you pay.</p>}
-    </Card>
-  );
-}
-
 /** Plain answers to what a school asks before paying. */
 function HowItWorks({ overview }: { overview: SubscriptionOverview }) {
   const gst = overview.plans?.gstPercent ?? 0;
@@ -440,8 +349,8 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
           <Sparkles className="size-5" aria-hidden />
         </span>
         <div>
-          <h2 className="text-base font-bold text-foreground">Switch on all features now</h2>
-          <p className="text-sm text-foreground-muted">Photo upload, document upload, WhatsApp and the bus tracking map, for the rest of your Basic plan</p>
+          <h2 className="text-base font-bold text-foreground">Add the 4 missing features to your Basic plan</h2>
+          <p className="text-sm text-foreground-muted">Photo upload, document upload, WhatsApp and the bus tracking map</p>
         </div>
       </div>
       <p className="mt-4 text-sm text-foreground">
@@ -450,7 +359,7 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
       </p>
       {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
       <Button type="button" className="mt-4" onClick={onChoose} disabled={!canPay || busy}>
-        Add all features for {rupees(quote.total)}
+        Add the 4 features for {rupees(quote.total)}
       </Button>
     </Card>
   );
@@ -502,18 +411,19 @@ function BasicPlan({
           </span>
           <div>
             <h2 className="text-base font-bold text-foreground">Basic</h2>
-            <p className="text-sm text-foreground-muted">One price a year for the whole school, whatever the number of students</p>
+            <p className="text-sm text-foreground-muted">The same price for the whole school, however many students you have</p>
           </div>
         </div>
         <p className="flex items-baseline gap-2">
           <span className="text-3xl font-extrabold text-foreground">{rupees(quote.base)}</span>
-          <span className="text-sm font-semibold text-foreground-muted">/ year</span>
+          <span className="text-sm font-semibold text-foreground-muted">per year</span>
         </p>
       </div>
+      {gstPercent > 0 && <p className="mt-1 text-right text-xs text-foreground-muted">+ {gstPercent}% GST</p>}
 
       <div className="mt-5 grid gap-6 md:grid-cols-2">
         <div>
-          <p className="text-sm font-semibold text-foreground">Everything in Pro, except</p>
+          <p className="text-sm font-semibold text-foreground">All school modules like Pro, but these 4 are not included</p>
           <ul className="mt-3 space-y-3">
             {BASIC_NOT_INCLUDED.map((feature) => (
               <li key={feature.title} className="flex gap-2.5">
@@ -532,7 +442,7 @@ function BasicPlan({
             <label className="flex cursor-pointer gap-3 rounded-lg border border-border p-4">
               <input type="checkbox" className="mt-1 size-4 accent-[var(--color-primary)]" checked={addon} onChange={(e) => setAddon(e.target.checked)} />
               <span>
-                <span className="block text-sm font-semibold text-foreground">Add all four features</span>
+                <span className="block text-sm font-semibold text-foreground">Add the 4 missing features</span>
                 <span className="block text-xs text-foreground-muted">
                   {rupees(basic.addonRate ?? 0)} for each student, each month: {studentsOf(students)} × {rupees(basic.addonRate ?? 0)} × 12 = {rupees(basic.yearlyWithAddon ? basic.yearlyWithAddon.base - basic.yearly!.base : 0)} a year
                 </span>
@@ -541,7 +451,7 @@ function BasicPlan({
           )}
           {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
           <Button type="button" className="w-full" onClick={() => onChoose(addon)} disabled={!canPay || busy || (addon && students === 0)}>
-            Subscribe Basic{addon ? " + add-on" : ""} yearly
+            Subscribe Basic{addon ? " + the 4 features" : ""}
           </Button>
         </div>
       </div>
