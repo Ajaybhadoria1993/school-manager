@@ -316,15 +316,28 @@ export class SubscriptionService {
     const root = await SubscriptionService.rootOf(tenantId);
     const order = await SubscriptionPayment.findOne({ _id: orderId, tenantId: root }).lean();
     if (!order) throw ApiError.notFound("That payment order was not found.");
-    if (order.status === "paid") throw ApiError.conflict("This payment is already done.", "ALREADY_PAID");
     const now = indiaNow();
+    const genuine = order.gateway === "razorpay" && !!order.gatewayOrderId && !!proof?.paymentId && RazorpayService.paymentIsGenuine(order.gatewayOrderId, proof.paymentId, proof.signature);
+
+    // Razorpay's webhook often counts the payment a moment before the browser asks. The browser then gets the payment as done (it proves
+    // it is the payer by the signature), not an error: the money was taken and the school is covered.
+    if (order.status === "paid") {
+      if (genuine && order.gatewayPaymentId === proof!.paymentId) return toPaymentDto(order);
+      throw ApiError.conflict("This payment is already done.", "ALREADY_PAID");
+    }
 
     if (order.gateway === "razorpay") {
-      if (!order.gatewayOrderId || !proof?.paymentId || !RazorpayService.paymentIsGenuine(order.gatewayOrderId, proof.paymentId, proof.signature)) {
+      if (!genuine) {
         throw ApiError.badRequest("The payment could not be checked. If money was taken from you, it will be counted within a few minutes; otherwise try again.", "PAYMENT_NOT_VERIFIED");
       }
-      // Money was taken, so the 30 minutes of the test step do not apply.
-      return SubscriptionService.settle(root, order, proof.paymentId, now);
+      try {
+        // Money was taken, so the 30 minutes of the test step do not apply.
+        return await SubscriptionService.settle(root, order, proof!.paymentId!, now);
+      } catch (err) {
+        if ((err as { code?: string }).code !== "ALREADY_PAID") throw err;
+        // The webhook won the race by a moment: wait for it to finish covering the days, then answer with the paid payment.
+        return SubscriptionService.paidOrder(root, orderId);
+      }
     }
 
     if (!env.paymentTestMode) throw new ApiError(503, "Online payment is not set up yet.", undefined, "PAYMENTS_NOT_READY");
@@ -332,6 +345,16 @@ export class SubscriptionService {
       throw ApiError.conflict("This payment took too long. Start it again.", "ORDER_EXPIRED");
     }
     return SubscriptionService.settle(root, order, null, now);
+  }
+
+  /** A payment another request has just settled, once its days are set (a moment at most). */
+  private static async paidOrder(root: string, orderId: string) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const paid = await SubscriptionPayment.findOne({ _id: orderId, tenantId: root, status: "paid" }).lean();
+      if (paid && (paid.from || attempt === 9)) return toPaymentDto(paid);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    throw ApiError.conflict("This payment is already done.", "ALREADY_PAID");
   }
 
   /**
