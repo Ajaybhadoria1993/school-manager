@@ -172,7 +172,7 @@ function Schools({ rows, onDetails, onLogs }: { rows: SchoolHealthRow[]; onDetai
             <Td>{row.staff}</Td>
             <Td>
               {row.lastSignIn ? <span title={formatDate(row.lastSignIn)}>{timeAgo(row.lastSignIn, now)}</span> : "Never"}
-              <p className="text-xs text-foreground-muted">{row.activeUsers} people in 7 days</p>
+              <p className="text-xs text-foreground-muted">{row.activeUsers} {row.activeUsers === 1 ? "person" : "people"} in 7 days</p>
             </Td>
             <Td>
               <div className="flex flex-wrap gap-1">
