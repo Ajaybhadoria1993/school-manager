@@ -24,11 +24,26 @@ function Switch-Branch([string]$Name) {
 }
 
 # Runs bash lines on the server. Sent as base64 so that no quote or line ending gets changed on the way.
+# The server shuts port 22 for 20-45 s after a few quick connections (its guard against password guessing). When the connection could
+# not even be opened, nothing ran on the server, so it waits and tries again (4 tries). A command that started and failed is never sent twice.
+# (Reusing one connection, ControlMaster, does not work on Windows: neither its own ssh nor Git's can do it.)
 function Invoke-Server([string]$Lines) {
     $packed = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Lines.Replace("`r", "") + "`n"))
-    $answer = & ssh -i $SshKey -o BatchMode=yes -o ConnectTimeout=20 $Server "echo $packed | base64 -d | bash"
-    if ($LASTEXITCODE -ne 0) { throw "Server par command nahi chali. Internet aur SSH key ($SshKey) dekhein." }
-    return $answer
+    foreach ($try in 1..4) {
+        $out = @(); $err = @()
+        & ssh -i $SshKey -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 $Server "echo $packed | base64 -d | bash" 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { $err += $_.ToString() } else { $out += $_ }
+        }
+        if ($LASTEXITCODE -eq 0) { return $out }
+        $text = $err -join "`n"
+        $notOpened = $text -match "connect to host .* (timed out|refused)|Connection timed out during banner exchange|Connection closed by .* port 22$"
+        if (-not $notOpened -or $try -eq 4) {
+            if ($text) { Write-Host $text -ForegroundColor Yellow }
+            throw "Server par command nahi chali. Internet aur SSH key ($SshKey) dekhein."
+        }
+        Write-Host "Server ne abhi connection nahi liya (jaldi-jaldi login ki suraksha). 45 second baad dobara ($($try + 1)/4)..." -ForegroundColor Yellow
+        Start-Sleep -Seconds 45
+    }
 }
 
 # The branch that is to be sent: given by name, or the one you are on.
@@ -63,24 +78,24 @@ function Send-Branch([string]$Target, [string]$Branch) {
     }
 }
 
-# Asks Coolify to build and start the app again, and waits for the result.
+# Asks Coolify to build and start the app again, and waits for the result: one connection for both, so the server's guard
+# (see Invoke-Server) is not woken in the middle.
 function Publish-App($App) {
     Write-Host "Server par redeploy shuru (kuch minute lagte hain)..." -ForegroundColor Cyan
-    $queue = @'
-docker exec coolify php artisan tinker --execute='$a=App\Models\Application::where("uuid","__APP__")->firstOrFail(); $d=Illuminate\Support\Str::lower(Illuminate\Support\Str::random(24)); queue_application_deployment(application: $a, deployment_uuid: $d, is_api: true); echo "QUEUED:".$d.PHP_EOL;'
-'@
-    $answer = (Invoke-Server ($queue.Replace("__APP__", $App.Id))) -join "`n"
-    if ($answer -notmatch "QUEUED:([a-z0-9]{24})") { throw "Coolify ne redeploy nahi liya: $answer" }
-    $wait = @'
+    $job = @'
+d=$(docker exec coolify php artisan tinker --execute='$a=App\Models\Application::where("uuid","__APP__")->firstOrFail(); $d=Illuminate\Support\Str::lower(Illuminate\Support\Str::random(24)); queue_application_deployment(application: $a, deployment_uuid: $d, is_api: true); echo "QUEUED:".$d.PHP_EOL;' | grep -o 'QUEUED:[a-z0-9]\{24\}' | cut -d: -f2)
+if [ -z "$d" ]; then echo "NOT_QUEUED"; exit 0; fi
+echo "QUEUED:$d"
 for i in $(seq 1 120); do
-  s=$(docker exec coolify-db psql -U coolify -d coolify -tAc "select status from application_deployment_queues where deployment_uuid='__D__'")
+  s=$(docker exec coolify-db psql -U coolify -d coolify -tAc "select status from application_deployment_queues where deployment_uuid='$d'")
   case "$s" in finished|failed|cancelled-by-user) break;; esac
   sleep 10
 done
 echo "STATUS:$s"
 '@
-    $status = (Invoke-Server ($wait.Replace("__D__", $Matches[1]))) -join "`n"
-    if ($status -notmatch "STATUS:finished") { throw "Redeploy pura nahi hua ($status). Coolify ke Deployment Logs dekhein." }
+    $answer = (Invoke-Server ($job.Replace("__APP__", $App.Id))) -join "`n"
+    if ($answer -notmatch "QUEUED:[a-z0-9]{24}") { throw "Coolify ne redeploy nahi liya: $answer" }
+    if ($answer -notmatch "STATUS:finished") { throw "Redeploy pura nahi hua ($answer). Coolify ke Deployment Logs dekhein." }
     Write-Host "Redeploy ho gaya." -ForegroundColor Green
 }
 
