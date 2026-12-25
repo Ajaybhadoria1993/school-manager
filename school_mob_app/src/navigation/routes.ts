@@ -107,12 +107,23 @@ export type RootRoutes = {
     sectionId: string | null;
     label: string;
   };
+  /** The school (admin or principal) sends a class's results to the parent app child by child, fees in view (features/exams). */
+  SendToParents: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    label: string;
+  };
   /** A class's marks on the school's marksheet template, child by child (features/exams). */
   Marksheet: { classId: string; sectionId: string | null; label: string };
   /** Who changed what and when, for the page it was opened from (features/history). */
   History: HistoryScope;
   /** The school's attendance QR, scanned with the camera (2026-12-08). */
   QrScan: undefined;
+  /** Which child of a class takes which subject (features/students/subjects, 2026-12-22). */
+  StudentSubjects: { classId: string; sectionId: string | null; label: string };
+  /** The school's paid leave rule for teachers and staff (features/attendance, 2026-12-23). */
+  PaidLeave: undefined;
   /** A page of the website that the app does not have. */
   ComingSoon: { title: string };
 };
@@ -150,6 +161,8 @@ export function openPage(
     navigation.navigate('Events');
   } else if (title === 'Student attendance') {
     navigation.navigate('AttendanceDay');
+  } else if (title === 'Paid leave') {
+    navigation.navigate('PaidLeave');
   } else if (PAGES[title]) {
     navigation.navigate('Page', { title });
   } else {

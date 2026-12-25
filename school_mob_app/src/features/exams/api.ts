@@ -8,9 +8,12 @@ import type {
   ClassReportCards,
   SentMarks,
   MarksSheet,
+  ReleaseSheet,
   ReportState,
   SheetRef,
 } from './model';
+
+type Unit = { classId: string; sectionId: string | null };
 
 export const examsApi = {
   /** One class's chapters of a paper, with the new photos: a form when there are any (backend: middleware/uploadDiary.ts). */
@@ -66,6 +69,41 @@ export const examsApi = {
       sectionId: ref.sectionId,
     });
     return unwrap<ReportState>(res.data);
+  },
+  /** A class's children with their fees and whether each is sent to the parent app (the school admin and the principal). */
+  async release(examId: string, ref: Unit): Promise<ReleaseSheet> {
+    const res = await authedApi.get(ApiEndpoints.examRelease(examId), {
+      params: { classId: ref.classId, sectionId: ref.sectionId ?? 'none' },
+    });
+    return unwrap<ReleaseSheet>(res.data);
+  },
+  /** Sends these children's results to the parent app; a child with fees due goes only with `allowDues` (409 FEES_DUE otherwise). */
+  async sendToParents(
+    examId: string,
+    ref: Unit,
+    studentIds: string[],
+    allowDues: boolean,
+  ): Promise<ReleaseSheet> {
+    const res = await authedApi.post(ApiEndpoints.examRelease(examId), {
+      classId: ref.classId,
+      sectionId: ref.sectionId,
+      studentIds,
+      allowDues,
+    });
+    return unwrap<ReleaseSheet>(res.data);
+  },
+  /** Takes these children back from the parent app. */
+  async takeBackFromParents(
+    examId: string,
+    ref: Unit,
+    studentIds: string[],
+  ): Promise<ReleaseSheet> {
+    const res = await authedApi.post(ApiEndpoints.examReleaseWithdraw(examId), {
+      classId: ref.classId,
+      sectionId: ref.sectionId,
+      studentIds,
+    });
+    return unwrap<ReleaseSheet>(res.data);
   },
   /** The class teacher's remark on one child's card; empty takes it away. Answers the line as saved. */
   async saveRemark(

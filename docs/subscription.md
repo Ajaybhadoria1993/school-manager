@@ -89,6 +89,11 @@ Online payment goes through **Razorpay** when its keys are set (below); without 
 `/auth/me` gives the administrator of an approved school `tenant.subscription` (`state`, `plan`, `validTill`, `daysLeft`, `warn`), so the
 home page, the window and the bar cost no request. `POST /tenants/:id/approve` takes `freeMonths`.
 
+**Staff app (2026-12-25):** the same two bars (the time running out, new students to pay for) on top of every home page, for whoever pays
+(`maySubscribe`), from the session's `tenant.subscription` (`features/home/renewal.ts`, `ui/RenewalBars.tsx`). Pressing a bar opens the website's
+`/subscription` in the phone's browser: paying stays on the website. The phone reads the session again when it comes back to the front, on pull
+to refresh of a home page, on a `subscription` or `plans` change, and (the payer's phone only) on a `students` change.
+
 An order replaces any unpaid one, keeps its amount, and cannot be paid after 30 minutes. A payment is counted once.
 
 Stored: `PricingPlan` (platform's, one), `SchoolSubscription` (one per school), `SubscriptionPayment` (orders and receipts). Neither of the

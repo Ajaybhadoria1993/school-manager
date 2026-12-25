@@ -697,7 +697,12 @@ which child took which, so every child was on every sheet, and a class with a ch
 * **Year by year:** choices are of one academic year and are not carried to the next; a new student takes everything (and is "not chosen yet") until said.
 
 Not built (ask when wanted): choosing subjects at admission or on the student's page; importing choices from Excel; a parent or student choosing from the
-app; carrying choices over at year rollover; the class teacher setting them from the phone app.
+app; carrying choices over at year rollover.
+
+**Staff app (2026-12-25, the owner's decision):** *Student subjects* on My class (Students, for a class the teacher holds a post in) and on a class's
+timetable (Class timetables), `features/students/subjects/StudentSubjectsScreen.tsx`. Same API and rule as the web; the phone shows one choice or
+subject at a time (chips on top), a dropdown or a tick per child, "Set the rest to" and All / None, and one Save for every chip. `canWrite` false
+reads only.
 
 ## Default marksheet template, and Send to parent app (2026-12-22)
 
@@ -719,6 +724,9 @@ app; carrying choices over at year rollover; the class teacher setting them from
   `{ classId, sectionId, studentIds, allowDues }`. A child owing fees is refused `409 FEES_DUE` unless `allowDues: true` (the school's own decision, saved as `withDues`).
   Each child's parents get the "results are out" bell **once** (`ExamRelease.notifiedAt`): sending again after a take back rings nobody twice. Later mark changes ring only released children (`onlyChildren`). `POST /exams/:id/release/withdraw` takes a child back,
   `GET /exams/:id/release` reads the sheet. Record: `ExamRelease` (one per exam + child, `withdrawnAt` when taken back). Taking the whole class back hides every child again.
+* **Staff app (2026-12-25):** the report cards row (School results, and My class) has **Send to parent app** for the school admin and the principal,
+  opening the same sheet on the phone (`features/exams/ui/SendToParentsScreen.tsx`: tick children, fees due, "send them anyway", take one back). The row
+  says "Sent to the parent app: x of y", and Publish says that a parent sees their child's card only after the school sends it.
 * **`npm run migrate:exam-publish` is for before this rule only:** it skips a school that already has a class published child by child, but run on any other school it would open a class that has marks and no record to every parent.
 * **Classes published before this rule** (`byChild` false) stay visible to every parent until the school takes the class back (`everyoneSees`; sending is refused `OPEN_TO_ALL`).
 * **Who fills marks is unchanged:** the class teacher fills only their own subject; subject teachers theirs; school and staff with `exams.manage` any (the owner decided against an "all subjects" permission).

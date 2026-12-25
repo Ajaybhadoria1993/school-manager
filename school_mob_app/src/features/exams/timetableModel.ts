@@ -15,6 +15,8 @@ export interface ExamPaper {
   maxMarks?: number | null;
   /** The lines the admin split the paper into (Written / Oral / Rhymes); `max` null takes a grade only. An older server leaves it out. */
   parts?: { name: string; max: number | null }[];
+  /** Who enters the marks when the school named a teacher on the paper itself (an oral, a practical; 2026-12-24). Null or left out: the subject's teachers. */
+  teacher?: { id: string; name: string } | null;
   /** The chapters accepted for each class (written by the subject teacher, docs/exams.md > Chapters of a paper). */
   chapters?: { classId: string; text: string; files?: ChapterFile[] }[];
 }
@@ -59,6 +61,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       p.subject.name,
       p.maxMarks ?? '',
       JSON.stringify(p.parts ?? []),
+      p.teacher?.id ?? '',
       p.topic ?? '',
       p.holiday ?? '',
     ].join('|');
@@ -110,6 +113,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
         (p.parts ?? [])
           .map(x => (x.max === null ? `${x.name} (grade)` : `${x.name} ${x.max}`))
           .join(', '),
+        p.teacher ? `marks by ${p.teacher.name}` : '',
         p.holiday ? `holiday: ${p.holiday}` : '',
       ),
       chapters:

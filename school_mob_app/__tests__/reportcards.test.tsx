@@ -91,7 +91,7 @@ describe('the report cards row', () => {
     const publish = reportOf(READY).under![0].ask!();
     const spec = await publish;
     expect(spec.title).toBe('Publish the report cards of Class 5?');
-    expect(spec.note).toContain('will be told');
+    expect(spec.note).toContain('only after the school sends that child to the parent app');
     expect(asked).toEqual([]);
     await spec.send({ text: {}, lines: [] } as never);
     expect(asked).toEqual([{ method: 'post', url: '/exams/e1/publish', data: { classId: 'c5', sectionId: null } }]);

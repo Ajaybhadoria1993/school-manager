@@ -71,6 +71,10 @@ export const ApiEndpoints = {
     `/exams/${examId}/${on ? 'publish' : 'unpublish'}`,
   /** The class teacher's remark on one child's report card (the school's own remark, from her own login). */
   examRemarks: (examId: string) => `/exams/${examId}/remarks`,
+  /** A class's children with their fees and whether each is sent to the parent app (school admin and principal): GET `?classId&sectionId`, POST sends. */
+  examRelease: (examId: string) => `/exams/${examId}/release`,
+  /** Takes children back from the parent app. */
+  examReleaseWithdraw: (examId: string) => `/exams/${examId}/release/withdraw`,
   classRegister: '/classroom/attendance/register',
   classAccess: '/classroom/attendance/access',
   myClassTimetable: '/timetable/my-class',
@@ -84,6 +88,10 @@ export const ApiEndpoints = {
   staffYear: (id: string) => `/attendance/staff/${id}/summary`,
   /** The signed-in teacher's or staff member's own session, with their paid leave (2026-12-23). */
   myYear: '/attendance/me/summary',
+  /** Who takes which subject of a class: GET `?classId&sectionId`, PUT the children that changed (features/students/subjects). */
+  subjectChoices: '/subjects/choices',
+  /** The school's paid leave rule: read and written whole (school admin and principal, `attendance.paidLeave`). */
+  paidLeave: '/attendance/paid-leave',
   students: '/students',
   studentCounts: '/students/capacity',
   inactiveStudents: '/students/inactive',

@@ -892,6 +892,7 @@ it('has a page for every title of the menu that is not an own screen', () => {
     'Student attendance',
     'Events & functions',
     'Requests',
+    'Paid leave',
   ];
   const missing = MENU.map(m => m.title).filter(
     t => !own.includes(t) && !PAGES[t],

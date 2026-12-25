@@ -8,6 +8,7 @@ import { useUnread } from '@/features/notifications/api';
 import { read } from '@/features/pages/http';
 import { useRootNavigation } from '@/navigation/routes';
 import { HomeScreen } from '@/shared/ui/Screen';
+import { RenewalBars } from './RenewalBars';
 
 export function HomeShell({
   onProfile,
@@ -33,7 +34,11 @@ export function HomeShell({
 
   const refresh = async () => {
     setRefreshing(true);
-    await client.refetchQueries({ type: 'active' });
+    // The session too: the subscription bars come from it (paid on the website meanwhile, a student added).
+    await Promise.all([
+      client.refetchQueries({ type: 'active' }),
+      useSession.getState().readAgain(),
+    ]);
     setRefreshing(false);
   };
 
@@ -48,6 +53,7 @@ export function HomeShell({
       refreshing={refreshing}
       onRefresh={() => void refresh()}
     >
+      <RenewalBars />
       {children}
     </HomeScreen>
   );
