@@ -42,6 +42,9 @@ import type {
   UpdateStudentSettingsInput,
 } from "../../types";
 import { MAX_ROLL_NUMBER } from "../../constants/students";
+import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
+import { profileLoaded } from "../slices/authSlice";
+import { authApi } from "./authApi";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { feesApi } from "./feesApi";
 
@@ -54,6 +57,21 @@ async function staleFees(done: Promise<unknown>, dispatch: (action: ReturnType<t
     dispatch(feesApi.util.invalidateTags(["StudentFees", "FeeAccount", "Leaving"]));
   } catch {
     // A refused change changed nothing.
+  }
+}
+
+/**
+ * The session carries the subscription bars (`tenant.subscription`: students added after a yearly plan, docs/subscription.md). New students
+ * (an admission, an import) read it again, so the bar comes at once, not at the next reload. Students who leave or come back are seen when the
+ * window is opened again (usePermissionRefresh).
+ */
+async function readSessionAgain(done: Promise<unknown>, dispatch: ThunkDispatch<unknown, unknown, UnknownAction>) {
+  try {
+    await done;
+    const res = await dispatch(authApi.endpoints.getMe.initiate(undefined, { forceRefetch: true, subscribe: false })).unwrap();
+    dispatch(profileLoaded(res.data));
+  } catch {
+    // A refused change changed nothing; a session not read now is read when the window is opened again.
   }
 }
 
@@ -240,6 +258,7 @@ export const studentsApi = createApi({
       query: (body) => ({ url: "/students", method: "POST", body }),
       invalidatesTags: (result) => (result ? ["StudentList", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : []),
       async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        void readSessionAgain(queryFulfilled, dispatch);
         try {
           const { data } = await queryFulfilled;
           dispatch(studentsApi.util.upsertQueryData("getStudent", data.data.id, data));
@@ -342,6 +361,7 @@ export const studentsApi = createApi({
      */
     importStudents: build.mutation<ApiResponse<ImportResult>, { dryRun: boolean; allowOverCapacity: boolean; rows: ImportRowInput[] }>({
       query: (body) => ({ url: "/students/import", method: "POST", body }),
+      onQueryStarted: (body, { dispatch, queryFulfilled }) => (body.dryRun ? undefined : readSessionAgain(queryFulfilled, dispatch)),
     }),
 
     /**
