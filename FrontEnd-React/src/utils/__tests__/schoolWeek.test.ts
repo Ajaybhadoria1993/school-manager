@@ -17,12 +17,12 @@ describe("readWeek: the school's timings as one usual day and what each day does
     expect(plan.days[7].mode).toBe("off");
   });
 
-  it("takes the timing with the most days as the usual day, another one's day as different, and a day nobody covers as a holiday", () => {
+  it("takes the timing with the most days as the usual day; an older Saturday of its own reads as a usual day (2026-12-24); a day nobody covers is a holiday", () => {
     const { plan, isNew } = readWeek([timing({}), timing({ id: "t2", name: "Saturday", days: [6], slots: saturday, periods: 4 })]);
     expect(isNew).toBe(false);
     expect(plan.usual.periods).toBe(8);
     expect(plan.days[1].mode).toBe("usual");
-    expect(plan.days[6]).toMatchObject({ mode: "own", setup: { periods: 4, lunchStart: null } });
+    expect(plan.days[6]).toEqual({ mode: "usual" });
     expect(plan.days[7].mode).toBe("off");
   });
 
@@ -71,13 +71,12 @@ describe("readWeek and weekBody for a department", () => {
 });
 
 describe("weekBody: what is sent", () => {
-  it("sends the rows of every day that has school, made from its numbers; a holiday is not sent", () => {
+  it("sends the same rows for every day that has school, made from the usual day; a holiday is not sent", () => {
     const { plan } = readWeek([]);
-    const next: WeekPlan = { ...plan, days: { ...plan.days, 6: { mode: "own", setup: { ...DEFAULT_SETUP, periods: 4, lunchStart: null, lunchEnd: null } } } };
+    const next: WeekPlan = { ...plan, days: { ...plan.days, 3: { mode: "off" } } };
     const body = weekBody(next);
-    expect(body.days.map((d) => d.day)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(body.days[0].slots).toEqual(usualSlots);
-    expect(body.days[5].slots).toEqual(saturday);
+    expect(body.days.map((d) => d.day)).toEqual([1, 2, 4, 5, 6]);
+    for (const d of body.days) expect(d.slots).toEqual(usualSlots);
   });
 });
 
@@ -94,30 +93,26 @@ describe("daySummary: a day in a few words", () => {
 });
 
 describe("weekProblems: said before anything is sent", () => {
-  it("says what is wrong with a lunch or a short break of the usual day or of a day of its own", () => {
+  it("says what is wrong with a lunch or a short break of the usual day", () => {
     const { plan } = readWeek([]);
     const overlap = { ...DEFAULT_SETUP, breakStart: "10:20", breakEnd: "10:40" };
     expect(weekProblems({ ...plan, usual: overlap })).toEqual([{ where: "usual", message: "The short break and the lunch overlap" }]);
-    const own: WeekPlan = { ...plan, days: { ...plan.days, 6: { mode: "own", setup: { ...DEFAULT_SETUP, breakStart: "10:00", breakEnd: "" } } } };
-    expect(weekProblems(own)).toEqual([{ where: 6, message: "Enter the short break times" }]);
+    expect(weekProblems({ ...plan, usual: { ...DEFAULT_SETUP, breakStart: "10:00", breakEnd: "" } })).toEqual([{ where: "usual", message: "Enter the short break times" }]);
   });
 
   it("needs a day with school, and says which day's numbers make a day the server would refuse", () => {
     const { plan } = readWeek([]);
-    const allOff: WeekPlan = { ...plan, days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, { mode: "off" as const, setup: DEFAULT_SETUP }])) };
+    const allOff: WeekPlan = { ...plan, days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, { mode: "off" as const }])) };
     expect(weekProblems(allOff)).toEqual([{ where: "week", message: "Keep at least one day with school" }]);
 
-    const badSaturday: WeekPlan = { ...plan, days: { ...plan.days, 6: { mode: "own", setup: { ...DEFAULT_SETUP, periods: 0 } } } };
-    expect(weekProblems(badSaturday)).toEqual([{ where: 6, message: "Add at least one period" }]);
-
     const badUsual: WeekPlan = { ...plan, usual: { ...plan.usual, periodMinutes: 5 } };
-    expect(weekProblems(badUsual)[0]).toEqual({ where: "usual", message: "A period lasts 10 to 120 minutes" });
+    expect(weekProblems(badUsual)[0]).toEqual({ where: "usual", message: "A period lasts 10 to 60 minutes" });
   });
 });
 
 describe("Pre-Primary's own day (2026-11-10)", () => {
-  it("is sent for the school's usual days only: a day the school keeps different, and a holiday, follow the school", () => {
-    const { plan } = readWeek([timing({ days: [1, 2, 3, 4, 5] }), timing({ id: "t2", name: "Saturday", days: [6], slots: saturday, periods: 4 })]);
+  it("is sent for the school's days; a holiday follows the school", () => {
+    const { plan } = readWeek([timing({ days: [1, 2, 3, 4, 5] })]);
     const early = { ...DEFAULT_SETUP, start: "07:30", periods: 5 };
     const body = departmentDayBody(plan, early, "d1");
     expect(body.departmentId).toBe("d1");
@@ -143,9 +138,10 @@ describe("a timing in a few words, and which days a department follows", () => {
     expect(rowsSummary(generateDay({ ...DEFAULT_SETUP, periods: 1 }).slots)).toContain("1 period ·");
   });
 
-  it("a department's days are the school's usual days: a different day and a holiday are left to the school", () => {
+  it("a department's days are the school's days (an older Saturday of its own is one of them since 2026-12-24); a holiday is left to the school", () => {
     const { plan } = readWeek([timing({ days: [1, 2, 3, 4, 5] }), timing({ id: "t2", name: "Saturday", days: [6], slots: saturday, periods: 4 })]);
-    expect(usualDays(plan)).toEqual([1, 2, 3, 4, 5]);
+    expect(usualDays(plan)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(usualDays(readWeek([timing({ days: [1, 2, 3, 4, 5] })]).plan)).toEqual([1, 2, 3, 4, 5]);
   });
 });
 
@@ -160,8 +156,8 @@ describe("a department's own rows", () => {
     expect(departmentRows([timing({}), dept({ id: "off", days: [6], slots: [], periods: 0 })], "d1")).toEqual([]);
   });
 
-  it("sends the given rows on the school's usual days only", () => {
-    const { plan } = readWeek([timing({ days: [1, 2, 3, 4, 5] }), timing({ id: "t2", name: "Saturday", days: [6], slots: saturday, periods: 4 })]);
+  it("sends the given rows on the school's days only", () => {
+    const { plan } = readWeek([timing({ days: [1, 2, 3, 4, 5] })]);
     const body = departmentRowsBody(plan, saturday, "d1");
     expect(body.departmentId).toBe("d1");
     expect(body.days.map((d) => d.day)).toEqual([1, 2, 3, 4, 5]);

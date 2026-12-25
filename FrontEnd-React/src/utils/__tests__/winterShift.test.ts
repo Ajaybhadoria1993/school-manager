@@ -11,7 +11,7 @@ import type { Schedule } from "../../types";
 const plan = (over: Partial<WeekPlan> = {}): WeekPlan => {
   const usual: DaySetup = { ...DEFAULT_SETUP };
   const days: WeekPlan["days"] = {};
-  for (const d of [1, 2, 3, 4, 5, 6, 7]) days[d] = { mode: d === 7 ? "off" : "usual", setup: { ...usual } };
+  for (const d of [1, 2, 3, 4, 5, 6, 7]) days[d] = { mode: d === 7 ? "off" : "usual" };
   return { usual, days, ...over };
 };
 
@@ -62,12 +62,10 @@ describe("the school's start moves in the page: the lunch and the days of its ow
     expect(generateDay(next.usual).notes).toEqual([]);
   });
 
-  it("a day of its own (a short Saturday) moves by the same minutes; a usual day and a holiday keep their copies", () => {
+  it("the days of the week stay as they are (every school day has the usual timing since 2026-12-24)", () => {
     const before = plan();
-    before.days[6] = { mode: "own", setup: { ...DEFAULT_SETUP, start: "08:30", periods: 4, lunchStart: null, lunchEnd: null } };
     const next = moveStart(before, { ...before.usual, start: "09:00" }, "08:30");
-    expect(next.days[6].setup.start).toBe("09:00");
-    expect(next.days[1].setup).toEqual(before.days[1].setup);
+    expect(next.days).toEqual(before.days);
     expect(next.days[7].mode).toBe("off");
   });
 

@@ -109,7 +109,7 @@ function ClassArrow({ direction, disabled, onClick }: { direction: "previous" | 
 /** The exams of the year, to choose from: which ones there are is read here. */
 function ExamPicker({ items, value, onChange }: { items: Exam[]; value: string; onChange: (id: string) => void }) {
   return (
-    <Field id="schedule-exam" label="Exam" quiet className="w-full sm:w-96">
+    <Field id="schedule-exam" label="Exam" quiet className="w-full sm:w-96 @5xl:w-80 @5xl:shrink-0">
       <Select id="schedule-exam" value={value} onChange={onChange} options={items.map((e) => ({ value: e.id, label: `${e.name} · ${examDays(e.startDate, e.endDate)}` }))} />
     </Field>
   );
@@ -126,23 +126,26 @@ function ExamBoard({ exam, picker, classId, onClass }: { exam: ExamDetail; picke
 
   return (
     <>
-      <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2">
+      {/* One line (2026-12-24, owner): from 64rem of room the exam, the class with its arrows and Add subject never wrap; a narrower page wraps as before. */}
+      <div className="@container">
+      <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2 @5xl:flex-nowrap">
         {picker}
         {klass && (
           <div className="flex items-end gap-1.5">
             <ClassArrow direction="previous" disabled={classes.findIndex((c) => c.id === klass.id) <= 0} onClick={() => onClass(classes[classes.findIndex((c) => c.id === klass.id) - 1].id)} />
-            <Field id="schedule-class" label="Class" quiet className="w-full sm:w-64">
+            <Field id="schedule-class" label="Class" quiet className="w-full sm:w-64 @5xl:w-56">
               <SearchSelect id="schedule-class" value={klass.id} onChange={onClass} options={classes.map((c) => ({ value: c.id, label: made.has(c.id) ? c.name : `${c.name} · no timetable` }))} />
             </Field>
             <ClassArrow direction="next" disabled={classes.findIndex((c) => c.id === klass.id) >= classes.length - 1} onClick={() => onClass(classes[classes.findIndex((c) => c.id === klass.id) + 1].id)} />
           </div>
         )}
         {klass && !readOnly && (
-          <Button className="mb-0.5 ml-auto" disabled={full} onClick={() => sheet.current?.addSubject()}>
+          <Button className="mb-0.5 ml-auto shrink-0 whitespace-nowrap" disabled={full} onClick={() => sheet.current?.addSubject()}>
             <Plus className="size-4" aria-hidden />
             {made.has(klass.id) ? "Add another subject" : "Add subject"}
           </Button>
         )}
+      </div>
       </div>
 
       {!klass ? (

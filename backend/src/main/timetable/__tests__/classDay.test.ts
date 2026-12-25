@@ -71,12 +71,15 @@ describe("a class's own periods in a day", () => {
     expect(res.body.data.items).toHaveLength(2);
   });
 
-  it("gives the days that have the same rows one timing, and a different day its own", async () => {
+  it("gives the days one timing, and refuses days with different rows (2026-12-24: one timing for every school day)", async () => {
     const r = await ready();
-    await put(r.token, { classId: r.nursery, days: [day(1, FIVE), day(2, FIVE), day(6, FOUR)] });
-    expect(await gridDays(r.token, r.nursery)).toEqual(["1:5", "2:5", "3:8", "4:8", "5:8", "6:4"]);
+    expect((await put(r.token, { classId: r.nursery, days: [day(1, FIVE), day(2, FIVE)] })).status).toBe(200);
+    expect(await gridDays(r.token, r.nursery)).toEqual(["1:5", "2:5", "3:8", "4:8", "5:8", "6:8"]);
+    const res = await put(r.token, { classId: r.nursery, days: [day(1, FIVE), day(2, FIVE), day(6, FOUR)] });
+    expect(res.status).toBe(400);
+    expect(res.body.details).toEqual([{ path: "days", message: "Every school day has the same timing" }]);
     const own = (await list(r.token)).filter((t) => t.scope === "only");
-    expect(own.map((t) => `${t.name} ${t.days.join(",")} ${t.periods}`)).toEqual(["Nursery 1,2 5", "Nursery - Saturday 6 4"]);
+    expect(own.map((t) => `${t.name} ${t.days.join(",")} ${t.periods}`)).toEqual(["Nursery 1,2 5"]);
   });
 
   it("will not keep a class at school after the school ends, before it starts, or on a day the school is closed (2026-12-24)", async () => {
@@ -147,12 +150,13 @@ describe("a class's own periods in a day", () => {
     const pre = await department(r.token, "Pre-Primary", [r.nursery]);
     await putSchool(r.token, { departmentId: pre, days: [1, 2, 3, 4, 5].map((d) => day(d, FOUR)).concat([holiday(6), holiday(7)]) });
     expect(await gridDays(r.token, r.nursery)).toEqual(["1:4", "2:4", "3:4", "4:4", "5:4"]);
-    const res = await put(r.token, { classId: r.nursery, days: [day(1, FIVE), day(6, FOUR)] });
+    // Its own days have one timing (2026-12-24): five periods on Monday and on Saturday.
+    const res = await put(r.token, { classId: r.nursery, days: [day(1, FIVE), day(6, FIVE)] });
     expect(res.status).toBe(200);
-    expect(await gridDays(r.token, r.nursery)).toEqual(["1:5", "2:4", "3:4", "4:4", "5:4", "6:4"]);
+    expect(await gridDays(r.token, r.nursery)).toEqual(["1:5", "2:4", "3:4", "4:4", "5:4", "6:5"]);
     // The department's own week is still the department's (and can be saved again: the class's own days do not clash with it).
     expect((await putSchool(r.token, { departmentId: pre, days: [1, 2, 3, 4, 5].map((d) => day(d, FOUR)).concat([holiday(6), holiday(7)]) })).status).toBe(200);
-    expect(await gridDays(r.token, r.nursery)).toEqual(["1:5", "2:4", "3:4", "4:4", "5:4", "6:4"]);
+    expect(await gridDays(r.token, r.nursery)).toEqual(["1:5", "2:4", "3:4", "4:4", "5:4", "6:5"]);
   });
 
   it("refuses a day another timing made for named classes already has for this class, and says which", async () => {

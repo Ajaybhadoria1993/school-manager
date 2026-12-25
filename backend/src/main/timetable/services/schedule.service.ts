@@ -4,7 +4,7 @@ import { Department } from "../../academics/models/Department";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
-import { DAYS, DAY_NAMES, MAX_SCHEDULE_NAME, MAX_SCHEDULES, type ScheduleScope, type SlotKind } from "../constants";
+import { DAYS, DAY_NAMES, MAX_SCHEDULE_NAME, MAX_SCHEDULES, ONE_TIMING_EVERY_DAY, type ScheduleScope, type SlotKind } from "../constants";
 import { Section } from "../../academics/models/Section";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { BellSchedule, type IBellSchedule } from "../models/BellSchedule";
@@ -104,6 +104,9 @@ const outsideKey = (o: OutsideSchool) => `${o.id}:${o.day}:${o.kind}`;
 const dayList = (days: number[]) => days.map((d) => DAY_NAMES[d]).join(", ");
 
 /** The days whose rows are the same, as one group: the days with school first, the group with the most days first. */
+/** The days sent have more than one set of rows (a day with no rows, a holiday, does not count): not offered since 2026-12-24 (`ONE_TIMING_EVERY_DAY`). */
+const differentDays = (days: readonly { day: number; slots: Slot[] }[]): boolean => byRows(days.filter((d) => d.slots.length > 0)).length > 1;
+
 function byRows(days: readonly { day: number; slots: Slot[] }[]): { days: number[]; slots: Slot[] }[] {
   const groups = new Map<string, { days: number[]; slots: Slot[] }>();
   for (const { day, slots } of days) {
@@ -312,6 +315,12 @@ export class ScheduleService {
       r.days.forEach((d, j) => problems.push(...slotProblems(d.slots).map((p) => ({ path: `retimed.${i}.days.${j}.${p.path}`, message: p.message }))))
     );
     if (problems.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", problems);
+    // One timing for every school day (a department's holiday, a day with no rows, is not a timing).
+    const differ = [
+      ...(differentDays(input.days) ? [{ path: "days", message: ONE_TIMING_EVERY_DAY }] : []),
+      ...(input.retimed ?? []).flatMap((r, i) => (differentDays(r.days) ? [{ path: `retimed.${i}.days`, message: ONE_TIMING_EVERY_DAY }] : [])),
+    ];
+    if (differ.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", differ);
     if (!input.days.some((d) => d.slots.some((s) => s.kind === "period"))) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "days", message: "Keep at least one day with school" }]);
     }
@@ -442,6 +451,7 @@ export class ScheduleService {
 
     const problems = input.days.flatMap((d, i) => (d.slots.length === 0 ? [] : slotProblems(d.slots).map((p) => ({ path: `days.${i}.${p.path}`, message: p.message }))));
     if (problems.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", problems);
+    if (differentDays(input.days)) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "days", message: ONE_TIMING_EVERY_DAY }]);
 
     const ordered = byRows(input.days);
 

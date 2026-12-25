@@ -1,10 +1,12 @@
 import { clock12 } from "../../utils/clock";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker, useSearchParams } from "react-router";
-import { CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, Save, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock3, Copy, Eraser, Eye, ListOrdered, Save, Undo2 } from "lucide-react";
 import { DAY_NAMES, SUBJECT_PRESETS } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
+import { useGetCalendarQuery } from "../../redux/api/classroomApi";
+import { eventsOnDay, yearRange } from "../../utils/calendar";
 import {
   useGetGridQuery,
   useGetSubjectsQuery,
@@ -16,13 +18,14 @@ import {
 } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { unitTag } from "../../redux/api/timetableApi";
-import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, openingDate, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, type Spread, type SubjectChoice } from "../../utils/timetable";
+import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeOnDays, openingDate, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnDays, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
 import { dayAndMonth, giveEveryPeriod, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
 import { TeacherChangeDialog, type TeacherScope } from "./TeacherChangeDialog";
 import { SaveLeaveDialog } from "./SaveLeaveDialog";
+import { ClearWeekDialog } from "./ClearWeekDialog";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -32,7 +35,8 @@ import { ClassTimingDialog } from "./ClassTimingDialog";
 import { CopyDialog, LessonDialog } from "./GridDialogs";
 import { GridTable } from "./GridTable";
 import { PeriodPicker } from "./PeriodPicker";
-import { WeekTabs } from "./WeekTabs";
+import { MonthArrows, WeekTabs } from "./WeekTabs";
+import { MonthPreview } from "./MonthPreview";
 import { MotherWeek } from "./MotherWeek";
 import { allToMother } from "../../utils/dayPlan";
 import { cn } from "../../utils/helpers";
@@ -73,9 +77,14 @@ function Workspace({
   const { push } = useToast();
   // The month whose dates the week tabs and the day headings show (the arrows move it; the timetables are the same every month).
   const [shownDate, setShownDate] = useState(() => openingDate(week, todayInIndia()));
-  // A day whose date is over is shut: nothing of it is changed from here (2026-12-10).
-  const isPast = (day: number) => weekDayIso(week, shownDate, day) < todayInIndia();
+  // A week whose dates are all over is shut: nothing of it is changed from here (2026-12-10). The week that is going on is open on every day
+  // (2026-12-25, the owner: "is week ko change karna chahta hu jisse next month ke 3 week par bhi same chale"): a week is one timetable that
+  // repeats every month, so its days gone by are no reason to shut it.
+  const weekOver = saved.days.length > 0 && saved.days.every((d) => weekDayIso(week, shownDate, d.day) < todayInIndia());
+  const isPast = (day: number) => weekOver && weekDayIso(week, shownDate, day) < todayInIndia();
   const structure = useGetStructureQuery().data?.data;
+  // What the school calendar says about the days on screen (2026-12-25): one read for the year, as the Calendar page does (the cache is shared).
+  const calendar = useGetCalendarQuery(yearRange(Number(shownDate.slice(0, 4)))).currentData?.data.items;
   const allSubjects = useGetSubjectsQuery("all").data?.data.items;
   // Week 1 sends nothing about the week (the request it always was); Weeks 2 to 4 say which.
   const weekRef = week > 1 ? { week } : {};
@@ -101,9 +110,10 @@ function Workspace({
   const [seen, setSeen] = useState(saved);
   // The period whose subject box is open (and the button it opens beside), and the period whose lesson window (teacher, room) is open.
   const [picking, setPicking] = useState<{ day: number; period: number } | null>(null);
-  const anchor = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState<{ day: number; period: number } | null>(null);
   const [copying, setCopying] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [editingPeriods, setEditingPeriods] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [clashes, setClashes] = useState<Map<string, string[]>>(new Map());
@@ -147,7 +157,7 @@ function Workspace({
   const mother = prePrimary ? (head?.id ?? null) : null;
   const motherName = mother ? (model.teachers.get(mother)?.name ?? head?.name ?? null) : null;
   // A small class has one thing a day (or two): the whole day is what a picked subject fills, until the toolbar says otherwise.
-  const [spread, setSpread] = useState<Spread>("day");
+  const [spread, setSpread] = useState<Spread>("week");
   const motherWay = prePrimary && style === "mother";
   const helper = helperChosen !== undefined ? helperChosen : (saved.helper ?? null);
   const activeTeachers = view.teachers.filter((t) => t.isActive);
@@ -166,11 +176,10 @@ function Workspace({
     for (const [key, messages] of clashes) all.set(key, [...new Set([...(all.get(key) ?? []), ...messages])]);
     return all;
   }, [mine, clashes]);
-  // The server's full check is of what was saved: it stands for the grid while nothing has been changed since.
-  const issues = dirty ? [] : view.issues;
-  const looks = new Set(issues.filter((i) => i.level === "warning" && i.day && i.period).map((i) => cellKey(i.day!, i.period!)));
-  const errors = issues.filter((i) => i.level === "error");
-  const warnings = issues.filter((i) => i.level === "warning");
+  // The server's full check is of what was saved: it stands for the grid while nothing has been changed since. Only what is to fix is said: what
+  // is only worth a look (a subject short of its periods, two periods in a row) is not shown, nor ringed (2026-12-25, the owner: "school wale khud
+  // check karke hi daalenge; lagta hai error ho").
+  const errors = (dirty ? [] : view.issues).filter((i) => i.level === "error");
 
   // Leaving with changes that were not saved asks first: another page, another class.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && pageOf(currentLocation) !== pageOf(nextLocation));
@@ -191,10 +200,9 @@ function Workspace({
     setFailure(null);
   }
 
-  /** A period was clicked: its subject box opens beside it. */
-  function openPeriod(day: number, period: number, button: HTMLButtonElement) {
+  /** A period was clicked: its window (the subject, then the teacher) opens. */
+  function openPeriod(day: number, period: number) {
     setNote(null);
-    anchor.current = button;
     setPicking({ day, period });
   }
 
@@ -204,18 +212,13 @@ function Workspace({
    * joins the grid's subjects at once (not saved until Save). A period that already has the subject is left as it is.
    */
   function put(subject: GridAllotment, day: number, period: number) {
-    // A Pre-Primary class puts a subject in a whole day or half of it, in place of what was there; the usual way is that period of every day.
-    const wide = prePrimary && spread !== "week";
-    if (!wide && cellAt(cells, day, period)?.lessons.some((l) => l.subjectId === subject.subjectId)) return;
+    // A Pre-Primary class puts a subject in this period, that period of half the week or of the whole week (2026-12-25), in place of what was
+    // there; the usual way is that period of every day that is still empty.
+    if (!prePrimary && cellAt(cells, day, period)?.lessons.some((l) => l.subjectId === subject.subjectId)) return;
     const known = view.allotments.some((a) => a.subjectId === subject.subjectId);
     if (!known) setExtras((all) => [...all, subject]);
     const using = known ? model : buildModel({ ...view, allotments: [...view.allotments, subject] });
-    const placing =
-      prePrimary && spread === "day"
-        ? placeWholeDay(using, cells, subject.subjectId, day, mother)
-        : prePrimary && spread === "half"
-          ? placeHalfDay(using, cells, subject.subjectId, day, period, mother)
-          : placeAcrossWeek(using, cells, subject.subjectId, day, period, mother);
+    const placing = prePrimary ? placeOnDays(using, cells, subject.subjectId, day, period, spread, mother) : placeAcrossWeek(using, cells, subject.subjectId, day, period, mother);
     setNote(placing.note);
     edit(placing.cells);
   }
@@ -248,6 +251,28 @@ function Workspace({
     }
     push("success", "Timetable saved");
     return true;
+  }
+
+  /**
+   * Clear (2026-12-25): the week is emptied, or only its teachers are taken away (the subject list's main teachers too), and saved at once. The
+   * days that are over keep what they had (their lessons name their teacher, so they keep them). Answers why it failed, or null.
+   */
+  async function clearWeek(teachersOnly: boolean): Promise<string | null> {
+    const next = teachersOnly
+      ? cells.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, teacherId: isPast(c.day) ? teacherOf(model, l) : null })) }))
+      : cells.filter((c) => isPast(c.day));
+    try {
+      const res = await save({ ...unit, ...weekRef, cells: next, ...(prePrimary ? { style } : {}), ...(teachersOnly ? { clearTeachers: true } : {}) }).unwrap();
+      setCells(res.data.cells);
+      setChanges([]);
+      setClashes(new Map());
+      setFailure(null);
+      setNote(null);
+      push("success", teachersOnly ? "Teachers removed" : "Timetable reset");
+      return null;
+    } catch (err) {
+      return getApiError(err)?.message ?? "Could not reset. Please try again.";
+    }
   }
 
   /** Save in the question asked on leaving: the page is left only when it worked; otherwise it stays and says why. */
@@ -403,8 +428,6 @@ function Workspace({
   ];
   const pickingSlot = picking ? view.days.find((d) => d.day === picking.day)?.slots.find((x) => x.period === picking.period) : undefined;
   const pickingCell = picking ? cellAt(cells, picking.day, picking.period) : undefined;
-  // The lessons nobody teaches yet (no teacher of their own, none usual for the subject).
-  const untaught = cells.reduce((n, c) => n + (isPast(c.day) ? 0 : c.lessons.filter((l) => !teacherOf(model, l)).length), 0);
   // One lesson: its teacher is picked in the box. Several (a choice): each has a teacher, so that stays in the window.
   const pickingLesson = pickingCell?.lessons.length === 1 ? pickingCell.lessons[0] : undefined;
   // No teacher in the school at all: said under the count of periods.
@@ -430,10 +453,10 @@ function Workspace({
       {tools &&
         createPortal(
           <>
-            {/* Week 1 to 4 (2026-12-06): in this one line, after the class's box. */}
-            {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} shown={shownDate} onShown={(date) => (setShownDate(date), setPicking(null))} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
+            {/* The month of the week's dates, after the class's box; Week 1 to 4 are a row of tabs over the week (2026-12-25). */}
+            {saved.weeks && <MonthArrows shown={shownDate} onShown={(date) => (setShownDate(date), setPicking(null))} />}
             {prePrimary && !noTiming && (
-              <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1">
+              <div role="radiogroup" aria-label="How this class is taught" className="inline-flex whitespace-nowrap rounded-xl border border-border bg-surface p-1 @6xl:shrink-0">
                 {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
                   <button
                     key={value}
@@ -453,24 +476,32 @@ function Workspace({
                 ))}
               </div>
             )}
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 @6xl:flex-nowrap">
               {/* Who the class teacher is (2026-11-17): with none it says Add class teacher, with one it says who, and a click changes them. In a
                   Pre-Primary class they also take the periods that have no teacher. */}
               <ClassTeacherButton classId={unit.classId} sectionId={unit.sectionId} label={view.unit.label} current={head} look="button" onAssigned={headAssigned} />
               <Button variant="outline" onClick={() => setEditingPeriods(true)} disabled={dirty} title={dirty ? "Save the timetable first" : "When this class comes and goes, and its periods"}>
                 <Clock3 className="size-4" aria-hidden />
-                Periods & time
+                <span className="@6xl:@max-7xl:sr-only">Periods & time</span>
+              </Button>
+              {/* Preview timetable (2026-12-25, the owner: right of Periods & time): the class's timetable as the school puts it up, with no dates. */}
+              <Button variant="outline" onClick={() => setPreviewing(true)} disabled={dirty || noTiming} title={dirty ? "Save the timetable first" : "The timetable to print and put up"}>
+                <Eye className="size-4" aria-hidden />
+                <span className="@6xl:@max-7xl:sr-only">Preview timetable</span>
               </Button>
               {siblings.length > 0 && (
                 <Button variant="outline" onClick={() => setCopying(true)} disabled={dirty || !view.exists || view.cells.length === 0} title={dirty ? "Save first" : siblings.map((x) => x.name).join(", ")}>
                   <Copy className="size-4" aria-hidden />
-                  Copy to other sections
+                  <span className="@6xl:@max-7xl:sr-only">Copy to other sections</span>
                 </Button>
               )}
             </div>
           </>,
           tools
         )}
+
+      {/* Week 1 to 4 across the whole width over the week, each tab in two lines (2026-12-25, the owner). */}
+      {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} shown={shownDate} onWeek={openWeek} />}
 
       {noTiming ? (
         <Card className="flex flex-col items-center gap-3 p-8 text-center">
@@ -525,7 +556,7 @@ function Workspace({
               }}
             />
           ) : (
-            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} isPast={isPast} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
+            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} notesOf={(day) => eventsOnDay(calendar ?? [], weekDayIso(week, shownDate, day)).map((e) => ({ title: e.title, holiday: e.kind === "holiday" }))} isPast={isPast} model={model} cells={cells} colors={colors} accents={accents} problems={problems} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
           )}
 
           {/* Under the week: who sees it, Not saved and the one Save. "Empty the whole week" was taken away 2026-12-11. The line over
@@ -539,12 +570,20 @@ function Workspace({
               {noTeacher && <p className="text-xs font-medium text-warning">No teacher available in your school</p>}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {!motherWay && prePrimary && mother && motherName && untaught > 0 && (
-                <Button variant="ghost" onClick={() => edit(applyMotherTeacher(model, cells, mother, null))}>
-                  Put {motherName} on {untaught} period{untaught === 1 ? "" : "s"} with no teacher
+              {/* "Put <class teacher> on N periods with no teacher" was taken away 2026-12-25 (owner: "essa koe button t do"). Reset timetable
+                  (named by the owner) sits here beside Save, not in the toolbar (2026-12-25): the week starts again, or only its teachers; it asks first. */}
+              {dirty && <Badge tone="warning">Not saved</Badge>}
+              <Button variant="outline" onClick={() => setClearing(true)} disabled={!cells.some((c) => !isPast(c.day))} title={cells.some((c) => !isPast(c.day)) ? "Empty this week, or take its teachers away" : "Nothing to reset"}>
+                <Eraser className="size-4" aria-hidden />
+                Reset timetable
+              </Button>
+              {/* Same as Week 1 (2026-12-25, the owner: between Reset timetable and Save): only for a week that really differs from Week 1. */}
+              {week > 1 && saved.weeks?.find((w) => w.week === week)?.own && (
+                <Button variant="outline" onClick={() => void followWeekOne()} disabled={resetting} title="Take this week's own timetable away; it follows Week 1 again">
+                  <Undo2 className="size-4" aria-hidden />
+                  Same as Week 1
                 </Button>
               )}
-              {dirty && <Badge tone="warning">Not saved</Badge>}
               <Button onClick={() => void submit()} loading={saving} disabled={!dirty} title={!dirty ? "Everything is saved" : undefined}>
                 {!saving && <Save className="size-4" aria-hidden />}
                 Save the timetable
@@ -571,46 +610,28 @@ function Workspace({
             </Card>
           )}
 
-          {(dirty || errors.length > 0 || warnings.length > 0) && (
+          {errors.length > 0 && (
             <Card className="space-y-2 p-4 print:hidden" aria-label="Checks">
               <h3 className="text-sm font-bold text-foreground">Checks</h3>
-              {dirty && <p className="text-xs text-foreground-muted">Save the timetable to see all the checks. Anything wrong that can be seen now has a red edge.</p>}
-              {errors.length > 0 && (
-                <ul className="space-y-1.5" aria-label="To fix">
-                  {errors.map((i, n) => (
-                    <li key={`e${n}`} className="flex items-start gap-1.5 text-sm text-danger">
-                      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      <span>
-                        {placeOf(i) && <strong>{placeOf(i)}: </strong>}
-                        {i.message}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {warnings.length > 0 && (
-                <ul className="space-y-1.5" aria-label="Worth a look">
-                  {warnings.map((i, n) => (
-                    <li key={`w${n}`} className="flex items-start gap-1.5 text-sm text-warning">
-                      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      <span>
-                        {placeOf(i) && <strong>{placeOf(i)}: </strong>}
-                        {i.message}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul className="space-y-1.5" aria-label="To fix">
+                {errors.map((i, n) => (
+                  <li key={`e${n}`} className="flex items-start gap-1.5 text-sm text-danger">
+                    <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span>
+                      {placeOf(i) && <strong>{placeOf(i)}: </strong>}
+                      {i.message}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
-          {!dirty && view.exists && errors.length === 0 && warnings.length === 0 && <p className="text-sm font-semibold text-success print:hidden">Checks: nothing to fix.</p>}
         </div>
       )}
 
       {picking && pickingSlot && (
         <PeriodPicker
           key={cellKey(picking.day, picking.period)}
-          anchor={anchor}
           title={`${DAY_NAMES[picking.day]}, ${pickingSlot.label}`}
           times={`${clock12(pickingSlot.start)} to ${clock12(pickingSlot.end)}`}
           choices={choices}
@@ -620,25 +641,27 @@ function Workspace({
           trouble={(choice) => teacherTrouble(model, choice.teacherId, picking.day, picking.period)}
           onChoose={choose}
           onCreate={createSubject}
-          spread={prePrimary ? { value: spread, dayName: DAY_NAMES[picking.day], onChange: setSpread } : undefined}
-          teachers={pickingLesson ? { subjectName: model.allotments.get(pickingLesson.subjectId)?.subjectName ?? "this subject", choices: teacherChoices(model, pickingLesson.subjectId, picking.day, picking.period, pickingLesson.teacherId, mother, giving) } : undefined}
+          spread={prePrimary ? { value: spread, onChange: setSpread } : undefined}
+          teachers={pickingLesson ? { subjectId: pickingLesson.subjectId, subjectName: model.allotments.get(pickingLesson.subjectId)?.subjectName ?? "this subject", choices: teacherChoices(model, pickingLesson.subjectId, picking.day, picking.period, pickingLesson.teacherId, mother, giving) } : undefined}
           onTeacher={(teacherId) => {
             if (!pickingLesson) return;
-            // A Pre-Primary class has one teacher for what a day (or half of it) is: the one chosen takes all of it.
-            const range = prePrimary && spread !== "week" ? spread : "period";
-            const savedTeacher = range === "period" ? savedTeacherOf(model, saved.cells, picking.day, picking.period, pickingLesson.subjectId) : null;
-            const question = range === "period" ? teacherQuestion(model, saved.cells, changes, picking.day, picking.period, pickingLesson.subjectId, teacherId) : null;
+            // A Pre-Primary class (2026-12-25): the teacher goes as far as the subject did, this period, half the week or the whole week.
+            const wide = prePrimary && spread !== "period";
+            const savedTeacher = wide ? null : savedTeacherOf(model, saved.cells, picking.day, picking.period, pickingLesson.subjectId);
+            const question = wide ? null : teacherQuestion(model, saved.cells, changes, picking.day, picking.period, pickingLesson.subjectId, teacherId);
             if (question) ask(question);
-            else if (savedTeacher) {
+            else if (prePrimary) {
+              const placing = teacherOnDays(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId, spread);
+              setNote(placing.note);
+              edit(placing.cells);
+            } else if (savedTeacher) {
               // A saved lesson that has a teacher is changed by itself.
               edit(teacherOnRange(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId, "period"));
-            } else if (range === "period") {
+            } else {
               // Like the subject, the teacher goes on that period of every day that has it (a day that already has a teacher keeps them): one pick fills the week, a click on a period changes it.
               const placing = teacherAcrossWeek(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId);
               setNote(placing.note);
               edit(placing.cells);
-            } else {
-              edit(teacherOnRange(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId, range));
             }
             setPicking(null);
           }}
@@ -712,6 +735,8 @@ function Workspace({
           }}
         />
       )}
+      {clearing && <ClearWeekDialog label={`${view.unit.label}, Week ${week}`} teachersToo={!motherWay} onClear={clearWeek} onClose={() => setClearing(false)} />}
+      {previewing && <MonthPreview unit={unit} label={view.unit.label} classTeacher={head?.name ?? null} week={week} weeks={saved.weeks} onClose={() => setPreviewing(false)} />}
       {copying && <CopyDialog unit={unit} siblings={siblings} onClose={() => setCopying(false)} />}
       {blocker.state === "blocked" && <SaveLeaveDialog label={view.unit.label} busy={saving} onSave={() => void saveAndLeave()} onLeave={() => blocker.proceed()} onClose={() => blocker.reset()} />}
     </div>

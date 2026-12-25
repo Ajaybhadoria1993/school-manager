@@ -14,7 +14,8 @@ import type { GridAllotment, GridCell, GridDay, GridTeacher, GridView, Lesson } 
 export const cellKey = (day: number, period: number) => `${day}:${period}`;
 
 /** How far a subject picked in a Pre-Primary class goes: that period of every day, half of that day, or the whole of that day. */
-export type Spread = "week" | "half" | "day";
+/** How far a Pre-Primary class's box puts a subject or a teacher (2026-12-25): this period, that period of half the week, or of the whole week. */
+export type Spread = "period" | "half" | "week";
 
 /** A department called Pre-Primary, however it is written: its classes have a mother teacher and may give a whole day to one subject. */
 export const isPrePrimaryName = (name: string): boolean => name.toLowerCase().replace(/[^a-z]/g, "") === "preprimary";
@@ -254,6 +255,69 @@ export function teacherAcrossWeek(
 }
 
 /**
+ * The days of the half of the week a day is in (2026-12-25, the owner: "half week to suru k 3 din wahi rahega, fir dusra choose kro"): the first
+ * days or the last days of the class's week, the bigger half first (Monday to Wednesday, then Thursday to Saturday). None for a day it does not have.
+ */
+export function halfWeekOf(model: GridModel, day: number): number[] {
+  const days = model.days.map((d) => d.day).sort((a, b) => a - b);
+  const at = days.indexOf(day);
+  if (at < 0) return [];
+  const first = Math.ceil(days.length / 2);
+  return at < first ? days.slice(0, first) : days.slice(first);
+}
+
+const reachDays = (model: GridModel, day: number, reach: Spread) => (reach === "period" ? [day] : reach === "half" ? halfWeekOf(model, day) : model.days.map((d) => d.day));
+
+/**
+ * A subject picked in a Pre-Primary class's box (2026-12-25, the owner: "whole week m week k saare 1 period yahi hoga; this period srf essi din; half
+ * week suru k 3 din"): that period of the day clicked, of its half of the week, or of every day gets it, in place of what was there. A double period
+ * takes the periods after it too, a choice puts all its subjects, the mother teacher goes on a subject with no usual teacher. Another day whose
+ * teacher cannot take the period is left out and named in the note; a day without that period is passed over.
+ */
+export function placeOnDays(model: GridModel, cells: readonly GridCell[], subjectId: string, day: number, period: number, reach: Spread, mother: string | null): Placing {
+  const subject = model.allotments.get(subjectId);
+  if (!subject) return { cells: [...cells], placed: 0, note: null };
+  const members = choiceOf(model, subjectId);
+  let next = [...cells];
+  let placed = 0;
+  let short: string | null = null;
+  const leftOut: string[] = [];
+  for (const d of reachDays(model, day, reach)) {
+    const targets = periodsInARow(model, d, period, subject.blockSize);
+    if (targets.length === 0) continue;
+    if (d !== day && targets.some((p) => members.some((m) => teacherTrouble(model, m.teacherId ?? mother, d, p)))) {
+      leftOut.push(DAY_NAMES[d]);
+      continue;
+    }
+    if (targets.length < subject.blockSize) short = `${subject.subjectName} is meant for ${subject.blockSize} periods in a row, but only ${targets.length} fit here.`;
+    next = next.filter((c) => !(c.day === d && targets.includes(c.period)));
+    for (const p of targets) next.push({ day: d, period: p, lessons: lessonsOf(members, mother) });
+    placed += targets.length;
+  }
+  const left = leftOut.length > 0 ? `${subject.subjectName} is not on ${leftOut.join(", ")}: its teacher cannot take that period.` : null;
+  return { cells: sorted(next), placed, note: [short, left].filter(Boolean).join(" ") || null };
+}
+
+/**
+ * A teacher picked for a Pre-Primary subject (2026-12-25): that subject in that period, on the day clicked, its half of the week or every day,
+ * gets them (null: no teacher). Another day they cannot take keeps its teacher, and the note says so.
+ */
+export function teacherOnDays(model: GridModel, cells: readonly GridCell[], day: number, period: number, subjectId: string, teacherId: string | null, reach: Spread): { cells: GridCell[]; note: string | null } {
+  const days = reachDays(model, day, reach);
+  const kept: string[] = [];
+  const next = cells.map((c) => {
+    if (c.period !== period || !days.includes(c.day) || !c.lessons.some((l) => l.subjectId === subjectId)) return c;
+    const trouble = c.day !== day && teacherId ? teacherTrouble(model, teacherId, c.day, c.period) : null;
+    if (trouble) {
+      kept.push(`${trouble}, so ${DAY_NAMES[c.day]} keeps its teacher.`);
+      return c;
+    }
+    return { ...c, lessons: c.lessons.map((l) => (l.subjectId === subjectId ? { ...l, teacherId } : l)) };
+  });
+  return { cells: next, note: kept.join(" ") || null };
+}
+
+/**
  * A mother teacher chosen for a class (or taken away): she goes on every lesson that has no teacher (none of its own, none usual for the
  * subject) and in place of the mother teacher before; a lesson given to another teacher on purpose keeps them.
  */
@@ -356,6 +420,8 @@ export interface TeacherChoice {
   selected: boolean;
   /** Teaches this subject (it is among their subjects), or is the usual teacher, the class's mother teacher or the period's teacher now: the box shows these first and the rest on request. */
   teaches: boolean;
+  /** The subjects they teach (ids): the box says them on the right of the name (2026-12-24), the one being put in first. */
+  subjectIds: string[];
 }
 
 /**
@@ -378,6 +444,7 @@ export function teacherChoices(model: GridModel, subjectId: string, day: number,
     disabled: false,
     selected: current === null || current === usualId,
     teaches: true,
+    subjectIds: usual?.subjectIds ?? [],
   };
   const teachesIt = (t: GridTeacher) => t.subjectIds.includes(subjectId);
   const rest = others.filter((t) => t.id !== mother);
@@ -394,6 +461,7 @@ export function teacherChoices(model: GridModel, subjectId: string, day: number,
         disabled: !!trouble && t.id !== current,
         selected: t.id === current,
         teaches: t.id === mother || t.id === current || teachesIt(t),
+        subjectIds: t.subjectIds,
       };
     }),
   ];

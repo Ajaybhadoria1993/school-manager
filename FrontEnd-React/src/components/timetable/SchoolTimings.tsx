@@ -22,7 +22,7 @@ import { PageTabs } from "../ui/PageTabs";
 import { TabPanel } from "../ui/TabPanel";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
-import { DayFields, DayPreview } from "./DayFields";
+import { DayFields } from "./DayFields";
 import { DepartmentTimingDialog } from "./DepartmentTimingDialog";
 import { ClassTimingsCard, DepartmentTimingsCard, type DepartmentRow } from "./GroupTimings";
 import { ClassOwnTimingDialog } from "./ClassOwnTimingDialog";
@@ -122,48 +122,28 @@ function PreviewWeekModal({ plan, onClose }: { plan: WeekPlan; onClose: () => vo
 
 /**
  * Days of the week (2026-11-22, the reference pictures): a pill for each day, dark when the school runs that day (a click turns it into a
- * holiday, and back). A day can have a timing of its own: **Set different Saturday timing** (the usual short day) or **Another day**; such a day
- * has a small dot in its pill and its own boxes under the pills, with **Use the usual timing** to follow the usual day again.
+ * holiday, and back). Every school day has the same timing (2026-12-24, the owner: no "Set different Saturday timing"; a short Saturday is
+ * made by leaving its last periods empty in the timetable).
  */
-function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; problemOf: (day: number) => string | undefined; setMode: (day: number, mode: DayMode) => void; setOwn: (day: number, setup: DaySetup) => void }) {
-  const [choosing, setChoosing] = useState(false);
+function WeekDays({ plan, setMode }: { plan: WeekPlan; setMode: (day: number, mode: DayMode) => void }) {
   const open = WEEK_DAYS.filter((d) => plan.days[d].mode !== "off");
-  const own = WEEK_DAYS.filter((d) => plan.days[d].mode === "own");
-  const usualOnes = WEEK_DAYS.filter((d) => plan.days[d].mode === "usual");
-  const saturdayFree = plan.days[6].mode === "usual";
-  const line = `${open.length}-day week · ${own.length === 0 ? "all days use the usual timing" : `${own.map((d) => DAY_NAMES[d]).join(", ")} ${own.length === 1 ? "has its" : "have their"} own timing`}`;
-  const link = "cursor-pointer text-sm font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  const line = `${open.length}-day week · every day has the same timing`;
 
   return (
     <Card className="space-y-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-            <CalendarDays className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-section-heading">Days of the week</h2>
-            <p className="text-sm text-foreground-muted">{line}</p>
-          </div>
+      <div className="flex min-w-0 items-start gap-3">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+          <CalendarDays className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-section-heading">Days of the week</h2>
+          <p className="text-sm text-foreground-muted">{line}</p>
         </div>
-        {usualOnes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {saturdayFree && (
-              <button type="button" className={link} onClick={() => setMode(6, "own")}>
-                Set different Saturday timing
-              </button>
-            )}
-            <button type="button" className={link} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}>
-              {saturdayFree ? "Another day" : "Set a different timing for a day"}
-            </button>
-          </div>
-        )}
       </div>
 
       <div role="group" aria-label="School days" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {WEEK_DAYS.map((d) => {
-          const mode = plan.days[d].mode;
-          const on = mode !== "off";
+          const on = plan.days[d].mode !== "off";
           const setup = setupOf(plan, d);
           const slots = setup ? generateDay(setup).slots : [];
           const hours = on && slots.length > 0 ? `${clock12(slots[0].start)}–${clock12(slots[slots.length - 1].end)}` : "Holiday";
@@ -173,7 +153,7 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
               type="button"
               aria-pressed={on}
               aria-label={DAY_NAMES[d]}
-              title={on ? (mode === "own" ? `${DAY_NAMES[d]}: its own timing` : `${DAY_NAMES[d]}: usual timing`) : `${DAY_NAMES[d]}: holiday`}
+              title={on ? `${DAY_NAMES[d]}: school` : `${DAY_NAMES[d]}: holiday`}
               onClick={() => setMode(d, on ? "off" : "usual")}
               className={cn(
                 "relative flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
@@ -184,56 +164,10 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
               <span aria-hidden className="text-xs font-medium tabular-nums opacity-80">
                 {hours}
               </span>
-              {mode === "own" && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange ring-2 ring-surface" />}
             </button>
           );
         })}
       </div>
-
-      {choosing && usualOnes.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5">
-          <span className="text-sm text-foreground-muted">Which day has a different timing?</span>
-          <div role="group" aria-label="Day with a different timing" className="flex flex-wrap gap-1.5">
-            {usualOnes.map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => {
-                  setMode(d, "own");
-                  setChoosing(false);
-                }}
-                className="h-8 cursor-pointer rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-foreground hover:border-primary/50 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-              >
-                {DAY_NAMES[d]}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {own.map((d) => {
-        const name = DAY_NAMES[d];
-        const day = plan.days[d];
-        return (
-          <section key={d} aria-label={`${name} timing`} className="space-y-3 rounded-xl border border-orange/30 bg-orange-soft/30 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-foreground">
-                {name} has its own timing <span className="font-normal text-foreground-muted">· {daySummary(day.setup)}</span>
-              </h3>
-              <Button variant="ghost" size="sm" onClick={() => setMode(d, "usual")}>
-                Use the usual timing
-              </Button>
-            </div>
-            <DayFields adaptive idPrefix={`day-school-${d}`} name={name} value={day.setup} onChange={(next) => setOwn(d, next)} />
-            <DayPreview name={name} value={day.setup} />
-            {problemOf(d) && (
-              <p id={`timing-problem-${d}`} tabIndex={-1} role="alert" className="scroll-mt-24 text-sm font-medium text-danger outline-none">
-                {problemOf(d)}
-              </p>
-            )}
-          </section>
-        );
-      })}
     </Card>
   );
 }
@@ -463,12 +397,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     if (clockToMinutes(plan.usual.start) !== null) lastStart.current = plan.usual.start;
     editPlan(moveStart(plan, usual, lastStart.current));
   };
-  const setMode = (day: number, mode: DayMode) => {
-    const before = plan.days[day];
-    // A day that becomes different starts from the usual day, so only what differs has to be changed.
-    const setup = mode === "own" && before.mode !== "own" ? { ...plan.usual } : before.setup;
-    editPlan({ ...plan, days: { ...plan.days, [day]: { mode, setup } } });
-  };
+  const setMode = (day: number, mode: DayMode) => editPlan({ ...plan, days: { ...plan.days, [day]: { mode } } });
   const throwAway = () => {
     setSchoolEdit(null);
     setTicks(null);
@@ -562,7 +491,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} />}
           </Card>
 
-          <WeekDays plan={plan} problemOf={(d) => problemOf(d)} setMode={setMode} setOwn={(d, next) => editPlan({ ...plan, days: { ...plan.days, [d]: { mode: "own", setup: next } } })} />
+          <WeekDays plan={plan} setMode={setMode} />
 
           {read.handMade.length > 0 && (
             <p className="flex items-start gap-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">

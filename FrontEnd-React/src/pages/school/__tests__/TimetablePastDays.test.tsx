@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -12,8 +12,10 @@ import type { AcademicStructure, GridView } from "../../../types";
 import ClassTimetablesPage from "../ClassTimetables";
 
 /**
- * A day that is over is shut (2026-12-10, the owner: "jo date nikal gayi hai wahan koi change nahi kar sake, disable rahe"). Week 1 of December
- * 2026 is 7 to 13 December: on Thursday the 10th Monday to Wednesday are over; on the 15th the whole week is, and its next dates are shown.
+ * A week whose dates are all over is shut (2026-12-10, the owner: "jo date nikal gayi hai wahan koi change nahi kar sake, disable rahe"). Week 1 of
+ * December 2026 is 7 to 13 December: on the 15th the whole week is over, and its next dates are shown.
+ * 2026-12-25, the owner: "is week ko change karna chahta hu ... next month ke 3 week par bhi same chale": a week is a timetable that repeats every
+ * month, so the week that is going on (some days gone, some to come) is open on every day. Only a week that is over altogether is shut.
  */
 const STRUCTURE: AcademicStructure = {
   academicYear: { id: "y1", name: "2026-2027" },
@@ -58,24 +60,25 @@ afterEach(() => {
 const slot = (day: string, period = 1) => screen.getByRole("button", { name: new RegExp(`^${day}, Period ${period}, `) });
 const table = () => screen.findByRole("table", { name: "Weekly timetable" });
 
-describe("a day that is over", () => {
-  it("cannot be clicked; today and the days to come can", async () => {
+describe("a week that is going on, and one that is over", () => {
+  it("the week going on is open on every day, the days gone by too", async () => {
     openPage("2026-12-10");
     await table();
-    for (const day of ["Monday", "Tuesday", "Wednesday"]) expect(slot(day)).toBeDisabled();
-    for (const day of ["Thursday", "Friday"]) expect(slot(day)).toBeEnabled();
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) expect(slot(day)).toBeEnabled();
   });
 
-  it("is not filled when a subject is put in a period of the days to come", async () => {
+  it("a subject put in a period of the week going on goes on every day of it", async () => {
     const { user } = openPage("2026-12-10");
     await table();
     await user.click(slot("Thursday", 2));
     await user.click(await screen.findByRole("option", { name: "Mathematics" }));
-    expect(slot("Friday", 2)).toHaveAccessibleName(/Mathematics$/);
-    for (const day of ["Monday", "Tuesday", "Wednesday"]) expect(slot(day, 2)).toHaveAccessibleName(/empty$/);
+    // The window goes on to the teacher: shut it (Escape), as a person does, to reach the week behind it.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Friday"]) expect(slot(day, 2)).toHaveAccessibleName(/Mathematics$/);
   });
 
-  it("is shut for a whole month gone by", async () => {
+  it("a week of a month gone by is shut on every day", async () => {
     const { user } = openPage("2026-12-10");
     await table();
     await user.click(screen.getByRole("button", { name: "Previous month" }));

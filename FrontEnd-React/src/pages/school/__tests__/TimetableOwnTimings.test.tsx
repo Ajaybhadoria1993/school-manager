@@ -745,15 +745,16 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     expect(clockOf(box("lunch from"))).toBe("10:30 AM");
   });
 
-  it("a day of the week that has hours of its own moves too", async () => {
-    // Saturday is a short day of its own, starting at 8:30 AM like the usual day.
+  it("an older Saturday of its own is sent with the usual day's rows, moved too (one timing for every day since 2026-12-24)", async () => {
     const SATURDAY: Schedule = { ...SIX, id: "sat", name: "Saturday", days: [6], slots: FOUR_ROWS, periods: 4 };
     const { calls, user } = openPage([{ ...SIX, days: [1, 2, 3, 4, 5] }, SATURDAY]);
     await setClock(await startBox(), "09:30");
-    expect(clockOf(screen.getByLabelText("Saturday: school starts"))).toBe("9:30 AM");
+    expect(screen.queryByLabelText("Saturday: school starts")).not.toBeInTheDocument();
     await user.click(saveButton());
     await waitFor(() => expect(weeks(calls)).toHaveLength(1));
-    expect(weeks(calls)[0].days.find((d) => d.day === 6)?.slots[0].start).toBe("09:30");
+    const days = weeks(calls)[0].days;
+    expect(days.find((d) => d.day === 6)?.slots).toEqual(days.find((d) => d.day === 1)?.slots);
+    expect(days.find((d) => d.day === 6)?.slots[0].start).toBe("09:30");
   });
 
   it("with no class or department keeping hours of its own there is nothing else to say, and Save sends the school's week alone", async () => {
@@ -862,19 +863,6 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     const [sent] = weeks(calls)[0].retimed!;
     expect(sent.days.map((x) => x.day)).toEqual([1, 2, 3, 4, 5]);
     expect(sent.days[0].slots[0].start).toBe("08:30");
-  });
-
-  it("a ticked class follows the school's short Saturday too, and the box says so", async () => {
-    const SATURDAY: Schedule = { ...SIX, id: "sat", name: "Saturday", days: [6], slots: FOUR_ROWS.slice(0, 3), periods: 3 };
-    const { calls, user } = openPage([{ ...SIX, days: [1, 2, 3, 4, 5] }, SATURDAY, CLASS_OWN]);
-    await setClock(await startBox(), "09:30");
-    expect(await screen.findByRole("list", { name: "Follow the school's times" })).toHaveTextContent("Sat 9:30 AM–11:30 AM");
-    await user.click(await tick("Class 1"));
-    await user.click(saveButton());
-    await waitFor(() => expect(weeks(calls)).toHaveLength(1));
-    const [sent] = weeks(calls)[0].retimed!;
-    expect(sent.days.map((x) => [x.day, x.slots.filter((s) => s.kind === "period").length])).toEqual([[1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 3]]);
-    expect(sent.days[5].slots.at(-1)?.end).toBe("11:30");
   });
 
   it("Throw away changes puts the start and the lunch back", async () => {

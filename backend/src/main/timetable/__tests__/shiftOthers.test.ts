@@ -193,7 +193,7 @@ describe("retimed: other timings' days and rows, saved with the school's week", 
     expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map(starts)).toEqual(["09:30-12:00"]);
   });
 
-  it("days with other rows become a timing of their own, for the same classes", async () => {
+  it("days with other rows are refused (2026-12-24: one timing for every school day), and nothing changes", async () => {
     const r = await ready();
     const before = await list(r.token);
     const [pre] = preOf(before, r.pre);
@@ -206,11 +206,12 @@ describe("retimed: other timings' days and rows, saved with the school's week", 
         { id: own.id, days: [...on([1, 2, 3, 4, 5]), ...on([6], short)] },
       ],
     });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const after = await list(r.token);
-    expect(preOf(after, r.pre).map((t) => [t.days.join(), t.slots.length]).sort()).toEqual([["1,2,3,4,5", 4], ["6", 2]]);
-    expect(after.filter((t) => t.classIds.join() === r.one && !t.departmentId).map((t) => [t.days.join(), t.slots.length]).sort()).toEqual([["1,2,3,4,5", 4], ["6", 2]]);
-    expect(new Set(after.map((t) => t.name)).size).toBe(after.length);
+    expect(res.status).toBe(400);
+    expect(res.body.details).toEqual([
+      { path: "retimed.0.days", message: "Every school day has the same timing" },
+      { path: "retimed.1.days", message: "Every school day has the same timing" },
+    ]);
+    expect(await list(r.token)).toEqual(before);
   });
 
   it("a timing left with no day is taken away: its classes follow the school", async () => {

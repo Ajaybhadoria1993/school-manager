@@ -84,7 +84,7 @@ export function ClassTeacherButton({
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative min-w-0">
       <button
         type="button"
         aria-haspopup="listbox"

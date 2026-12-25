@@ -27,7 +27,9 @@ function TeacherWeek({ teacherId }: { teacherId: string }) {
         {teacher.name}: {week.week} period{week.week === 1 ? "" : "s"} this week
         {!teacher.isActive && " (has left)"}
       </p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" aria-label={`The week of ${teacher.name}`}>
+      {/* One row of days (2026-12-24, owner): with 56rem of room Monday to Saturday (and Sunday when it has a lesson) sit side by side; a narrower page folds them into 2 or 3 columns. */}
+      <div className="@container">
+      <div className="grid gap-3 @lg:grid-cols-2 @3xl:grid-cols-3 @5xl:auto-cols-fr @5xl:grid-flow-col @5xl:grid-cols-none" aria-label={`The week of ${teacher.name}`}>
         {days.map((day) => {
           const lessons = week.lessons.filter((l) => l.day === day);
           const off = teacher.offDays.includes(day);
@@ -59,6 +61,7 @@ function TeacherWeek({ teacherId }: { teacherId: string }) {
             </Card>
           );
         })}
+      </div>
       </div>
       {week.teaches.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="What they teach">
@@ -101,9 +104,9 @@ export default function TeacherTimetablesPage() {
       ) : teachers.length === 0 ? (
         <p className="rounded-2xl border border-border bg-surface px-4 py-8 text-center text-sm text-foreground-muted">{words ? "No teacher has this name." : "No teacher yet."}</p>
       ) : (
-        <ul className="flex flex-wrap gap-2" aria-label="Teachers">
+        <ul className="flex gap-2 overflow-x-auto p-1 pb-2" aria-label="Teachers">
           {teachers.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="shrink-0">
               <button
                 type="button"
                 aria-pressed={chosen === t.id}

@@ -1,20 +1,19 @@
 import { clock12 } from "./clock";
-import { ARRIVAL_LABEL, DEFAULT_SETUP, classesStart, clockToMinutes, generateDay, setupFromSlots, setupProblems, shiftBreaks, shiftSetup, slotProblems, type DaySetup } from "./timings";
+import { ARRIVAL_LABEL, DEFAULT_SETUP, classesStart, clockToMinutes, generateDay, setupFromSlots, setupProblems, shiftBreaks, slotProblems, type DaySetup } from "./timings";
 import type { Schedule, SchoolDayInput, Slot } from "../types";
 
 /**
  * The school's week as a head thinks of it: one usual day (when school starts, how long a period is, how many, the lunch) and, for each
- * day of the week, whether it is that usual day, a day of its own (a short Saturday) or a holiday. It is read from the school's timings
+ * day of the week, whether it has school (that usual day) or is a holiday. Since 2026-12-24 (the owner) no day has a timing of its own: a short
+ * Saturday is made by leaving its last periods empty in the timetable. It is read from the school's timings
  * for all classes and sent back as the rows of every day that has school (`PUT /timetable/school-day`), where the days that are the same
  * become one timing again. Timings made for some classes only are not part of it.
  */
 
-export type DayMode = "usual" | "own" | "off";
+export type DayMode = "usual" | "off";
 
 export interface DayPlan {
   mode: DayMode;
-  /** The day's own numbers, used when `mode` is "own" (a day that becomes "own" starts from a copy of the usual day). */
-  setup: DaySetup;
 }
 
 export interface WeekPlan {
@@ -28,11 +27,11 @@ export const WEEK_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const copy = (setup: DaySetup): DaySetup => ({ ...setup });
 const sameRows = (a: readonly Slot[], b: readonly Slot[]) => a.length === b.length && a.every((s, i) => s.kind === b[i].kind && s.start === b[i].start && s.end === b[i].end);
 
-const copyPlan = (plan: WeekPlan): WeekPlan => ({ usual: copy(plan.usual), days: Object.fromEntries(WEEK_DAYS.map((d) => [d, { mode: plan.days[d].mode, setup: copy(plan.days[d].setup) }])) });
+const copyPlan = (plan: WeekPlan): WeekPlan => ({ usual: copy(plan.usual), days: Object.fromEntries(WEEK_DAYS.map((d) => [d, { mode: plan.days[d].mode }])) });
 
 /**
  * The week from the school's timings: of the whole school (no `departmentId`), or of one department. The timing with the most days is
- * the usual day; a day another one covers is a day of its own; a day none covers (or a department's holiday, a timing with no rows) is a
+ * the usual day, and every day a timing covers has school (an older Saturday of its own reads as a usual day: saving makes it one); a day none covers (or a department's holiday, a timing with no rows) is a
  * holiday. A school with no timing yet starts at the usual numbers, Monday to Saturday; a department with no timing of its own starts
  * from the school's week (`schoolPlan`), so only what differs has to be changed. `handMade` names the timings whose rows were changed by
  * hand (saving here makes them again from their numbers).
@@ -44,19 +43,14 @@ export function readWeek(schedules: readonly Schedule[], departmentId: string | 
     if (departmentId && schoolPlan) return { plan: copyPlan(schoolPlan), isNew: true, handMade: [] };
     const usual = copy(DEFAULT_SETUP);
     const days: Record<number, DayPlan> = {};
-    for (const d of WEEK_DAYS) days[d] = { mode: d === 7 ? "off" : "usual", setup: copy(usual) };
+    for (const d of WEEK_DAYS) days[d] = { mode: d === 7 ? "off" : "usual" };
     return { plan: { usual, days }, isNew: true, handMade: [] };
   }
   // The server lists the oldest first, so a tie keeps the oldest as the usual day.
   const main = working.reduce((best, s) => (s.days.length > best.days.length ? s : best), working[0]);
   const usual = setupFromSlots(main.slots);
   const days: Record<number, DayPlan> = {};
-  for (const d of WEEK_DAYS) {
-    const timing = working.find((s) => s.days.includes(d));
-    if (!timing) days[d] = { mode: "off", setup: copy(usual) };
-    else if (timing === main) days[d] = { mode: "usual", setup: copy(usual) };
-    else days[d] = { mode: "own", setup: setupFromSlots(timing.slots) };
-  }
+  for (const d of WEEK_DAYS) days[d] = { mode: working.some((s) => s.days.includes(d)) ? "usual" : "off" };
   const handMade = working.filter((s) => !sameRows(generateDay(setupFromSlots(s.slots)).slots, s.slots)).map((s) => s.name);
   return { plan: { usual, days }, isNew: false, handMade };
 }
@@ -69,17 +63,15 @@ export function shiftMinutes(from: string, to: string): number | null {
 }
 
 /**
- * The usual day was changed to `next` (2026-11-17, the winter shift). When the START moved, the lunch and the short break move with it, and
- * so does every day of the week that has hours of its own (a short Saturday), by the same minutes: school starts an hour later, so does
- * everything. A lunch or a day that would leave the day stays as it is. `lastStart` is the last whole start the page saw: a box cleared and
+ * The usual day was changed to `next` (2026-11-17, the winter shift). When the START moved, the lunch and the short break move with it, by the
+ * same minutes: school starts an hour later, so does everything. A lunch that would leave the day stays as it is. `lastStart` is the last whole start the page saw: a box cleared and
  * typed again is measured from it. Anything else that changed (a period's length, how many periods) changes only that.
  */
 export function moveStart(plan: WeekPlan, next: DaySetup, lastStart: string): WeekPlan {
   const was = clockToMinutes(plan.usual.start) !== null ? plan.usual.start : lastStart;
   const delta = next.start === plan.usual.start ? null : shiftMinutes(was, next.start);
   if (!delta) return { ...plan, usual: next };
-  const days = Object.fromEntries(WEEK_DAYS.map((d) => [d, plan.days[d].mode === "own" ? { mode: "own" as const, setup: shiftSetup(plan.days[d].setup, delta) ?? plan.days[d].setup } : plan.days[d]]));
-  return { usual: shiftBreaks(next, delta), days };
+  return { usual: shiftBreaks(next, delta), days: plan.days };
 }
 
 /** The days of the week that follow the school's usual day. */
@@ -88,8 +80,7 @@ export const usualDays = (plan: WeekPlan): number[] => WEEK_DAYS.filter((d) => p
 /** The numbers a day of the week follows, or null for a holiday. */
 export function setupOf(plan: WeekPlan, day: number): DaySetup | null {
   const d = plan.days[day];
-  if (!d || d.mode === "off") return null;
-  return d.mode === "usual" ? plan.usual : d.setup;
+  return !d || d.mode === "off" ? null : plan.usual;
 }
 
 /** A class's or department's main timing: the one with the most days. */
@@ -108,7 +99,7 @@ export function followSchool(timings: readonly { days: number[]; slots: readonly
     const setup = setupOf(plan, day);
     if (!setup) return [];
     const own = (timings.find((t) => t.days.includes(day)) ?? main).slots.filter((s) => s.kind === "period").length;
-    return [{ day, slots: generateDay({ ...setup, periods: plan.days[day].mode === "usual" ? own : Math.min(own, setup.periods) }).slots }];
+    return [{ day, slots: generateDay({ ...setup, periods: own }).slots }];
   });
 }
 
@@ -163,15 +154,8 @@ export function weekProblems(plan: WeekPlan): WeekProblem[] {
   const found: WeekProblem[] = [];
   const modes = WEEK_DAYS.map((d) => plan.days[d]?.mode ?? "off");
   if (modes.every((m) => m === "off")) return [{ where: "week", message: "Keep at least one day with school" }];
-  if (modes.includes("usual")) {
-    const first = dayProblem(plan.usual);
-    if (first) found.push({ where: "usual", message: first });
-  }
-  for (const d of WEEK_DAYS) {
-    if (plan.days[d]?.mode !== "own") continue;
-    const first = dayProblem(plan.days[d].setup);
-    if (first) found.push({ where: d, message: first });
-  }
+  const first = dayProblem(plan.usual);
+  if (first) found.push({ where: "usual", message: first });
   return found;
 }
 

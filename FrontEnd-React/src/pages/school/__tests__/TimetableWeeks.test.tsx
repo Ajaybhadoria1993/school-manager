@@ -111,6 +111,29 @@ describe("A class's timetable by week", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Same as Week 1" })).not.toBeInTheDocument());
   });
 
+  // 2026-12-25, the owner: "week 1 week 2 week 3 week 4 ko niche rakho aur poori width do, tab jaisa, 2 line me".
+  it("the four weeks are a row of tabs across the whole width above the week, each in two lines; the month's arrows stay in the line of tools", async () => {
+    openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
+    const tabs = await screen.findByRole("tablist", { name: "Week of the month" });
+    const table = await screen.findByRole("table", { name: "Weekly timetable" });
+    expect(tabs).toHaveClass("grid", "w-full", "grid-cols-4");
+    expect(tabs.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("week-tabs")).not.toContainElement(screen.getByTestId("week-month"));
+    expect(screen.getByTestId("week-tabs")).not.toContainElement(screen.getByRole("button", { name: "Periods & time" }));
+    const first = screen.getByRole("tab", { name: /Week 1/ });
+    expect(Array.from(first.children).map((c) => c.textContent)).toEqual(["Week 1", weekDatesLabel(1, "2026-12-01")]);
+  });
+
+  // 2026-12-25, the owner: "same as week 1 button Reset timetable aur Save the timetable k bich m".
+  it("the way back to Week 1 sits between Reset timetable and Save the timetable, not in the week tabs", async () => {
+    const { user } = openPage({ "GET /timetable/grid": (_b, q) => (q.get("week") === "2" ? viewOf(2, [1, 2]) : viewOf(1, [1, 2])) });
+    await user.click(await screen.findByRole("tab", { name: /Week 2/ }));
+    const back = await screen.findByRole("button", { name: "Same as Week 1" });
+    expect(screen.getByTestId("week-tabs")).not.toContainElement(back);
+    const buttons = Array.from(back.parentElement!.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    expect(buttons.slice(-3)).toEqual(["Reset timetable", "Same as Week 1", "Save the timetable"]);
+  });
+
   it("a save in Week 2 says it is for Week 2; a save in Week 1 says nothing about the week", async () => {
     const { calls, user } = openPage({
       "GET /timetable/grid": (_b, q) => (q.get("week") === "2" ? viewOf(2, [1]) : viewOf(1, [1])),
@@ -120,6 +143,9 @@ describe("A class's timetable by week", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", expect.stringContaining("It is the same as Week 1")));
     await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 8:30 AM to 9:10 AM/ }));
     await user.click(await screen.findByRole("option", { name: /Mathematics/ }));
+    // The period's window is a modal one: shut it (Escape), as a person does, to reach the rest of the page.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /Save the timetable/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     const put = calls.find((c) => c.method === "PUT")!;
@@ -148,6 +174,9 @@ describe("A class's timetable by week", () => {
     const { calls, user } = openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
     await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 8:30 AM to 9:10 AM/ }));
     await user.click(await screen.findByRole("option", { name: /Mathematics/ }));
+    // The period's window is a modal one: shut it (Escape), as a person does, to reach the rest of the page.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("tab", { name: /Week 3/ }));
     expect(await screen.findByText("Save the timetable first, then open another week.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Week 1/ })).toHaveAttribute("aria-selected", "true");

@@ -5,10 +5,9 @@ import type { Slot } from "../../types";
 
 /** A ticked class or department follows the school's times (2026-12-19): each of its days as the school's day, up to as many periods as it has. */
 const USUAL: DaySetup = { ...DEFAULT_SETUP, start: "08:30", arrivalMinutes: 15, assemblyMinutes: 20, periodLengths: { 3: 35, 5: 45 }, lunchStart: "11:00", lunchEnd: "11:20" };
-const SHORT: DaySetup = { ...DEFAULT_SETUP, periods: 4, lunchStart: null, lunchEnd: null };
 const plan = (saturday: DayPlan["mode"] = "usual"): WeekPlan => ({
   usual: USUAL,
-  days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, d === 7 ? { mode: "off", setup: USUAL } : d === 6 ? { mode: saturday, setup: SHORT } : { mode: "usual", setup: USUAL }])),
+  days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, d === 7 ? { mode: "off" } : d === 6 ? { mode: saturday } : { mode: "usual" }])),
 });
 const own = (periods: number, days: number[] = [1, 2, 3, 4, 5, 6]) => ({
   days,
@@ -28,13 +27,6 @@ describe("followSchool", () => {
     const [monday] = followSchool([own(9, [1])], plan());
     expect(periods(monday.slots)).toBe(9);
     expect(monday.slots.slice(0, -1)).toEqual(generateDay(USUAL).slots);
-  });
-
-  it("a day the school keeps shorter is followed too, with no more periods than the school has that day", () => {
-    const days = followSchool([own(6)], plan("own"));
-    expect(periods(days[0].slots)).toBe(6);
-    expect(days[5].day).toBe(6);
-    expect(days[5].slots).toEqual(generateDay(SHORT).slots);
   });
 
   it("a day the school is closed is left out", () => {

@@ -230,6 +230,11 @@ export const saveGridSchema = z.object({
     )
     .max(100, "Too many changes")
     .optional(),
+  /**
+   * Clear > Only the teachers (2026-12-25): the class's subjects lose their main teachers too, so the lessons that name nobody have no teacher.
+   * A week with its own timetable keeps the teachers it had (its lessons name them).
+   */
+  clearTeachers: z.boolean().optional(),
 });
 export type SaveGridInput = z.infer<typeof saveGridSchema>;
 

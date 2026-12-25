@@ -219,9 +219,9 @@ describe("what changes under a timetable that is already made", () => {
     expect(class1.status).toBe(200);
     await put(r.token, r.one, [cell(1, 2, lesson(r.maths))]);
     await Timetable.updateOne({ tenantId: r.tenantId, classId: r.one.classId, sectionId: null }, { $set: { cells: [{ day: 1, period: 1, lessons: [{ subjectId: r.maths, teacherId: null, room: null }] }] } });
-    // A change that touches neither class's hours (Saturday gets its own short day) must not be refused for the old clash.
+    // A change that touches neither class's hours (Saturday becomes a school day too; one timing for every day since 2026-12-24) must not be refused for the old clash.
     const usual = REGULAR_DAY;
-    const res = await request(app).put(`${base}/school-day`).set(auth(r.token)).send({ days: [...[1, 2, 3, 4, 5].map((day) => ({ day, slots: usual })), { day: 6, slots: [{ kind: "period", start: "09:00", end: "09:40" }] }] });
+    const res = await request(app).put(`${base}/school-day`).set(auth(r.token)).send({ days: [1, 2, 3, 4, 5, 6].map((day) => ({ day, slots: usual })) });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 

@@ -112,11 +112,10 @@ describe("step 2: each medium's plan", () => {
     expect(problems(withBoard({ plans: [plan("English", "1", "5", { week: { ...WEEK, usual: [] } })] }))).toEqual({ "boards.0.plans.0.week.usual": "Add at least one period" });
   });
 
-  it("checks Saturday's own timing, and forgets it when Saturday is not a school day", () => {
+  it("keeps no Saturday timing of its own (2026-12-24, owner): an older form that sends one is not refused, and it is forgotten", () => {
     const halfDay = [period("08:00", "08:40")];
-    expect(step2Schema.parse(withBoard({ plans: [plan("English", "1", "5", { week: { ...WEEK, saturday: halfDay } })] })).boards[0].plans[0].week.saturday).toHaveLength(1);
-    expect(problems(withBoard({ plans: [plan("English", "1", "5", { week: { ...WEEK, saturday: [{ kind: "lunch", label: "Lunch", start: "08:00", end: "08:30" }] } })] }))).toEqual({ "boards.0.plans.0.week.saturday": "Add at least one period" });
-    expect(step2Schema.parse(withBoard({ plans: [plan("English", "1", "5", { week: { days: [1, 2, 3, 4, 5], usual: DAY, saturday: halfDay } })] })).boards[0].plans[0].week.saturday).toBeNull();
+    expect(step2Schema.parse(withBoard({ plans: [plan("English", "1", "5", { week: { ...WEEK, saturday: halfDay } })] })).boards[0].plans[0].week.saturday).toBeNull();
+    expect(problems(withBoard({ plans: [plan("English", "1", "5", { week: { ...WEEK, saturday: [{ kind: "lunch", label: "Lunch", start: "08:00", end: "08:30" }] } })] }))).toEqual({});
   });
 
   it("refuses a plan for a medium the board does not list, and the same medium twice", () => {

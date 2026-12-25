@@ -80,12 +80,6 @@ const sent = (calls: Call[]) => calls.filter((c) => c.method === "PUT" && c.path
 const pill = (day: string) => within(screen.getByRole("group", { name: "School days" })).getByRole("button", { name: day });
 /** The boxes of a day that has a timing of its own (under the pills), or null. */
 const ownDay = (day: string) => screen.queryByRole("region", { name: `${day} timing` });
-/** Gives a day that runs on the usual timing a timing of its own ("Another day", then the day; Saturday has its own link). */
-async function makeOwn(user: ReturnType<typeof userEvent.setup>, day: string) {
-  if (day === "Saturday") return user.click(screen.getByRole("button", { name: "Set different Saturday timing" }));
-  await user.click(screen.getByRole("button", { name: /Another day|Set a different timing for a day/ }));
-  await user.click(within(screen.getByRole("group", { name: "Day with a different timing" })).getByRole("button", { name: day }));
-}
 const box = (label: string) => screen.getByLabelText(label);
 const saveButton = () => screen.getByRole("button", { name: "Save changes" });
 const server = (status: number, message: string, code?: string, details?: object[]) => () =>
@@ -117,7 +111,7 @@ describe("School timings: a school that has none yet", () => {
     // The day's figures (2026-11-22): the school's hours and the classes' hours, worked out from the numbers.
     expect(screen.getByText("School time").parentElement).toHaveTextContent("8:30 AM–2:20 PM5 hr 50 min");
     expect(screen.getByText("Class time").parentElement).toHaveTextContent("8:30 AM–2:20 PMFrom when school starts");
-    expect(screen.getByText("6-day week · all days use the usual timing")).toBeInTheDocument();
+    expect(screen.getByText("6-day week · every day has the same timing")).toBeInTheDocument();
   });
 
   it("sends the whole week in one request: the rows of each day with school, Sunday left out", async () => {
@@ -134,37 +128,34 @@ describe("School timings: a school that has none yet", () => {
 });
 
 describe("School timings: the days of the week", () => {
-  it("reads the school's timings: the usual days, a different Saturday, and a holiday on the day nothing covers", async () => {
+  it("reads the school's timings: an older Saturday of its own is a school day with the usual timing (2026-12-24), and a day nothing covers a holiday", async () => {
     openPage([REGULAR, SATURDAY]);
     await screen.findByLabelText("Usual day: school starts");
     expect(pill("Friday")).toHaveAttribute("aria-pressed", "true");
     expect(pill("Saturday")).toHaveAttribute("aria-pressed", "true");
-    expect(ownDay("Saturday")).toBeInTheDocument();
-    expect(ownDay("Friday")).not.toBeInTheDocument();
+    expect(ownDay("Saturday")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Saturday: number of periods")).not.toBeInTheDocument();
     expect(pill("Sunday")).toHaveAttribute("aria-pressed", "false");
-    expect(box("Saturday: number of periods")).toHaveValue(4);
-    expect(ownDay("Saturday")).toHaveTextContent("8:30 AM to 11:10 AM · 4 periods · no lunch");
-    expect(screen.getByText("6-day week · Saturday has its own timing")).toBeInTheDocument();
-    expect(saveButton()).toBeDisabled();
+    expect(screen.getByText("6-day week · every day has the same timing")).toBeInTheDocument();
   });
 
-  it("makes Saturday a short day of its own, starting from the usual day, and sends its own rows", async () => {
+  it("has no way to give a day a timing of its own (2026-12-24, owner: no different Saturday timing)", async () => {
+    openPage([{ ...REGULAR, days: [1, 2, 3, 4, 5, 6] }]);
+    await screen.findByLabelText("Usual day: school starts");
+    expect(screen.queryByRole("button", { name: /Set different Saturday timing|Another day|Set a different timing for a day/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use the usual timing" })).not.toBeInTheDocument();
+  });
+
+  it("opens Saturday as a school day with the usual timing, and sends the same rows for every day", async () => {
     const { calls, user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
     expect(pill("Saturday")).toHaveAttribute("aria-pressed", "false");
-    // The school opens on Saturday (usual timing), then Saturday gets its own.
     await user.click(pill("Saturday"));
-    await makeOwn(user, "Saturday");
-    expect(box("Saturday: number of periods")).toHaveValue(8);
-    await user.clear(box("Saturday: number of periods"));
-    await user.type(box("Saturday: number of periods"), "4");
-    await user.click(box("Saturday: lunch break"));
-    expect(screen.getByRole("list", { name: "Saturday, period by period" }).children).toHaveLength(4);
     await user.click(saveButton());
     await waitFor(() => expect(sent(calls)).toHaveLength(1));
     const body = sent(calls)[0];
     expect(body.days.map((d) => d.day)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(times(body.days[5].slots)).toEqual(times(SATURDAY_ROWS));
+    expect(times(body.days[5].slots)).toEqual(times(body.days[0].slots));
   });
 
   it("changes every usual day at once, and can throw the change away", async () => {
@@ -218,27 +209,12 @@ describe("School timings: the days of the week", () => {
     const week = within(await screen.findByRole("dialog", { name: "This week" }));
     expect(week.getByRole("list", { name: "Monday preview, period by period" })).toBeInTheDocument();
     expect(week.getByRole("list", { name: "Saturday preview, period by period" })).toBeInTheDocument();
-    expect(week.getByText("8:30 AM to 11:10 AM · 4 periods · no lunch")).toBeInTheDocument();
+    // Saturday has the usual day now: an older Saturday of its own is not shown as one.
+    expect(week.queryByText("8:30 AM to 11:10 AM · 4 periods · no lunch")).not.toBeInTheDocument();
     expect(week.queryByRole("list", { name: "Sunday preview, period by period" })).not.toBeInTheDocument();
     expect(week.getByText("Holiday")).toBeInTheDocument();
   });
 
-  it("a day of its own goes back to the usual timing with Use the usual timing", async () => {
-    const { user } = openPage([REGULAR, SATURDAY]);
-    await screen.findByLabelText("Usual day: school starts");
-    await user.click(within(ownDay("Saturday")!).getByRole("button", { name: "Use the usual timing" }));
-    expect(ownDay("Saturday")).not.toBeInTheDocument();
-    expect(pill("Saturday")).toHaveAttribute("aria-pressed", "true");
-    expect(saveButton()).toBeEnabled();
-  });
-
-  it("any other day can have its own timing too (Another day)", async () => {
-    const { user } = openPage([{ ...REGULAR, days: [1, 2, 3, 4, 5, 6] }]);
-    await screen.findByLabelText("Usual day: school starts");
-    await makeOwn(user, "Wednesday");
-    expect(ownDay("Wednesday")).toBeInTheDocument();
-    expect(box("Wednesday: number of periods")).toHaveValue(8);
-  });
 });
 
 describe("School timings: what is said before and after sending", () => {
@@ -442,18 +418,6 @@ describe("School timings: the usual day's numbers, in minutes, with the breaks a
     expect(saveButton()).toBeEnabled();
   });
 
-  it("a day of its own has the same boxes (Saturday with a short break)", async () => {
-    const { calls, user } = openPage([REGULAR]);
-    await screen.findByLabelText("Usual day: school starts");
-    await user.click(pill("Saturday"));
-    await makeOwn(user, "Saturday");
-    await user.click(box("Saturday: short break"));
-    expect(box("Saturday: short break from")).toBeInTheDocument();
-    await user.click(saveButton());
-    await waitFor(() => expect(sent(calls)).toHaveLength(1));
-    expect(sent(calls)[0].days[5].slots.some((r) => r.kind === "break")).toBe(true);
-    expect(sent(calls)[0].days[0].slots.some((r) => r.kind === "break")).toBe(false);
-  });
 });
 
 /**
