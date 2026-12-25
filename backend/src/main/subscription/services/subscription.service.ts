@@ -196,6 +196,8 @@ export class SubscriptionService {
       next: { monthly: nextPeriod(cover, "monthly", today), yearly: nextPeriod(cover, "yearly", today) },
       plans: plansOf(pricing, students),
       addonNow: await SubscriptionService.addonNow(root, pricing, students, today),
+      /** The Basic plan already paid for (running, or paid and starting later): it is not sold again, only the add-on can be added to it. */
+      basicPaid: await SubscriptionService.runningBasic(root, today),
       /** Through Razorpay when its keys are set; else the test step (no money), which a live server has switched off. */
       canPay: isRazorpayOn() || env.paymentTestMode,
       testMode: !isRazorpayOn() && env.paymentTestMode,
@@ -222,8 +224,8 @@ export class SubscriptionService {
    */
   private static async runningBasic(root: string, today: string) {
     const paid = await SubscriptionPayment.find({ tenantId: root, status: "paid", to: { $gte: today } }).select("tier addon kind from to").sort({ from: 1 }).lean();
-    const plan = paid.find((p) => (p.kind ?? "plan") === "plan" && p.from && p.to);
-    if (!plan || plan.tier !== "basic" || !plan.from || !plan.to) return null;
+    const plan = paid.find((p) => (p.kind ?? "plan") === "plan" && p.tier === "basic" && p.from && p.to);
+    if (!plan || !plan.from || !plan.to) return null;
     const addonBought = paid.some((p) => p.kind === "addon" && !!p.to && p.to >= plan.from! && !!p.from && p.from <= plan.to!);
     return { from: plan.from, to: plan.to, addonTaken: plan.addon || addonBought };
   }
@@ -251,6 +253,10 @@ export class SubscriptionService {
     const { cycle } = input;
     const root = await SubscriptionService.rootOf(tenantId);
     const pricing = await PricingService.get();
+    if (tier === "basic" && !addonOnly) {
+      const have = await SubscriptionService.runningBasic(root, indiaNow().date);
+      if (have) throw ApiError.conflict(`You have already paid for the Basic plan (till ${have.to}). It cannot be paid again while it lasts. You can add the 4 features to it.`, "BASIC_ALREADY_PAID");
+    }
     const cover = await SubscriptionService.ensure(root, pricing);
     const students = await SubscriptionService.countStudents(root);
     if (tier === "basic") {

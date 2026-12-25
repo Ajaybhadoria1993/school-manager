@@ -74,7 +74,8 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
         ) : (
           <ProSection overview={overview} busy={making.isLoading} onChoose={(cycle) => start(cycle)} />
         )}
-        {overview.plans?.basic?.yearly && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(addon) => start("yearly", { addon })} />}
+        {overview.plans?.basic?.yearly && overview.basicPaid && <BasicPaid paid={overview.basicPaid} />}
+        {overview.plans?.basic?.yearly && !overview.basicPaid && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(addon) => start("yearly", { addon })} />}
       </div>
 
       {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={() => start("yearly", "addonOnly")} />}
@@ -469,6 +470,41 @@ function GstLines({ quote, gstPercent }: { quote: Quote; gstPercent: number }) {
         <dd className="font-bold text-foreground">{rupees(quote.total)}</dd>
       </div>
     </dl>
+  );
+}
+
+/** Basic is paid for: it is not sold again while it lasts, so this says what the school has, and that the add-on is the only thing left to add. */
+function BasicPaid({ paid }: { paid: NonNullable<SubscriptionOverview["basicPaid"]> }) {
+  return (
+    <Card className="p-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-10 place-items-center rounded-lg bg-success-soft text-success">
+          <BadgeCheck className="size-5" aria-hidden />
+        </span>
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold text-foreground">Basic</h2>
+            <Badge tone="success">Paid</Badge>
+          </div>
+          <p className="text-sm text-foreground-muted">
+            {formatDate(paid.from)} to {formatDate(paid.to)}
+          </p>
+        </div>
+      </div>
+      <p className="mt-4 text-sm text-foreground">You have paid for the Basic plan, so it cannot be paid again while it lasts.</p>
+      <ul className="mt-4 space-y-3">
+        {BASIC_NOT_INCLUDED.map((feature) => (
+          <li key={feature.title} className="flex gap-2.5">
+            {paid.addonTaken ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />}
+            <div>
+              <p className="text-sm font-semibold text-foreground">{feature.title}</p>
+              <p className="text-xs text-foreground-muted">{feature.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-sm text-foreground-muted">{paid.addonTaken ? "All 4 features are added to your Basic plan." : "You can add these 4 features to your Basic plan. See the box below."}</p>
+    </Card>
   );
 }
 
