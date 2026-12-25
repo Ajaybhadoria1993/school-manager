@@ -39,7 +39,7 @@ function every<Tag extends string>(api: { reducerPath: string; util: { invalidat
 }
 
 const academics = every(academicsApi, "Structure", "ClassList", "Class", "AcademicYear");
-const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr");
+const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr", "PaidLeave");
 const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback");
 const dashboard = every(dashboardApi, "Dashboard");
 // The money and the front office on the home page: the fees, the day book, salary and inquiries change it.
@@ -51,8 +51,8 @@ const payroll = every(payrollApi, "PayPeople", "PayMonth", "MySlips");
 const inquiries = every(inquiriesApi, "Inquiries", "Inquiry");
 // Change requests (docs/requests.md): asked, answered or used, the asker's and the admin's screens follow.
 const requests = every(requestsApi, "Requests", "MyRequests", "RequestSettings");
-const documents = every(documentsApi, "Documents");
-const exams = every(examsApi, "Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results");
+const documents = every(documentsApi, "Documents", "Marksheet");
+const exams = every(examsApi, "Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results", "Release");
 const fees = every(feesApi, "Fees", "StudentFees", "FeeAccount", "Leaving");
 const letters = every(lettersApi, "Letters", "Letter", "MyLetters", "LetterTemplates");
 const onboarding = every(onboardingApi, "Onboarding");
@@ -66,8 +66,8 @@ const roleChange = every(roleChangeApi, "RoleChange");
 const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
 const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList");
 const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscription");
-const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review");
-const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings");
+const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review", "QrRequests");
+const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings", "SubjectChoices");
 const transport = every(transportApi, "Transport");
 const whatsapp = every(whatsappApi, "WhatsApp");
 

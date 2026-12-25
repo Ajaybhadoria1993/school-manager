@@ -34,9 +34,9 @@ export function FieldsGuide() {
               <strong className="text-foreground">Excel columns</strong> is the file you download and upload. Changing one does not change the other, except for what is mandatory.
             </p>
             <p>
-              <strong className="text-foreground">Every school keeps these</strong>, always on, in Add student and in the Excel: Student Name, Gender, Date of Birth, Age, Category,
-              Class and Section, both parents' names and mobile numbers, the Address (always needed) and the Previous School (needed from Class 1; Nursery, LKG and UKG
-              may leave it empty). Section is asked when the class has sections, and can be changed later on the student's page.
+              <strong className="text-foreground">Always asked</strong>, in Add student and in the Excel, whatever you choose: the first name, the class (and the section, when the class has
+              sections) and the roll number. Only the first name and the class are always mandatory. Everything else is your choice: switch it off, or make it optional while you are
+              still collecting your data. The previous school is needed only from Class 1; Nursery, LKG and UKG may leave it empty.
             </p>
             <p>
               <strong className="text-foreground">Bulk upload asks the same</strong> as Add student. A row without a mandatory detail is shown in red and is not uploaded until it is filled:

@@ -577,8 +577,13 @@ describe("who may use it (Permissions)", () => {
     await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.manage"] });
     expect((await send("post", reception, "/vehicles", BUS)).status).toBe(201);
     expect((await send("post", reception, "/routes", { name: "R" })).status).toBe(201);
-    for (const role of ["teacher", "parent"] as const) expect((await get(await addColleague(s.tenantId, role), "/vehicles")).status, role).toBe(403);
-    expect((await request(app).put("/api/v1/permissions/teacher").set(auth(s.token)).send({ permissions: ["transport.view"] })).status).toBe(400);
+    const people = { teacher: await addColleague(s.tenantId, "teacher"), parent: await addColleague(s.tenantId, "parent") };
+    for (const role of ["teacher", "parent"] as const) expect((await get(people[role], "/vehicles")).status, role).toBe(403);
+    // Every role can be given what the admin does (2026-12-20, the owner): a teacher's list holds the school's permissions too, off until
+    // ticked. A parent's does not: a parent sees the bus of their own child only.
+    expect((await request(app).put("/api/v1/permissions/teacher").set(auth(s.token)).send({ permissions: ["transport.view"] })).status).toBe(200);
+    expect((await get(people.teacher, "/vehicles")).status, "a teacher who was given it").toBe(200);
+    expect((await request(app).put("/api/v1/permissions/parent").set(auth(s.token)).send({ permissions: ["transport.view"] })).status).toBe(400);
   });
 
   it("the transport manager starts with transport (it is new, so nobody loses anything); the others do not", () => {

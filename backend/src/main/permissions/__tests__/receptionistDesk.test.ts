@@ -221,10 +221,12 @@ describe("papers, letters, staff and the timetable (2026-12-07)", () => {
     expect(member.status, JSON.stringify(member.body).slice(0, 200)).toBe(200);
   });
 
-  it("adds a staff member (the mobile number is needed) and makes a joining letter", async () => {
+  it("adds a staff member (only the name and role are needed; a mobile number, if given, must be right) and makes a joining letter", async () => {
     const added = await send("post", desk, "/staff/members", { name: "Gita Rao", role: "librarian", mobile: "9876500088" });
     expect(added.status, JSON.stringify(added.body).slice(0, 200)).toBe(201);
-    expect((await send("post", desk, "/staff/members", { name: "No Mobile", role: "librarian" })).status).toBe(400);
+    // 2026-12-22 (the owner): a school's data is taken now and the details later, so the mobile number is optional.
+    expect((await send("post", desk, "/staff/members", { name: "No Mobile", role: "librarian" })).status).toBe(201);
+    expect((await send("post", desk, "/staff/members", { name: "Bad Mobile", role: "librarian", mobile: "12345" })).status).toBe(400);
     const letter = await send("post", desk, `/letters/people/teacher/${school.meena}`, { kind: "joining", post: "PGT Mathematics", joiningDate: "2026-04-01", body: "Dear Meena Singh, we appoint you." });
     expect(letter.status, JSON.stringify(letter.body).slice(0, 200)).toBe(201);
     expect((await get(desk, `/letters/${letter.body.data.id}`)).status).toBe(200);

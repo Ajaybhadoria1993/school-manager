@@ -515,9 +515,13 @@ describe("one row of the file as an admission", () => {
     expect(fromCell.warnings).toEqual(["Class 1 has no sections: the section in the file (A) is not used."]);
   });
 
-  it("a whole name of one word asks for the last name in the name cell", () => {
-    const p = prepare({ ...AARAV, "Student Name": "Riya" });
-    expect(problemFor(p, "fullName")).toEqual([expect.objectContaining({ label: "Student name" })]);
+  it("a whole name of one word asks for the last name in the name cell only when the school made the last name mandatory (Manage fields)", () => {
+    const withRules = (rules: FieldRules) => prepareRow(sheetRow(4, { ...AARAV, "Student Name": "Riya" }), MAPPING, STRUCTURE, [], null, { rules, custom: [] });
+    // A new school: the last name is mandatory.
+    expect(problemFor(withRules(DEFAULT_FIELD_RULES), "fullName")).toEqual([expect.objectContaining({ label: "Student name" })]);
+    // 2026-12-22 (the owner): the school may choose not to need it; then one word is a whole name. Nor does a plain read ask.
+    expect(problemFor(withRules({ ...DEFAULT_FIELD_RULES, lastName: "optional" }), "fullName")).toEqual([]);
+    expect(problemFor(prepare({ ...AARAV, "Student Name": "Riya" }), "fullName")).toEqual([]);
   });
 
   it("takes an initial, a comma and a Master before a whole name", () => {
