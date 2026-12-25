@@ -8,8 +8,7 @@ import { clock, instantAt } from "../../../utils/clock";
 
 /**
  * Clear > Only the teachers (2026-12-25, the owner: "teacher s remove krne h sirf agr tick kro"): the week keeps its subjects and loses its
- * teachers, the subject list's main teachers too (else the lessons would still follow them). A week with its own timetable keeps the teachers it
- * had. Meena teaches 5 - A's Mathematics, Dev its English.
+ * teachers, the subject list's main teachers too (else the lessons would still follow them). Meena teaches 5 - A's Mathematics, Dev its English.
  */
 const API = "/api/v1";
 type School = Awaited<ReturnType<typeof classroomSchool>>;
@@ -54,13 +53,6 @@ describe("clear only the teachers", () => {
     const res = await grid(s, { cells: [{ day: 2, period: 1, lessons: [{ subjectId: s.maths, teacherId: s.meena }] }, { day: 2, period: 2, lessons: [{ subjectId: s.english }] }], clearTeachers: true });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(lessons(await readGrid(s))).toEqual([`2.1 ${s.meena}`, "2.2 main"]);
-  });
-
-  it("leaves a week with its own timetable with the teachers it had", async () => {
-    const { s, cells } = await ready();
-    expect((await grid(s, { week: 2, cells })).status).toBe(200);
-    expect((await grid(s, { cells, clearTeachers: true })).status).toBe(200);
-    expect(lessons(await readGrid(s, 2))).toEqual([`2.1 ${s.meena}`, `2.2 ${s.dev}`]);
   });
 
   it("without it the main teachers stay", async () => {

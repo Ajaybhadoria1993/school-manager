@@ -13,19 +13,22 @@ import {
   useQuickAddSubjectsMutation,
   useRemoveOneDayMutation,
   useResetGridWeekMutation,
+  useFreeTeacherMutation,
+  useResetGridMutation,
   useSaveGridMutation,
   useSaveOneDayMutation,
 } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { unitTag } from "../../redux/api/timetableApi";
-import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeOnDays, openingDate, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnDays, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, type Spread, type SubjectChoice } from "../../utils/timetable";
+import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeOnDays, openingDate, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnDays, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
 import { dayAndMonth, giveEveryPeriod, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
-import { TeacherChangeDialog, type TeacherScope } from "./TeacherChangeDialog";
+import { TeacherChangeDialog, type OwnWeekNote, type TeacherScope } from "./TeacherChangeDialog";
 import { SaveLeaveDialog } from "./SaveLeaveDialog";
 import { ClearWeekDialog } from "./ClearWeekDialog";
+import { SameAsWeekOneDialog, type WeekClash } from "./SameAsWeekOneDialog";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -57,6 +60,8 @@ function Workspace({
   unit,
   week,
   onWeek,
+  month,
+  onMonth,
   tools,
   onReload,
   onGoTimings,
@@ -68,6 +73,9 @@ function Workspace({
   /** The week of the month this timetable is for (1 to 4), and the way to open another (2026-12-06). */
   week: number;
   onWeek: (week: number) => void;
+  /** The month whose dates are shown ("2027-01-04"); kept by the page, so another week tab opens in the same month (2026-12-25, the owner: "week tab pe mahina wahi rakho"). */
+  month: string;
+  onMonth: (date: string) => void;
   tools: HTMLElement | null;
   onReload: () => void;
   onGoTimings: () => void;
@@ -76,7 +84,8 @@ function Workspace({
 }) {
   const { push } = useToast();
   // The month whose dates the week tabs and the day headings show (the arrows move it; the timetables are the same every month).
-  const [shownDate, setShownDate] = useState(() => openingDate(week, todayInIndia()));
+  const shownDate = month;
+  const setShownDate = onMonth;
   // A week whose dates are all over is shut: nothing of it is changed from here (2026-12-10). The week that is going on is open on every day
   // (2026-12-25, the owner: "is week ko change karna chahta hu jisse next month ke 3 week par bhi same chale"): a week is one timetable that
   // repeats every month, so its days gone by are no reason to shut it.
@@ -89,6 +98,8 @@ function Workspace({
   // Week 1 sends nothing about the week (the request it always was); Weeks 2 to 4 say which.
   const weekRef = week > 1 ? { week } : {};
   const [resetWeek, { isLoading: resetting }] = useResetGridWeekMutation();
+  const [freeTeacher] = useFreeTeacherMutation();
+  const [resetGrid] = useResetGridMutation();
   const [save, { isLoading: saving }] = useSaveGridMutation();
   const [quickAdd] = useQuickAddSubjectsMutation();
   const [saveOneDay, { isLoading: givingDay }] = useSaveOneDayMutation();
@@ -105,6 +116,8 @@ function Workspace({
   const [cells, setCells] = useState<GridCell[]>(saved.cells);
   // A saved lesson given to another teacher: the question "for how long?" being asked, and the answers that go with the next Save.
   const [asking, setAsking] = useState<TeacherAsk | null>(null);
+  // "Only that day" refused because another class has the teacher that day through a one-day change: that change, to take back (2026-12-25).
+  const [takeBackId, setTakeBackId] = useState<{ id: string; text: string } | null>(null);
   const [askError, setAskError] = useState<string | null>(null);
   const [changes, setChanges] = useState<TeacherChange[]>([]);
   const [seen, setSeen] = useState(saved);
@@ -114,6 +127,8 @@ function Workspace({
   const [copying, setCopying] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  // Same as Week 1 refused for some periods (2026-12-25): they are asked about.
+  const [weekClashes, setWeekClashes] = useState<WeekClash[] | null>(null);
   const [editingPeriods, setEditingPeriods] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [clashes, setClashes] = useState<Map<string, string[]>>(new Map());
@@ -176,6 +191,13 @@ function Workspace({
     for (const [key, messages] of clashes) all.set(key, [...new Set([...(all.get(key) ?? []), ...messages])]);
     return all;
   }, [mine, clashes]);
+  // The clashes the server refused the last Save for, in the order of the week.
+  const clashList = [...clashes]
+    .flatMap(([key, messages]) => {
+      const [day, period] = key.split(":").map(Number);
+      return messages.map((message) => ({ day, period, message }));
+    })
+    .sort((a, b) => a.day - b.day || a.period - b.period);
   // The server's full check is of what was saved: it stands for the grid while nothing has been changed since. Only what is to fix is said: what
   // is only worth a look (a subject short of its periods, two periods in a row) is not shown, nor ringed (2026-12-25, the owner: "school wale khud
   // check karke hi daalenge; lagta hai error ho").
@@ -254,15 +276,13 @@ function Workspace({
   }
 
   /**
-   * Clear (2026-12-25): the week is emptied, or only its teachers are taken away (the subject list's main teachers too), and saved at once. The
-   * days that are over keep what they had (their lessons name their teacher, so they keep them). Answers why it failed, or null.
+   * Reset timetable (2026-12-25): the week, and the weeks ticked with it, are emptied or only lose their teachers (the subject list's main teachers
+   * too), at once (`ResetService` on the server). What was not saved here is dropped. Answers why it failed, or null.
    */
-  async function clearWeek(teachersOnly: boolean): Promise<string | null> {
-    const next = teachersOnly
-      ? cells.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, teacherId: isPast(c.day) ? teacherOf(model, l) : null })) }))
-      : cells.filter((c) => isPast(c.day));
+  async function clearWeek(teachersOnly: boolean, alsoWeeks: number[]): Promise<string | null> {
     try {
-      const res = await save({ ...unit, ...weekRef, cells: next, ...(prePrimary ? { style } : {}), ...(teachersOnly ? { clearTeachers: true } : {}) }).unwrap();
+      // One request (2026-12-25): this week and the weeks ticked with it; a week not ticked keeps what it has, and their one-day changes go too.
+      const res = await resetGrid({ ...unit, week, alsoWeeks, teachersOnly }).unwrap();
       setCells(res.data.cells);
       setChanges([]);
       setClashes(new Map());
@@ -324,10 +344,8 @@ function Workspace({
     const inClass = view.allotments.find((a) => a.subjectId === choice.value);
     const school = allSubjects?.find((s) => s.id === choice.value);
     const subject = inClass ?? (school ? asAllotment(school) : undefined);
+    // The box goes on to the teachers (2026-11-13): it stays beside the period with the subject in it (one subject a period, 2026-12-25).
     if (subject) put(subject, at.day, at.period);
-    // The box goes on to the teachers (2026-11-13): it stays beside the period with the subject in it. Subjects taught side by side (a
-    // choice) have a window of their own for their teachers, so the box closes for them.
-    if (subject && choiceOf(model, subject.subjectId).length > 1) setPicking(null);
   }
 
   /** A subject the school does not have yet (a usual one from the list, or one typed): it is added to the school's subjects, then put in the period. */
@@ -366,9 +384,18 @@ function Workspace({
   }
 
   /** The answer: one day is kept at once (the week is not changed); the others change the week and go with Save. */
-  async function answer(scope: TeacherScope, topics: boolean) {
+  async function answer(scope: TeacherScope, topics: boolean, freeWeeks: number[] = []) {
     if (!asking) return;
     const { day, period, subjectId, teacherId, previousTeacherId } = asking;
+    // The teacher has another class then in a week of its own that this answer reaches: taken out there first, when the school said so (2026-12-25).
+    for (const w of freeWeeks) {
+      try {
+        await freeTeacher({ ...unit, week: w, day, period, teacherId }).unwrap();
+      } catch (err) {
+        setAskError(getApiError(err)?.message ?? "Could not do this. Please try again.");
+        return;
+      }
+    }
     if (scope === "day") {
       setAskError(null);
       const date = oneDayDate(week, shownDate, day, todayInIndia());
@@ -377,15 +404,31 @@ function Workspace({
         push("success", `${model.teachers.get(teacherId)?.name ?? "The teacher"} takes it on ${dayAndMonth(date)}`);
         setAsking(null);
       } catch (err) {
-        setAskError(getApiError(err)?.message ?? "Could not do this. Please try again.");
+        const e = getApiError(err);
+        setAskError(e?.message ?? "Could not do this. Please try again.");
+        const held = Array.isArray(e?.details) ? (e.details as { oneDayId?: string; message?: string }[]).find((d) => d.oneDayId) : undefined;
+        setTakeBackId(held?.oneDayId ? { id: held.oneDayId, text: `${held.message ?? "Another class has them then"}: that class's period goes back to its own teacher that day.` } : null);
       }
       return;
     }
-    const change: TeacherChange = { subjectId, teacherId, previousTeacherId, scope, topics: scope === "period" && topics };
+    const change: TeacherChange = { subjectId, teacherId, previousTeacherId, scope, topics: (scope === "period" || scope === "week" || scope === "all") && topics };
     // "From now on" replaces what was answered about this subject before.
     setChanges((all) => [...(scope === "always" ? all.filter((c) => c.subjectId !== subjectId) : all), change]);
     edit(scope === "always" ? giveEveryPeriod(cells, subjectId, teacherId) : changeLesson(cells, day, period, subjectId, { teacherId }), scope === "always");
     setAsking(null);
+  }
+
+  /** Keeps the teacher here that day: the other class's one-day change is taken back, then this one is made (2026-12-25). */
+  async function keepForTheDay() {
+    if (!takeBackId) return;
+    try {
+      await removeOneDay(takeBackId.id).unwrap();
+    } catch (err) {
+      setAskError(getApiError(err)?.message ?? "Could not do this. Please try again.");
+      return;
+    }
+    setTakeBackId(null);
+    await answer("day", false);
   }
 
   async function takeBackOneDay(id: string) {
@@ -406,15 +449,71 @@ function Workspace({
   }
 
   /** This week gives its own timetable back and follows Week 1 again. */
+  /**
+   * Same as Week 1. When some periods cannot be (another class has a timetable of its own in this week and a teacher would be in two places), they
+   * are asked about: keep them as they are and make the rest like Week 1, or nothing changes (2026-12-25, the owner).
+   */
   async function followWeekOne() {
     setFailure(null);
     try {
       await resetWeek({ ...unit, week }).unwrap();
       push("success", `Week ${week} is the same as Week 1`);
     } catch (err) {
-      setFailure(getApiError(err)?.message ?? "Could not do this. Please try again.");
+      const e = getApiError(err);
+      const found: WeekClash[] = [];
+      for (const d of Array.isArray(e?.details) ? (e.details as { path?: string; message?: string }[]) : []) {
+        const match = /^d(\d+)p(\d+)$/.exec(d.path ?? "");
+        if (match && d.message) found.push({ day: Number(match[1]), period: Number(match[2]), message: d.message.replace(/^Week \d cannot be the same as Week 1 here: /, "") });
+      }
+      if (e?.code === "TIMETABLE_CLASHES" && found.length > 0) setWeekClashes(found);
+      else setFailure(e?.message ?? "Could not do this. Please try again.");
     }
   }
+
+  /** All of the week like Week 1, the teachers kept here and taken out of the other classes then. Answers why it failed, or null. */
+  async function followWeekOneKeepingTeachers(): Promise<string | null> {
+    try {
+      await resetWeek({ ...unit, week, keep: "teachers" }).unwrap();
+      push("success", `Week ${week} is the same as Week 1. The other class's period is left empty.`);
+      return null;
+    } catch (err) {
+      return getApiError(err)?.message ?? "Could not do this. Please try again.";
+    }
+  }
+
+  /** The rest of the week like Week 1, the periods that clash as they are. Answers why it failed, or null. */
+  async function followWeekOneKeeping(): Promise<string | null> {
+    try {
+      await resetWeek({ ...unit, week, keep: "clashes" }).unwrap();
+      push("success", `Week ${week} is like Week 1, except the periods kept`);
+      return null;
+    } catch (err) {
+      return getApiError(err)?.message ?? "Could not do this. Please try again.";
+    }
+  }
+
+  // The weeks with a timetable of their own, read while a Week 1 teacher change is asked about (2026-12-25): what they have in that period, and
+  // whether the new teacher has another class then there.
+  const ownOthers = week === 1 ? [2, 3, 4].filter((w) => saved.weeks?.find((x) => x.week === w)?.own) : [];
+  const askingOwn = (w: number) => !asking || !ownOthers.includes(w);
+  const own2 = useGetGridQuery({ ...unit, week: 2 }, { skip: askingOwn(2) }).data?.data;
+  const own3 = useGetGridQuery({ ...unit, week: 3 }, { skip: askingOwn(3) }).data?.data;
+  const own4 = useGetGridQuery({ ...unit, week: 4 }, { skip: askingOwn(4) }).data?.data;
+  const ownNotes: OwnWeekNote[] = asking
+    ? ownOthers.map((w) => {
+        const there = { 2: own2, 3: own3, 4: own4 }[w];
+        const cell = there ? cellAt(there.cells, asking.day, asking.period) : undefined;
+        const main = (l: Lesson) => l.teacherId ?? there?.allotments.find((a) => a.subjectId === l.subjectId)?.teacherId ?? null;
+        const now = cell && there ? cell.lessons.map((l) => [there.allotments.find((a) => a.subjectId === l.subjectId)?.subjectName, there.teachers.find((t) => t.id === main(l))?.name].filter(Boolean).join(" · ")).join(", ") : null;
+        const clash = there?.busy.find((b) => b.teacherId === asking.teacherId && b.day === asking.day && b.period === asking.period);
+        const name = model.teachers.get(asking.teacherId)?.name ?? "This teacher";
+        return { week: w, now, busy: clash ? `${name} is teaching ${clash.where} (${clash.subjectName}) then` : null };
+      })
+    : [];
+
+  // The weeks that follow Week 1 (they have no timetable of their own): a Week 1 change reaches them too (2026-12-25).
+  const followers = week === 1 ? [2, 3, 4].filter((w) => !saved.weeks?.find((x) => x.week === w)?.own) : [];
+  const servedText = followers.length === 3 ? "every week" : `in Week ${[1, ...followers].join(", ").replace(/, (\d)$/, " and $1")}`;
 
   const openCell = open ? cells.find((c) => c.day === open.day && c.period === open.period) : undefined;
   const noTiming = view.days.length === 0;
@@ -430,6 +529,30 @@ function Workspace({
   const pickingCell = picking ? cellAt(cells, picking.day, picking.period) : undefined;
   // One lesson: its teacher is picked in the box. Several (a choice): each has a teacher, so that stays in the window.
   const pickingLesson = pickingCell?.lessons.length === 1 ? pickingCell.lessons[0] : undefined;
+  // The period's teacher has another class then (2026-12-25): said in its window, with the way to keep them here.
+  const pickingTeacher = pickingLesson ? teacherOf(model, pickingLesson) : null;
+  const pickingTeacherName = pickingTeacher ? (model.teachers.get(pickingTeacher)?.name ?? null) : null;
+  const pickingClash = picking && pickingTeacher && pickingTeacherName ? (problems.get(cellKey(picking.day, picking.period)) ?? []).find((m) => m.includes(pickingTeacherName) && m.includes("is teaching")) : undefined;
+  /** Keeps the period's teacher here: the other classes' lessons that have them then are taken out. Answers why it failed, or null. */
+  async function keepTeacherHere(): Promise<string | null> {
+    if (!picking || !pickingTeacher) return null;
+    const { day, period } = picking;
+    try {
+      const res = await freeTeacher({ ...unit, week, day, period, teacherId: pickingTeacher }).unwrap();
+      const where = [...new Set(res.data.taken.map((t) => `${t.label}${t.week > 1 ? ` (Week ${t.week})` : ""}`))].join(", ");
+      setClashes((all) => {
+        const next = new Map(all);
+        next.delete(cellKey(day, period));
+        if (next.size === 0) setFailure(null);
+        return next;
+      });
+      setPicking(null);
+      push("success", `${pickingTeacherName} is taken out of ${where}. Save the timetable now.`);
+      return null;
+    } catch (err) {
+      return getApiError(err)?.message ?? "Could not do this. Please try again.";
+    }
+  }
   // No teacher in the school at all: said under the count of periods.
   const noTeacher = activeTeachers.length === 0 && !mother;
   // The subjects of "Subjects this week": those given periods a week, and any other that has a lesson in the week.
@@ -526,10 +649,30 @@ function Workspace({
               {note}
             </p>
           )}
+          {/* Why Save was refused (2026-12-25, the owner: one long red line looked as if the whole week was wrong): with clashes, how many periods,
+              then each one by its day and period; the periods themselves carry a small "Clash" tag. */}
           {failure && (
-            <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-              {failure}
-            </p>
+            <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-2.5 text-sm text-danger">
+              {clashList.length > 0 ? (
+                <>
+                  <p className="font-semibold">
+                    Not saved: {clashList.length === 1 ? "1 period clashes" : `${clashList.length} periods clash`}. Change {clashList.length === 1 ? "it" : "them"} and save again.
+                  </p>
+                  <ul aria-label="Clashes" className="mt-1 space-y-0.5 text-[13px]">
+                    {clashList.map((c) => (
+                      <li key={`${c.day}:${c.period}:${c.message}`}>
+                        <strong>
+                          {DAY_NAMES[c.day]}, Period {c.period}:
+                        </strong>{" "}
+                        {c.message}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="font-medium">{failure}</p>
+              )}
+            </div>
           )}
 
           {motherWay ? (
@@ -642,6 +785,7 @@ function Workspace({
           onChoose={choose}
           onCreate={createSubject}
           spread={prePrimary ? { value: spread, onChange: setSpread } : undefined}
+          clash={pickingClash && pickingTeacherName ? { message: pickingClash, teacherName: pickingTeacherName, onKeep: keepTeacherHere } : null}
           teachers={pickingLesson ? { subjectId: pickingLesson.subjectId, subjectName: model.allotments.get(pickingLesson.subjectId)?.subjectName ?? "this subject", choices: teacherChoices(model, pickingLesson.subjectId, picking.day, picking.period, pickingLesson.teacherId, mother, giving) } : undefined}
           onTeacher={(teacherId) => {
             if (!pickingLesson) return;
@@ -714,12 +858,18 @@ function Workspace({
           subjectName={model.allotments.get(asking.subjectId)?.subjectName ?? "this subject"}
           mainName={model.teachers.get(asking.mainTeacherId)?.name ?? null}
           periodText={`${DAY_NAMES[asking.day]}, ${view.days.find((d) => d.day === asking.day)?.slots.find((s) => s.period === asking.period)?.label ?? `Period ${asking.period}`}`}
-          everyWeekText={week === 1 && !saved.weeks?.some((w) => w.week > 1 && w.own) ? "every week" : `in Week ${week}`}
+          everyWeekText={week === 1 ? servedText : `in Week ${week}`}
+          onlyWeekText={week === 1 && followers.length > 0 ? "in Week 1" : null}
+          ownWeeks={ownNotes}
           date={view.status === "published" ? oneDayDate(week, shownDate, asking.day, todayInIndia()) : null}
           busy={givingDay}
           error={askError}
-          onChoose={(scope, topics) => void answer(scope, topics)}
-          onClose={() => setAsking(null)}
+          onChoose={(scope, topics, freeWeeks) => void answer(scope, topics, freeWeeks)}
+          takeBack={takeBackId ? { text: takeBackId.text, onKeep: () => void keepForTheDay() } : null}
+          onClose={() => {
+            setAsking(null);
+            setTakeBackId(null);
+          }}
         />
       )}
       {editingPeriods && (
@@ -735,8 +885,9 @@ function Workspace({
           }}
         />
       )}
-      {clearing && <ClearWeekDialog label={`${view.unit.label}, Week ${week}`} teachersToo={!motherWay} onClear={clearWeek} onClose={() => setClearing(false)} />}
+      {clearing && <ClearWeekDialog label={`${view.unit.label}, Week ${week}`} week={week} weeks={[1, 2, 3, 4].filter((w) => w !== week)} teachersToo={!motherWay} onClear={clearWeek} onClose={() => setClearing(false)} />}
       {previewing && <MonthPreview unit={unit} label={view.unit.label} classTeacher={head?.name ?? null} week={week} weeks={saved.weeks} onClose={() => setPreviewing(false)} />}
+      {weekClashes && <SameAsWeekOneDialog week={week} clashes={weekClashes} onKeep={followWeekOneKeeping} onKeepTeachers={followWeekOneKeepingTeachers} onClose={() => setWeekClashes(null)} />}
       {copying && <CopyDialog unit={unit} siblings={siblings} onClose={() => setCopying(false)} />}
       {blocker.state === "blocked" && <SaveLeaveDialog label={view.unit.label} busy={saving} onSave={() => void saveAndLeave()} onLeave={() => blocker.proceed()} onClose={() => blocker.reset()} />}
     </div>
@@ -768,8 +919,14 @@ export function ClassWeek({
   // The week of the month being edited (2026-12-06); another class starts on Week 1 again.
   // An address may name the week to open on (`?week=2`, the link of a clash).
   const [params] = useSearchParams();
-  const [picked, setPicked] = useState(() => ({ unit: unitTag(unit), week: [2, 3, 4].find((w) => String(w) === params.get("week")) ?? 1 }));
-  const week = picked.unit === unitTag(unit) ? picked.week : 1;
+  const [picked, setPicked] = useState(() => {
+    const first = [2, 3, 4].find((w) => String(w) === params.get("week")) ?? 1;
+    return { unit: unitTag(unit), week: first, month: openingDate(first, todayInIndia()) };
+  });
+  const same = picked.unit === unitTag(unit);
+  const week = same ? picked.week : 1;
+  // The month stays when another week tab is opened; another class opens on the month of its Week 1.
+  const month = same ? picked.month : openingDate(1, todayInIndia());
   const res = useGetGridQuery({ ...unit, ...(week > 1 ? { week } : {}) });
   // While another week is read the one on screen stays (dimmed) instead of a blank page; another class is never shown under this one.
   const shown = res.data?.data;
@@ -797,7 +954,7 @@ export function ClassWeek({
   }
   return (
     <div className={cn("transition-opacity duration-150", changing && "pointer-events-none opacity-50")} aria-busy={changing || undefined}>
-      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} giving={giving} />
+      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next, month })} month={month} onMonth={(date) => setPicked({ unit: unitTag(unit), week, month: date })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} giving={giving} />
     </div>
   );
 }

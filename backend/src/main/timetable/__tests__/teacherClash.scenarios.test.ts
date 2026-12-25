@@ -123,7 +123,8 @@ describe("the question: the same teacher in a second class at the same time", ()
     expect(await savedCells(r.token, r.a)).toEqual([]);
   });
 
-  it("two subjects of one choice cannot have the same teacher in one period, but the same teacher in two different periods is fine", async () => {
+  // 2026-12-25: one subject in a period, so one teacher in a period (TEACHER_TWICE is gone with it).
+  it("a period holds one subject, so one teacher; the same teacher in two different periods is fine", async () => {
     const r = await ready();
     const sanskrit = await addSubject(r.token, "Sanskrit");
     const french = await addSubject(r.token, "French");
@@ -135,8 +136,8 @@ describe("the question: the same teacher in a second class at the same time", ()
     }
     const twice = await put(r.token, r.a, [cell(1, 1, lesson(sanskrit), lesson(french, { teacherId: r.asha }))]);
     expect(twice.status).toBe(409);
-    expect(codesOf(twice)).toContain("TEACHER_TWICE");
-    expect((await put(r.token, r.a, [cell(1, 1, lesson(sanskrit), lesson(french)), cell(2, 1, lesson(sanskrit), lesson(french))])).status).toBe(200);
+    expect(codesOf(twice)).toEqual(["ONE_SUBJECT"]);
+    expect((await put(r.token, r.a, [cell(1, 1, lesson(sanskrit)), cell(2, 1, lesson(french, { teacherId: r.asha }))])).status).toBe(200);
   });
 });
 

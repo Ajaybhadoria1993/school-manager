@@ -343,7 +343,7 @@ export const timetableApi = createApi({
       query: () => "/timetable/teacher-timings",
       providesTags: ["TeacherTimings"],
     }),
-    saveTeacherTiming: build.mutation<ApiResponse<TeacherTimings>, { departmentId: string; start: string; end: string; days: number[] }>({
+    saveTeacherTiming: build.mutation<ApiResponse<TeacherTimings>, { departmentId: string; start: string; end: string; days: number[]; anyway?: boolean }>({
       query: ({ departmentId, ...body }) => ({ url: `/timetable/teacher-timings/${departmentId}`, method: "PUT", body }),
       invalidatesTags: ["TeacherWeek"],
       async onQueryStarted(_input, { dispatch, queryFulfilled }) {
@@ -410,8 +410,28 @@ export const timetableApi = createApi({
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher", "Grid"],
     }),
     /** A week (2 to 4) goes back to following Week 1: its own timetable is taken away. */
-    resetGridWeek: build.mutation<ApiResponse<GridView>, GridRef & { week: number }>({
-      query: (unit) => ({ url: "/timetable/grid/week", method: "DELETE", params: { classId: unit.classId, sectionId: sectionOf(unit), week: unit.week } }),
+    // The teacher stays in this period: the other classes' lessons that have them then are taken out (2026-12-25).
+    freeTeacher: build.mutation<ApiResponse<{ taken: { label: string; week: number; day: number; period: number; subjectName: string }[] }>, GridRef & { week: number; day: number; period: number; teacherId: string }>({
+      query: (body) => ({ url: "/timetable/grid/free-teacher", method: "POST", body: { ...body, sectionId: body.sectionId ?? null } }),
+      invalidatesTags: ["Grid", "Overview", "TeacherWeek", "Teacher"],
+    }),
+    // Reset timetable (2026-12-25): the week and the weeks ticked with it are emptied, or lose their teachers; their one-day changes go too.
+    resetGrid: build.mutation<ApiResponse<GridView>, GridRef & { week: number; alsoWeeks: number[]; teachersOnly: boolean }>({
+      query: (body) => ({ url: "/timetable/grid/reset", method: "POST", body: { ...body, sectionId: body.sectionId ?? null } }),
+      // As a Save: the week on screen takes the answer; another week is read again when it is opened (its read is not kept).
+      invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
+      async onQueryStarted(unit, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
+        } catch {
+          // The window shows the reason.
+        }
+      },
+    }),
+    // `keep: "clashes"` (2026-12-25): the periods that would clash keep what the week has; the rest becomes Week 1's.
+    resetGridWeek: build.mutation<ApiResponse<GridView>, GridRef & { week: number; keep?: "clashes" | "teachers" }>({
+      query: (unit) => ({ url: "/timetable/grid/week", method: "DELETE", params: { classId: unit.classId, sectionId: sectionOf(unit), week: unit.week, ...(unit.keep ? { keep: unit.keep } : {}) } }),
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
         try {
@@ -563,6 +583,8 @@ export const {
   useSaveOneDayMutation,
   useRemoveOneDayMutation,
   useResetGridWeekMutation,
+  useFreeTeacherMutation,
+  useResetGridMutation,
   useAutofillGridMutation,
   useCopyGridMutation,
   useGetTeacherWeekQuery,

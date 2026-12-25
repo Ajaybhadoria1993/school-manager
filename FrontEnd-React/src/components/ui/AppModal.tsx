@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Alert, Modal } from "@heroui/react";
+import { Modal } from "@heroui/react";
+import { CircleAlert } from "lucide-react";
 
 /**
  * The frame of every dialog of the signed-in app (HeroUI Modal, so it covers the whole screen and traps focus).
@@ -79,12 +80,11 @@ export function ModalError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
     <div ref={note} className="shrink-0">
-      <Alert status="danger">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Description>{message}</Alert.Description>
-        </Alert.Content>
-      </Alert>
+      {/* Plainly red (2026-12-25, the owner: the grey note did not read as a refusal). */}
+      <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger">
+        <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>{message}</span>
+      </div>
     </div>
   );
 }

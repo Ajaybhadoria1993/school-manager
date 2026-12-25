@@ -7,6 +7,7 @@ import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { DAYS, DAY_NAMES, MAX_SCHEDULE_NAME, MAX_SCHEDULES, ONE_TIMING_EVERY_DAY, type ScheduleScope, type SlotKind } from "../constants";
 import { Section } from "../../academics/models/Section";
 import { openYearIds } from "../../subjects/services/subject.service";
+import { Subject } from "../../subjects/models/Subject";
 import { BellSchedule, type IBellSchedule } from "../models/BellSchedule";
 import { Timetable } from "../models/Timetable";
 import type { ClassDayInput, CreateScheduleInput, SchoolDayInput, UpdateScheduleInput } from "../schemas/timetable.schemas";
@@ -38,12 +39,28 @@ export interface ScheduleDto {
   periods: number;
 }
 
+/** Days in words, runs of three or more as a span: [1, 2, 3, 4, 5, 6] "Monday to Saturday"; [1, 3] "Monday and Wednesday"; [1, 2, 4] "Monday, Tuesday and Thursday". */
+function dayRange(days: number[]): string {
+  const sorted = [...days].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    if (j - i >= 2) parts.push(`${DAY_NAMES[sorted[i]]} to ${DAY_NAMES[sorted[j]]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(DAY_NAMES[sorted[k]]);
+    i = j + 1;
+  }
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
 /** The lessons of one timetable that would have no period. */
 interface OrphanedUnit {
   timetableId: Types.ObjectId;
   classId: string;
   sectionId: string | null;
-  cells: { day: number; period: number }[];
+  /** The week of the timetable (1 is Week 1, which the other weeks follow unless they have their own). */
+  week: number;
+  cells: { day: number; period: number; subjectIds: string[] }[];
 }
 
 type ScheduleLike = Pick<IBellSchedule, "_id" | "name" | "days" | "scope" | "classIds" | "slots"> & { departmentId?: Types.ObjectId | null };
@@ -223,7 +240,7 @@ export class ScheduleService {
       "cells.0": { $exists: true },
     })
       .sort({ _id: 1 })
-      .select("classId sectionId cells")
+      .select("classId sectionId week cells")
       .lean();
     const found: OrphanedUnit[] = [];
     for (const t of timetables) {
@@ -233,8 +250,9 @@ export class ScheduleService {
           const schedule = resolveSchedule(proposed, id, cell.day);
           return cell.period > (schedule ? periodsOf(schedule).length : 0);
         })
-        .map((cell) => ({ day: cell.day, period: cell.period }));
-      if (cells.length > 0) found.push({ timetableId: t._id, classId: id, sectionId: t.sectionId ? t.sectionId.toString() : null, cells });
+        .map((cell) => ({ day: cell.day, period: cell.period, subjectIds: cell.lessons.map((l) => l.subjectId.toString()) }));
+      const week = typeof t.week === "number" && t.week > 1 ? t.week : 1;
+      if (cells.length > 0) found.push({ timetableId: t._id, classId: id, sectionId: t.sectionId ? t.sectionId.toString() : null, week, cells });
     }
     return found;
   }
@@ -260,10 +278,60 @@ export class ScheduleService {
     ]);
     const sections = section ? await Section.countDocuments({ tenantId: school, classId: example.classId, academicYearId: section.academicYearId }) : 0;
     const label = unitLabel(klass?.name ?? "A class", section?.name ?? null, sections);
+    // Said in periods (2026-12-25, owner: a "lesson" is a chapter of a subject in this school, so "lessons" read as chapters being lost).
+    const many = `period${periods === 1 ? "" : "s"}`;
+    const who = units.size === 1 ? `${label} has a subject in ${periods} ${many}` : `${units.size} classes have a subject in ${periods} ${many}`;
     return ApiError.conflict(
-      `This change would leave ${periods} period${periods === 1 ? "" : "s"} with lessons in ${units.size} class${units.size === 1 ? "" : "es"} without a place in the day (for example ${label}, ${DAY_NAMES[example.day]} period ${example.period}). Take those lessons out of the timetable first.`,
-      "SCHEDULE_IN_USE"
+      `${who} that will no longer be there (for example ${label}, ${DAY_NAMES[example.day]} period ${example.period}). Take ${periods === 1 ? "it" : "them"} out of the timetable first.`,
+      "SCHEDULE_IN_USE",
+      await ScheduleService.orphanLines(tenantId, found)
     );
+  }
+
+  /**
+   * Every filled period that would be lost, one line for each class (and week of its own): "Class 3 - A: Monday and Wednesday P7 English, P8 Social
+   * Science" (2026-12-25, owner: the message named one example only, so the head could not find the rest). `periods` is how many, `unit` the
+   * class (and section) without the week.
+   */
+  private static async orphanLines(tenantId: string, found: OrphanedUnit[]): Promise<{ path: string; message: string; periods: number; unit: string }[]> {
+    const school = new Types.ObjectId(tenantId);
+    const classIds = [...new Set(found.map((u) => u.classId))].map((id) => new Types.ObjectId(id));
+    const sectionIds = [...new Set(found.flatMap((u) => (u.sectionId ? [u.sectionId] : [])))].map((id) => new Types.ObjectId(id));
+    const subjectIds = [...new Set(found.flatMap((u) => u.cells.flatMap((c) => c.subjectIds)))].map((id) => new Types.ObjectId(id));
+    const [classes, sections, subjects] = await Promise.all([
+      SchoolClass.find({ _id: { $in: classIds }, tenantId: school }).select("name order").lean(),
+      sectionIds.length > 0 ? Section.find({ _id: { $in: sectionIds }, tenantId: school }).select("name classId academicYearId").lean() : Promise.resolve([]),
+      subjectIds.length > 0 ? Subject.find({ _id: { $in: subjectIds }, tenantId: school }).select("name").lean() : Promise.resolve([]),
+    ]);
+    const className = new Map(classes.map((c) => [c._id.toString(), c.name]));
+    const order = new Map(classes.map((c, i) => [c._id.toString(), (c as { order?: number }).order ?? i]));
+    const sectionOf = new Map(sections.map((s) => [s._id.toString(), s]));
+    const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
+    // How many sections a class has in that year: "Class 3" for one, "Class 3 - A" for more.
+    const counts = new Map<string, number>();
+    const keyOf = (s: { classId: Types.ObjectId; academicYearId?: Types.ObjectId | null }) => `${s.classId.toString()}:${s.academicYearId?.toString() ?? "-"}`;
+    for (const s of sections) {
+      const key = keyOf(s);
+      if (!counts.has(key)) counts.set(key, await Section.countDocuments({ tenantId: school, classId: s.classId, academicYearId: s.academicYearId }));
+    }
+    return [...found]
+      .sort((a, b) => (order.get(a.classId) ?? 0) - (order.get(b.classId) ?? 0) || a.week - b.week)
+      .map((u) => {
+        const section = u.sectionId ? sectionOf.get(u.sectionId) : undefined;
+        const many = section ? counts.get(keyOf(section)) ?? 1 : 0;
+        const label = `${unitLabel(className.get(u.classId) ?? "A class", section?.name ?? null, many)}${u.week > 1 ? ` (Week ${u.week})` : ""}`;
+        const byDay = new Map<number, string[]>();
+        for (const c of [...u.cells].sort((a, b) => a.day - b.day || a.period - b.period)) {
+          const what = c.subjectIds.map((id) => subjectName.get(id)).filter(Boolean).join(" / ");
+          byDay.set(c.day, [...(byDay.get(c.day) ?? []), `P${c.period}${what ? ` ${what}` : ""}`]);
+        }
+        // Days with the same periods are said once (2026-12-25, owner): "Monday to Saturday P4 Science", "Monday and Wednesday P7 English".
+        const same = new Map<string, number[]>();
+        for (const [day, periods] of byDay) same.set(periods.join(", "), [...(same.get(periods.join(", ")) ?? []), day]);
+        const days = [...same].map(([periods, list]) => `${dayRange(list)} ${periods}`).join("; ");
+        const unit = unitLabel(className.get(u.classId) ?? "A class", section?.name ?? null, many);
+        return { path: "lessons", message: `${label}: ${days}`, periods: u.cells.length, unit };
+      });
   }
 
   /** "Class 2 has 3 lessons in periods that would no longer be there (Class 2 - A: 2, Class 2 - B: 1).": what a class's own days ask before they go on. */
@@ -395,7 +463,9 @@ export class ScheduleService {
     const wasOutside = new Set(outsideSchool(rules).map(outsideKey));
     const ours = new Set(named.map((r) => r.id));
     ScheduleService.assertInsideSchool(proposed, (o) => (departmentId ? ours.has(o.id) : !ours.has(o.id) && !wasOutside.has(outsideKey(o))), department ? () => department.name : (o) => o.name);
-    await ScheduleService.assertNoOrphans(tenantId, proposed);
+    // Lessons that would lose their period stop the save, with the list of them, unless the head agreed to take them out (2026-12-25).
+    const lost = await ScheduleService.findOrphans(tenantId, proposed);
+    if (lost.length > 0 && !input.removeLessons) throw await ScheduleService.orphanError(tenantId, lost);
     await assertNoNewClashes(tenantId, proposed);
 
     // What is replaced is remembered first, with today's date, so the days before it keep the timing they had.
@@ -432,6 +502,10 @@ export class ScheduleService {
           slots: r.slots,
         }))
       );
+    }
+    // The timings first, as for a class's own days: if taking the lessons out fails, asking again finds them still there and takes them out.
+    for (const unit of lost) {
+      await Timetable.updateOne({ _id: unit.timetableId, tenantId: school }, { $pull: { cells: { $or: unit.cells.map((c) => ({ day: c.day, period: c.period })) } } });
     }
     return ScheduleService.list(tenantId);
   }

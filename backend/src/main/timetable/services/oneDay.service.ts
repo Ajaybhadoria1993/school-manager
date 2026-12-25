@@ -4,12 +4,42 @@ import { indiaNow } from "../../../utils/clock";
 import { Notify } from "../../notifications/services/events";
 import { Substitution } from "../models/Substitution";
 import type { OneDayInput } from "../schemas/timetable.schemas";
-import { spanWords, weekOfDate } from "../time";
-import { freeFor, readDay } from "./arrangement.service";
+import { overlaps, spanWords, weekOfDate } from "../time";
+import { freeFor, readDay, type Day } from "./arrangement.service";
 import { GridService, type GridView } from "./grid.service";
 import { adoptMainTeachers } from "./mainTeacher";
-import { resolveUnit } from "./unit";
+import { resolveUnit, type Unit } from "./unit";
 import { labelOf } from "./world";
+
+/** "4 Jan" of "2027-01-04". */
+const dayMonth = (date: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+
+/**
+ * Why a teacher cannot take a lesson on that day, in words that name where they are (2026-12-25, the owner: "class ka naam aaye"), and the one-day
+ * change of another class that holds them then, when that is the reason (it can be taken back to free them).
+ */
+function whyBusy(day: Day, lesson: { start: number; end: number }, teacherId: string, exceptSub: string | null): { reason: string; subId: string | null } {
+  const name = day.world.teachers.get(teacherId)?.name ?? "This teacher";
+  const t = day.world.teachers.get(teacherId);
+  if (!t || !t.isActive) return { reason: `${name} is no longer teaching here`, subId: null };
+  if (t.offDays.includes(day.weekday)) return { reason: `${name} does not come on that day`, subId: null };
+  const mark = day.mark.get(teacherId);
+  if (mark === "absent" || mark === "leave" || (mark !== "present" && day.leave.has(teacherId))) return { reason: `${name} is on leave that day`, subId: null };
+  const own = day.lessons.find((l) => l.teacherId === teacherId && overlaps(l, lesson));
+  if (own) return { reason: `${name} is teaching ${own.label} (${own.subjectName}) then`, subId: null };
+  for (const s of day.subs) {
+    if (s._id.toString() === exceptSub || s.substituteTeacherId.toString() !== teacherId) continue;
+    const span = day.periodsFor(s.classId.toString()).get(s.period);
+    if (!span || !overlaps(span, lesson)) continue;
+    const other = day.lessons.find((l) => l.classId === s.classId.toString() && (l.sectionId ?? null) === (s.sectionId?.toString() ?? null) && l.period === s.period);
+    const label = other?.label ?? "another class";
+    const subject = day.world.subjects.get(s.subjectId.toString())?.name ?? other?.subjectName ?? "a lesson";
+    return { reason: `${name} is taking ${label} (${subject}) then, for that day only`, subId: s.planned ? s._id.toString() : null };
+  }
+  if (day.world.outsideBusy.some((b) => b.teacherId === teacherId && b.day === day.weekday && overlaps(b, lesson))) return { reason: `${name} is teaching on the school's other medium then`, subId: null };
+  if (day.duties.some((d) => d.teacherIds.includes(teacherId) && overlaps(d, lesson))) return { reason: `${name} is on exam duty then`, subId: null };
+  return { reason: `${name} is not free then`, subId: null };
+}
 
 /**
  * One period of one date given to another teacher from the class timetable (2026-12-10, the owner: "agar sirf aaj k liye to aaj ki date k liye
@@ -30,7 +60,9 @@ export class OneDayService {
     const sub = day.subs.find((s) => s.classId.toString() === unit.classId && (s.sectionId?.toString() ?? null) === unit.sectionId && s.period === input.period && s.absentTeacherId.toString() === lesson.teacherId);
     const before = sub?.substituteTeacherId.toString() ?? null;
     if (before !== input.teacherId && !freeFor(day, lesson, sub ? sub._id.toString() : null).some((t) => t.id === input.teacherId)) {
-      throw ApiError.conflict(`${day.world.teachers.get(input.teacherId)?.name ?? "This teacher"} is not free from ${spanWords(lesson)} that day.`, "TEACHER_NOT_FREE");
+      // Where they are, by name (2026-12-25): the other class's one-day change, when that is it, can be taken back from the window.
+      const why = whyBusy(day, lesson, input.teacherId, sub ? sub._id.toString() : null);
+      throw ApiError.conflict(`On ${dayMonth(input.date)}, ${why.reason} (${spanWords(lesson)}).`, "TEACHER_NOT_FREE", [{ path: "teacherId", message: why.reason, ...(why.subId ? { oneDayId: why.subId } : {}) }]);
     }
     await Substitution.findOneAndUpdate(
       {
@@ -68,7 +100,32 @@ export class OneDayService {
     const today = indiaNow().date;
     if (sub.date < today) throw ApiError.conflict("That day is over.", "DAY_OVER");
     const unit = await resolveUnit(tenantId, sub.classId.toString(), sub.sectionId?.toString() ?? null);
-    await Substitution.deleteOne({ tenantId: school, _id: sub._id });
+    await OneDayService.takeAway(tenantId, actorId, unit, sub);
+    return GridService.reload(tenantId, unit, weekOfDate(sub.date));
+  }
+
+  /**
+   * Reset timetable (2026-12-25, the owner: "ek din ke liye bhi kisi ko change kiya to wo bhi hat jayega"): the class's one-day changes of today and the
+   * days to come that fall in these weeks of the month are taken away, and their teachers are told. How many were taken away.
+   */
+  static async removeInWeeks(tenantId: string, actorId: string, unit: Unit, weeks: readonly number[]): Promise<number> {
+    const subs = await Substitution.find({
+      tenantId: new Types.ObjectId(tenantId),
+      academicYearId: unit.yearId,
+      classId: new Types.ObjectId(unit.classId),
+      sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null,
+      planned: true,
+      date: { $gte: indiaNow().date },
+    }).lean();
+    const gone = subs.filter((s) => weeks.includes(weekOfDate(s.date)));
+    for (const sub of gone) await OneDayService.takeAway(tenantId, actorId, unit, sub);
+    return gone.length;
+  }
+
+  /** One one-day change is taken away and its teacher told. */
+  private static async takeAway(tenantId: string, actorId: string, unit: Unit, sub: { _id: Types.ObjectId; date: string; academicYearId: Types.ObjectId; period: number; substituteTeacherId: Types.ObjectId; subjectId: Types.ObjectId; absentTeacherId: Types.ObjectId }): Promise<void> {
+    const today = indiaNow().date;
+    await Substitution.deleteOne({ tenantId: new Types.ObjectId(tenantId), _id: sub._id });
 
     const day = await readDay(tenantId, sub.date, sub.academicYearId);
     const span = day.periodsFor(unit.classId).get(sub.period);
@@ -82,6 +139,5 @@ export class OneDayService {
       subjectName: day.world.subjects.get(sub.subjectId.toString())?.name ?? "A subject",
       absentName: day.world.teachers.get(sub.absentTeacherId.toString())?.name ?? "the teacher",
     });
-    return GridService.reload(tenantId, unit, weekOfDate(sub.date));
   }
 }

@@ -104,12 +104,16 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
   const changed = JSON.stringify(form) !== JSON.stringify(have);
   const show = useShowProblem();
   // Save stays on while this is wrong (2026-12-24): it takes you to the words.
-  // And it never leaves a lesson of a teacher outside their hours: the words name the teacher, the class and the time to set.
+  const problem = !form.start || !form.end ? "Choose when the teachers come and when they leave" : form.days.length === 0 ? "Choose at least one day" : null;
+  // A lesson of a teacher outside these hours, in any week (2026-12-25, the owner: "message aaye, checkbox ho ki change karna hi hai, to phir ho
+  // jaye, bas accidentally click na ho"): said, and kept only with the box ticked. Another change of the time asks again.
   const lessons = teacherLessonProblems(form, department.lessonHours ?? []);
-  const problem = !form.start || !form.end ? "Choose when the teachers come and when they leave" : form.days.length === 0 ? "Choose at least one day" : lessons.start ?? lessons.end;
+  const outside = [lessons.start, lessons.end].filter((m): m is string => m !== null);
+  const [anyway, setAnyway] = useState(false);
   const warnings = teacherTimingWarnings(form, department.name, department.classHours ?? [], school, { start: lessons.start !== null, end: lessons.end !== null });
   const edit = (next: Partial<typeof form>) => {
     clearError();
+    setAnyway(false);
     setForm((was) => ({ ...was, ...next }));
   };
 
@@ -132,8 +136,10 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
             onPress={() =>
               problem
                 ? show("teacher-timing-problem")
-                : void run(async () => {
-                    await save({ departmentId: department.departmentId, ...form }).unwrap();
+                : outside.length > 0 && !anyway
+                  ? show("teacher-timing-lessons")
+                  : void run(async () => {
+                    await save({ departmentId: department.departmentId, ...form, ...(outside.length > 0 ? { anyway: true } : {}) }).unwrap();
                     push("success", `${department.name} teachers: ${clock12(form.start)} to ${clock12(form.end)}`);
                   })
             }
@@ -174,6 +180,19 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
             </label>
           ))}
         </fieldset>
+        {outside.length > 0 && (
+          <div id="teacher-timing-lessons" tabIndex={-1} role="alert" className="space-y-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger outline-none">
+            {outside.map((m) => (
+              <p key={m} className="font-medium">
+                {m}
+              </p>
+            ))}
+            <label className="flex cursor-pointer items-center gap-2 font-semibold">
+              <input type="checkbox" className="size-4 accent-[var(--color-danger)]" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />
+              Change it anyway
+            </label>
+          </div>
+        )}
         {warnings.length > 0 && (
           <div role="status" className="space-y-1 rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-sm font-semibold text-warning">
             {warnings.map((w) => (

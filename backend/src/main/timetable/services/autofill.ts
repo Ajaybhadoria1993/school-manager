@@ -149,22 +149,14 @@ export function autofill(input: AutofillInput): AutofillResult {
 
   // ---- What is still to place ------------------------------------------------------------------------------------------------------
 
+  // One subject in a period (2026-12-25, the owner): a subject of a choice is placed by itself, like any other.
   const pieces: Piece[] = [];
-  const groups = new Map<string, AllotmentInfo[]>();
-  const alone: AllotmentInfo[] = [];
-  for (const a of input.allotments.values()) {
-    if (a.group) groups.set(a.group.toLowerCase(), [...(groups.get(a.group.toLowerCase()) ?? []), a]);
-    else alone.push(a);
-  }
+  const alone: AllotmentInfo[] = [...input.allotments.values()];
   const pieceSizes = (remaining: number, block: number): number[] => {
     const sizes = Array.from({ length: Math.floor(remaining / block) }, () => block);
     if (remaining % block > 0) sizes.push(remaining % block);
     return sizes;
   };
-  for (const members of groups.values()) {
-    const placed = Math.max(...members.map((m) => placedBySubject.get(m.subjectId) ?? 0));
-    for (const size of pieceSizes(Math.max(0, members[0].periodsPerWeek - placed), members[0].blockSize)) pieces.push({ subjects: members, size });
-  }
   for (const a of alone) {
     for (const size of pieceSizes(Math.max(0, a.periodsPerWeek - (placedBySubject.get(a.subjectId) ?? 0)), a.blockSize)) pieces.push({ subjects: [a], size });
   }

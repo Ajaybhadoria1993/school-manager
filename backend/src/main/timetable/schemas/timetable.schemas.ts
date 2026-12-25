@@ -130,8 +130,13 @@ export const schoolDaySchema = z
       )
       .max(60, "Too many timings")
       .optional(),
+    /**
+     * A lesson in a period no class will have after this save (fewer periods, 2026-12-25) is refused with SCHEDULE_IN_USE and the list of them,
+     * unless the head agrees to take them out (`true`, after an "Are you sure?" on School timings): then they are taken out of the timetable.
+     */
+    removeLessons: z.boolean().optional(),
   })
-  .refine((value) => !value.shiftOthers || !value.departmentId, { message: "Only the whole school's save can move the other timings", path: ["shiftOthers"] })
+  .refine((value) => !value.shiftOthers || !value.departmentId,{ message: "Only the whole school's save can move the other timings", path: ["shiftOthers"] })
   .refine((value) => !value.retimed?.length || !value.departmentId, { message: "Only the whole school's save can change the other timings", path: ["retimed"] });
 export type SchoolDayInput = z.infer<typeof schoolDaySchema>;
 
@@ -144,6 +149,8 @@ export const teacherTimingSchema = z
       .array(z.number().int().min(1, "Choose a day from Monday to Sunday").max(7, "Choose a day from Monday to Sunday"), { required_error: "Choose at least one day", invalid_type_error: "Choose at least one day" })
       .min(1, "Choose at least one day")
       .transform((value) => [...new Set(value)].sort((a, b) => a - b)),
+    /** Kept though a lesson of a teacher is outside these hours (2026-12-25: the box "Change it anyway"). */
+    anyway: z.boolean().optional(),
   })
   .refine((value) => value.end > value.start, { message: "The leaving time must be after the coming time", path: ["end"] });
 export type TeacherTimingInput = z.infer<typeof teacherTimingSchema>;
@@ -204,8 +211,14 @@ export const gridQuerySchema = z.object({
 });
 export type GridQuery = z.infer<typeof gridQuerySchema>;
 
-/** `DELETE /timetable/grid/week`: a week goes back to following Week 1. */
-export const weekResetQuerySchema = gridQuerySchema;
+/**
+ * `DELETE /timetable/grid/week`: a week goes back to following Week 1. `keep=clashes` (2026-12-25, the owner: "baaki sab Week 1 jaisa, clash
+ * wala period waise hi"): the periods where Week 1's lessons would put a teacher in two places keep what this week has there; the rest is Week 1's.
+ * `keep=teachers` (2026-12-25, the owner: "Esha ko yahan rakho"): the week is all Week 1's, and the other classes' lessons that would have those
+ * teachers then are taken out (those periods are left empty).
+ */
+export const weekResetQuerySchema = gridQuerySchema.extend({ keep: z.enum(["clashes", "teachers"]).optional() });
+export type WeekResetQuery = z.infer<typeof weekResetQuerySchema>;
 
 export const saveGridSchema = z.object({
   ...unit,
@@ -216,7 +229,10 @@ export const saveGridSchema = z.object({
   style: z.enum(TIMETABLE_STYLES, { errorMap: () => ({ message: "Choose how the week is kept" }) }).optional(),
   /**
    * What the school answered when it gave a period to another teacher (2026-12-10). `always`: the new teacher is the subject's main teacher, in
-   * every period. `period`: only the periods the cells name; `topics` lets them write the subject's exam chapters too.
+   * every period. `period`: only the periods the cells name; `topics` lets them write the subject's exam chapters too. `week` (2026-12-25, a
+   * Week 1 save): as `period`, but only in Week 1; the weeks that follow Week 1 keep the teacher they had there (they get a timetable of their own).
+   * `all` (2026-12-25, the owner: "week 3 me jo bhi ho hat jaye aur yahi rahe"): as `period`, and the weeks with a timetable of their own get this
+   * lesson in that period too, in place of what they had there.
    */
   changes: z
     .array(
@@ -224,7 +240,7 @@ export const saveGridSchema = z.object({
         subjectId: objectId,
         teacherId: objectId,
         previousTeacherId: objectId,
-        scope: z.enum(["always", "period"], { errorMap: () => ({ message: "Choose how long the new teacher teaches" }) }),
+        scope: z.enum(["always", "period", "week", "all"], { errorMap: () => ({ message: "Choose how long the new teacher teaches" }) }),
         topics: z.boolean().default(false),
       })
     )
@@ -237,6 +253,20 @@ export const saveGridSchema = z.object({
   clearTeachers: z.boolean().optional(),
 });
 export type SaveGridInput = z.infer<typeof saveGridSchema>;
+
+/**
+ * `POST /timetable/grid/reset` (2026-12-25, the owner: "week 1 reset kiya to sirf week 1 ka ho; checkbox do week 2 week 3 week 4, checked hai to
+ * wahan bhi hata denge"): the week is emptied (or only its teachers taken away), and the weeks ticked with it. A week that is not ticked keeps what it
+ * has. The class's one-day changes of those weeks go too.
+ */
+export const gridResetSchema = z.object({
+  ...unit,
+  week: week.default(1),
+  /** The other weeks reset with it. */
+  alsoWeeks: z.array(week).max(3, "Choose up to 3 more weeks").default([]),
+  teachersOnly: z.boolean().default(false),
+});
+export type GridResetInput = z.infer<typeof gridResetSchema>;
 
 /** `PUT /timetable/one-day`: one period of one date is given to another teacher; the week stays as it is. */
 export const oneDaySchema = z.object({
@@ -259,6 +289,19 @@ export const lessonTeacherSchema = z.object({
   week: week.default(1),
 });
 export type LessonTeacherInput = z.infer<typeof lessonTeacherSchema>;
+
+/**
+ * `POST /timetable/grid/free-teacher` (2026-12-25, the owner: "Dinesh ko yahin rakhna zaroori hai, doosri jagah se hat jaye"): the teacher stays in
+ * this class's period, and the other classes' lessons that have them at that time are taken out (in every week this week's timetable serves).
+ */
+export const freeTeacherSchema = z.object({
+  ...unit,
+  week: week.default(1),
+  day: z.number().int().min(1, "Choose a day from 1 to 7").max(7, "Choose a day from 1 to 7"),
+  period: z.number({ invalid_type_error: "Choose the period" }).int("Choose the period").min(1, "Choose the period").max(MAX_PERIODS, "Choose the period"),
+  teacherId: objectId,
+});
+export type FreeTeacherInput = z.infer<typeof freeTeacherSchema>;
 
 /**
  * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods, in one request. `slots` are the days (1 = Monday)

@@ -32,13 +32,12 @@ function afterChange(clashes: TimingClash[], clash: TimingClash, lesson: ClashLe
     .map((c) => (!near(c) ? c : { ...c, lessons: c.lessons.map((l) => (taken(l) ? { ...l, free: l.free!.filter((t) => t.id !== teacherId) } : l)) }));
 }
 
-/** What the problem is, in one sentence: who (or which room), the two classes and the minutes they share. */
-function problemOf({ code, who, lessons }: TimingClash): string {
+/** What the problem is, in one sentence: who, the two classes and the minutes they share (rooms are not checked, 2026-12-25). */
+function problemOf({ who, lessons }: TimingClash): string {
   const from = lessons.reduce((late, l) => (l.start > late ? l.start : late), lessons[0].start);
   const to = lessons.reduce((early, l) => (l.end < early ? l.end : early), lessons[0].end);
   const classes = lessons.map((l) => l.label).join(" and ");
-  const what = code === "ROOM_BUSY" ? `${who} would be used by ${classes} together` : `${who} would be in ${classes} together`;
-  return `${what}, from ${clock12(from)} to ${clock12(to)}.`;
+  return `${who} would be in ${classes} together, from ${clock12(from)} to ${clock12(to)}.`;
 }
 
 /** What to do about it: the classes whose teacher can be changed here, else what is left to do. */

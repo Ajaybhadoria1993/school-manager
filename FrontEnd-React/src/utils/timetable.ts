@@ -91,13 +91,13 @@ export function periodsInARow(model: GridModel, day: number, period: number, siz
   return run;
 }
 
-/** The subjects taught side by side with this one (a choice), this one included; just this one when it is not part of a choice. */
+/**
+ * The subjects a pick puts in a period: the subject alone (2026-12-25, the owner: "hamesha ek period me ek hi subject rahega", one teacher). A
+ * subject of a choice (a student's third language, say) is still one subject in its period; the choice is the students' matter, not the timetable's.
+ */
 export function choiceOf(model: GridModel, subjectId: string): GridAllotment[] {
   const subject = model.allotments.get(subjectId);
-  if (!subject) return [];
-  if (!subject.group) return [subject];
-  const group = subject.group.toLowerCase();
-  return [...model.allotments.values()].filter((a) => a.group?.toLowerCase() === group);
+  return subject ? [subject] : [];
 }
 
 /** The lessons of a period for these subjects: each with no teacher of its own, or the mother teacher when the subject has no usual one. */
@@ -341,19 +341,17 @@ export function changeLesson(cells: readonly GridCell[], day: number, period: nu
   return cells.map((c) => (c.day === day && c.period === period ? { ...c, lessons: c.lessons.map((l) => (l.subjectId === subjectId ? { ...l, ...change } : l)) } : c));
 }
 
-const roomKey = (room: string) => room.trim().toLowerCase().replace(/\s+/g, " ");
-
 /**
- * What is wrong with a period that can be said without asking the server: a teacher who does not come that day, a teacher or a room that
- * another class has then, a teacher in two lessons of one period, and subjects together that are not one choice. Keyed by the period.
+ * What is wrong with a period that can be said without asking the server, as the server says it: more than one subject in it (2026-12-25, one
+ * subject a period), a teacher who has left or does not come that day, a teacher another class has then. Rooms are not checked (2026-12-25).
+ * Keyed by the period.
  */
 export function localProblems(model: GridModel, cells: readonly GridCell[]): Map<string, string[]> {
   const found = new Map<string, string[]>();
   const add = (day: number, period: number, message: string) => found.set(cellKey(day, period), [...(found.get(cellKey(day, period)) ?? []), message]);
 
   for (const cell of cells) {
-    const teachers = new Set<string>();
-    const rooms = new Set<string>();
+    if (cell.lessons.length > 1) add(cell.day, cell.period, `${DAY_NAMES[cell.day]} period ${cell.period} has ${cell.lessons.length} subjects: a period has one subject`);
     for (const lesson of cell.lessons) {
       const teacherId = teacherOf(model, lesson);
       const teacher = teacherId ? model.teachers.get(teacherId) : undefined;
@@ -363,21 +361,8 @@ export function localProblems(model: GridModel, cells: readonly GridCell[]): Map
           if (teacher.offDays.includes(cell.day)) add(cell.day, cell.period, `${teacher.name} does not come on ${DAY_NAMES[cell.day]}`);
           const clash = model.busy.find((b) => b.teacherId === teacherId && b.day === cell.day && b.period === cell.period);
           if (clash) add(cell.day, cell.period, `${teacher.name} is teaching ${clash.where} (${clash.subjectName}) at the same time`);
-          if (teachers.has(teacherId)) add(cell.day, cell.period, `${teacher.name} cannot teach two subjects in one period`);
-          teachers.add(teacherId);
         }
       }
-      if (lesson.room) {
-        const key = roomKey(lesson.room);
-        const clash = model.busy.find((b) => b.room && roomKey(b.room) === key && b.day === cell.day && b.period === cell.period);
-        if (clash) add(cell.day, cell.period, `${lesson.room} is being used by ${clash.where} (${clash.subjectName}) at the same time`);
-        if (rooms.has(key)) add(cell.day, cell.period, `${lesson.room} cannot be used by two lessons in one period`);
-        rooms.add(key);
-      }
-    }
-    if (cell.lessons.length > 1) {
-      const groups = cell.lessons.map((l) => model.allotments.get(l.subjectId)?.group?.toLowerCase() ?? null);
-      if (groups.some((g) => g === null) || new Set(groups).size > 1) add(cell.day, cell.period, "Only the subjects of one choice can share a period");
     }
   }
   return found;

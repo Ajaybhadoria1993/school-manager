@@ -73,6 +73,8 @@ export interface SchoolDayInput {
    * sent with no day is taken away.
    */
   retimed?: { id: string; days: { day: number; slots: Slot[] }[] }[];
+  /** Take out the lessons that would lose their period (2026-12-25: asked first, after the server listed them with SCHEDULE_IN_USE). */
+  removeLessons?: boolean;
 }
 
 /** One of the two lessons of a clash a change of the timings would make, with the hours it would have. */
@@ -290,7 +292,9 @@ export interface TeacherChange {
   subjectId: string;
   teacherId: string;
   previousTeacherId: string;
-  scope: "always" | "period";
+  /** `week` (2026-12-25): only in Week 1; the weeks that follow it keep the teacher they had. */
+  /** `all` (2026-12-25): every week, the weeks with a timetable of their own too (what they had in that period is replaced). */
+  scope: "always" | "period" | "week" | "all";
   topics: boolean;
 }
 
@@ -642,8 +646,9 @@ export interface TeacherTimings {
 
 export interface LessonHours {
   day: number;
-  first: { teacher: string; label: string; start: string; end: string };
-  last: { teacher: string; label: string; start: string; end: string };
+  /** `week` (2026-12-25): the week (2 to 4) whose own timetable has that lesson; null or left out for Week 1. */
+  first: { teacher: string; label: string; start: string; end: string; week?: number | null };
+  last: { teacher: string; label: string; start: string; end: string; week?: number | null };
 }
 
 /** `GET /timetable/my-week`. */

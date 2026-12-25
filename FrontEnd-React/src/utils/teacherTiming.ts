@@ -40,10 +40,13 @@ export function teacherTimingWarnings(form: Span & { days: number[] }, departmen
 }
 
 /**
- * What the teacher timing may not be (2026-12-24, owner): a teacher is not sent home before a lesson of theirs, nor made to come after one. The first
- * lesson that would be left outside, on a day chosen, for each of coming and leaving: who has it, in which class, and the time to set instead. The
- * server says the same words when it refuses.
+ * A lesson of a teacher left outside the teacher timing (2026-12-24, owner), in any week (2026-12-25): the first such lesson, on a day chosen, for
+ * each of coming and leaving: who has it, in which class, when. The server says the same words when it refuses; the box "Change it anyway" keeps the
+ * time all the same (2026-12-25, the owner: "checkbox ho ki change karna hi hai, bas accidentally click na ho").
  */
+/** "Wednesday", or "Wednesday in Week 4" for a lesson of a week with its own timetable. */
+const dayIn = (day: number, week?: number | null) => `${DAY_NAMES[day]}${week ? ` in Week ${week}` : ""}`;
+
 export function teacherLessonProblems(form: Span & { days: number[] }, lessonHours: readonly LessonHours[]): { start: string | null; end: string | null } {
   const comes = at(form.start);
   const leaves = at(form.end);
@@ -54,10 +57,10 @@ export function teacherLessonProblems(form: Span & { days: number[] }, lessonHou
     const first = at(hours.first.start)!;
     const last = at(hours.last.end)!;
     if (start === null && comes !== null && comes > first) {
-      start = `${hours.first.teacher} has ${hours.first.label} on ${DAY_NAMES[hours.day]} from ${clock12(hours.first.start)}: set the coming time before ${clock12(hours.first.start)}, or take that period out of the timetable`;
+      start = `${hours.first.teacher} has ${hours.first.label} on ${dayIn(hours.day, hours.first.week)} from ${clock12(hours.first.start)}: set the coming time before ${clock12(hours.first.start)}, or take that period out of the timetable`;
     }
     if (end === null && leaves !== null && leaves < last) {
-      end = `${hours.last.teacher} has ${hours.last.label} on ${DAY_NAMES[hours.day]} till ${clock12(hours.last.end)}: set the leaving time after ${clock12(hours.last.end)}, or take that period out of the timetable`;
+      end = `${hours.last.teacher} has ${hours.last.label} on ${dayIn(hours.day, hours.last.week)} till ${clock12(hours.last.end)}: set the leaving time after ${clock12(hours.last.end)}, or take that period out of the timetable`;
     }
   }
   return { start, end };

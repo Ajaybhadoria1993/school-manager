@@ -22,7 +22,8 @@ import { busyFrom, checksOf, labelOf, loadWorld, unitDays, type StoredTimetable,
  * against) and as it would be.
  */
 
-const BUSY = new Set(["TEACHER_BUSY", "ROOM_BUSY"]);
+// Rooms are not checked (2026-12-25, the owner: "room number baad me add kar lenge"): only a teacher in two places.
+const BUSY = new Set(["TEACHER_BUSY"]);
 /** More than this are not listed: they are fixed and the timings saved again, which says the rest. */
 const MAX_LISTED = 40;
 
@@ -69,7 +70,6 @@ const clashesOf = (world: World, key: string): Issue[] => {
 };
 
 const signature = (e: { code: string; day?: number; period?: number }) => `${e.code}:${e.day}:${e.period}`;
-const roomKey = (room: string) => room.trim().toLowerCase().replace(/\s+/g, " ");
 const spanOf = (world: World, classId: string, day: number, period: number) => unitDays(world, classId).find((d) => d.day === day)?.periods.find((p) => p.period === period);
 
 /** The world of each week, as the school is now and as it would be. */
@@ -122,11 +122,9 @@ function collect(found: Found, at: Where, key: string, issue: Issue): void {
   const { day, period } = issue;
   if (!day || !period) return;
   const span = spanOf(then, timetable.classId, day, period);
-  const lessons = timetable.cells.find((c) => c.day === day && c.period === period)?.lessons ?? [];
   if (!span) return;
-  const room = issue.code === "ROOM_BUSY" ? lessons.find((l) => l.subjectId === issue.subjectId)?.room : null;
-  const meets = (b: Busy) => b.day === day && overlaps(b, span) && (room ? !!b.room && roomKey(b.room) === roomKey(room) : b.teacherId === issue.teacherId);
-  const who = room ?? now.teachers.get(issue.teacherId ?? "")?.name ?? "A teacher";
+  const meets = (b: Busy) => b.day === day && overlaps(b, span) && b.teacherId === issue.teacherId;
+  const who = now.teachers.get(issue.teacherId ?? "")?.name ?? "A teacher";
 
   const lesson = (classId: string | null, sectionId: string | null, label: string, period: number | null, subjectId: string | null, subjectName: string, start: number, end: number) => {
     const unit = classId ? `${classId}:${sectionId ?? "-"}` : null;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useSearchParams } from "react-router";
-import { ArrowRight, CalendarDays, Check, Clock3, Info, Landmark, Presentation, Save, Send, Star, TriangleAlert, UsersRound } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Clock3, Info, Landmark, Presentation, Save, Send, Star, Trash2, TriangleAlert, UsersRound } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { DAY_SHORT, DAY_NAMES } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -182,7 +182,68 @@ interface Failure {
   more: number;
   /** Teachers who would be in two places, listed with a way to fix each; empty for any other refusal. */
   clashes: TimingClash[];
+  /** Filled periods that would be lost (SCHEDULE_IN_USE): one line a class, how many, and the classes; null for any other refusal. */
+  lessons: { lines: string[]; count: number; units: string[] } | null;
 }
+
+/** The filled periods the server listed as lost: "Class 3: Monday and Wednesday P7 English, P8 Social Science", with how many and which classes. */
+function lostLessons(code: string | undefined, details: unknown): Failure["lessons"] {
+  if (code !== "SCHEDULE_IN_USE" || !Array.isArray(details)) return null;
+  const items = (details as { path?: string; message?: string; periods?: number; unit?: string }[]).filter((d) => d.path === "lessons" && d.message);
+  if (items.length === 0) return null;
+  const units = [...new Set(items.map((d) => d.unit ?? d.message!.split(":")[0]))];
+  return { lines: items.map((d) => d.message!), count: items.reduce((n, d) => n + (d.periods ?? 0), 0), units };
+}
+
+/**
+ * What the page says when filled periods would be lost (2026-12-25, owner): in periods, never "lessons" (a lesson is a chapter here), and with
+ * the way out that is on this page, not "take them out first".
+ */
+function lostMessage({ count, units }: NonNullable<Failure["lessons"]>): string {
+  const who = units.length === 1 ? `${units[0]} has` : `${units.length} classes have`;
+  return `${who} a subject in ${count} period${count === 1 ? "" : "s"} the school will no longer have. Take ${count === 1 ? "it" : "them"} out here, or keep more periods.`;
+}
+
+/**
+ * "Take those periods out?" (2026-12-25, owner chose: the list and a button, as a class's own timing has): the filled periods the server listed are
+ * taken out of the timetable and the timings saved, in one save. It cannot be undone, so it is asked.
+ */
+function TakeLessonsOutModal({ lessons, busy, onYes, onClose }: { lessons: NonNullable<Failure["lessons"]>; busy: boolean; onYes: () => void; onClose: () => void }) {
+  const n = lessons.count;
+  return (
+    <AppModal
+      title="Take those periods out?"
+      icon={Trash2}
+      tone="danger"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <>
+          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
+            Cancel
+          </HeroButton>
+          <HeroButton variant="danger" isPending={busy} onPress={onYes}>
+            Take {n === 1 ? "this period" : `these ${n} periods`} out and save
+          </HeroButton>
+        </>
+      }
+    >
+      <div role="alert" className="space-y-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
+        <p className="font-semibold">
+          {n === 1 ? "This period" : `These ${n} periods`} will be taken out of the timetable. This cannot be undone.
+        </p>
+        <ul className="list-disc space-y-0.5 pl-5">
+          {lessons.lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </div>
+    </AppModal>
+  );
+}
+
+/** The box that says why the server refused the save; Save takes you to it. */
+const SAVE_FAILURE_ID = "timing-save-failure";
 
 /** What the server refused, by day: "days.5.slots.0.end" is the sixth day sent. */
 function refusedByDay(details: unknown, sent: { day: number }[]): string[] {
@@ -275,6 +336,8 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const schoolSig = useMemo(() => JSON.stringify(schedules.filter((s) => s.scope === "all")), [schedules]);
   const [schoolEdit, setSchoolEdit] = useState<{ sig: string; plan: WeekPlan } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // The filled periods about to be taken out, asked first ("Take those periods out?"); null when the window is closed.
+  const [takingOut, setTakingOut] = useState<Failure["lessons"]>(null);
   const [clashesLeft, setClashesLeft] = useClashesLeft(failure?.clashes ?? NO_CLASHES);
   // When this visit last saved the week ("2:51 PM"), for the Saved line at the top; null until then.
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -341,6 +404,12 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     if (tab !== "usual") openTab("usual");
     setJump({ id: `timing-problem-${first.where}` });
   };
+  // The server refused what was sent (`why` is its reason): the same, to the box that says it.
+  const goToFailure = (why: string | null) => {
+    if (!why) return;
+    if (tab !== "usual") openTab("usual");
+    setJump({ id: SAVE_FAILURE_ID });
+  };
 
   // ---- The departments --------------------------------------------------------------------------------------------------------------------
   // The school's length of a period: a department set by hours (Pre-Primary) gets periods of it.
@@ -405,12 +474,12 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   };
 
   /** Sends the school's week, and then the departments whose days moved with it. Answers why it could not be saved (in words), or null when it was. */
-  async function saveAll(): Promise<string | null> {
+  async function saveAll(removeLessons = false): Promise<string | null> {
     if (firstProblem) return firstProblem;
     setFailure(null);
     if (!dirty) return null;
     // The school's week carries what changes for the classes and departments, so the server saves and checks them together.
-    const sent: SchoolDayInput = { ...weekBody(plan), ...(retimed.length > 0 ? { retimed } : {}) };
+    const sent: SchoolDayInput = { ...weekBody(plan), ...(retimed.length > 0 ? { retimed } : {}), ...(removeLessons ? { removeLessons } : {}) };
     setSaving(true);
     try {
       await saveWeek(sent).unwrap();
@@ -418,8 +487,10 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
       const e = getApiError(err);
       const message = e?.message ?? "Could not save the timings. Please try again.";
       const clashes = timingClashes(e);
-      const lines = clashes.length > 0 ? [] : refusedByDay(e?.details, sent.days);
-      setFailure({ message, lines, clashes, more: timingClashTotal(e) - clashes.length });
+      // A day's own lines only for a form check: a refusal such as OUTSIDE_SCHOOL_TIME says it all in its message, and its detail only marks the
+      // field ("Inside the school's hours" read as a second line, 2026-12-25).
+      const lines = clashes.length > 0 || e?.code !== "VALIDATION_ERROR" ? [] : refusedByDay(e?.details, sent.days);
+      setFailure({ message, lines, clashes, more: timingClashTotal(e) - clashes.length, lessons: clashes.length > 0 ? null : lostLessons(e?.code, e?.details) });
       return [message, ...lines].join(" ");
     } finally {
       setSaving(false);
@@ -504,15 +575,36 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
               {problemOf("week")}
             </p>
           )}
-          {failure && failure.clashes.length > 0 && <TimingClashList left={clashesLeft} more={failure.more} onLeft={setClashesLeft} saveLabel="Save changes" cancelLabel="Discard" />}
-          {failure && failure.clashes.length === 0 && (
-            <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
-              <p className="font-medium">{failure.message}</p>
-              {failure.lines.map((line) => (
-                <p key={line} className="mt-1">
-                  {line}
-                </p>
-              ))}
+          {/* Why the server refused the save: Save brings it to the middle of the screen and shakes it (2026-12-25, owner: it sat below the fold). */}
+          {failure && (
+            <div id={SAVE_FAILURE_ID} tabIndex={-1} className="scroll-mt-24 outline-none">
+              {failure.clashes.length > 0 && <TimingClashList left={clashesLeft} more={failure.more} onLeft={setClashesLeft} saveLabel="Save changes" cancelLabel="Discard" />}
+              {failure.clashes.length === 0 && (
+                <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
+                  <p className="font-medium">{failure.lessons ? lostMessage(failure.lessons) : failure.message}</p>
+                  {failure.lines.map((line) => (
+                    <p key={line} className="mt-1">
+                      {line}
+                    </p>
+                  ))}
+                  {/* Every filled period that would be lost, and a way out here (2026-12-25): taken out after "Are you sure?", in the same save. */}
+                  {failure.lessons && (
+                    <>
+                      <ul aria-label="Periods that would be lost" className="mt-2 list-disc space-y-0.5 pl-5">
+                        {failure.lessons.lines.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                      <div className="mt-3">
+                        <Button variant="outline" size="sm" onClick={() => setTakingOut(failure.lessons)}>
+                          <Trash2 className="size-4" aria-hidden />
+                          Take {failure.lessons.count === 1 ? "this period" : `these ${failure.lessons.count} periods`} out and save
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {!dirty && (
@@ -580,12 +672,25 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             Discard
           </Button>
         )}
-        <Button variant="accent" onClick={() => (firstProblem ? goToProblem() : void saveAll())} loading={saving} disabled={!dirty} className="disabled:bg-orange-soft disabled:text-orange-hover/60 disabled:opacity-100 disabled:shadow-none">
+        <Button variant="accent" onClick={() => (firstProblem ? goToProblem() : void saveAll().then(goToFailure))} loading={saving} disabled={!dirty} className="disabled:bg-orange-soft disabled:text-orange-hover/60 disabled:opacity-100 disabled:shadow-none">
           {!saving && <Check className="size-4" aria-hidden />}
           Save changes
         </Button>
       </FixedSaveBar>
 
+      {takingOut && (
+        <TakeLessonsOutModal
+          lessons={takingOut}
+          busy={saving}
+          onClose={() => setTakingOut(null)}
+          onYes={() =>
+            void saveAll(true).then((why) => {
+              setTakingOut(null);
+              goToFailure(why);
+            })
+          }
+        />
+      )}
       {previewing && <PreviewWeekModal plan={plan} onClose={() => setPreviewing(false)} />}
       {windowDepartment && <DepartmentTimingDialog key={windowDepartment.id} department={windowDepartment} classes={classes} schedules={schedules} plan={read.plan} onClose={() => setWindowOf(null)} />}
       {blocker.state === "blocked" && <SaveFirstModal what="the school's timing" problem={firstProblem} save={saveAll} onContinue={() => blocker.proceed()} onStay={() => blocker.reset()} />}
@@ -654,7 +759,7 @@ function movableGroups(timings: readonly Schedule[], nameOf: (s: Schedule) => st
 
 /**
  * The school's week was changed and some classes or departments keep hours of their own: a tick for each (2026-11-22). A ticked one is put on the
- * school's times when this is saved, keeping its own number of periods ("8:30 AM–12:10 PM → 8:30 AM–12:45 PM", 2026-12-19); an unticked one keeps
+ * school's times when this is saved, its periods too (2026-12-25, owner: "A"; it kept its own number of periods before); an unticked one keeps
  * its hours. None is ticked to begin with.
  */
 function FollowSchoolBox({ groups, plan, followedOf, ticked, onToggle }: { groups: MovableGroup[]; plan: WeekPlan; followedOf: (g: MovableGroup) => { day: number; slots: Slot[] }[]; ticked: Set<string>; onToggle: (key: string) => void }) {

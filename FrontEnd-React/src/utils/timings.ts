@@ -141,12 +141,15 @@ export interface BreakClash {
  * end where it starts (and said in `clashes`); a gap too small for a period before it is
  * a short break. Every such decision is said in `notes`; the rows can be changed after, one by one.
  */
-export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; clashes: BreakClash[] } {
+export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; clashes: BreakClash[]; endsNextDay: string | null } {
   const slots: Slot[] = [];
   const notes: string[] = [];
   const clashes: BreakClash[] = [];
   const start = clockToMinutes(setup.start) ?? 510;
-  const pending = [...fixedBreak("lunch", "Lunch", "lunch", setup.lunchStart, setup.lunchEnd), ...fixedBreak("break", "Short break", "the short break", setup.breakStart, setup.breakEnd)].sort((a, b) => a.start - b.start);
+  // A break that is over before school starts is no part of the day (`setupProblems` says it): it is not put before the first period.
+  const pending = [...fixedBreak("lunch", "Lunch", "lunch", setup.lunchStart, setup.lunchEnd), ...fixedBreak("break", "Short break", "the short break", setup.breakStart, setup.breakEnd)]
+    .filter((b) => b.end > start)
+    .sort((a, b) => a.start - b.start);
   let cursor = start;
   let periodNo = 0;
 
@@ -204,6 +207,13 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
     cursor = end;
   }
 
+  // A day that runs past midnight (school set to start at 9 PM, say): the rows after 11:59 PM are not times of a day, so they are not made (they
+  // read as "-1395 min" and empty boxes); `setupProblems` says when the day would end instead (2026-12-25, owner).
+  const endsNextDay = cursor > 1439 ? minutesToClock(cursor % 1440) : null;
+  if (endsNextDay) {
+    const fits = slots.findIndex((s) => clockToMinutes(s.end) === null);
+    if (fits >= 0) slots.splice(fits);
+  }
   // A period cut by a break that then has no row (it was the last period) is as long as it is: nothing would cut it when read back.
   const last = slots[slots.length - 1];
   if (last?.fullMinutes) slots[slots.length - 1] = wholeRow(last);
@@ -211,7 +221,7 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
     const noun = left.what.startsWith("the ") ? left.what : `the ${left.what}`;
     notes.push(`${noun[0].toUpperCase()}${noun.slice(1)} (${clock12(minutesToClock(left.start))} to ${clock12(minutesToClock(left.end))}) comes after the last period, so no ${left.label.toLowerCase()} row was added.`);
   }
-  return { slots, notes, clashes };
+  return { slots, notes, clashes, endsNextDay };
 }
 
 /** The first break of a day that starts inside a period (it would cut that period short), or null. */
@@ -314,6 +324,9 @@ export function setupFromSlots(slots: readonly Slot[]): DaySetup {
  */
 export function setupProblems(setup: DaySetup): string[] {
   const found: string[] = [];
+  // A day past midnight is said first (2026-12-25, owner: School starts set to PM by mistake read "Enter a time like 8:30 AM").
+  const endsNextDay = generateDay(setup).endsNextDay;
+  if (endsNextDay) found.push(`The school day runs past midnight, to ${clock12(endsNextDay)}. Start school earlier or have fewer periods`);
   // Classes typed before school starts (and its assembly): the earliest they can start, in words.
   const opens = clockToMinutes(setup.start);
   if ((setup.arrivalMinutes ?? 0) < 0 && opens !== null) {
@@ -332,6 +345,7 @@ export function setupProblems(setup: DaySetup): string[] {
     else if (end <= start) found.push(`The ${name} must end after it starts`);
     else if (name === "lunch" && end - start > MAX_LUNCH_MINUTES) found.push(`The lunch lasts up to ${MAX_LUNCH_MINUTES} minutes`);
     else if (name === "short break" && end - start > MAX_BREAK_MINUTES) found.push(`The short break lasts up to ${MAX_BREAK_MINUTES} minutes`);
+    else if (opens !== null && end <= opens) found.push(`The ${name} is before school starts at ${clock12(setup.start)}`);
     else spans.push({ name, start, end });
   }
   if (spans.length === 2 && spans[0].start < spans[1].end && spans[1].start < spans[0].end) found.push("The short break and the lunch overlap");

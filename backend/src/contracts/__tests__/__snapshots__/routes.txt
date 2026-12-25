@@ -202,6 +202,8 @@ PUT /api/v1/timetable/teacher-timings/:id  [signed-in; yearView; permission(time
 DELETE /api/v1/timetable/teacher-timings/:id  [signed-in; yearView; permission(timetable.edit); validate(params); timetable.departmentExists; timetable.removeTeacherTiming]
 PUT /api/v1/timetable/grid  [signed-in; yearView; permission(timetable.edit); validate(body); timetable.saveGrid]
 PUT /api/v1/timetable/lesson-teacher  [signed-in; yearView; permission(timetable.edit); validate(body); timetable.changeLessonTeacher]
+POST /api/v1/timetable/grid/free-teacher  [signed-in; yearView; permission(timetable.edit); validate(body); timetable.freeTeacher]
+POST /api/v1/timetable/grid/reset  [signed-in; yearView; permission(timetable.edit); validate(body); timetable.resetGrid]
 PUT /api/v1/timetable/one-day  [signed-in; yearView; permission(timetable.edit); validate(body); timetable.saveOneDay]
 DELETE /api/v1/timetable/one-day/:id  [signed-in; yearView; permission(timetable.edit); validate(params); timetable.removeOneDay]
 DELETE /api/v1/timetable/grid/week  [signed-in; yearView; permission(timetable.edit); validate(query); timetable.resetGridWeek]

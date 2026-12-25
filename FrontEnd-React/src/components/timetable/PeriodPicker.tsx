@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, BookOpen, Check, Plus, Search, Trash2, UserCog, UserRound } from "lucide-react";
 import { cn } from "../../utils/helpers";
 import { matchChoices, type Spread, type SubjectChoice, type TeacherChoice } from "../../utils/timetable";
@@ -57,6 +57,7 @@ export function PeriodPicker({
   spread,
   teachers,
   onTeacher,
+  clash = null,
   onEditLesson,
   onTakeOut,
   onClose,
@@ -82,6 +83,11 @@ export function PeriodPicker({
   /** Only for a period with one lesson: its teachers (none: the school has no teacher), and what was picked. */
   teachers?: { subjectId?: string; subjectName: string; choices: readonly TeacherChoice[] };
   onTeacher?: (teacherId: string | null) => void;
+  /**
+   * The period's teacher has another class at this time (2026-12-25, the owner: "yahan Dinesh ko rakhna zaroori hai, doosri jagah se hat jaye"):
+   * what the clash is, and the way to keep them here by taking that other lesson out. Answers why it failed, or null.
+   */
+  clash?: { message: string; teacherName: string; onKeep: () => Promise<string | null> } | null;
   /** Only for a period that has a lesson. */
   onEditLesson?: () => void;
   onTakeOut?: () => void;
@@ -168,6 +174,31 @@ export function PeriodPicker({
   // Who the period has now, for the line that says it plainly (the radio under it is the way to change them).
   const teacherNow = allChoices.find((c) => c.selected)?.label ?? "No teacher yet";
 
+  // A teacher who does not teach this subject may be put in, after one question (2026-12-25, the owner: "wo science ka teacher hai, aap hindi me
+  // daal rahe ho, are you sure", so whoever makes the timetable sees it): the list stays as it is and is only told what they teach.
+  const [unsure, setUnsure] = useState<TeacherChoice | null>(null);
+  const [keeping, setKeeping] = useState(false);
+  const [keepError, setKeepError] = useState<string | null>(null);
+  const keepHere = async () => {
+    if (!clash) return;
+    setKeeping(true);
+    setKeepError(null);
+    const failed = await clash.onKeep();
+    setKeeping(false);
+    if (failed) setKeepError(failed);
+  };
+  const pickTeacher = (c: TeacherChoice) => {
+    if (c.value !== null && !c.teaches && !c.selected) return setUnsure(c);
+    onTeacher?.(c.value);
+  };
+  const theirSubjects = (c: TeacherChoice) => {
+    const names = c.subjectIds.map(subjectNameOf).filter((n): n is string => !!n);
+    return names.length === 0 ? null : names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  };
+  // Where the teachers who do not teach the subject begin, for the "Other teachers" line over them.
+  const firstOther = shownChoices.findIndex((c) => c.value !== null && !c.teaches);
+  const hasTeaching = shownChoices.slice(0, Math.max(0, firstOther)).some((c) => c.value !== null);
+
   return (
     <AppModal
       title={title}
@@ -202,6 +233,25 @@ export function PeriodPicker({
     >
       <div ref={root} tabIndex={-1} className="space-y-4 outline-none">
         <p className="-mt-1 text-sm font-semibold text-foreground-muted">{times}</p>
+
+        {/* The clash of this period, and the way out besides another teacher: keep this one, take them out of the other class (2026-12-25). */}
+        {clash && (
+          <div role="alert" className="space-y-2 rounded-xl border border-danger/30 bg-danger-soft/50 px-3 py-2.5 text-sm">
+            <p className="text-danger">{clash.message}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={keeping}
+                onClick={() => void keepHere()}
+                className="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg bg-danger px-3 text-sm font-semibold text-white transition-colors hover:bg-danger/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/25 disabled:cursor-wait disabled:opacity-70"
+              >
+                {keeping ? "Taking out…" : `Keep ${clash.teacherName} here, take that lesson out`}
+              </button>
+              <span className="text-xs text-foreground-muted">That period of the other class is left empty. Or choose another teacher below.</span>
+            </div>
+            {keepError && <p className="text-xs font-medium text-danger">{keepError}</p>}
+          </div>
+        )}
 
         {spread && (
           <div role="radiogroup" aria-label="Put the subject in" className="grid grid-cols-3 gap-0.5 rounded-lg bg-surface-muted p-0.5">
@@ -360,23 +410,40 @@ export function PeriodPicker({
                     if (e.key !== "Enter") return;
                     e.preventDefault();
                     const first = shownChoices.find((c) => !c.disabled);
-                    if (first) onTeacher?.(first.value);
+                    if (first) pickTeacher(first);
                   }}
                   className="mb-2 h-10"
                 />
+                {unsure ? (
+                  <div role="alertdialog" aria-label={`Put ${unsure.label} on ${teachers.subjectName}?`} className="flex h-52 flex-col justify-center gap-3 rounded-xl border border-warning-line bg-warning-soft/50 p-4">
+                    <p className="text-sm text-foreground">
+                      <strong>{unsure.label}</strong> {theirSubjects(unsure) ? <>teaches {theirSubjects(unsure)}</> : <>has no subject set</>}, not {teachers.subjectName}. Put {unsure.label} on{" "}
+                      {teachers.subjectName}?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" autoFocus onClick={() => onTeacher?.(unsure.value)} className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+                        Yes, put {unsure.label}
+                      </button>
+                      <button type="button" onClick={() => setUnsure(null)} className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+                        Back
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div role="radiogroup" aria-label={`Teacher for ${teachers.subjectName}`} className="h-52 overflow-y-auto rounded-xl border border-border p-1.5">
                   {nobodyTeaches && !wanted && <p className="px-2.5 pb-1 pt-0.5 text-xs text-foreground-muted">No teacher is set to teach {teachers.subjectName} yet.</p>}
                   {wanted && shownChoices.length === 0 && <p className="px-2.5 py-2 text-sm font-medium text-foreground-muted">No teacher has this name</p>}
-                  {shownChoices.map((c) => (
+                  {shownChoices.map((c, i) => (
+                    <Fragment key={c.value ?? "usual"}>
+                    {i === firstOther && hasTeaching && <p className="px-2.5 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-foreground-muted">Other teachers</p>}
                     <button
-                      key={c.value ?? "usual"}
                       type="button"
                       role="radio"
                       aria-checked={c.selected}
                       aria-label={c.label}
                       disabled={c.disabled}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => onTeacher?.(c.value)}
+                      onClick={() => pickTeacher(c)}
                       className={cn(
                         "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent",
                         c.selected ? "bg-primary-soft/70" : "hover:bg-surface-muted"
@@ -391,8 +458,10 @@ export function PeriodPicker({
                       </span>
                       <TeacherSubjects ids={c.subjectIds} names={subjectNameOf} putting={putting} />
                     </button>
+                    </Fragment>
                   ))}
                 </div>
+                )}
               </>
             )}
           </div>
