@@ -6,7 +6,7 @@ that is professional and hard to break. No results are saved in this file; they 
 ## The steps, in order
 
 1. **Look at what already exists.** Find a similar module and follow its pattern for routes, guards and screens.
-2. **List the cases** (below) before writing the code, and build the feature so each one is handled.
+2. **Think through the cases** (below) while building, so the feature handles each one. Nothing is written down: no test cases, no case lists.
 3. **Check the wiring.** The route is connected and has the right guard (login, role, permission); one school never sees another's data
    (`tenantScope`); the frontend calls the right route. For a new route, error code or field run `npm run test:contracts -- -u`, read the diff
    and commit it with the change.
@@ -17,7 +17,7 @@ that is professional and hard to break. No results are saved in this file; they 
 7. **Review your own diff** with `/code-review`.
 8. **Give suggestions** in the chat (below).
 
-## Which cases to cover
+## Which cases to think about
 
 - **The normal path:** create, change, delete and restore all do what they should.
 - **Bad input:** empty, only spaces, very long, wrong type, negative, zero, huge numbers, Hindi text, emoji, special characters, the same record
