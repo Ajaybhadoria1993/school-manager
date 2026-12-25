@@ -4,9 +4,9 @@
 
 ## Testing (the owner's rule)
 
-- [TESTING.md](TESTING.md) is a playbook, never a status log (no results are saved there). Build every feature to be unbreakable: list all its cases
-  first, write the failing tests first (TDD), check the wiring (routes, guards, tenant isolation, `npm run test:contracts`), then try to break it
-  the way a real user would (double clicks, two users at once, refresh, wrong role, junk input), load-test it on the test database, and run the
-  module's other tests and typecheck. End every feature with a short list of suggestions in chat.
+- **Do not write new tests** (the owner's rule, 2026-12-25). We test: run the module's existing tests and try to break the feature by hand, as
+  [TESTING.md](TESTING.md) says, which holds no results. Build every feature to be unbreakable: list its cases first, check the wiring (routes, guards,
+  tenant isolation, `npm run test:contracts`), try to break it like a real user, run the related existing tests and typecheck, and end with a short
+  list of suggestions in chat. A test that already exists and fails is looked at with the owner, not changed to turn it green.
 - Run only the related tests with each change. Run the full frontend and backend checks only when the owner writes **SAB TEST CHALAO**, and
   report the result in chat.
