@@ -22,8 +22,9 @@ export const subscriptionApi = createApi({
     }),
 
     getSubscription: build.query<ApiResponse<SubscriptionOverview>, void>({ query: () => "/subscription", providesTags: ["Subscription"] }),
-    // `tier` and `addon` are sent only for Basic: a Pro order is the same request it always was.
-    makeOrder: build.mutation<ApiResponse<SubscriptionOrder>, { cycle: BillingCycle; tier?: Tier; addon?: boolean; addonOnly?: boolean }>({
+    // `tier` and `addon` are sent only for Basic: a Pro order is the same request it always was. `extraStudents`: pay for the students added
+    // after a yearly plan (the server works out how many and the amount).
+    makeOrder: build.mutation<ApiResponse<SubscriptionOrder>, { cycle: BillingCycle; tier?: Tier; addon?: boolean; addonOnly?: boolean; extraStudents?: boolean }>({
       query: (body) => ({ url: "/subscription/orders", method: "POST", body }),
     }),
     // What Razorpay checkout gave the browser goes along, for the server to check; the test step sends nothing.

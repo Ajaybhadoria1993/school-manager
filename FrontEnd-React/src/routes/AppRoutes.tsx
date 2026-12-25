@@ -400,6 +400,7 @@ const routes: RouteObject[] = [
               { path: "schools/:id", ...lazyRoute(() => import("../pages/superAdmin/SchoolReview")) },
               { path: "plans", ...lazyRoute(() => import("../pages/superAdmin/Plans")) },
               { path: "role-changes", ...lazyRoute(() => import("../pages/superAdmin/RoleChanges")) },
+              { path: "health", ...lazyRoute(() => import("../pages/superAdmin/SchoolHealth")) },
             ],
           },
         ],

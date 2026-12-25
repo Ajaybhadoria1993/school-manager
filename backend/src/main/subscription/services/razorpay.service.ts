@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
-import { logger } from "../../../utils/logger";
+import { reportError } from "../../../utils/logger";
 
 const API = "https://api.razorpay.com/v1";
 const TIMEOUT_MS = 15_000;
@@ -36,13 +36,14 @@ export class RazorpayService {
       body: JSON.stringify({ amount: Math.round(rupees * 100), currency: "INR", receipt, notes: { product: "educentrex", ...notes } }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch((err: unknown) => {
-      logger.error(`Razorpay order not made: no answer (${err instanceof Error ? err.message : String(err)})`);
+      reportError(new Error(`Razorpay order not made: no answer (${err instanceof Error ? err.message : String(err)})`), { source: "razorpay", tenantId: notes.school });
       return null;
     });
     if (response && !response.ok) {
-      // Razorpay's reason (a wrong key, a key id without its secret, a too small amount) is for the server's log: the school sees only that it failed.
+      // Razorpay's reason (a wrong key, a key id without its secret, a too small amount) is for the server's log and the super admin's School
+      // health: the school sees only that it failed.
       const reason = await response.text().catch(() => "");
-      logger.error(`Razorpay order not made: HTTP ${response.status} ${reason.slice(0, 300)}`);
+      reportError(new Error(`Razorpay order not made: HTTP ${response.status} ${reason.slice(0, 300)}`), { source: "razorpay", tenantId: notes.school });
     }
     if (!response?.ok) throw new ApiError(502, "The payment service did not answer. Please try again.", undefined, "PAYMENT_GATEWAY_ERROR");
     const order = (await response.json()) as { id?: string; amount?: number };

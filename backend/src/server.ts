@@ -13,12 +13,16 @@ import { startPlanFeatures } from "./main/subscription/services/planFeatures.ser
 import { startStaffReports } from "./main/whatsapp/services/staffReport.job";
 import { startYearRollover } from "./main/students/services/yearRollover.service";
 import { startRealtime, stopRealtime } from "./realtime/socket";
-import { logger, reportError } from "./utils/logger";
+import { logger, reportError, setErrorSink } from "./utils/logger";
+import { SchoolLogs } from "./main/monitoring/services/schoolLog.service";
 import { seedSuperAdmin } from "./seed/superAdmin.seed";
 import { makeDraftsLive } from "./main/timetable/services/drafts";
 
 async function main() {
   await connectDB();
+  // Every reported failure is also kept for the super admin's School health, under the school it names (docs/school-health.md).
+  SchoolLogs.enabled = true;
+  setErrorSink((err, context) => SchoolLogs.fromReport(err, context));
   // Make sure unique/TTL indexes exist before taking traffic.
   await mongoose.connection.syncIndexes();
   // Timetables have no drafts: one saved before that is shown from now on.

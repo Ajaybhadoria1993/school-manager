@@ -1,3 +1,4 @@
+import { useGetRecentLogsQuery } from "../redux/api/monitoringApi";
 import { useGetRoleChangesQuery } from "../redux/api/roleChangeApi";
 import { useGetQrRequestsQuery, useGetTenantCountsQuery } from "../redux/api/tenantApi";
 import { useAuth } from "./useAuth";
@@ -16,9 +17,12 @@ export function usePending() {
   const { data } = useGetTenantCountsQuery(undefined, options);
   const { data: qr } = useGetQrRequestsQuery(undefined, options);
   const { data: roles } = useGetRoleChangesQuery("pending", options);
+  const { data: logs } = useGetRecentLogsQuery(undefined, options);
   // The badge is a convenience: if the call fails the number just stays as it was.
   return {
     pending: isSuperAdmin ? (data?.data.pending ?? 0) + (qr?.data?.length ?? 0) : 0,
     roleChanges: isSuperAdmin ? (roles?.data.items.length ?? 0) : 0,
+    /** Failures kept in the last day (School health). */
+    health: isSuperAdmin ? (logs?.data.count ?? 0) : 0,
   };
 }

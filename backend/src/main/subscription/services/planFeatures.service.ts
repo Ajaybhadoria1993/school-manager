@@ -4,6 +4,8 @@ import { reportError } from "../../../utils/logger";
 import { Tenant } from "../../tenants/models/Tenant";
 import { BASIC_OFF_FEATURES } from "../constants";
 import { SubscriptionPayment } from "../models/SubscriptionPayment";
+import { ExtraStudents } from "./extraStudents.service";
+import { PricingService } from "./pricing.service";
 
 /**
  * What the school's plan leaves off (docs/subscription.md): the Basic plan without the all-features add-on has uploads, WhatsApp and bus
@@ -25,7 +27,7 @@ export class PlanFeatures {
     if (plan) return plan.tier === "basic" && !addonOn ? [...BASIC_OFF_FEATURES] : [];
 
     // No paid period covers today. A school whose last plan was Basic without the add-on is still on Basic (it only has not renewed yet).
-    const last = await SubscriptionPayment.findOne({ tenantId: root, status: "paid", kind: { $ne: "addon" }, to: { $lt: today } })
+    const last = await SubscriptionPayment.findOne({ tenantId: root, status: "paid", kind: { $nin: ["addon", "students"] }, to: { $lt: today } })
       .select("tier addon from to")
       .sort({ to: -1 })
       .lean();
@@ -43,12 +45,17 @@ export class PlanFeatures {
     await Tenant.updateOne({ _id: root }, off.length > 0 ? { $set: { planDisabledFeatures: off } } : { $unset: { planDisabledFeatures: "" } });
   }
 
-  /** Every running school, for a plan that starts or ends today. One school's failure does not stop the others. */
+  /**
+   * Every running school, for a plan that starts or ends today, and the first day it had more students than its yearly plan is paid for (the 15
+   * days to pay for them run from it). One school's failure does not stop the others.
+   */
   static async syncAll(): Promise<void> {
     const schools = await Tenant.find({ approvalStatus: "approved", parentTenantId: null }).select("_id").lean();
+    const pricing = await PricingService.get();
     for (const school of schools) {
       try {
         await PlanFeatures.sync(school._id);
+        await ExtraStudents.refresh(school._id, pricing);
       } catch (err) {
         reportError(err, { source: "planFeatures", tenantId: school._id.toString() });
       }

@@ -4,10 +4,31 @@ import { ApiError } from "../../../utils/ApiError";
 import { letterhead, note, pairs, pdfBuffer, pdfDay, rs, rupeesInWords, stamp, table } from "../../../utils/pdf/pdfKit";
 import { DocumentsService } from "../../documents/services/documents.service";
 import type { PdfFile } from "../../fees/services/feeInvoices.service";
-import { SubscriptionPayment } from "../models/SubscriptionPayment";
+import { SubscriptionPayment, type ISubscriptionPayment } from "../models/SubscriptionPayment";
 import { SubscriptionService } from "./subscription.service";
 
 const PLAN = { monthly: "Monthly", yearly: "Yearly" } as const;
+
+/** The rows of what was paid for: one for a plan or the add-on; for new students one for each yearly payment they were added to. */
+function rowsOf(p: ISubscriptionPayment): string[][] {
+  if (p.kind === "students" && p.extraFor?.length) {
+    return p.extraFor.map((line) => [
+      `New students for ${line.months} ${line.months === 1 ? "month" : "months"} (${pdfDay(line.from)} to ${pdfDay(line.to)})`,
+      String(line.students),
+      rs(line.rate),
+      rs(Math.round(line.students * line.rate * line.months * 100) / 100),
+    ]);
+  }
+  const what =
+    p.kind === "addon"
+      ? p.cycle === "monthly"
+        ? "All-features add-on for one month"
+        : "All-features add-on for the rest of the Basic plan"
+      : p.tier === "basic"
+        ? `Basic yearly plan${p.addon ? " with the all-features add-on" : ""}`
+        : `${PLAN[p.cycle]} subscription${p.discountPercent ? ` (${p.discountPercent}% off)` : ""}`;
+  return [[what, String(p.students), p.tier === "basic" && !p.addon && p.kind !== "addon" ? "-" : rs(p.rate), rs(p.base ?? p.amount)]];
+}
 
 /**
  * The receipt of the school's own subscription payment. It is a payment receipt, not a tax invoice (no GST number is set up). A payment of the
@@ -28,7 +49,7 @@ export async function subscriptionReceiptPdf(school: Types.ObjectId, id: string)
       ["Address", header.address ?? ""],
       ["Paid on", pdfDay(p.paidAt)],
       ["Payment", test ? "Test payment" : (p.gatewayPaymentId ?? "Online")],
-      ["Plan", p.kind === "addon" ? "All-features add-on" : p.tier === "basic" ? `Basic yearly${p.addon ? " with all features" : ""}` : PLAN[p.cycle]],
+      ["Plan", p.kind === "students" ? "New students on the yearly plan" : p.kind === "addon" ? "All-features add-on" : p.tier === "basic" ? `Basic yearly${p.addon ? " with all features" : ""}` : PLAN[p.cycle]],
       ["Covers", p.from && p.to ? `${pdfDay(p.from)} to ${pdfDay(p.to)}` : ""],
     ]);
     doc.moveDown(0.4);
@@ -40,15 +61,7 @@ export async function subscriptionReceiptPdf(school: Types.ObjectId, id: string)
         { label: "Per student a month", weight: 2.5, align: "right" },
         { label: "Amount", weight: 2, align: "right" },
       ],
-      [
-        [
-          p.kind === "addon" ? p.cycle === "monthly" ? "All-features add-on for one month" : "All-features add-on for the rest of the Basic plan" : p.tier === "basic" ? `Basic yearly plan${p.addon ? " with the all-features add-on" : ""}` : `${PLAN[p.cycle]} subscription${p.discountPercent ? ` (${p.discountPercent}% off)` : ""}`,
-          String(p.students),
-          p.tier === "basic" && !p.addon && p.kind !== "addon" ? "-" : rs(p.rate),
-          rs(p.base ?? p.amount),
-        ],
-        ...(p.gst ? [[`GST ${p.gstPercent ?? 0}%`, "", "", rs(p.gst)]] : []),
-      ],
+      [...rowsOf(p), ...(p.gst ? [[`GST ${p.gstPercent ?? 0}%`, "", "", rs(p.gst)]] : [])],
       ["Total", "", "", rs(p.amount)]
     );
     note(doc, rupeesInWords(p.amount));

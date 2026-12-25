@@ -43,6 +43,26 @@ Online payment goes through **Razorpay** when its keys are set (below); without 
   `GET /subscription` gives `basicPaid` (from, to, `addonTill`, `addonTaken`) and `addonNow` (the rest of the plan, and `monthly`) while there is
   something to add. Basic with the add-on bought together is for the whole year. An open Razorpay order for the same thing is given again, not made
   twice, so one thing cannot be paid twice by two orders.
+- **New students on a yearly plan** (2026-12-25, owner). A yearly payment is made for the students of that day. Students added after it are
+  paid for **now**, within **15 days** (`EXTRA_PAY_DAYS`): each yearly payment still running or to come that is charged per student (Pro yearly,
+  Basic yearly with the add-on, the add-on for the rest of a Basic plan) gets a line: today's active students over what it covers (its own
+  `students` plus the "students" payments made for it since) × **its own rate** for a student a month × its months left, a part of a month a
+  whole month, **no yearly discount**, GST on top. **A yearly plan's first 15 days are free of it** (2026-12-25, owner: schools add students as a
+  session starts, and a plan bought in the free time starts after it): its new students are counted on its 15th day (plan from 16 Mar: 31 Mar),
+  from its first day, and are then to be paid within 15 days (15 Apr). Students added later in the plan are billed from the day they come. The months count from the first day there were more students (`SchoolSubscription.extraSince`),
+  so paying late never costs less. A student who leaves before it is paid lowers it; only students over what is paid count. A monthly plan
+  pays nothing now: its next payment is for the students of that day. Basic without the add-on does not depend on students.
+  `ExtraStudents` (`extraStudents.service.ts`) works it out; `extraSince` is kept by the half-hourly job (with `PlanFeatures`), the Subscription
+  page and the order, and cleared once nothing is owed (a payment that leaves students still owed starts their 15 days again).
+  `POST /subscription/orders` `{ cycle: "yearly", extraStudents: true }` makes a payment `kind: "students"` with `extraFor` (one line per
+  yearly payment: students, rate, months, from, to); it covers no new days. `NO_EXTRA_STUDENTS` when nothing is owed. `GET /subscription` gives
+  `extraStudents` (lines, quote, since, payBy, overdue); the session gives `subscription.extra` (students, amount, payBy, overdue).
+  `GET /subscription` also gives `newStudents`: the active students added since the last payment that counted them (the latest 50 and the total,
+  each with the day it was added). On a Pro monthly plan the page says they are in the next monthly payment (its day, students and price), with
+  nothing to pay now; on a yearly plan, the day they are counted (`billOn`, in its first 15 days) or that they are billed below.
+  **Not paying: warnings only** (the owner's choice): a bar for the administrator from the first day ("Pay now" opens the page's "New
+  students to pay for" card), red after the 15 days, and then the window at sign-in too; the super admin's Schools table shows "N new students
+  unpaid" (", overdue"). Nothing is switched off.
 - **How Basic switches features off.** `Tenant.planDisabledFeatures`, kept by `PlanFeatures` (`planFeatures.service.ts`) after each payment and
   every 30 minutes. `disabledFeaturesOf()` gives it together with the super admin's own switches (`disabledFeatures`), so the two never
   overwrite each other. Free time and a lapsed Pro plan switch nothing off; a Basic plan that has ended without the add-on keeps the four off (the school never paid for them).

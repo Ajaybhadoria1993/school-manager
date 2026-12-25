@@ -263,7 +263,7 @@ describe("the menu of the people who run a school", () => {
     expect(labelsOf(person("receptionist", []))).toEqual(["Dashboard", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("school_admin", []))).toContain("Permissions");
     // The platform team sees the platform's pages only, whatever list a session carries.
-    expect(labelsOf(person("super_admin", ["students.view"]))).toEqual(["Dashboard", "Schools", "Plan", "Role changes", "Settings"]);
+    expect(labelsOf(person("super_admin", ["students.view"]))).toEqual(["Dashboard", "Schools", "Plan", "Role changes", "School health", "Settings"]);
   });
 
   it("the school's pages follow their own keys, and never show admin-only pages to delegated staff", () => {

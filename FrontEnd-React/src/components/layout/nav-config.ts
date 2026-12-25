@@ -33,6 +33,7 @@ import {
   UserRoundCog,
   UserCheck,
   UsersRound,
+  HeartPulse,
   IndianRupee,
   Wallet,
   Landmark,
@@ -107,7 +108,7 @@ export interface NavItem {
    */
   submenu?: string;
   /** Show the number waiting for approval next to the label: of schools, or of admins' role change requests. */
-  pendingBadge?: "schools" | "roleChanges";
+  pendingBadge?: "schools" | "roleChanges" | "health";
   /** Planned but not built yet: the menu marks it "Soon" and its page explains what it will do. */
   comingSoon?: boolean;
 }
@@ -232,6 +233,15 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["super_admin"],
     group: "Main",
     pendingBadge: "roleChanges",
+  },
+  {
+    // Each school's students, teachers and sign-ins, and the failures kept for it (docs/school-health.md). The number: logs of the last day.
+    label: "School health",
+    href: "/super-admin/health",
+    icon: HeartPulse,
+    roles: ["super_admin"],
+    group: "Main",
+    pendingBadge: "health",
   },
   // People
   {

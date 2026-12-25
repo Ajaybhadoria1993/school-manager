@@ -12,4 +12,11 @@ export function addMonths(day: string, count: number): string {
   return toDay(new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + count, Math.min(from.getUTCDate(), last))));
 }
 
+/** Months left from `from` to `to`, a part of a month counted as a whole one (so a plan with 40 days left has 2 months). At least 1, at most 12. */
+export function monthsLeft(from: string, to: string): number {
+  let months = 1;
+  while (addDays(addMonths(from, months), -1) < to && months < 12) months += 1;
+  return months;
+}
+
 export const daysBetween = (from: string, to: string): number => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY_MS);

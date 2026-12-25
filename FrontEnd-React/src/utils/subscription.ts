@@ -1,9 +1,17 @@
-import type { PlanPeriod, PriceSlab, SessionSubscription, Tier } from "../types";
+import type { PaymentKind, PlanPeriod, PriceSlab, SessionSubscription, Tier } from "../types";
 import { formatDate } from "./helpers";
 
 /** "Pro" (the per-student plan), "Basic" or "Basic + add-on": the plan a payment (or a school) is on. */
-export const tierName = (p: { tier?: Tier | null; addon?: boolean; kind?: "plan" | "addon" }) =>
-  p.kind === "addon" ? "Add-on only" : p.tier === "basic" ? (p.addon ? "Basic + add-on" : "Basic") : "Pro";
+export const tierName = (p: { tier?: Tier | null; addon?: boolean; kind?: PaymentKind }) =>
+  p.kind === "students" ? "New students" : p.kind === "addon" ? "Add-on only" : p.tier === "basic" ? (p.addon ? "Basic + add-on" : "Basic") : "Pro";
+
+/** "5 students were added after your yearly plan was paid. Pay ₹590 for them by 09 Jan 2027." (and, once past, "... was due on ..."). */
+export function extraMessage({ students, amount, payBy, overdue }: NonNullable<SessionSubscription["extra"]>): string {
+  const who = `${students} ${students === 1 ? "student was" : "students were"} added after your yearly plan was paid.`;
+  const money = `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  const them = students === 1 ? "this student" : "them";
+  return overdue ? `${who} The ${money} for ${them} was due on ${formatDate(payBy)}.` : `${who} Pay ${money} for ${them} by ${formatDate(payBy)}.`;
+}
 
 /** "Your free period ends on 04 Mar 2027 (6 days left)." and, once over, "... ended on ...". */
 export function renewalMessage({ plan, validTill, daysLeft }: SessionSubscription): string {

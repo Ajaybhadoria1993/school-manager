@@ -14,5 +14,7 @@ export const TIERS = ["pro", "basic"] as const;
 export type Tier = (typeof TIERS)[number];
 /** Switched off for a Basic school without the add-on (features/catalog.ts keys): the ones that cost the platform storage, WhatsApp or map loads. */
 export const BASIC_OFF_FEATURES = ["photoUpload", "documentUpload", "whatsapp", "busTracking"] as const;
+/** Students added after a yearly plan was paid are to be paid for within this many days; after it they are overdue (warnings only). */
+export const EXTRA_PAY_DAYS = 15;
 /** Razorpay orders left unpaid longer than this are cleared when a new order is made (a payment may still come in for an hour or so). */
 export const UNPAID_GATEWAY_ORDER_HOURS = 24;

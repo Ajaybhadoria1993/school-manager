@@ -62,7 +62,8 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return res.status(400).json({ success: false, message: "Invalid request data", code: "VALIDATION_ERROR" });
   }
 
-  reportError(err, { method: req.method, path: req.path, userId: req.user?.userId });
+  // The school goes along, so the super admin's School health shows the failure under it.
+  reportError(err, { method: req.method, path: req.path, userId: req.user?.userId, tenantId: req.user?.tenantId ?? undefined });
   // Never leak internals (query text, stack, library messages) outside development.
   const message = !env.isProduction && err instanceof Error ? err.message : "Internal server error";
   res.status(500).json({ success: false, message, code: "INTERNAL_ERROR" });
