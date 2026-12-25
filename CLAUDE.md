@@ -4,7 +4,9 @@
 
 ## Testing (the owner's rule)
 
-- When the owner writes **SAB TEST CHALAO** in chat: run every check listed in [TESTING.md](TESTING.md), then write the results there (passed lines move to
-  "Pass ho chuka").
-- Until they write it, do not start a full test run. With each change run only the related tests, and add a line for the change to TESTING.md
-  "Poore test baaki".
+- [TESTING.md](TESTING.md) is a playbook, never a status log (no results are saved there). Build every feature to be unbreakable: list all its cases
+  first, write the failing tests first (TDD), check the wiring (routes, guards, tenant isolation, `npm run test:contracts`), then try to break it
+  the way a real user would (double clicks, two users at once, refresh, wrong role, junk input), load-test it on the test database, and run the
+  module's other tests and typecheck. End every feature with a short list of suggestions in chat.
+- Run only the related tests with each change. Run the full frontend and backend checks only when the owner writes **SAB TEST CHALAO**, and
+  report the result in chat.
