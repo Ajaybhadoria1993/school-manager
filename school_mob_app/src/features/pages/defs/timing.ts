@@ -278,7 +278,7 @@ export async function teacherWeekLines(
 ): Promise<[string, string][]> {
   const w = await read<TeacherWeekLessons>(`/timetable/teachers/${id}`);
   if (w.lessons.length === 0) {
-    return [['Lessons', 'No lesson in the time tables yet']];
+    return [['Periods', 'No periods in the timetable yet']];
   }
   return [
     ['Periods this week', String(w.week)],

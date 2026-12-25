@@ -193,7 +193,7 @@ export const lessonSchema = z.object({
 export const cellSchema = z.object({
   day: z.number().int().min(1, "Choose a day from 1 to 7").max(7, "Choose a day from 1 to 7"),
   period: z.number().int().min(1, "The first period is 1").max(MAX_PERIODS, `A day has up to ${MAX_PERIODS} periods`),
-  lessons: z.array(lessonSchema).min(1, "A period holds at least one lesson").max(MAX_LESSONS_PER_CELL, `A period holds up to ${MAX_LESSONS_PER_CELL} lessons`),
+  lessons: z.array(lessonSchema).min(1, "Choose the subject of the period").max(MAX_LESSONS_PER_CELL, `A period holds up to ${MAX_LESSONS_PER_CELL} subjects`),
 });
 export type CellInput = z.infer<typeof cellSchema>;
 

@@ -10,6 +10,7 @@ import { describeDay, generateDay, setupFromSlots, withoutArrival, type DaySetup
 import type { ClassItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
 import { useToast } from "../ui/toast-context";
 import { DayFields } from "./DayFields";
 import { TimingClashList } from "./TimingClashList";
@@ -99,7 +100,7 @@ export function ClassOwnTimingDialog({
               Go back
             </Button>
             <Button variant="danger" isPending={busy} onPress={() => void send(true)}>
-              Take those lessons out and save
+              {takeOutLabel(lostPeriodsOf(error?.details))}
             </Button>
           </>
         ) : (
@@ -122,10 +123,7 @@ export function ClassOwnTimingDialog({
       }
     >
       {asked ? (
-        <div role="alert" className="space-y-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
-          <p className="font-semibold">{error?.message}</p>
-          <p>If you go on, those lessons are taken out of the timetable of every section of {klass?.name}. This cannot be undone.</p>
-        </div>
+        <LostPeriodsNote message={error?.message} details={error?.details} />
       ) : (
         <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_15rem]">
           <div className="min-w-0 space-y-4">

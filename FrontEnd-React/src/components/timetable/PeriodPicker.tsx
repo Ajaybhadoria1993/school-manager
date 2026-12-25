@@ -245,7 +245,7 @@ export function PeriodPicker({
                 onClick={() => void keepHere()}
                 className="inline-flex h-9 cursor-pointer items-center justify-center rounded-lg bg-danger px-3 text-sm font-semibold text-white transition-colors hover:bg-danger/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/25 disabled:cursor-wait disabled:opacity-70"
               >
-                {keeping ? "Taking out…" : `Keep ${clash.teacherName} here, take that lesson out`}
+                {keeping ? "Taking out…" : `Keep ${clash.teacherName} here, take that period out`}
               </button>
               <span className="text-xs text-foreground-muted">That period of the other class is left empty. Or choose another teacher below.</span>
             </div>

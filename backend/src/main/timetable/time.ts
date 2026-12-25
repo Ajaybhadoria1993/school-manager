@@ -4,6 +4,8 @@
  * 2026-12-12, owner).
  */
 
+import { DAY_NAMES } from "./constants";
+
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** "08:30" -> 510; null for anything that is not a time of day. */
@@ -53,4 +55,18 @@ export function weekOfDate(iso: string): number {
   const sinceMonday = (date.getUTCDay() + 6) % 7;
   const monday = new Date(date.getTime() - sinceMonday * 86_400_000);
   return Math.min(4, Math.ceil(monday.getUTCDate() / 7));
+}
+
+/** Days in words, runs of three or more as a span: [1, 2, 3, 4, 5, 6] "Monday to Saturday"; [1, 3] "Monday and Wednesday"; [1, 2, 4] "Monday, Tuesday and Thursday". */
+export function dayRange(days: number[]): string {
+  const sorted = [...days].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    if (j - i >= 2) parts.push(`${DAY_NAMES[sorted[i]]} to ${DAY_NAMES[sorted[j]]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(DAY_NAMES[sorted[k]]);
+    i = j + 1;
+  }
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }

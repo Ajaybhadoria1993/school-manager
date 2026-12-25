@@ -7,6 +7,7 @@ import { useGetSchedulesQuery, useSaveClassDayMutation } from "../../redux/api/t
 import { classHours, classTimingBody, classWeek, daySummaryOf, outsideSchoolProblem, periodCount, referenceDay, rowsBetween, rowsForPeriods } from "../../utils/classWeek";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
 import { Field } from "../ui/Field";
 import { Label } from "../ui/Input";
 import { Skeleton } from "../ui/Skeleton";
@@ -108,7 +109,7 @@ export function ClassTimingDialog({
               Go back
             </Button>
             <Button variant="danger" isPending={busy} onPress={() => void save(true)}>
-              Take those lessons out and save
+              {takeOutLabel(lostPeriodsOf(error?.details))}
             </Button>
           </>
         ) : (
@@ -133,13 +134,7 @@ export function ClassTimingDialog({
           <Skeleton className="h-16 rounded-xl" />
         </div>
       ) : asked ? (
-        <div role="alert" className="space-y-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
-          <p className="font-semibold">{error?.message}</p>
-          <p>
-            If you go on, those lessons are taken out of the timetable of {allSections ? "every section of " : ""}
-            {className}. This cannot be undone.
-          </p>
-        </div>
+        <LostPeriodsNote message={error?.message} details={error?.details} />
       ) : (
         <>
           <div className="flex flex-wrap gap-x-5 gap-y-3">

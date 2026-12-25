@@ -5,7 +5,7 @@ import { CalendarService } from "../../classroom/services/calendar.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { loadRules } from "../../timetable/services/schedule.service";
 import { resolveSchedule } from "../../timetable/services/scheduleRules";
-import { SpecialDayService } from "../../timetable/services/specialDay.service";
+import { SpecialDayService, specialFor } from "../../timetable/services/specialDay.service";
 import { shortDay } from "./text";
 
 export const DAY_PASSED = "That day has passed: choose today or a later day";
@@ -60,7 +60,9 @@ export async function daysOffBetween(tenantId: string, from: string, to: string)
     const holiday = holidays.find((h) => h.startDate <= day && h.endDate >= day);
     if (holiday) return is("holiday", holiday.title, `is a holiday (${holiday.title})`);
     const here = specials.filter((s) => s.date <= day && s.endDate >= day && (s.classIds.length === 0 || (!!classId && s.classIds.some((c) => c.toString() === classId))));
-    const closed = here.find((s) => s.slots.length === 0);
+    // The one the class follows (its own over the whole school's, 2026-12-25) says whether it has classes.
+    const followed = specialFor(here, classId);
+    const closed = followed && followed.slots.length === 0 ? followed : undefined;
     if (closed) return is("no_classes", closed.title, `has no classes (${closed.title})`);
     const week = weekOf(classId);
     if (here.length === 0 && week.size > 0 && !week.has(weekdayOf(day))) return is("weekly_off", "Weekly off", "is a weekly off");

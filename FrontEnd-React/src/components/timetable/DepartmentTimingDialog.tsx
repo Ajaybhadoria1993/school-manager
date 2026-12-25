@@ -9,6 +9,7 @@ import { generateDay } from "../../utils/timings";
 import type { ClassItem, DepartmentItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
 import { ChipPicker } from "../ui/ChipPicker";
 import { useToast } from "../ui/toast-context";
 import { DayFields, HoursFields } from "./DayFields";
@@ -115,7 +116,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
       </Button>
       {lessonsAsked ? (
         <Button variant="danger" isPending={busy} onPress={() => void save(true)}>
-          Take those lessons out and save
+          {takeOutLabel(lostPeriodsOf(error?.details))}
         </Button>
       ) : (
         <Button variant="primary" isPending={busy} isDisabled={!allChosen} onPress={() => void save()}>
@@ -177,10 +178,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
             ))}
           </ul>
           {lessonsAsked ? (
-            <div role="alert" className="space-y-1 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
-              <p className="font-semibold">{error?.message}</p>
-              <p>{department.name}'s timing is saved. If you go on, those lessons are taken out of the class's timetable. This cannot be undone.</p>
-            </div>
+            <LostPeriodsNote message={error?.message} details={error?.details} before={`${department.name}'s timing is saved.`} />
           ) : (
             refused
           )}

@@ -15,7 +15,7 @@ import { Substitution } from "../models/Substitution";
 import type { ArrangementInput, AttendanceCoverInput, HandBackInput } from "../schemas/timetable.schemas";
 import { spanWords, clockWords, minutesToClock, weekOfDate } from "../time";
 import { periodsOf, resolveSchedule } from "./scheduleRules";
-import { SpecialDayService } from "./specialDay.service";
+import { SpecialDayService, specialFor } from "./specialDay.service";
 import { labelOf, loadWorld, unitKey } from "./world";
 
 /**
@@ -164,7 +164,7 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
   const periodsFor = (classId: string) => {
     let found = periodsCache.get(classId);
     if (!found) {
-      const special = specials.find((s) => s.classIds.length === 0 || s.classIds.some((c) => c.toString() === classId));
+      const special = specialFor(specials, classId);
       const rule = special ? { slots: special.slots } : resolveSchedule(world.rules, classId, weekday);
       found = new Map((rule ? periodsOf(rule) : []).map((p) => [p.period, { start: p.start, end: p.end }]));
       periodsCache.set(classId, found);
@@ -386,9 +386,9 @@ export class ArrangementService {
     const day = await readDay(tenantId, input.date, yearId);
     const shown = build(day, input.date, input.date === today, true);
     const entry = shown.away.find((a) => a.teacher.id === input.absentTeacherId);
-    if (entry?.status === "arrived") throw ApiError.conflict(`${entry.teacher.name} has come: her lessons are not arranged any more.`, "ALREADY_ARRIVED");
+    if (entry?.status === "arrived") throw ApiError.conflict(`${entry.teacher.name} has come: her periods are not arranged any more.`, "ALREADY_ARRIVED");
     const lesson = entry?.lessons.find((l) => l.classId === input.classId && l.sectionId === input.sectionId && l.period === input.period);
-    if (!lesson) throw ApiError.conflict("This teacher is not away for this lesson that day.", "NOT_AWAY");
+    if (!lesson) throw ApiError.conflict("This teacher is not away for this period that day.", "NOT_AWAY");
 
     const school = new Types.ObjectId(tenantId);
     const where = { tenantId: school, date: input.date, classId: new Types.ObjectId(input.classId), sectionId: input.sectionId ? new Types.ObjectId(input.sectionId) : null, period: input.period, absentTeacherId: new Types.ObjectId(input.absentTeacherId) };

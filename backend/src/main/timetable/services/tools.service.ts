@@ -78,7 +78,7 @@ export class ToolsService {
     if (!source.sectionId) throw ApiError.badRequest("A class without sections has no other section to copy to.", "NO_OTHER_SECTION");
     const world = await loadWorld(tenantId, source.yearId);
     const from = world.timetables.get(unitKey(source.classId, source.sectionId));
-    if (!from || from.cells.length === 0) throw ApiError.conflict(`${source.label} has no lessons to copy yet.`, "TIMETABLE_EMPTY");
+    if (!from || from.cells.length === 0) throw ApiError.conflict(`${source.label} has no periods to copy yet.`, "TIMETABLE_EMPTY");
 
     // Every target must be a section of this class, of this year, and not the source itself.
     const targets: Unit[] = [];
@@ -92,7 +92,7 @@ export class ToolsService {
       const key = unitKey(target.classId, target.sectionId);
       const existing = world.timetables.get(key);
       if (existing && existing.cells.length > 0 && !input.replace) {
-        results.push({ sectionId: target.sectionId!, label: target.label, status: "skipped", copied: 0, reason: "It already has lessons", left: [] });
+        results.push({ sectionId: target.sectionId!, label: target.label, status: "skipped", copied: 0, reason: "It already has a timetable", left: [] });
         continue;
       }
       const allotments = world.allotments.get(key) ?? new Map();

@@ -13,7 +13,8 @@ import { deptRows, deptSummary, storedSetup } from "../../utils/departmentDay";
 import { WEEK_DAYS, daySummary, followSchool, mainTiming, moveStart, readWeek, setupOf, usualDays, weekBody, weekProblems, type DayMode, type WeekPlan } from "../../utils/schoolWeek";
 import { clockToMinutes, generateDay, type DaySetup } from "../../utils/timings";
 import { showProblem } from "../../utils/showFirstProblem";
-import type { ClassItem, DepartmentItem, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
+import type { ClassItem, DepartmentItem, LostPeriods, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
+import { lostPeriodsOf } from "./LostPeriods";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button, quietButtonClass } from "../ui/Button";
@@ -183,17 +184,11 @@ interface Failure {
   /** Teachers who would be in two places, listed with a way to fix each; empty for any other refusal. */
   clashes: TimingClash[];
   /** Filled periods that would be lost (SCHEDULE_IN_USE): one line a class, how many, and the classes; null for any other refusal. */
-  lessons: { lines: string[]; count: number; units: string[] } | null;
+  lessons: LostPeriods | null;
 }
 
-/** The filled periods the server listed as lost: "Class 3: Monday and Wednesday P7 English, P8 Social Science", with how many and which classes. */
-function lostLessons(code: string | undefined, details: unknown): Failure["lessons"] {
-  if (code !== "SCHEDULE_IN_USE" || !Array.isArray(details)) return null;
-  const items = (details as { path?: string; message?: string; periods?: number; unit?: string }[]).filter((d) => d.path === "lessons" && d.message);
-  if (items.length === 0) return null;
-  const units = [...new Set(items.map((d) => d.unit ?? d.message!.split(":")[0]))];
-  return { lines: items.map((d) => d.message!), count: items.reduce((n, d) => n + (d.periods ?? 0), 0), units };
-}
+/** The filled periods the server listed as lost (`LostPeriods.tsx`), only for this refusal. */
+const lostLessons = (code: string | undefined, details: unknown): Failure["lessons"] => (code === "SCHEDULE_IN_USE" ? lostPeriodsOf(details) : null);
 
 /**
  * What the page says when filled periods would be lost (2026-12-25, owner): in periods, never "lessons" (a lesson is a chapter here), and with
@@ -454,6 +449,23 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
     return g.timings.map((s) => ({ id: s.id, days: s === main ? days : [] }));
   });
 
+  // The school's lunch as this change makes it, when it moves (2026-12-25, owner: one lunch for the school; each own timing says whether its lunch
+  // moves, and the teacher clash an unticked one makes is said beside its tick).
+  const lunchMoved =
+    plan.usual.lunchStart && plan.usual.lunchEnd && (plan.usual.lunchStart !== read.plan.usual.lunchStart || plan.usual.lunchEnd !== read.plan.usual.lunchEnd)
+      ? { start: plan.usual.lunchStart, end: plan.usual.lunchEnd }
+      : null;
+  const classesOfGroup = (g: MovableGroup) => new Set(g.timings.flatMap((s) => (s.departmentId ? classes.filter((c) => c.departmentId === s.departmentId).map((c) => c.id) : s.classIds)));
+  const clashOf = (g: MovableGroup): string | null => {
+    if (!failure || ticked.has(g.key)) return null;
+    const mine = classesOfGroup(g);
+    const clash = failure.clashes.find((c) => c.lessons.some((l) => l.classId && mine.has(l.classId)));
+    if (!clash) return null;
+    const from = clash.lessons.reduce((late, l) => (l.start > late ? l.start : late), clash.lessons[0].start);
+    const to = clash.lessons.reduce((early, l) => (l.end < early ? l.end : early), clash.lessons[0].end);
+    return `${clash.who} would be in ${clash.lessons.map((l) => l.label).join(" and ")} together on ${DAY_NAMES[clash.day]}, ${clock12(from)}–${clock12(to)}. Tick ${g.name} to change it too, or give one of them another teacher below.`;
+  };
+
   // ---- Changing --------------------------------------------------------------------------------------------------------------------------
   const editPlan = (next: WeekPlan) => {
     setSchoolEdit({ sig: schoolSig, plan: next });
@@ -559,7 +571,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
               </p>
             )}
             {/* Only when the start moved and some class or department keeps hours of its own: a tick for each, to move it too when this is saved. */}
-            {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} />}
+            {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} lunch={lunchMoved} clashOf={clashOf} />}
           </Card>
 
           <WeekDays plan={plan} setMode={setMode} />
@@ -759,17 +771,41 @@ function movableGroups(timings: readonly Schedule[], nameOf: (s: Schedule) => st
 
 /**
  * The school's week was changed and some classes or departments keep hours of their own: a tick for each (2026-11-22). A ticked one is put on the
- * school's times when this is saved, its periods too (2026-12-25, owner: "A"; it kept its own number of periods before); an unticked one keeps
+ * school's times when this is saved, with its own number of periods but no more than the school has (2026-12-25); an unticked one keeps
  * its hours. None is ticked to begin with.
  */
-function FollowSchoolBox({ groups, plan, followedOf, ticked, onToggle }: { groups: MovableGroup[]; plan: WeekPlan; followedOf: (g: MovableGroup) => { day: number; slots: Slot[] }[]; ticked: Set<string>; onToggle: (key: string) => void }) {
+function FollowSchoolBox({
+  groups,
+  plan,
+  followedOf,
+  ticked,
+  onToggle,
+  lunch,
+  clashOf,
+}: {
+  groups: MovableGroup[];
+  plan: WeekPlan;
+  followedOf: (g: MovableGroup) => { day: number; slots: Slot[] }[];
+  ticked: Set<string>;
+  onToggle: (key: string) => void;
+  /** The school's new lunch when this change moves it (2026-12-25, owner: one lunch for the school; say what each own timing's lunch does). */
+  lunch: { start: string; end: string } | null;
+  /** The teacher clash the save was refused for because this one keeps its own hours, in words; null for none. */
+  clashOf: (g: MovableGroup) => string | null;
+}) {
   const span = (rows: readonly Slot[]) => (rows.length > 0 ? `${clock12(rows[0].start)}–${clock12(rows[rows.length - 1].end)}` : "–");
+  const lunchOf = (rows: readonly Slot[]) => rows.find((s) => s.kind === "lunch");
   return (
     <div className="rounded-xl border border-primary/20 bg-primary-soft px-4 py-3 text-sm text-primary-deep">
       <p className="flex items-center gap-2 font-semibold">
         <Info className="size-4 shrink-0" aria-hidden />
         Put these on the school&apos;s times too?
       </p>
+      {lunch && (
+        <p className="mt-1 pl-6 text-xs font-medium text-primary-deep">
+          The school&apos;s lunch changes to {clock12(lunch.start)}–{clock12(lunch.end)}.
+        </p>
+      )}
       <ul aria-label="Follow the school's times" className="mt-2 space-y-1.5">
         {groups.map((g) => {
           // The hours of its main timing, what its usual day would become, and the days that would differ from that.
@@ -782,8 +818,21 @@ function FollowSchoolBox({ groups, plan, followedOf, ticked, onToggle }: { group
             : [];
           const count = periodCount(main.slots);
           const on = ticked.has(g.key);
+          // Its own lunch, and what becomes of it: it stays unless ticked.
+          const own = lunchOf(main.slots);
+          const moved = usual ? lunchOf(usual.slots) : undefined;
+          const lunchWords = !lunch
+            ? null
+            : on
+              ? moved
+                ? `Its lunch moves to ${clock12(moved.start)}–${clock12(moved.end)}.`
+                : null
+              : own
+                ? `Its lunch stays ${clock12(own.start)}–${clock12(own.end)}.`
+                : "It has no lunch.";
+          const clash = clashOf(g);
           return (
-            <li key={g.key}>
+            <li key={g.key} className="space-y-0.5">
               <label className="flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1">
                 <input type="checkbox" aria-label={`Change ${g.name} too`} className="size-4 accent-[var(--color-primary)]" checked={on} onChange={() => onToggle(g.key)} />
                 <span className="font-semibold text-foreground">{g.name}</span>
@@ -801,6 +850,12 @@ function FollowSchoolBox({ groups, plan, followedOf, ticked, onToggle }: { group
                   )}
                 </span>
               </label>
+              {lunchWords && <p className="pl-6.5 text-xs text-foreground-muted">{lunchWords}</p>}
+              {clash && (
+                <p role="alert" className="pl-6.5 text-xs font-semibold text-danger">
+                  {clash}
+                </p>
+              )}
             </li>
           );
         })}

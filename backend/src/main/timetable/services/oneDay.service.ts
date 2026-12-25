@@ -33,7 +33,7 @@ function whyBusy(day: Day, lesson: { start: number; end: number }, teacherId: st
     if (!span || !overlaps(span, lesson)) continue;
     const other = day.lessons.find((l) => l.classId === s.classId.toString() && (l.sectionId ?? null) === (s.sectionId?.toString() ?? null) && l.period === s.period);
     const label = other?.label ?? "another class";
-    const subject = day.world.subjects.get(s.subjectId.toString())?.name ?? other?.subjectName ?? "a lesson";
+    const subject = day.world.subjects.get(s.subjectId.toString())?.name ?? other?.subjectName ?? "a subject";
     return { reason: `${name} is taking ${label} (${subject}) then, for that day only`, subId: s.planned ? s._id.toString() : null };
   }
   if (day.world.outsideBusy.some((b) => b.teacherId === teacherId && b.day === day.weekday && overlaps(b, lesson))) return { reason: `${name} is teaching on the school's other medium then`, subId: null };
@@ -53,9 +53,9 @@ export class OneDayService {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
     const day = await readDay(tenantId, input.date, unit.yearId);
     const lesson = day.lessons.find((l) => l.classId === unit.classId && l.sectionId === unit.sectionId && l.period === input.period && l.subjectId === input.subjectId);
-    if (!lesson) throw ApiError.conflict(`${unit.label} has no such lesson on that day. The timetable must be saved and the day must have school.`, "NO_LESSON");
-    if (!lesson.teacherId) throw ApiError.conflict("This lesson has no teacher yet. Choose the teacher of the period itself.", "NO_TEACHER");
-    if (input.teacherId === lesson.teacherId) throw ApiError.conflict("This is already the teacher of the lesson.", "SAME_TEACHER");
+    if (!lesson) throw ApiError.conflict(`${unit.label} has no such period on that day. The timetable must be saved and the day must have school.`, "NO_LESSON");
+    if (!lesson.teacherId) throw ApiError.conflict("This period has no teacher yet. Choose the teacher of the period itself.", "NO_TEACHER");
+    if (input.teacherId === lesson.teacherId) throw ApiError.conflict("This is already the teacher of this period.", "SAME_TEACHER");
 
     const sub = day.subs.find((s) => s.classId.toString() === unit.classId && (s.sectionId?.toString() ?? null) === unit.sectionId && s.period === input.period && s.absentTeacherId.toString() === lesson.teacherId);
     const before = sub?.substituteTeacherId.toString() ?? null;

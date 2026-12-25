@@ -11,7 +11,7 @@ import { Subject } from "../../subjects/models/Subject";
 import { BellSchedule, type IBellSchedule } from "../models/BellSchedule";
 import { Timetable } from "../models/Timetable";
 import type { ClassDayInput, CreateScheduleInput, SchoolDayInput, UpdateScheduleInput } from "../schemas/timetable.schemas";
-import { minutesToClock } from "../time";
+import { dayRange, minutesToClock } from "../time";
 import { rememberTimings } from "./scheduleHistory";
 import { assertNoNewClashes } from "./timingClashes";
 import { unitLabel } from "./unit";
@@ -37,20 +37,6 @@ export interface ScheduleDto {
   slots: SlotDto[];
   /** How many periods a day has. */
   periods: number;
-}
-
-/** Days in words, runs of three or more as a span: [1, 2, 3, 4, 5, 6] "Monday to Saturday"; [1, 3] "Monday and Wednesday"; [1, 2, 4] "Monday, Tuesday and Thursday". */
-function dayRange(days: number[]): string {
-  const sorted = [...days].sort((a, b) => a - b);
-  const parts: string[] = [];
-  for (let i = 0; i < sorted.length; ) {
-    let j = i;
-    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
-    if (j - i >= 2) parts.push(`${DAY_NAMES[sorted[i]]} to ${DAY_NAMES[sorted[j]]}`);
-    else for (let k = i; k <= j; k += 1) parts.push(DAY_NAMES[sorted[k]]);
-    i = j + 1;
-  }
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 /** The lessons of one timetable that would have no period. */
@@ -334,27 +320,16 @@ export class ScheduleService {
       });
   }
 
-  /** "Class 2 has 3 lessons in periods that would no longer be there (Class 2 - A: 2, Class 2 - B: 1).": what a class's own days ask before they go on. */
+  /**
+   * "Class 2 has a subject in 3 periods that will no longer be there.": what a class's own days ask before they go on. Said in periods, with the
+   * list of them (2026-12-25, owner: a "lesson" is a chapter in this school; "Nursery - A: 1" did not say which period): `orphanLines`.
+   */
   private static async lessonsError(tenantId: string, className: string, units: OrphanedUnit[]): Promise<ApiError> {
-    const sectionIds = units.flatMap((u) => (u.sectionId ? [new Types.ObjectId(u.sectionId)] : []));
-    const sections = sectionIds.length > 0 ? await Section.find({ tenantId: new Types.ObjectId(tenantId), _id: { $in: sectionIds } }).select("name").lean() : [];
-    const names = new Map(sections.map((x) => [x._id.toString(), x.name]));
-    // The same section can have a timetable in this year and in the next one: counted together.
-    const per = new Map<string, number>();
-    for (const u of units) {
-      const label = u.sectionId ? `${className} - ${names.get(u.sectionId) ?? "?"}` : className;
-      per.set(label, (per.get(label) ?? 0) + u.cells.length);
-    }
-    const total = [...per.values()].reduce((n, c) => n + c, 0);
-    const breakdown = [...per]
-      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-      .map(([label, n]) => `${label}: ${n}`)
-      .join(", ");
-    const split = units.some((u) => u.sectionId);
+    const total = units.reduce((n, u) => n + u.cells.length, 0);
     return ApiError.conflict(
-      `${className} has ${total} lesson${total === 1 ? "" : "s"} in periods that would no longer be there${split ? ` (${breakdown})` : ""}.`,
+      `${className} has a subject in ${total} period${total === 1 ? "" : "s"} that will no longer be there.`,
       "LESSONS_IN_REMOVED_PERIODS",
-      [{ path: "lessons", message: breakdown, lessons: total }]
+      await ScheduleService.orphanLines(tenantId, units)
     );
   }
 

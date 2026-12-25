@@ -3,10 +3,10 @@ import { ApiError } from "../../../utils/ApiError";
 import { Department } from "../../academics/models/Department";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
-import { DAYS, DAY_NAMES, TIMETABLE_WEEKS } from "../constants";
+import { DAYS, TIMETABLE_WEEKS } from "../constants";
 import { TeacherTiming } from "../models/TeacherTiming";
 import type { TeacherTimingInput } from "../schemas/timetable.schemas";
-import { clock12, clockToMinutes, minutesToClock } from "../time";
+import { clock12, clockToMinutes, dayRange, minutesToClock } from "../time";
 import { loadRules } from "./schedule.service";
 import { FUTURE_CLASS, resolveSchedule, type ScheduleRule } from "./scheduleRules";
 import { loadWorld, shownLabelOf, unitDays } from "./world";
@@ -150,24 +150,42 @@ export class TeacherTimingService {
     // A teacher is not sent home before a lesson of theirs, nor made to come after one (2026-12-24, owner): the first such lesson is told. Since
     // 2026-12-25 (the owner: "checkbox ho ki change karna hi hai, to phir ho jaye, bas accidentally click na ho") `anyway` keeps the time all the same.
     const mine = (await this.get(tenantId)).departments.find((d) => d.departmentId === departmentId);
-    for (const hours of input.anyway ? [] : (mine?.lessonHours ?? [])) {
-      if (!input.days.includes(hours.day)) continue;
-      if (input.start > clockToMinutes(hours.first.start)!) throw this.lessonError(hours.first, hours.day, "comes", input.start, hours.first.start);
-      if (input.end < clockToMinutes(hours.last.end)!) throw this.lessonError(hours.last, hours.day, "leaves", input.end, hours.last.end);
-    }
+    // Every day it happens is told at once (2026-12-25, owner: "Monday" alone sent the head round six times, one weekday each).
+    const hoursIn = (input.anyway ? [] : (mine?.lessonHours ?? [])).filter((h) => input.days.includes(h.day));
+    const early = hoursIn.filter((h) => input.start > clockToMinutes(h.first.start)!).map((h) => ({ day: h.day, lesson: h.first }));
+    if (early.length > 0) throw this.lessonError(early, "comes", input.start);
+    const late = hoursIn.filter((h) => input.end < clockToMinutes(h.last.end)!).map((h) => ({ day: h.day, lesson: h.last }));
+    if (late.length > 0) throw this.lessonError(late, "leaves", input.end);
     await TeacherTiming.updateOne({ tenantId: asId(tenantId), departmentId: asId(departmentId) }, { $set: { start: input.start, end: input.end, days: input.days } }, { upsert: true });
     return this.get(tenantId);
   }
 
-  private static lessonError(lesson: LessonHours["first"], day: number, what: "comes" | "leaves", typed: number, limit: string): ApiError {
-    const [h, m] = limit.split(":").map(Number);
-    const at = clock12(h * 60 + m);
-    const when = `${DAY_NAMES[day]}${lesson.week ? ` in Week ${lesson.week}` : ""}`;
+  /**
+   * "Gita Sharma has Class 1 till 12:45 PM on Monday to Saturday: set the leaving time after 12:45 PM, or take those periods out of the timetable":
+   * the same teacher, class and time said once with its days; several such are joined with "; "; the limit is the latest (or the earliest).
+   */
+  private static lessonError(found: { day: number; lesson: LessonHours["first"] }[], what: "comes" | "leaves", typed: number): ApiError {
+    const time = (c: string) => clockToMinutes(c)!;
+    const groups = new Map<string, { lesson: LessonHours["first"]; days: number[] }>();
+    for (const { day, lesson } of found) {
+      const clock = what === "leaves" ? lesson.end : lesson.start;
+      const key = `${lesson.teacher}|${lesson.label}|${clock}|${lesson.week ?? 1}`;
+      const group = groups.get(key) ?? { lesson, days: [] };
+      group.days.push(day);
+      groups.set(key, group);
+    }
+    const parts = [...groups.values()].map(({ lesson, days }) => {
+      const at = clock12(time(what === "leaves" ? lesson.end : lesson.start));
+      return `${lesson.teacher} has ${lesson.label} ${what === "leaves" ? "till" : "from"} ${at} on ${dayRange(days)}${lesson.week ? ` in Week ${lesson.week}` : ""}`;
+    });
+    const limits = found.map(({ lesson }) => time(what === "leaves" ? lesson.end : lesson.start));
+    const at = clock12(what === "leaves" ? Math.max(...limits) : Math.min(...limits));
+    const those = found.length === 1 ? "that period" : "those periods";
     const message =
       what === "leaves"
-        ? `${lesson.teacher} has ${lesson.label} on ${when} till ${at}: set the leaving time after ${at}, or take that period out of the timetable`
-        : `${lesson.teacher} has ${lesson.label} on ${when} from ${at}: set the coming time before ${at}, or take that period out of the timetable`;
-    return ApiError.conflict(message, "TEACHER_HAS_LESSONS", [{ path: what === "leaves" ? "end" : "start", message, teacher: lesson.teacher, typed }]);
+        ? `${parts.join("; ")}: set the leaving time after ${at}, or take ${those} out of the timetable`
+        : `${parts.join("; ")}: set the coming time before ${at}, or take ${those} out of the timetable`;
+    return ApiError.conflict(message, "TEACHER_HAS_LESSONS", [{ path: what === "leaves" ? "end" : "start", message, teacher: found[0].lesson.teacher, typed }]);
   }
 
   static async remove(tenantId: string, departmentId: string): Promise<TeacherTimingsDto> {

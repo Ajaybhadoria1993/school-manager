@@ -3,6 +3,7 @@ import { Button } from "@heroui/react";
 import { useSaveClassDayMutation } from "../../redux/api/timetableApi";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
 import { useToast } from "../ui/toast-context";
 
 /**
@@ -25,7 +26,7 @@ export function UseSchoolTimingModal({ klass, onClose }: { klass: { id: string; 
 
   return (
     <AppModal
-      title={asked ? "Take those lessons out?" : "Are you sure?"}
+      title={asked ? "Take those periods out?" : "Are you sure?"}
       icon={RotateCcw}
       tone={asked ? "danger" : "primary"}
       busy={busy}
@@ -37,7 +38,7 @@ export function UseSchoolTimingModal({ klass, onClose }: { klass: { id: string; 
               Go back
             </Button>
             <Button variant="danger" isPending={busy} onPress={() => void go(true)}>
-              Take those lessons out and use the school's timing
+              {takeOutLabel(lostPeriodsOf(error?.details), "use the school's timing")}
             </Button>
           </>
         ) : (
@@ -53,10 +54,7 @@ export function UseSchoolTimingModal({ klass, onClose }: { klass: { id: string; 
       }
     >
       {asked ? (
-        <div role="alert" className="space-y-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
-          <p className="font-semibold">{error?.message}</p>
-          <p>If you go on, those lessons are taken out of the timetable of every section of {klass.name}. This cannot be undone.</p>
-        </div>
+        <LostPeriodsNote message={error?.message} details={error?.details} />
       ) : (
         <div className="space-y-2 text-sm">
           <p className="font-semibold text-foreground">{klass.name} will follow the school's timing again.</p>

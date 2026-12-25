@@ -19,7 +19,7 @@ export function TeacherWeekPanel({ week }: { week: TeacherWeek }) {
 
   return (
     <div className="space-y-5">
-      {!teacher.isActive && <p className="rounded-xl bg-warning-soft px-4 py-2.5 text-sm font-medium text-warning">{teacher.name} has left. These are the lessons that were theirs.</p>}
+      {!teacher.isActive && <p className="rounded-xl bg-warning-soft px-4 py-2.5 text-sm font-medium text-warning">{teacher.name} has left. These are the periods that were theirs.</p>}
 
       <section aria-label={`${teacher.name}'s weekly timetable`} className="rounded-2xl border border-border bg-surface p-4 shadow-card">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">

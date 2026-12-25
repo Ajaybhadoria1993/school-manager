@@ -77,6 +77,16 @@ export interface SchoolDayInput {
   removeLessons?: boolean;
 }
 
+/**
+ * Filled periods a timing change would lose, as the server lists them (SCHEDULE_IN_USE, LESSONS_IN_REMOVED_PERIODS; 2026-12-25): one line a class
+ * ("Class 3: Monday and Wednesday P7 English, P8 Social Science"), how many periods in all, and the classes.
+ */
+export interface LostPeriods {
+  lines: string[];
+  count: number;
+  units: string[];
+}
+
 /** One of the two lessons of a clash a change of the timings would make, with the hours it would have. */
 export interface ClashLesson {
   /** Null for a lesson of the school's other medium, which is changed there. */
