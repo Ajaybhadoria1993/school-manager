@@ -47,16 +47,23 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
   const [makeOrder, making] = useMakeOrderMutation();
   const [order, setOrder] = useState<SubscriptionOrder | null>(null);
   const [done, setDone] = useState<SubscriptionPayment | null>(null);
+  // Which button started the order being made: only that one turns. The others look as they are; a click on one while an order is being
+  // made is ignored (one order at a time).
+  const [pressed, setPressed] = useState<string | null>(null);
+  const pending = making.isLoading ? pressed : null;
   const { push } = useToast();
 
   // A Pro order is only the cycle; Basic says so, and whether the add-on is taken.
-  const start = (cycle: BillingCycle, basic?: { addon: boolean } | "addonOnly") =>
+  const start = (button: string, cycle: BillingCycle, basic?: { addon: boolean } | "addonOnly") => {
+    if (making.isLoading) return;
+    setPressed(button);
     void makeOrder(basic === "addonOnly" ? { cycle, tier: "basic", addonOnly: true } : basic ? { cycle, tier: "basic", addon: basic.addon } : { cycle })
       .unwrap()
       .then(
         (res) => setOrder(res.data),
         (err) => push("error", getApiError(err)?.message ?? "Could not start the payment.")
       );
+  };
 
   return (
     <>
@@ -72,13 +79,13 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
         {!overview.priceSet ? (
           <Card className="p-5 text-sm text-foreground-muted">The price is not set yet.<span className="mt-1 block">Pro, priced for each student, cannot be bought until EduCentrex sets it. Please contact EduCentrex.</span></Card>
         ) : (
-          <ProSection overview={overview} busy={making.isLoading} onChoose={(cycle) => start(cycle)} />
+          <ProSection overview={overview} pending={pending} onChoose={(cycle) => start(`pro-${cycle}`, cycle)} />
         )}
         {overview.plans?.basic?.yearly && overview.basicPaid && <BasicPaid paid={overview.basicPaid} />}
-        {overview.plans?.basic?.yearly && !overview.basicPaid && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(addon) => start("yearly", { addon })} />}
+        {overview.plans?.basic?.yearly && !overview.basicPaid && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} pending={pending} canPay={overview.canPay} onChoose={(addon) => start("basic", "yearly", { addon })} />}
       </div>
 
-      {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(cycle) => start(cycle, "addonOnly")} />}
+      {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} pending={pending} canPay={overview.canPay} onChoose={(cycle) => start(`addon-${cycle}`, cycle, "addonOnly")} />}
 
       {overview.plans?.basic?.yearly && <Compare plans={overview.plans} basic={overview.plans.basic} proRate={overview.priceSet ? overview.rate : null} />}
 
@@ -212,7 +219,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /** The Pro plan: the price for each student, everything it includes (with ticks), and the two ways to pay for it. */
-function ProSection({ overview, busy, onChoose }: { overview: SubscriptionOverview; busy: boolean; onChoose: (cycle: BillingCycle) => void }) {
+function ProSection({ overview, pending, onChoose }: { overview: SubscriptionOverview; pending: string | null; onChoose: (cycle: BillingCycle) => void }) {
   const gst = overview.plans?.gstPercent ?? 0;
   const rate = overview.rate ?? 0;
   return (
@@ -250,14 +257,14 @@ function ProSection({ overview, busy, onChoose }: { overview: SubscriptionOvervi
       <p className="mt-1 text-sm text-foreground-muted">It is the same Pro plan. Pay month by month, or pay for the whole year at once.</p>
       <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         {(["monthly", "yearly"] as const).map((cycle) => (
-          <Plan key={cycle} cycle={cycle} overview={overview} busy={busy} onChoose={() => onChoose(cycle)} />
+          <Plan key={cycle} cycle={cycle} overview={overview} pending={pending} onChoose={() => onChoose(cycle)} />
         ))}
       </div>
     </Card>
   );
 }
 
-function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overview: SubscriptionOverview; busy: boolean; onChoose: () => void }) {
+function Plan({ cycle, overview, pending, onChoose }: { cycle: BillingCycle; overview: SubscriptionOverview; pending: string | null; onChoose: () => void }) {
   // The plan of today is the current one; one paid for that has not started is marked with its first day.
   // The period of the Basic plan is not Pro's: its days are shown on the Basic card, not as a tag here.
   const isBasic = (p: { from: string }) => p.from === overview.basicPaid?.from;
@@ -308,7 +315,7 @@ function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overvi
         </div>
       </dl>
       {quote && quote.gst > 0 && <GstLines quote={quote} gstPercent={overview.plans?.gstPercent ?? 0} />}
-      <Button type="button" className="mt-5 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={onChoose} disabled={!overview.canPay || overview.students === 0 || busy}>
+      <Button type="button" className="mt-5 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={onChoose} disabled={!overview.canPay || overview.students === 0} loading={pending === `pro-${cycle}`}>
         {verb} {cycle}
       </Button>
     </article>
@@ -434,7 +441,7 @@ function HowItWorks({ overview }: { overview: SubscriptionOverview }) {
 }
 
 /** For a school on Basic: the four features, paid for month by month or for all the rest of the Basic plan at once. */
-function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { addon: NonNullable<SubscriptionOverview["addonNow"]>; gstPercent: number; students: number; busy: boolean; canPay: boolean; onChoose: (cycle: BillingCycle) => void }) {
+function AddonNow({ addon, gstPercent, students, pending, canPay, onChoose }: { addon: NonNullable<SubscriptionOverview["addonNow"]>; gstPercent: number; students: number; pending: string | null; canPay: boolean; onChoose: (cycle: BillingCycle) => void }) {
   const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
   const options: { cycle: BillingCycle; title: string; note: string; from: string; to: string; count: number; quote: Quote }[] = [
     ...(addon.monthly ? [{ cycle: "monthly" as const, title: "Monthly", note: "Pay for one month at a time", from: addon.monthly.from, to: addon.monthly.to, count: 1, quote: addon.monthly.quote }] : []),
@@ -482,7 +489,7 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
               Covers <span className="font-semibold">{formatDate(from)} to {formatDate(to)}</span>
             </p>
             {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
-            <Button type="button" className="mt-4 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={() => onChoose(cycle)} disabled={!canPay || busy}>
+            <Button type="button" className="mt-4 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={() => onChoose(cycle)} disabled={!canPay} loading={pending === `addon-${cycle}`}>
               Add for {rupees(quote.total)}
             </Button>
           </article>
@@ -557,14 +564,14 @@ function BasicPlan({
   basic,
   gstPercent,
   students,
-  busy,
+  pending,
   canPay,
   onChoose,
 }: {
   basic: NonNullable<NonNullable<SubscriptionOverview["plans"]>["basic"]>;
   gstPercent: number;
   students: number;
-  busy: boolean;
+  pending: string | null;
   canPay: boolean;
   onChoose: (addon: boolean) => void;
 }) {
@@ -622,7 +629,7 @@ function BasicPlan({
             </label>
           )}
           {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
-          <Button type="button" className="w-full" onClick={() => onChoose(addon)} disabled={!canPay || busy || (addon && students === 0)}>
+          <Button type="button" className="w-full" onClick={() => onChoose(addon)} disabled={!canPay || (addon && students === 0)} loading={pending === "basic"}>
             Subscribe Basic{addon ? " + the 4 features" : ""}
           </Button>
         </div>
