@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, CalendarRange, CheckCircle2, CreditCard, GraduationCap, Minus, Repeat, Sparkles, XCircle } from "lucide-react";
+import { BadgeCheck, CalendarRange, Check, CheckCircle2, CreditCard, GraduationCap, Repeat, Sparkles, X, XCircle } from "lucide-react";
 import { AppModal, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -61,9 +61,14 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
       <Standing overview={overview} />
 
       {overview.priceSet && overview.students > 0 && <YourPrice overview={overview} />}
+      {overview.priceSet && overview.students === 0 && (
+        <Card className="p-5 text-sm text-foreground-muted">
+          Your school has no active students yet. Pro is priced for each student, so add your students first and the price will appear here. The Basic plan does not depend on the number of students.
+        </Card>
+      )}
 
       {!overview.priceSet ? (
-        <Card className="p-5 text-sm text-foreground-muted">The price is not set yet.</Card>
+        <Card className="p-5 text-sm text-foreground-muted">The price is not set yet.<span className="mt-1 block">Pro, priced for each student, cannot be bought until EduCentrex sets it. Please contact EduCentrex.</span></Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {(["monthly", "yearly"] as const).map((cycle) => (
@@ -303,56 +308,86 @@ function YourPrice({ overview }: { overview: SubscriptionOverview }) {
   );
 }
 
-const rate = (q: Quote | null | undefined) => (q ? rupees(q.base) : "-");
+/** A round tick or cross: included or not. The words are for screen readers. */
+function Mark({ on }: { on: boolean }) {
+  const Icon = on ? Check : X;
+  return (
+    <span className={cn("mx-auto grid size-7 place-items-center rounded-full", on ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
+      <Icon className="size-4" strokeWidth={3} aria-hidden />
+      <span className="sr-only">{on ? "Included" : "Not included"}</span>
+    </span>
+  );
+}
 
-/** The plans side by side: price, how it is paid and, feature by feature, what each one has. */
+/** A column's heading: the plan's name large, what it costs under it, and one line on who it is for. */
+function PlanHead({ name, price, note, highlight }: { name: string; price: string; note: string; highlight?: boolean }) {
+  return (
+    <Th className={cn("min-w-[11rem] px-4 py-4 text-center align-top normal-case tracking-normal", highlight && "bg-primary-soft")}>
+      <span className="block text-base font-bold text-foreground">{name}</span>
+      <span className="mt-1 block text-sm font-semibold text-primary">{price}</span>
+      <span className="mt-1 block text-xs font-normal text-foreground-muted">{note}</span>
+    </Th>
+  );
+}
+
+/** The plans side by side, in the app's own table (it scrolls sideways on a phone, the feature names stay in view): what each costs, and feature by feature what each has. */
 function Compare({ plans, basic }: { plans: NonNullable<SubscriptionOverview["plans"]>; basic: NonNullable<NonNullable<SubscriptionOverview["plans"]>["basic"]> }) {
   const hasAddon = basic.yearlyWithAddon !== null;
-  const rows: { label: string; pro: string; basic: string; addon: string }[] = [
-    { label: "Price", pro: "Per student, every month", basic: `${rate(basic.yearly)} a year, one price for the whole school`, addon: `${rate(basic.yearlyWithAddon)} a year (Basic + ${rupees(basic.addonRate ?? 0)} per student, per month)` },
-    { label: "Paid", pro: "Monthly or yearly", basic: "Yearly", addon: "Yearly" },
-    { label: "Students", pro: "Charged by the number of active students", basic: "Any number, the price stays the same", addon: "Add-on is charged by the number of active students" },
+  const cols = hasAddon ? 3 : 2;
+  const facts: { label: string; pro: string; basic: string; addon: string }[] = [
+    { label: "How it is paid", pro: "Monthly or yearly", basic: "Yearly", addon: "Yearly" },
+    { label: "Charged by", pro: "Active students", basic: "One price for the whole school", addon: "Basic price + add-on for each active student" },
   ];
-  const Mark = ({ on }: { on: boolean }) => (on ? <CheckCircle2 className="mx-auto size-4 text-success" aria-label="Included" /> : <Minus className="mx-auto size-4 text-foreground-muted" aria-label="Not included" />);
+  const addonLine = basic.addonRate === null ? "" : `+ ${rupees(basic.addonRate)} per student, per month`;
+  const first = "sticky left-0 z-10 bg-surface px-4 py-3.5 text-left text-sm font-semibold text-foreground";
 
   return (
-    <Card className="overflow-x-auto p-5">
+    <Card className="p-5">
       <h2 className="text-base font-semibold text-foreground">Compare plans</h2>
-      <p className="mt-1 text-sm text-foreground-muted">Basic keeps the school running. Photos, documents, WhatsApp and the bus map are the four things it leaves out.</p>
-      <table className="mt-4 w-full min-w-[640px] border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border text-left">
-            <th className="py-2 pr-3 font-medium text-foreground-muted" />
-            <th className="px-3 py-2 font-semibold text-foreground">Pro</th>
-            <th className="px-3 py-2 font-semibold text-foreground">Basic</th>
-            {hasAddon && <th className="px-3 py-2 font-semibold text-foreground">Basic + add-on</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.label} className="border-b border-border align-top">
-              <th className="py-2.5 pr-3 text-left font-medium text-foreground-muted">{row.label}</th>
-              <td className="px-3 py-2.5 text-foreground">{row.pro}</td>
-              <td className="px-3 py-2.5 text-foreground">{row.basic}</td>
-              {hasAddon && <td className="px-3 py-2.5 text-foreground">{row.addon}</td>}
+      <p className="mt-1 text-sm text-foreground-muted">Basic keeps the school running. Photos, documents, WhatsApp and the bus map are the four things it leaves out; the add-on brings them back.</p>
+      <div className="mt-4">
+        <Table className="min-w-[44rem]">
+          <Thead>
+            <tr>
+              <Th className="sticky left-0 z-10 bg-background px-4 py-4 normal-case tracking-normal">
+                <span className="text-sm font-bold text-foreground">Plan</span>
+              </Th>
+              <PlanHead name="Pro" price="Price for each student" note="Everything included" />
+              <PlanHead name="Basic" price={`${rupees(basic.yearly?.base ?? 0)} a year`} note="Core school modules" />
+              {hasAddon && <PlanHead name="Basic + add-on" price={`${rupees(basic.yearlyWithAddon?.base ?? 0)} a year`} note={addonLine} highlight />}
             </tr>
-          ))}
-          <tr className="border-b border-border">
-            <th className="py-2.5 pr-3 text-left font-medium text-foreground-muted">All school modules</th>
-            <td className="px-3 py-2.5 text-center"><Mark on /></td>
-            <td className="px-3 py-2.5 text-center"><Mark on /></td>
-            {hasAddon && <td className="px-3 py-2.5 text-center"><Mark on /></td>}
-          </tr>
-          {BASIC_NOT_INCLUDED.map((feature) => (
-            <tr key={feature.title} className="border-b border-border last:border-b-0">
-              <th className="py-2.5 pr-3 text-left font-medium text-foreground-muted">{feature.title}</th>
-              <td className="px-3 py-2.5 text-center"><Mark on /></td>
-              <td className="px-3 py-2.5 text-center"><Mark on={false} /></td>
-              {hasAddon && <td className="px-3 py-2.5 text-center"><Mark on /></td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </Thead>
+          <tbody>
+            {facts.map((row) => (
+              <Tr key={row.label}>
+                <Td className={first}>{row.label}</Td>
+                <Td className="text-center">{row.pro}</Td>
+                <Td className="text-center">{row.basic}</Td>
+                {hasAddon && <Td className="bg-primary-soft/40 text-center">{row.addon}</Td>}
+              </Tr>
+            ))}
+            <Tr className="bg-background hover:bg-background">
+              <Td colSpan={cols + 1} className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground-muted">
+                What you get
+              </Td>
+            </Tr>
+            <Tr>
+              <Td className={first}>All school modules</Td>
+              <Td><Mark on /></Td>
+              <Td><Mark on /></Td>
+              {hasAddon && <Td className="bg-primary-soft/40"><Mark on /></Td>}
+            </Tr>
+            {BASIC_NOT_INCLUDED.map((feature) => (
+              <Tr key={feature.title}>
+                <Td className={first}>{feature.title}</Td>
+                <Td><Mark on /></Td>
+                <Td><Mark on={false} /></Td>
+                {hasAddon && <Td className="bg-primary-soft/40"><Mark on /></Td>}
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
       {plans.gstPercent > 0 && <p className="mt-3 text-xs text-foreground-muted">Prices are without GST. {plans.gstPercent}% GST is added when you pay.</p>}
     </Card>
   );

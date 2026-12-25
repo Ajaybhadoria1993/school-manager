@@ -82,6 +82,8 @@ school's two belongs to an academic year: billing goes by calendar months.
 written; the webhook covers a browser that closed in between, and a payment is counted once whichever arrives first. A Razorpay order has no
 30-minute expiry (money may already be taken).
 
+The web server's Content-Security-Policy (`deploy/Caddyfile.app`) must allow Razorpay (`checkout.razorpay.com` for the script, `*.razorpay.com` for frames, requests and the bank redirect), or checkout shows "Razorpay did not load". It does since 2026-12-25.
+
 Dashboard steps: add `educentrex.in` under Website and app; create the webhook with the URL above and the events `payment.captured` and
 `order.paid`; put the same secret in `RAZORPAY_WEBHOOK_SECRET`; set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (test keys first).
 
