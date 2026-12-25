@@ -11,6 +11,7 @@ import { ExtraStudents } from "../../subscription/services/extraStudents.service
 import { PricingService } from "../../subscription/services/pricing.service";
 import { SubscriptionService } from "../../subscription/services/subscription.service";
 import { Tenant } from "../../tenants/models/Tenant";
+import { User } from "../../users/models/User";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { HEALTH_DAYS, LOG_KINDS, NO_LOGIN_DAYS, WRONG_PASSWORD_ALERT, type LogKind } from "../constants";
 import { SchoolLog } from "../models/SchoolLog";
@@ -35,6 +36,26 @@ async function peopleOf(root: string) {
   ]);
   const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
   return { teachers: sum(teachers), staff: sum(staff) };
+}
+
+/**
+ * Sign-ins kept on the account (`lastLoginAt`), over every side: LoginDay keeps only teachers' and staff's, so the school admin's is here.
+ * The last one, and the accounts that signed in from `since` (an India day) on.
+ */
+async function accountSignIns(root: string, since: string) {
+  const sides = await recordsOfSchool(root);
+  const from = new Date(`${since}T00:00:00+05:30`);
+  const perSide = await Promise.all(
+    sides.map((side) =>
+      Promise.all([
+        User.findOne({ tenantId: side, lastLoginAt: { $exists: true } }).sort({ lastLoginAt: -1 }).select("lastLoginAt").lean(),
+        User.find({ tenantId: side, lastLoginAt: { $gte: from } }).select("_id").lean(),
+      ])
+    )
+  );
+  let last: Date | null = null;
+  for (const [user] of perSide) if (user?.lastLoginAt && (!last || user.lastLoginAt > last)) last = user.lastLoginAt;
+  return { last, recent: perSide.flatMap(([, users]) => users.map((u) => u._id.toString())) };
 }
 
 /** One session of a school (the same name on every medium is one): its students, how many are active, and how many came in it (not promoted). */
@@ -137,14 +158,18 @@ export class SchoolHealth {
     const rows = await Promise.all(
       schools.map(async (school) => {
         const root = school.id;
-        const [people, studentInfo, last, users, extra] = await Promise.all([
+        const [people, studentInfo, last, loginUsers, accounts, extra] = await Promise.all([
           peopleOf(root),
           studentsOf(root),
           LoginDay.findOne({ tenantId: new Types.ObjectId(root) }).sort({ lastAt: -1 }).select("lastAt").lean(),
           LoginDay.distinct("userId", { tenantId: new Types.ObjectId(root), day: { $gte: since } }),
+          accountSignIns(root, since),
           ExtraStudents.due(root, pricing, async () => school.students, { write: false, today }),
         ]);
-        const lastSignIn = last?.lastAt ?? null;
+        const fromDays = last?.lastAt ?? null;
+        const lastSignIn = fromDays && accounts.last ? (fromDays > accounts.last ? fromDays : accounts.last) : (fromDays ?? accounts.last);
+        // One person counted once, whether LoginDay, the account or both have them.
+        const users = new Set([...loginUsers.map((id) => id.toString()), ...accounts.recent]);
         const quietDays = lastSignIn ? daysBetween(new Date(lastSignIn.getTime() + 330 * 60_000).toISOString().slice(0, 10), today) : null;
         const warnings: HealthWarning[] = [];
         if (off.has(root)) warnings.push({ code: "suspended" });
@@ -167,7 +192,7 @@ export class SchoolHealth {
           staff: people.staff,
           lastSignIn,
           /** People who signed in in the last HEALTH_DAYS days. */
-          activeUsers: users.length,
+          activeUsers: users.size,
           logs: logsOf.get(root) ?? noCounts(),
           warnings,
         };

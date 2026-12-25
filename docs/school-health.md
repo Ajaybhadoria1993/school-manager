@@ -9,7 +9,8 @@ Super admin only (`requireSuperAdmin`).
   session running now (its students, and how many are **new in it**: an enrolment not made by a promotion list); every session's count in the
   "Sessions" window. Sessions of the same name on several mediums are one.
 - **Teachers** (`isActive`) and **staff** (`status: "active"`), over all sides.
-- **Sign-ins**: the last one of anyone in the school, and how many people signed in in the last 7 days (`LoginDay`).
+- **Sign-ins**: the last one of anyone in the school, and how many people signed in in the last 7 days. Teachers and staff come from `LoginDay`;
+  the school admin (whom `LoginDay` does not keep) from the account's `lastLoginAt`. One person is counted once.
 - **Failures of the last 7 days** by kind (below), and **warnings**: nobody signed in for 7 days (or ever), subscription ended, new students
   unpaid (overdue after their 15 days, docs/subscription.md), 5 or more wrong passwords on one account today, suspended. Schools with warnings
   and failures come first. The menu's number is the logs of the last day.
