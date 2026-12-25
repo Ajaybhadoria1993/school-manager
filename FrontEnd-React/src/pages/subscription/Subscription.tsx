@@ -445,8 +445,8 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
         </div>
       </div>
       <p className="mt-4 text-sm text-foreground">
-        Your Basic plan runs till {formatDate(addon.until)}, that is {addon.months} {addon.months === 1 ? "month" : "months"} from today. You have {students} active {students === 1 ? "student" : "students"}, so it is {students} × {rupees(addon.rate)} ×{" "}
-        {addon.months} {addon.months === 1 ? "month" : "months"} = <span className="font-semibold">{rupees(quote.base)}</span>. You pay only for the months left, and the features start as soon as you pay.
+        Your Basic plan {addon.startsLater ? `starts on ${formatDate(addon.from)} and` : "runs"} till {formatDate(addon.until)}, that is {addon.months} {addon.months === 1 ? "month" : "months"}. You have {students} active {students === 1 ? "student" : "students"}, so it is {students} × {rupees(addon.rate)} ×{" "}
+        {addon.months} {addon.months === 1 ? "month" : "months"} = <span className="font-semibold">{rupees(quote.base)}</span>. You pay only for those months, and the features {addon.startsLater ? "come on the day your Basic plan starts" : "start as soon as you pay"}.
       </p>
       {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
       <Button type="button" className="mt-4" onClick={onChoose} disabled={!canPay || busy}>

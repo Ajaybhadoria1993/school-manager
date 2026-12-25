@@ -210,17 +210,22 @@ export class SubscriptionService {
   private static async addonNow(root: string, pricing: Pricing, students: number, today: string) {
     const running = await SubscriptionService.runningBasic(root, today);
     if (!running || running.addonTaken || students === 0) return null;
-    const months = monthsLeft(today, running.to);
+    const start = later(today, running.from);
+    const months = monthsLeft(start, running.to);
     const quote = PricingService.addonQuote(pricing, students, months);
-    return quote && { until: running.to, months, rate: pricing.addonRate!, quote };
+    return quote && { from: start, startsLater: start > today, until: running.to, months, rate: pricing.addonRate!, quote };
   }
 
-  /** The Basic plan covering today, and whether the add-on (in it, or bought for its rest) is already on. */
+  /**
+   * The Basic plan the school has paid for that is running now, or else the next one to start (a school still in its free time has paid for a
+   * plan that begins later), and whether the add-on (in it, or bought for it) is already on.
+   */
   private static async runningBasic(root: string, today: string) {
-    const covering = await SubscriptionPayment.find({ tenantId: root, status: "paid", from: { $lte: today }, to: { $gte: today } }).select("tier addon kind from to").sort({ from: -1 }).lean();
-    const plan = covering.find((p) => (p.kind ?? "plan") === "plan");
-    if (!plan || plan.tier !== "basic" || !plan.to) return null;
-    return { to: plan.to, addonTaken: plan.addon || covering.some((p) => p.kind === "addon") };
+    const paid = await SubscriptionPayment.find({ tenantId: root, status: "paid", to: { $gte: today } }).select("tier addon kind from to").sort({ from: 1 }).lean();
+    const plan = paid.find((p) => (p.kind ?? "plan") === "plan" && p.from && p.to);
+    if (!plan || plan.tier !== "basic" || !plan.from || !plan.to) return null;
+    const addonBought = paid.some((p) => p.kind === "addon" && !!p.to && p.to >= plan.from! && !!p.from && p.from <= plan.to!);
+    return { from: plan.from, to: plan.to, addonTaken: plan.addon || addonBought };
   }
 
   /** For the administrator's session. Nothing is written here. */
@@ -257,10 +262,10 @@ export class SubscriptionService {
     let addonDays: { from: string; to: string } | null = null;
     if (addonOnly) {
       const running = await SubscriptionService.runningBasic(root, indiaNow().date);
-      if (!running) throw ApiError.conflict("The add-on can be added to a Basic plan that is running. Choose Basic with the add-on when you pay for the plan.", "NO_BASIC_PLAN");
+      if (!running) throw ApiError.conflict("The add-on can be added to a Basic plan you have paid for. Choose Basic with the add-on when you pay for the plan.", "NO_BASIC_PLAN");
       if (running.addonTaken) throw ApiError.conflict("You already have all the features till the end of your plan.", "ADDON_ALREADY_ON");
       if (pricing.addonRate === null) throw ApiError.conflict(`The all-features add-on is not offered yet. Please contact ${env.supportEmail}.`, "PLAN_NOT_OFFERED");
-      addonDays = { from: indiaNow().date, to: running.to };
+      addonDays = { from: later(indiaNow().date, running.from), to: running.to };
     }
     const quote = addonDays ? PricingService.addonQuote(pricing, students, monthsLeft(addonDays.from, addonDays.to)) : PricingService.quote(pricing, students, { tier, addon, cycle });
     if (!quote) throw ApiError.conflict(`The price is not set yet. Please contact ${env.supportEmail}.`, "PRICE_NOT_SET");
@@ -282,7 +287,7 @@ export class SubscriptionService {
       addon,
       kind: addonDays ? "addon" : "plan",
       // The days of an add-on are known now; those of a plan are set when it is paid.
-      ...(addonDays ? { to: addonDays.to } : {}),
+      ...(addonDays ? { from: addonDays.from, to: addonDays.to } : {}),
       students,
       rate: quote.rate,
       amount: quote.total,
@@ -387,7 +392,7 @@ export class SubscriptionService {
 
     // The add-on alone covers no new days: the Basic plan's own cover is left as it is, and the features come on from today.
     if (order.kind === "addon" && order.to) {
-      const paid = await SubscriptionPayment.findOneAndUpdate({ _id: order._id, tenantId: root }, { $set: { from: now.date, to: order.to } }, { new: true }).lean();
+      const paid = await SubscriptionPayment.findOneAndUpdate({ _id: order._id, tenantId: root }, { $set: { from: later(now.date, order.from ?? null), to: order.to } }, { new: true }).lean();
       await PlanFeatures.sync(root).catch((err) => reportError(err, { source: "planFeatures", tenantId: root }));
       return toPaymentDto(paid!);
     }

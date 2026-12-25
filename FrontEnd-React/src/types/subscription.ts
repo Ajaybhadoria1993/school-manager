@@ -151,7 +151,7 @@ export interface SubscriptionOverview {
   /** Missing before the server knows the Basic plan: only the Pro cards are shown. */
   plans?: SubscriptionPlans;
   /** The add-on for the rest of the Basic plan running now: until when, the months left and the price. Null when there is nothing to add. */
-  addonNow?: { until: string; months: number; rate: number; quote: Quote } | null;
+  addonNow?: { from: string; startsLater: boolean; until: string; months: number; rate: number; quote: Quote } | null;
   canPay: boolean;
   testMode: boolean;
   payments: SubscriptionPayment[];
