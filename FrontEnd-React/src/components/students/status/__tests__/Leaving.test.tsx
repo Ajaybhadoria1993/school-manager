@@ -214,7 +214,8 @@ describe("a student who leaves: the fee window", () => {
     await user.type(second.getByLabelText("Why they leave without paying*"), "Moved away");
     await user.click(second.getByRole("button", { name: "Yes, make inactive" }));
     await waitFor(() => expect(posts()[1]?.body).toEqual({ ids: ["s1", "s2"], duesReason: "Moved away" }));
-    expect(calls.current.filter((c) => c.method === "GET")).toHaveLength(0);
+    // No fee read; the session is read again after the change (the subscription bar counts active students), which is not a fee.
+    expect(calls.current.filter((c) => c.method === "GET" && c.path !== "/auth/me")).toHaveLength(0);
   });
 });
 

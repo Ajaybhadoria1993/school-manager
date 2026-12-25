@@ -61,9 +61,9 @@ async function staleFees(done: Promise<unknown>, dispatch: (action: ReturnType<t
 }
 
 /**
- * The session carries the subscription bars (`tenant.subscription`: students added after a yearly plan, docs/subscription.md). New students
- * (an admission, an import) read it again, so the bar comes at once, not at the next reload. Students who leave or come back are seen when the
- * window is opened again (usePermissionRefresh).
+ * The session carries the subscription bars (`tenant.subscription`: students added after a yearly plan, docs/subscription.md). A change in how
+ * many students are active (an admission, an import, students made inactive or active again, a transfer out) reads it again, so the bar comes
+ * or goes at once, not at the next reload.
  */
 async function readSessionAgain(done: Promise<unknown>, dispatch: ThunkDispatch<unknown, unknown, UnknownAction>) {
   try {
@@ -376,12 +376,12 @@ export const studentsApi = createApi({
     deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string } & LeaveFees>({
       query: (body) => ({ url: "/students/deactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
-      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]),
     }),
     reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement; relations?: ReactivateRelation[] }>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
-      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]),
     }),
 
     /**
@@ -391,7 +391,7 @@ export const studentsApi = createApi({
     transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput & LeaveFees>({
       query: ({ id, ...body }) => ({ url: `/students/${id}/transfer-out`, method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "StudentInactive", "Student"],
-      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]),
     }),
 
     /**

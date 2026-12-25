@@ -148,7 +148,10 @@ describe("the inactive students", () => {
     await user.click(await screen.findByRole("button", { name: "Make Asha Verma active" }));
     const ask = await screen.findByRole("dialog", { name: "Are the children related?" });
     expect(ask).toHaveTextContent("Is Asha Verma related to Kabir Rao?");
-    expect(within(ask).getByRole("button", { name: "Make active" })).toBeDisabled();
+    // Never switched off (useGuardedSave, 2026-12-24): pressed with no answer, it says what is missing and sends nothing more.
+    await user.click(within(ask).getByRole("button", { name: "Make active" }));
+    expect(await within(ask).findByRole("alert")).toHaveTextContent("Answer for every student first");
+    expect(posts(calls, "/students/reactivate")).toHaveLength(1);
     await user.click(within(ask).getByRole("radio", { name: "No" }));
     expect(ask).toHaveTextContent("a number of their own for the parent login");
     await user.type(within(ask).getByRole("textbox"), "9811122233");
