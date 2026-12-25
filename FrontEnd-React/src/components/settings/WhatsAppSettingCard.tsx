@@ -9,6 +9,8 @@ import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { Switch } from "../ui/Switch";
 import { TimeBox } from "../ui/TimeBox";
+import { useGuardedSave } from "../../hooks/useGuardedSave";
+import { useShowProblem } from "../../hooks/useShowProblem";
 import { useToast } from "../ui/toast-context";
 
 const MOBILE = /^[6-9]\d{9}$/;
@@ -20,6 +22,8 @@ function StaffReportForm({ saved }: { saved: WhatsAppSettings["staffReport"] }) 
   const [typed, setTyped] = useState<typeof stored | null>(null);
   const draft = typed ?? stored;
   const changed = draft.mobile !== stored.mobile || draft.time !== stored.time;
+  const { guard, message } = useGuardedSave(draft.time ? null : "Choose the time to send the report", "staff-report-problem");
+  const show = useShowProblem();
   const [save, { isLoading }] = useSetStaffReportMutation();
   const [error, setError] = useState<string | null>(null);
   const { push } = useToast();
@@ -29,6 +33,7 @@ function StaffReportForm({ saved }: { saved: WhatsAppSettings["staffReport"] }) 
     if (isLoading) return;
     if (draft.mobile && !MOBILE.test(draft.mobile)) {
       setError("Enter a 10-digit mobile number");
+      show("staff-report-mobile");
       return;
     }
     setError(null);
@@ -44,7 +49,14 @@ function StaffReportForm({ saved }: { saved: WhatsAppSettings["staffReport"] }) 
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-3 border-t border-border pt-4">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        guard(() => void submit(e))();
+      }}
+      noValidate
+      className="space-y-3 border-t border-border pt-4"
+    >
       <div>
         <h3 className="text-sm font-semibold text-foreground">Daily staff attendance report</h3>
         <p className="text-xs text-foreground-muted">Who came, who is absent and who has not marked yet. Once on each school day, not on holidays.</p>
@@ -66,8 +78,9 @@ function StaffReportForm({ saved }: { saved: WhatsAppSettings["staffReport"] }) 
           <TimeBox id="staff-report-time" label="Send at" value={draft.time} onChange={(time) => setTyped({ ...draft, time })} />
         </Field>
       </div>
+      {message}
       <div className="flex justify-end">
-        <Button type="submit" loading={isLoading} disabled={!changed || !draft.time}>
+        <Button type="submit" loading={isLoading} disabled={!changed}>
           Save report
         </Button>
       </div>

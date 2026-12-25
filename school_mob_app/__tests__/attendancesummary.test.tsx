@@ -31,7 +31,7 @@ const teacher = {
   person: { id: 't1', name: 'Asha Verma' },
   year: '2026-27',
   workingDays: { total: 297, sofar: 219 },
-  paidLeave: { allowed: 8, used: 2, unpaid: 0, left: 6 },
+  paidLeave: { allowed: 8, used: 2.5, unpaid: 0, left: 5.5, usedFromHalfDays: 0.5, perMonth: 1, halfDays: 3, halfDayCut: 0.5, halfDayUsesLeave: true },
   present: 208,
   absent: 9,
   leave: 2,
@@ -40,7 +40,7 @@ const teacher = {
   noLogin: 3,
   off: 0,
   percent: 96,
-  months: [{ month: '2026-12', total: 25, gone: 20, present: 19, absent: 1, leave: 2, notCounted: 0, percent: 95, paidLeave: 2, unpaidLeave: 0 }],
+  months: [{ month: '2026-12', total: 25, gone: 20, present: 19, absent: 1, leave: 2, notCounted: 0, percent: 95, paidLeave: 2.5, unpaidLeave: 0, paidFromHalfDays: 0.5, paidLeftInMonth: 0 }],
 };
 
 const asked: string[] = [];
@@ -123,13 +123,22 @@ describe('Attendance for the session', () => {
     let text = words();
     expect(text).toContain('Paid leave');
     expect(text).toContain('Allowed in the session');
-    expect(text).toContain('Paid leave taken');
+    // The days taken are said in two: those the leave days took and those the half days took.
+    expect(text).toContain('Paid by leave days');
+    expect(text).toContain('Paid by half days');
     expect(text).toContain('Paid leave left');
+    // What the school's rule says that the figures do not.
+    expect(text).toContain('Paid leave is at most 1 day a month.');
+    expect(text).toContain('3 half days take half a day of paid leave each.');
+    expect(text).toContain("A half day not covered by paid leave costs half a day's pay.");
     const tab = tree.root.findAll(n => n.props.accessibilityRole === 'tab' && typeof n.props.onPress === 'function')[1];
     await act(async () => tab.props.onPress());
     text = words();
-    expect(text).toContain('Paid this month');
+    expect(text).toContain('Paid by half days');
     expect(text).toContain('Not paid this month');
+    // What the month could still pay, next to what the session has.
+    expect(text).toContain('Paid leave left this month');
+    expect(text).toContain('Paid leave left in the session');
   });
 
   it('says nothing of paid leave while the school has no rule', async () => {

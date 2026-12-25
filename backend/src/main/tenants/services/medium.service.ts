@@ -98,8 +98,8 @@ async function buildSide(tenantId: Types.ObjectId, plan: IMediumPlan): Promise<v
   const id = tenantId.toString();
   await StructureService.startFromPlan(id, plan);
   if (await BellSchedule.exists({ tenantId })) return;
-  const saturday = plan.week.saturday?.length ? plan.week.saturday : null;
-  await ScheduleService.replaceSchoolDay(id, { days: plan.week.days.map((day) => ({ day, slots: day === 6 && saturday ? saturday : plan.week.usual })) });
+  // One timing for every school day (2026-12-24): a Saturday of its own, kept in an older plan, is not made.
+  await ScheduleService.replaceSchoolDay(id, { days: plan.week.days.map((day) => ({ day, slots: plan.week.usual })) });
 }
 
 /**

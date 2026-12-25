@@ -12,6 +12,7 @@ import { PasswordInput } from "../../components/auth/PasswordInput";
 import { useToast } from "../../components/ui/toast-context";
 import { Button } from "../../components/ui/Button";
 import { Label } from "../../components/ui/Input";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 export default function ResetPassword() {
   useNoReferrer();
@@ -41,10 +42,12 @@ export default function ResetPassword() {
     setError(null);
     if (!isPasswordValid(password)) {
       setError("Your new password does not meet all the requirements below.");
+      showFirstProblem();
       return;
     }
     if (password !== confirm) {
       setError("The two passwords do not match.");
+      showFirstProblem();
       return;
     }
     setSubmitting(true);
@@ -123,7 +126,7 @@ export default function ResetPassword() {
           </p>
         )}
 
-        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={!password || !confirm}>
+        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting}>
           Update password
         </Button>
       </form>

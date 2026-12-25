@@ -162,7 +162,7 @@ describe("The sign-in page's look (the school's new picture, the form in its cir
     expect(screen.getByPlaceholderText("Password")).toBe(screen.getByLabelText("Password"));
     expect(screen.getByRole("checkbox", { name: "Remember me" })).not.toBeChecked();
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
-    expect(screen.getByRole("button", { name: "Login" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Login" })).toBeEnabled();
   });
 
   it("the way to a new school is here now (there is no landing page): Register your school leads to the sign-up", async () => {

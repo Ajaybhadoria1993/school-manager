@@ -3,6 +3,7 @@ import { Repeat2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useGetTeachersQuery, useReplaceTeacherMutation } from "../../redux/api/timetableApi";
 import type { Teacher } from "../../types";
+import { useGuardedSave } from "../../hooks/useGuardedSave";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
@@ -17,6 +18,7 @@ export function ReplaceTeacherDialog({ teacher, onClose }: { teacher: Teacher; o
   const [withId, setWithId] = useState("");
   const [deactivate, setDeactivate] = useState(true);
   const { busy, error, run } = useSave(onClose);
+  const { guard, message } = useGuardedSave(withId === "" ? "Choose the teacher who takes the classes" : null, "replace-problem");
 
   return (
     <AppModal
@@ -32,13 +34,13 @@ export function ReplaceTeacherDialog({ teacher, onClose }: { teacher: Teacher; o
           <Button
             variant="primary"
             isPending={busy}
-            isDisabled={withId === ""}
-            onPress={() =>
-              void run(async () => {
-                const res = await replace({ id: teacher.id, withTeacherId: withId, deactivate }).unwrap();
-                push("success", `${res.data.allotments} subject${res.data.allotments === 1 ? "" : "s"} and ${res.data.lessons} lesson${res.data.lessons === 1 ? "" : "s"} given over`);
-              })
-            }
+            onPress={guard(
+              () =>
+                void run(async () => {
+                  const res = await replace({ id: teacher.id, withTeacherId: withId, deactivate }).unwrap();
+                  push("success", `${res.data.allotments} subject${res.data.allotments === 1 ? "" : "s"} and ${res.data.lessons} lesson${res.data.lessons === 1 ? "" : "s"} given over`);
+                })
+            )}
           >
             Give them over
           </Button>
@@ -55,6 +57,7 @@ export function ReplaceTeacherDialog({ teacher, onClose }: { teacher: Teacher; o
         <input type="checkbox" className="size-4 accent-primary" checked={deactivate} onChange={(e) => setDeactivate(e.target.checked)} />
         {teacher.name} has left: make them inactive
       </label>
+      {message}
       <ModalError message={error?.message ?? null} />
     </AppModal>
   );

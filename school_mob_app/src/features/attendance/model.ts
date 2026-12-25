@@ -178,6 +178,9 @@ export interface YearMonth {
   /** Of the leave, the days that were paid and the days that were not (once the school has a paid leave rule). */
   paidLeave?: number;
   unpaidLeave?: number;
+  /** Of the paid leave, the days half days took, and what the month could still pay. */
+  paidFromHalfDays?: number;
+  paidLeftInMonth?: number;
   percent: number | null;
 }
 
@@ -187,6 +190,14 @@ export interface PaidLeave {
   used: number;
   unpaid: number;
   left: number;
+  /** Of `used`, the days half days took. */
+  usedFromHalfDays?: number;
+  /** The most paid days in one month; null when there is no limit. */
+  perMonth?: number | null;
+  /** Days they came for half a day, what a half day not covered costs (0, 0.5 or 1 day's pay), and whether a half day takes half a day of paid leave. */
+  halfDays?: number;
+  halfDayCut?: number;
+  halfDayUsesLeave?: boolean;
 }
 
 /** The session's figures, the same shape for a student, a teacher and a staff member (the server answers each in its own words: see `yearOf`). */

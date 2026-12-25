@@ -1,4 +1,4 @@
-import { DAYS, MAX_BREAK_MINUTES, MAX_PERIODS, MAX_PERIOD_MINUTES, MAX_SLOTS, MIN_PERIOD_MINUTES, type ScheduleScope, type SlotKind } from "../constants";
+import { DAYS, MAX_BREAK_MINUTES, MAX_LUNCH_MINUTES, MAX_PERIODS, MAX_PERIOD_MINUTES, MAX_SLOTS, MIN_PERIOD_MINUTES, type ScheduleScope, type SlotKind } from "../constants";
 import { clock12 } from "../time";
 
 /**
@@ -142,6 +142,8 @@ export function slotProblems(slots: readonly Slot[]): SlotProblem[] {
     }
     if (slot.kind === "period" && (length < MIN_PERIOD_MINUTES || length > MAX_PERIOD_MINUTES)) {
       found.push({ path: `slots.${i}.end`, message: `A period lasts ${MIN_PERIOD_MINUTES} to ${MAX_PERIOD_MINUTES} minutes` });
+    } else if (slot.kind === "lunch" && length > MAX_LUNCH_MINUTES) {
+      found.push({ path: `slots.${i}.end`, message: `A lunch lasts up to ${MAX_LUNCH_MINUTES} minutes` });
     } else if (slot.kind !== "period" && length > MAX_BREAK_MINUTES) {
       found.push({ path: `slots.${i}.end`, message: `A break lasts up to ${MAX_BREAK_MINUTES} minutes` });
     }
@@ -151,4 +153,49 @@ export function slotProblems(slots: readonly Slot[]): SlotProblem[] {
     }
   });
   return found;
+}
+
+/** One day of a class's or a department's own timing that goes outside the school's hours (2026-12-24, owner: "school time ke andar hi class timing"). */
+export interface OutsideSchool {
+  /** The timing (rule) it is in. */
+  id: string;
+  name: string;
+  day: number;
+  /** Starts before the school does, ends after the school does, or has school on a day the school is closed. */
+  kind: "start" | "end" | "closed";
+  /** The minute the timing starts (kind "start"), ends (kind "end"). */
+  at: number;
+  /** The school's hours that day; null when the school is closed. */
+  school: { start: number; end: number } | null;
+}
+
+const spanOfRows = (slots: readonly Slot[]) => ({ start: Math.min(...slots.map((s) => s.start)), end: Math.max(...slots.map((s) => s.end)) });
+
+/**
+ * Every day of a timing made for named classes (a class's own, a department's) that is not inside the school's own day: the school's day is the
+ * timing for all classes on that weekday (`FUTURE_CLASS`). A holiday (no periods) is never outside. The school's own timings, and a timing for all
+ * but some classes, are the school's day and are not checked.
+ */
+export function outsideSchool(rules: readonly ScheduleRule[]): OutsideSchool[] {
+  const found: OutsideSchool[] = [];
+  for (const rule of rules) {
+    if (rule.scope !== "only" || !rule.slots.some((s) => s.kind === "period")) continue;
+    const mine = spanOfRows(rule.slots);
+    for (const day of rule.days) {
+      const school = resolveSchedule(rules, FUTURE_CLASS, day);
+      const hours = school ? spanOfRows(school.slots) : null;
+      if (!hours) found.push({ id: rule.id, name: rule.name, day, kind: "closed", at: mine.start, school: null });
+      else if (mine.start < hours.start) found.push({ id: rule.id, name: rule.name, day, kind: "start", at: mine.start, school: hours });
+      else if (mine.end > hours.end) found.push({ id: rule.id, name: rule.name, day, kind: "end", at: mine.end, school: hours });
+    }
+  }
+  return found;
+}
+
+/** The words for one of them, said of `who` ("Class 5", "Pre-Primary"). The day is named only when the school's hours differ from day to day. */
+export function outsideSchoolMessage(o: OutsideSchool, who: string, dayNames: readonly string[], varies: boolean): string {
+  const on = varies ? ` on ${dayNames[o.day]}` : "";
+  if (!o.school) return `${who} has school on ${dayNames[o.day]}, but the school is closed that day`;
+  if (o.kind === "start") return `${who} cannot start at ${clock12(o.at)}${on}: the school starts at ${clock12(o.school.start)}`;
+  return `${who} cannot go on till ${clock12(o.at)}${on}: the school ends at ${clock12(o.school.end)}`;
 }

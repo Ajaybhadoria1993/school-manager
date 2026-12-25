@@ -60,7 +60,7 @@ describe("Subjects: the usual ones", () => {
     await openAdd(user);
     expect(chips().getByRole("button", { name: /^Mathematics/ })).toBeDisabled();
     expect(chips().getByRole("button", { name: "Hindi" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Add the ticked subjects" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add the ticked subjects" })).toBeEnabled();
   });
 
   it("adds the ticked ones in one request, and says how many", async () => {
@@ -74,7 +74,16 @@ describe("Subjects: the usual ones", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/subjects/quick-add", body: { names: ["Hindi", "Music"] } });
     expect(await screen.findByText("2 subjects added")).toBeInTheDocument();
     // The ticks are cleared.
-    expect(screen.getByRole("button", { name: "Add the ticked subjects" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add the ticked subjects" })).toBeEnabled();
+  });
+
+  it("2026-12-24: Add with nothing ticked is not switched off; it says what to do and sends nothing", async () => {
+    const { calls, user } = openPage([]);
+    await screen.findByText(/No subjects yet/);
+    await openAdd(user);
+    await user.click(screen.getByRole("button", { name: "Add the ticked subjects" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tick the subjects to add");
+    expect(writes(calls)).toHaveLength(0);
   });
 
   it("untick a chip takes it back out", async () => {
@@ -84,7 +93,7 @@ describe("Subjects: the usual ones", () => {
     await user.click(chips().getByRole("button", { name: "Hindi" }));
     expect(screen.getByRole("button", { name: "Add 1 subject" })).toBeInTheDocument();
     await user.click(chips().getByRole("button", { name: "Hindi" }));
-    expect(screen.getByRole("button", { name: "Add the ticked subjects" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add the ticked subjects" })).toBeEnabled();
   });
 });
 
@@ -272,7 +281,9 @@ describe("Subjects: the list", () => {
     const d = await screen.findByRole("dialog");
     await user.clear(within(d).getByLabelText(/^Subject name/));
     expect(within(d).getByText("Enter the subject name")).toBeInTheDocument();
-    expect(within(d).getByRole("button", { name: "Save" })).toBeDisabled();
+    // 2026-12-24: Save is not switched off; pressed with no name it sends nothing.
+    expect(within(d).getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(within(d).getByRole("button", { name: "Save" }));
     expect(writes(calls)).toHaveLength(0);
   });
 

@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
-import { accessTo } from "../../classroom/services/access";
+import { accessTo, teacherOfUser } from "../../classroom/services/access";
 import { childrenOf } from "../../classroom/services/children";
 import type { Caller } from "../../classroom/services/leave.service";
 import { ParentService } from "../../parents/services/parent.service";
@@ -136,6 +136,8 @@ export class ClassExamsService {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
     const access = await accessTo(tenantId, caller, unit, EXAMS_SCHOOL_WIDE);
     const mayMark = mayEnterMarks(caller);
+    // A paper that names its own teacher is that teacher's to mark (an oral, a practical).
+    const me = caller.role === "teacher" ? ((await teacherOfUser(tenantId, caller.userId))?._id ?? null) : null;
     const school = asId(tenantId);
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const [allExams, papers, children, written, klass] = await Promise.all([
@@ -175,7 +177,7 @@ export class ClassExamsService {
         ...baseOf(p, names, before, chapters),
         maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
         held: toDay(p.date) <= today,
-        canWrite: mayMark && (access.all || access.subjects.has(p.subjectId.toString())),
+        canWrite: mayMark && (access.all || access.subjects.has(p.subjectId.toString()) || (me !== null && !!p.teacherId && p.teacherId.equals(me))),
         ...countsOf(p),
         holiday: offOf.get(p._id.toString()) ?? null,
       })),

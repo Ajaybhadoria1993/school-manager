@@ -121,14 +121,11 @@ describe("a school with one medium", () => {
     expect(await Section.countDocuments({ tenantId: school.tenantId })).toBe(0);
   });
 
-  it("starts with its timing: the usual days, and Saturday's own", async () => {
+  it("starts with its timing: one for every school day (an older plan's Saturday of its own is not made, 2026-12-24)", async () => {
     const halfDay = [{ kind: "period" as const, label: "", start: 480, end: 520 }];
     const school = await approvedSchool([cbse(plan("English", "1", "1", 8, { week: { days: [1, 2, 3, 4, 5, 6], usual: day(8), saturday: halfDay } }))]);
     const timings = await BellSchedule.find({ tenantId: school.tenantId }).sort({ _id: 1 }).lean();
-    expect(timings.map((t) => [t.days, t.slots.length, t.scope])).toEqual([
-      [[1, 2, 3, 4, 5], 3, "all"],
-      [[6], 1, "all"],
-    ]);
+    expect(timings.map((t) => [t.days, t.slots.length, t.scope])).toEqual([[[1, 2, 3, 4, 5, 6], 3, "all"]]);
   });
 
   it("makes a class per stream in 11 and 12", async () => {

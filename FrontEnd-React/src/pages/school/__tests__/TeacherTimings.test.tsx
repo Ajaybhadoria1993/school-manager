@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -9,6 +9,7 @@ import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { REGULAR } from "../../../test/timetableFixtures";
 import type { TeacherTimings } from "../../../types";
+import { setClock, clockOf } from "../../../test/clock";
 import SchoolTimingsPage from "../SchoolTimings";
 
 /** School timings, the Teacher Timings tab (2026-12-04): the school's time by default; a department's teachers may come and leave at hours of their own. */
@@ -78,6 +79,36 @@ describe("teacher timings", () => {
     expect(secondary.getByText("8:15 AM to 3:00 PM · Monday to Friday")).toBeInTheDocument();
   });
 
+  it("says each department's own school time, not only the school's (2026-12-24)", async () => {
+    openPage({
+      "GET /timetable/teacher-timings": () => ({ ...GIVEN, departments: [{ ...GIVEN.departments[0], classHours: WEEKDAYS.map((day) => ({ day, start: "09:15", end: "12:00" })) }, GIVEN.departments[1]] }),
+    });
+    const pre = await department("Pre-Primary");
+    expect(await pre.findByText("9:15 AM to 12:00 PM")).toBeInTheDocument();
+    expect(pre.getByText(/Pre-Primary school time/)).toBeInTheDocument();
+    // A department with no class says the school's.
+    expect((await department("Secondary")).getByText("8:15 AM to 2:20 PM")).toBeInTheDocument();
+  });
+
+  it("will not let a teacher leave before a lesson of theirs: Save stays on, says who has the class and what to do, sends nothing (2026-12-24)", async () => {
+    const lesson = { teacher: "Meena Singh", label: "Nursery", start: "11:40", end: "12:20" };
+    const { calls, user } = openPage({
+      "GET /timetable/teacher-timings": () => ({ ...GIVEN, departments: [{ ...GIVEN.departments[0], lessonHours: [{ day: 1, first: lesson, last: lesson }] }, GIVEN.departments[1]] }),
+    });
+    await user.click((await department("Pre-Primary")).getByRole("button", { name: "Change" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Pre-Primary teacher timing" }));
+    await setClock(dialog.getByLabelText("Leaves at"), "11:00");
+    expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Meena Singh has Nursery on Monday till 12:20 PM: set the leaving time after 12:20 PM, or take that period out of the timetable");
+    expect(writes(calls)).toHaveLength(0);
+    // The same words are not repeated as a warning.
+    expect(dialog.queryByRole("status")).not.toBeInTheDocument();
+    await setClock(dialog.getByLabelText("Leaves at"), "12:20");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+  });
+
   it("says which classes each department has", async () => {
     openPage();
     expect(await (await department("Pre-Primary")).findByText("Nursery to UKG")).toBeInTheDocument();
@@ -88,11 +119,11 @@ describe("teacher timings", () => {
     const { calls, user } = openPage();
     await user.click((await department("Pre-Primary")).getByRole("button", { name: "Change" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Pre-Primary teacher timing" }));
-    expect(dialog.getByLabelText("Comes at")).toHaveValue("8:15 AM");
-    expect(dialog.getByLabelText("Leaves at")).toHaveValue("2:20 PM");
+    expect(clockOf(dialog.getByLabelText("Comes at"))).toBe("8:15 AM");
+    expect(clockOf(dialog.getByLabelText("Leaves at"))).toBe("2:20 PM");
     expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(dialog.queryByRole("button", { name: "Same as school" })).not.toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText("Leaves at"), { target: { value: "12:30" } });
+    await setClock(dialog.getByLabelText("Leaves at"), "12:30");
     await user.click(dialog.getByRole("checkbox", { name: "Saturday" }));
     await user.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -108,9 +139,9 @@ describe("teacher timings", () => {
     await user.click((await department("Pre-Primary")).getByRole("button", { name: "Change" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.queryByRole("status")).not.toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText("Leaves at"), { target: { value: "12:00" } });
+    await setClock(dialog.getByLabelText("Leaves at"), "12:00");
     expect(dialog.getByRole("status")).toHaveTextContent("Leaves at 12:00 PM, but Pre-Primary classes run till 12:20 PM.");
-    fireEvent.change(dialog.getByLabelText("Comes at"), { target: { value: "05:00" } });
+    await setClock(dialog.getByLabelText("Comes at"), "05:00");
     expect(dialog.getByRole("status")).toHaveTextContent("far before the school starts (8:15 AM)");
     await user.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -128,7 +159,7 @@ describe("teacher timings", () => {
     const { user } = openPage({ "PUT /timetable/teacher-timings/d1": () => new Response(JSON.stringify({ success: false, message: "The leaving time must be after the coming time" }), { status: 400, headers: { "Content-Type": "application/json" } }) });
     await user.click((await department("Pre-Primary")).getByRole("button", { name: "Change" }));
     const dialog = within(await screen.findByRole("dialog"));
-    fireEvent.change(dialog.getByLabelText("Leaves at"), { target: { value: "07:00" } });
+    await setClock(dialog.getByLabelText("Leaves at"), "07:00");
     await user.click(dialog.getByRole("button", { name: "Save" }));
     expect(await dialog.findByText("The leaving time must be after the coming time")).toBeInTheDocument();
   });

@@ -1,12 +1,12 @@
 import { clock12 } from "../../utils/clock";
 import { useState } from "react";
-import { MAX_BREAK_MINUTES, MAX_PERIOD_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../../constants/timetable";
+import { MAX_BREAK_MINUTES, MAX_LUNCH_MINUTES, MAX_PERIOD_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../../constants/timetable";
 import { TriangleAlert } from "lucide-react";
 import { breakClash, clashMessage, classesStart, clockToMinutes, describeDay, formatMinutes, generateDay, minutesToClock, setupProblems, shiftBreaks, shiftClock, visibleClash, withArrival, withPeriodLength, type DaySetup } from "../../utils/timings";
 import { endMessage, hoursClash, hoursRows, withHoursPeriodLength, type Hours } from "../../utils/departmentDay";
 import type { Slot } from "../../types";
 import { cn } from "../../utils/helpers";
-import { Button } from "../ui/Button";
+import { Button, quietButtonClass } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { TimeBox } from "../ui/TimeBox";
 import { Stepper, ToggleRow } from "./TimingParts";
@@ -22,16 +22,26 @@ function InWords({ minutes }: { minutes: number }) {
  * box, where the row is across (2026-11-23, user: "20 min right end par dikhao, height kam ho"), the length is at the row's top right, on the line of its
  * name, so the boxes stay in one line; narrow, it is after the boxes.
  */
-function BreakTimes({ id, name, what, from, to, onFrom, onTo, corner = false }: { id?: string; name: string; what: string; from: string; to: string; onFrom: (clock: string) => void; onTo: (clock: string) => void; corner?: boolean }) {
+function BreakTimes({ id, name, what, from, to, onFrom, onTo, corner = false, max }: { id?: string; name: string; what: string; from: string; to: string; onFrom: (clock: string) => void; onTo: (clock: string) => void; corner?: boolean; /** The most minutes it may last: longer, its length is red and says so (the lunch, 40). */ max?: number }) {
   const start = clockToMinutes(from);
   const end = clockToMinutes(to);
+  const tooLong = max !== undefined && start !== null && end !== null && end - start > max;
   return (
     <>
-      <TimeBox id={id} label={`${name}: ${what} from`} className="w-36 min-w-32" value={from} onChange={onFrom} />
+      <TimeBox id={id} label={`${name}: ${what} from`} value={from} onChange={onFrom} />
       <span className="text-sm text-foreground-muted">to</span>
-      <TimeBox label={`${name}: ${what} to`} className="w-36 min-w-32" value={to} onChange={onTo} />
+      <TimeBox label={`${name}: ${what} to`} value={to} onChange={onTo} />
       {start !== null && end !== null && end > start && (
-        <span className={cn("rounded-full bg-orange-soft px-2.5 py-1 text-xs font-bold text-orange-hover ring-1 ring-inset ring-orange/30", corner && "@4xl:absolute @4xl:right-4 @4xl:top-3")}>{formatMinutes(end - start)}</span>
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset",
+            tooLong ? "bg-danger-soft text-danger ring-danger/30" : "bg-orange-soft text-orange-hover ring-orange/30",
+            corner && "@4xl:absolute @4xl:right-4 @4xl:top-3"
+          )}
+        >
+          {formatMinutes(end - start)}
+          {tooLong && ` · max ${max} min`}
+        </span>
       )}
     </>
   );
@@ -107,7 +117,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
 
   return (
     <div className={cn("space-y-3", adaptive && "@container")}>
-      <div className={cn("grid grid-cols-1 gap-3", showEnd ? (adaptive ? "@xs:grid-cols-2" : "sm:grid-cols-2") : adaptive ? "@xs:grid-cols-2 @3xl:grid-cols-4" : "sm:grid-cols-2 lg:grid-cols-4")}>
+      <div className={cn("grid grid-cols-1 gap-3", showEnd ? (adaptive ? "@xl:grid-cols-2" : "md:grid-cols-2") : adaptive ? "@xl:grid-cols-2 @5xl:grid-cols-4" : "md:grid-cols-2 2xl:grid-cols-4")}>
         <Field quiet id={`${idPrefix}-start`} label="School starts">
           <TimeBox id={`${idPrefix}-start`} label={`${name}: school starts`} value={value.start} onChange={(start) => change({ start })} />
         </Field>
@@ -175,7 +185,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
           onToggle={(on) => change(on ? { lunchStart: "10:30", lunchEnd: "11:00" } : { lunchStart: null, lunchEnd: null })}
           offText="No lunch"
         >
-          <BreakTimes corner id={`${idPrefix}-lunch-from`} name={name} what="lunch" from={value.lunchStart ?? ""} to={value.lunchEnd ?? ""} onFrom={(lunchStart) => change({ lunchStart })} onTo={(lunchEnd) => change({ lunchEnd })} />
+          <BreakTimes max={MAX_LUNCH_MINUTES} corner id={`${idPrefix}-lunch-from`} name={name} what="lunch" from={value.lunchStart ?? ""} to={value.lunchEnd ?? ""} onFrom={(lunchStart) => change({ lunchStart })} onTo={(lunchEnd) => change({ lunchEnd })} />
         </ToggleRow>
         <ToggleRow
           across
@@ -186,7 +196,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
           onToggle={(on) => change(on ? firstBreak(value) : { breakStart: null, breakEnd: null })}
           offText="Not in this day"
         >
-          <BreakTimes corner id={`${idPrefix}-break-from`} name={name} what="short break" from={value.breakStart ?? ""} to={value.breakEnd ?? ""} onFrom={(breakStart) => change({ breakStart })} onTo={(breakEnd) => change({ breakEnd })} />
+          <BreakTimes max={MAX_BREAK_MINUTES} corner id={`${idPrefix}-break-from`} name={name} what="short break" from={value.breakStart ?? ""} to={value.breakEnd ?? ""} onFrom={(breakStart) => change({ breakStart })} onTo={(breakEnd) => change({ breakEnd })} />
         </ToggleRow>
       </div>
 
@@ -232,7 +242,7 @@ function PeriodTimes({ idPrefix, name, rows, usual, own, onSet, onReset }: {
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
         <p className="text-body-label">Time of each period</p>
         {changed.length > 0 && (
-          <button type="button" onClick={() => onReset(changed)} className="cursor-pointer text-sm font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+          <button type="button" onClick={() => onReset(changed)} className={quietButtonClass}>
             All {usual} min
           </button>
         )}
@@ -258,11 +268,12 @@ function PeriodTimes({ idPrefix, name, rows, usual, own, onSet, onReset }: {
   );
 }
 
-/** Puts the cursor in a box (by its id), brought into view: a warning's "Change ... time". */
+/** Puts the cursor in a box (by its id), brought into view: a warning's "Change ... time" (for a time box: its hour). */
 function focusBox(id: string) {
   const box = document.getElementById(id);
   box?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  box?.focus();
+  // A time box is a group of its hour, minute and AM / PM: the cursor goes to its first part.
+  (box?.matches("input, button, textarea") ? box : box?.querySelector<HTMLElement>("button"))?.focus();
 }
 
 /**
@@ -280,7 +291,7 @@ function LineUpWarning({ message, moves, typeLabel, onType }: { message: string;
             {m.label}
           </Button>
         ))}
-        <button type="button" onClick={onType} className="cursor-pointer text-sm font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+        <button type="button" onClick={onType} className={quietButtonClass}>
           {typeLabel}
         </button>
       </div>
@@ -324,7 +335,7 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
   const end = clash.end;
   return (
     <div className="@container space-y-3">
-      <div className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @5xl:grid-cols-4">
         <Field quiet id={`${idPrefix}-start`} label="School starts">
           <TimeBox id={`${idPrefix}-start`} label={`${name}: school starts`} value={value.start} onChange={(start) => change({ start })} />
         </Field>
@@ -359,7 +370,7 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
         onToggle={(on) => change(on ? firstLunch(value) : { lunchStart: null, lunchEnd: null })}
         offText="No lunch"
       >
-        <BreakTimes id={`${idPrefix}-lunch-from`} name={name} what="lunch" from={value.lunchStart ?? ""} to={value.lunchEnd ?? ""} onFrom={(lunchStart) => change({ lunchStart })} onTo={(lunchEnd) => change({ lunchEnd })} />
+        <BreakTimes max={MAX_LUNCH_MINUTES} id={`${idPrefix}-lunch-from`} name={name} what="lunch" from={value.lunchStart ?? ""} to={value.lunchEnd ?? ""} onFrom={(lunchStart) => change({ lunchStart })} onTo={(lunchEnd) => change({ lunchEnd })} />
       </ToggleRow>
       {lunch && (
         <LineUpWarning

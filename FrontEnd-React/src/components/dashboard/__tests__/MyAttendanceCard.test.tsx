@@ -286,7 +286,8 @@ describe("marking without mistakes", () => {
     await user.click(await screen.findByRole("button", { name: "I am present" }));
     const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
     expect(ask).toHaveTextContent("Are you sure?");
-    expect(within(ask).getByRole("button", { name: "I am present" })).toBeDisabled();
+    await user.click(within(ask).getByRole("button", { name: "I am present" }));
+    expect(await within(ask).findByRole("alert")).toHaveTextContent("Tick the box to say you are at school");
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(posts(calls)).toHaveLength(0);
@@ -301,7 +302,8 @@ describe("marking without mistakes", () => {
     const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
     expect(within(ask).getByRole("alert")).toHaveTextContent("You are on leave today.");
     await user.click(within(ask).getByRole("checkbox", { name: "I am at school now" }));
-    expect(within(ask).getByRole("button", { name: "I am present" })).toBeDisabled();
+    await user.click(within(ask).getByRole("button", { name: "I am present" }));
+    expect(posts(calls)).toHaveLength(0);
     await user.click(within(ask).getByRole("checkbox", { name: "I came to school even though I am on leave" }));
     await user.click(within(ask).getByRole("button", { name: "I am present" }));
     await screen.findByRole("dialog", { name: "You are marked present" });
@@ -329,7 +331,8 @@ describe("marking without mistakes", () => {
     expect(ask).toHaveTextContent("You were marked present at 8:10 AM. You can take it back until 8:40 AM.");
     const takeBack = within(ask).getByRole("button", { name: "Take back" });
     await user.type(within(ask).getByRole("textbox", { name: "Why?" }), "Pressed it at home");
-    expect(takeBack).toBeDisabled();
+    await user.click(takeBack);
+    expect(await within(ask).findByText("Tick the box to confirm")).toBeInTheDocument();
     await user.click(within(ask).getByRole("checkbox", { name: "I marked present by mistake" }));
     await user.click(takeBack);
     await screen.findByRole("dialog", { name: "Your present is taken back" });

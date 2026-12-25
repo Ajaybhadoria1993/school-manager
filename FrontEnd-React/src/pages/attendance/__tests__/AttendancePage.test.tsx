@@ -10,6 +10,7 @@ import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { yearViewChanged } from "../../../redux/slices/yearViewSlice";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { STRUCTURE } from "../../../test/schoolClass";
+import { setClock } from "../../../test/clock";
 import type { StudentRange, StudentRangeDay, StudentRangeRow, TeacherSheet, TeacherRecord } from "../../../types";
 import { addDays, monthBounds, shiftMonth, shortDay } from "../../../utils/calendar";
 import { rangeText } from "../../../utils/dateRange";
@@ -1118,7 +1119,7 @@ describe("the school marks a teacher's day (2026-11-06)", () => {
     const { calls, user, dialog } = await openChange("3 Nov", { "PUT /attendance/teachers/t1/day": () => SAVED });
     const form = within(dialog).getByRole("group", { name: "Change 3 Nov" });
     await user.click(within(form).getByRole("radio", { name: "Present" }));
-    await user.type(within(form).getByLabelText("Time"), "08:20");
+    await setClock(within(form).getByLabelText("Time"), "08:20");
     await user.type(within(form).getByLabelText("Note"), "Phone was dead");
     await user.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
@@ -1149,7 +1150,7 @@ describe("the school marks a teacher's day (2026-11-06)", () => {
     });
     const form = within(dialog).getByRole("group", { name: "Change 3 Nov" });
     await user.click(within(form).getByRole("radio", { name: "Present" }));
-    await user.type(within(form).getByLabelText("Time"), "08:20");
+    await setClock(within(form).getByLabelText("Time"), "08:20");
     await user.click(within(form).getByRole("button", { name: "Save" }));
     await user.click(await within(await screen.findByRole("dialog", { name: "Attendance saved" })).findByRole("button", { name: "OK" }));
     await waitFor(() => expect(reads(calls, "/attendance/teachers")).toHaveLength(2));

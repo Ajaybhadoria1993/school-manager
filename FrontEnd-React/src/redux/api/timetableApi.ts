@@ -392,7 +392,7 @@ export const timetableApi = createApi({
       query: (id) => ({ url: `/timetable/one-day/${id}`, method: "DELETE" }),
       invalidatesTags: ["Grid", "TeacherWeek"],
     }),
-    saveGrid: build.mutation<ApiResponse<GridView>, GridRef & { cells: GridCell[]; style?: GridView["style"]; changes?: TeacherChange[] }>({
+    saveGrid: build.mutation<ApiResponse<GridView>, GridRef & { cells: GridCell[]; style?: GridView["style"]; changes?: TeacherChange[]; clearTeachers?: boolean }>({
       query: (body) => ({ url: "/timetable/grid", method: "PUT", body }),
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Check, Clock3, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useSaveClassDayMutation } from "../../redux/api/timetableApi";
-import { classDayBody, classOwnTimings, classWeek, usualRows } from "../../utils/classWeek";
+import { classDayBody, classOwnTimings, classWeek, outsideSchoolProblem, usualRows } from "../../utils/classWeek";
 import { cn } from "../../utils/helpers";
 import { dayProblem } from "../../utils/schoolWeek";
 import { describeDay, generateDay, setupFromSlots, withoutArrival, type DaySetup } from "../../utils/timings";
@@ -15,6 +15,7 @@ import { DayFields } from "./DayFields";
 import { TimingClashList } from "./TimingClashList";
 import { useClashesLeft } from "./useClashesLeft";
 import { timingClashTotal, timingClashes } from "../../utils/timingClashes";
+import { useShowProblem } from "../../hooks/useShowProblem";
 
 /**
  * One class's own timing (2026-11-13), from the School timings page: the same boxes as the school's day and a department's (starts, each
@@ -54,10 +55,15 @@ export function ClassOwnTimingDialog({
   const base = useMemo(() => setupFromSlots(usualRows(days)), [days]);
   const setup = typed && typed.classId === chosen ? typed.setup : base;
   const hasOwn = chosen !== "" && owned.has(chosen);
-  const problem = chosen ? dayProblem(setup) : undefined;
-  const body = chosen && !problem ? classDayBody(chosen, days, generateDay(setup).slots, false) : null;
+  const setupProblem = chosen ? dayProblem(setup) : undefined;
+  const body = chosen && !setupProblem ? classDayBody(chosen, days, generateDay(setup).slots, false) : null;
+  // The hours stay inside the school's: before it starts, after it ends or on a day it is closed is said here, and refused by the server too.
+  const problem = setupProblem ?? (body && klass ? (outsideSchoolProblem(body.days, schedules, klass.name) ?? undefined) : undefined);
   // A class that follows the school has something to save only when its rows are not the school's; one that has a timing of its own, when its boxes changed.
-  const canSave = body !== null && (hasOwn ? JSON.stringify(setup) !== JSON.stringify(base) : body.days.length > 0);
+  // Stays on when the numbers are wrong (2026-12-24): Save then takes you to the message.
+  const show = useShowProblem();
+  const edited = JSON.stringify(setup) !== JSON.stringify(base);
+  const canSave = problem ? edited : body !== null && (hasOwn ? edited : body.days.length > 0);
 
   const asked = error?.code === "LESSONS_IN_REMOVED_PERIODS";
   const clashes = useMemo(() => timingClashes(error), [error]);
@@ -108,7 +114,7 @@ export function ClassOwnTimingDialog({
             <Button variant="secondary" onPress={onClose} isDisabled={busy}>
               Cancel
             </Button>
-            <Button variant="primary" isPending={busy} isDisabled={!canSave} onPress={() => void send(false)}>
+            <Button variant="primary" isPending={busy} isDisabled={!canSave} onPress={() => (problem ? show("class-own-problem") : void send(false))}>
               Save
             </Button>
           </>
@@ -202,7 +208,7 @@ export function ClassOwnTimingDialog({
                   })}
                 </ol>
                 {problem ? (
-                  <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger">
+                  <p id="class-own-problem" tabIndex={-1} role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm font-medium text-danger outline-none">
                     {problem}
                   </p>
                 ) : (

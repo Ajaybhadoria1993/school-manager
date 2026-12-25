@@ -115,7 +115,7 @@ describe("making a day from what the head tells: start, period length, number of
   });
 
   it("always makes a day the server accepts", () => {
-    for (const periods of [1, 4, 8, 12]) {
+    for (const periods of [1, 4, 8, 10]) {
       const { slots } = generateDay({ ...SETUP, periods });
       expect(problems(slots), `${periods} periods`).toEqual([]);
       const withBreak = generateDay({ ...SETUP, periods, breakStart: "09:50", breakEnd: "10:05" }).slots;
@@ -214,6 +214,16 @@ describe("what is wrong with a day's numbers (said before anything is sent)", ()
     expect(setupProblems({ ...SETUP, breakStart: "10:15", breakEnd: "10:00" })).toEqual(["The short break must end after it starts"]);
   });
 
+  it("2026-12-24 (owner): a short break lasts an hour at most", () => {
+    expect(setupProblems({ ...SETUP, breakStart: "09:00", breakEnd: "10:00" })).toEqual([]);
+    expect(setupProblems({ ...SETUP, breakStart: "09:00", breakEnd: "10:01" })).toEqual(["The short break lasts up to 60 minutes"]);
+  });
+
+  it("says a lunch longer than 40 minutes is too long, before anything is sent", () => {
+    expect(setupProblems({ ...SETUP, lunchStart: "10:30", lunchEnd: "11:10" })).toEqual([]);
+    expect(setupProblems({ ...SETUP, lunchStart: "10:30", lunchEnd: "11:15" })).toEqual(["The lunch lasts up to 40 minutes"]);
+  });
+
   it("does not let the short break and the lunch share time (one ending as the other starts is fine)", () => {
     expect(setupProblems({ ...SETUP, breakStart: "10:20", breakEnd: "10:40" })).toEqual(["The short break and the lunch overlap"]);
     expect(setupProblems({ ...SETUP, breakStart: "10:15", breakEnd: "10:30" })).toEqual([]);
@@ -240,15 +250,23 @@ describe("the rows of a day, checked before they are sent (the server's own word
 
   it("say what is wrong with a row's length and its place", () => {
     expect(problems([p("09:10", "08:30")])).toEqual(["slots.0.end: The end must be after the start"]);
-    expect(problems([p("08:30", "08:35")])).toEqual(["slots.0.end: A period lasts 10 to 120 minutes"]);
+    expect(problems([p("08:30", "08:35")])).toEqual(["slots.0.end: A period lasts 10 to 60 minutes"]);
     expect(problems([p("08:30", "09:10"), p("09:00", "09:40")])).toEqual(["slots.1.start: Starts before the row above ends (9:10 AM)"]);
-    expect(problems([p("08:30", "09:10"), { kind: "break", label: "Break", start: "09:10", end: "12:30" }])).toEqual(["slots.1.end: A break lasts up to 180 minutes"]);
+    expect(problems([p("08:30", "09:10"), { kind: "break", label: "Break", start: "09:10", end: "12:30" }])).toEqual(["slots.1.end: A break lasts up to 60 minutes"]);
   });
 
-  it("allow one lunch only, and up to 12 periods", () => {
+  it("2026-12-23 (owner, real world): a period is an hour at most, a lunch 40 minutes at most", () => {
+    expect(problems([p("08:30", "09:30")])).toEqual([]);
+    expect(problems([p("08:30", "09:31")])).toEqual(["slots.0.end: A period lasts 10 to 60 minutes"]);
+    const lunch = (end: string): Slot => ({ kind: "lunch", label: "Lunch", start: "09:30", end });
+    expect(problems([p("08:30", "09:30"), lunch("10:10")])).toEqual([]);
+    expect(problems([p("08:30", "09:30"), lunch("10:11")])).toEqual(["slots.1.end: A lunch lasts up to 40 minutes"]);
+  });
+
+  it("allow one lunch only, and up to 10 periods", () => {
     const two: Slot[] = [p("08:30", "09:10"), { kind: "lunch", label: "Lunch", start: "09:10", end: "09:40" }, { kind: "lunch", label: "Lunch", start: "09:40", end: "10:10" }];
     expect(problems(two)).toEqual(["slots.2.kind: A day has one lunch break"]);
-    const many = Array.from({ length: 13 }, (_, i) => p(minutesToClock(480 + i * 30), minutesToClock(510 + i * 30)));
-    expect(problems(many)).toEqual(["slots: Up to 12 periods in a day"]);
+    const many = Array.from({ length: 11 }, (_, i) => p(minutesToClock(480 + i * 30), minutesToClock(510 + i * 30)));
+    expect(problems(many)).toEqual(["slots: Up to 10 periods in a day"]);
   });
 });

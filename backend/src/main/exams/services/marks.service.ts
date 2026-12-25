@@ -105,7 +105,7 @@ export class MarksService {
     const subject = await Subject.findOne({ _id: paper.subjectId, tenantId: school }).select("name").lean();
     const subjectName = subject?.name ?? "A subject";
     // The box is offered only to someone whose permission lets the marks be saved, as well as the class and the subject being theirs.
-    const canWrite = mayEnterMarks(caller) && (await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subjectName }));
+    const canWrite = mayEnterMarks(caller) && (await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subjectName }, paper));
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const children = await childrenOf(tenantId, unit);
     const [exam, written, record, decides] = await Promise.all([
@@ -175,7 +175,7 @@ export class MarksService {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     const school = asId(tenantId);
     const subject = await Subject.findOne({ _id: paper.subjectId, tenantId: school }).select("name").lean();
-    if (!(await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subject?.name ?? "A subject" }))) throw NOT_THEIRS();
+    if (!(await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subject?.name ?? "A subject" }, paper))) throw NOT_THEIRS();
 
     const children = await childrenOf(tenantId, unit);
     const inClass = new Set(children.map((c) => c.id));

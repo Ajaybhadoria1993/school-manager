@@ -206,7 +206,11 @@ describe("Teachers: one who leaves", () => {
     await user.click(await screen.findByRole("button", { name: "Give Meena Singh's classes to another teacher" }));
     const d = await screen.findByRole("dialog");
     expect(d).toHaveTextContent("Meena Singh teaches 2 classes (12 periods a week)");
-    expect(within(d).getByRole("button", { name: "Give them over" })).toBeDisabled();
+    // 2026-12-24: not switched off; pressed before a teacher is chosen it says so and sends nothing.
+    expect(within(d).getByRole("button", { name: "Give them over" })).toBeEnabled();
+    await user.click(within(d).getByRole("button", { name: "Give them over" }));
+    expect(await within(d).findByRole("alert")).toHaveTextContent("Choose the teacher who takes the classes");
+    expect(writes(calls)).toHaveLength(0);
     await pick(user, "replace-with", "Dev Patel");
     await user.click(within(d).getByRole("button", { name: "Give them over" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));

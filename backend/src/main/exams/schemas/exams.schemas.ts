@@ -105,6 +105,8 @@ const duration = z.number({ required_error: DURATION, invalid_type_error: DURATI
 const MARKS = "The marks are 1 to 1000";
 const maxMarks = z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable().optional();
 const topic = optionalText(MAX_TOPIC, `The topic is up to ${MAX_TOPIC} letters`);
+/** Who enters the marks of one paper (a paper that is no subject of the class: an oral, a practical); null: the subject's own teachers. */
+const markTeacher = z.string({ invalid_type_error: "Choose a teacher of this school" }).regex(OBJECT_ID, "Choose a teacher of this school").nullable().optional();
 
 /**
  * The lines of a paper (2026-12-23): two or more, each with a name of the school's own and the marks it is out of, or null for a line that takes a grade only.
@@ -137,6 +139,7 @@ const paperRow = z.object({
   maxMarks,
   parts: partsOfPaper,
   topic,
+  teacherId: markTeacher,
 });
 
 /** Several rows for the same classes at once: "set the timetable of these classes". */
@@ -155,6 +158,7 @@ export const updatePaperSchema = z.object({
   maxMarks,
   parts: partsOfPaper,
   topic,
+  teacherId: markTeacher,
 });
 export type UpdatePaperInput = z.infer<typeof updatePaperSchema>;
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Clock3, Undo2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useRemoveDepartmentDayMutation, useSaveClassDayMutation, useSaveSchoolDayMutation } from "../../redux/api/timetableApi";
-import { classOwnTimings } from "../../utils/classWeek";
+import { classOwnTimings, outsideSchoolProblem } from "../../utils/classWeek";
 import { deptProblem, deptRows, deptSummary, storedSetup, type DeptSetup } from "../../utils/departmentDay";
 import { departmentRowsBody, rowsSummary, usualDays, type WeekPlan } from "../../utils/schoolWeek";
 import { generateDay } from "../../utils/timings";
@@ -16,6 +16,7 @@ import { DayFigures } from "./TimingParts";
 import { TimingClashList } from "./TimingClashList";
 import { useClashesLeft } from "./useClashesLeft";
 import { timingClashTotal, timingClashes } from "../../utils/timingClashes";
+import { useShowProblem } from "../../hooks/useShowProblem";
 
 type Choice = "keep" | "match";
 
@@ -48,7 +49,10 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
   const [typed, setTyped] = useState<DeptSetup | null>(null);
   const setup = typed ?? have.setup;
   const changed = typed !== null && JSON.stringify(typed) !== JSON.stringify(have.setup);
-  const problem = deptProblem(setup, periodMinutes) ?? (usualDays(plan).length === 0 ? "Set the school's week first: it has no usual day yet" : undefined);
+  const show = useShowProblem();
+  const setupProblem = deptProblem(setup, periodMinutes) ?? (usualDays(plan).length === 0 ? "Set the school's week first: it has no usual day yet" : undefined);
+  // The department's hours stay inside the school's (2026-12-24, owner): before it starts, after it ends, or on a day it is closed.
+  const problem = setupProblem ?? outsideSchoolProblem(departmentRowsBody(plan, deptRows(setup, periodMinutes), department.id).days, schedules, department.name) ?? undefined;
   // A period cut short is said by the boxes themselves (with the way to move the break), so it is not said again here.
   const notes = setup.kind === "periods" ? generateDay(setup.setup).notes.filter((n) => !/ is cut to /.test(n)) : [];
 
@@ -124,7 +128,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
       <Button variant="secondary" onPress={onClose} isDisabled={busy}>
         Cancel
       </Button>
-      <Button variant="primary" isPending={busy} isDisabled={!changed || problem !== undefined} onPress={() => (ownHere.length > 0 ? setChoosing(true) : void save())}>
+      <Button variant="primary" isPending={busy} isDisabled={!changed} onPress={() => (problem !== undefined ? show("department-timing-problem") : ownHere.length > 0 ? setChoosing(true) : void save())}>
         Save
       </Button>
     </>
@@ -196,7 +200,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
             </p>
           ))}
           {changed && problem && (
-            <p role="alert" className="text-sm font-medium text-danger">
+            <p id="department-timing-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
               {problem}
             </p>
           )}

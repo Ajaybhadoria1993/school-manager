@@ -722,3 +722,12 @@ app; carrying choices over at year rollover; the class teacher setting them from
 * **`npm run migrate:exam-publish` is for before this rule only:** it skips a school that already has a class published child by child, but run on any other school it would open a class that has marks and no record to every parent.
 * **Classes published before this rule** (`byChild` false) stay visible to every parent until the school takes the class back (`everyoneSees`; sending is refused `OPEN_TO_ALL`).
 * **Who fills marks is unchanged:** the class teacher fills only their own subject; subject teachers theirs; school and staff with `exams.manage` any (the owner decided against an "all subjects" permission).
+
+## A paper with its own teacher, and at most 15 papers (2026-12-24)
+
+The owner: a class's exam timetable must take an oral or a practical that is no subject of the class ("Maths Oral"), show each subject's teacher on the right, and let the school name the teacher who enters the marks of such a paper, from the teacher app too.
+- A name typed in the Subject box of a row that the school does not have is made a subject (as before: "Add ..."). Beside it, **Teacher**: a subject the class studies shows its own teacher (read only); one it does not study shows a teacher box, optional. Saved papers show the teacher too.
+- `ExamPaper.teacherId` (optional). `PaperDto.teacher`. `writesMarks(..., paper)` lets that teacher read and save the sheet in every section of the paper's classes; `withPapersGiven` (markers.ts) adds the paper's subject to what the teacher "teaches" there, so My papers and My results list it (web and app, no app change). The class teacher still only reads.
+- A class has up to 15 papers in one exam (`MAX_PAPERS_PER_CLASS`; the page's Add buttons go off; the server refuses the 16th). Still one paper per day per class and each subject once in an exam.
+- Class timetable page: "Class ends" is the end of the day's last period (it said the end of the last lesson put in).
+Tests: `examPaperTeacher.test.ts`, `ExamSchedule.test.tsx` (The teacher of each paper), `timetable.test.ts` (dayEnds).

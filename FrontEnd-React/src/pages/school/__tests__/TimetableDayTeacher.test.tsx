@@ -14,7 +14,7 @@ import ClassTimetablesPage from "../ClassTimetables";
 
 /**
  * Class timetables, 2026-11-13 (user, with the Pre-Primary class UKG - A open): a small class has one thing a day, or two, so the box of a
- * period in a Pre-Primary class says how far a picked subject goes (this period all week / half a day / the whole day, the whole day first; the
+ * period in a Pre-Primary class says how far a picked subject goes (2026-12-25: this period / half the week / the whole week, the whole week first; the
  * toolbar does NOT repeat it), and for every class the box that picks the subject goes on to the teachers of the school (it used to close, and
  * the period had to be clicked again). **Add a teacher** is a button in the header of the class, between Print and Save the timetable (2026-11-14: Save is
  * the one button at the top and publishes a draft; the box lists the teachers who teach the subject, the school's others behind Show all teachers).
@@ -95,13 +95,14 @@ afterEach(() => {
 });
 
 type User = ReturnType<typeof userEvent.setup>;
-const slot = (day: string, period: number, times: string) => screen.getByRole("button", { name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
+const slot = (day: string, period: number, times: string) => screen.getByRole("button", { hidden: true, name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
 const MON1 = () => slot("Monday", 1, "8:30 AM to 9:10 AM");
-const MON3 = () => slot("Monday", 3, "9:50 AM to 10:30 AM");
 const MON4 = () => slot("Monday", 4, "11:00 AM to 11:40 AM");
-const MON5 = () => slot("Monday", 5, "11:40 AM to 12:20 PM");
-const MON8 = () => slot("Monday", 8, "1:40 PM to 2:20 PM");
 const TUE1 = () => slot("Tuesday", 1, "8:30 AM to 9:10 AM");
+const WED1 = () => slot("Wednesday", 1, "8:30 AM to 9:10 AM");
+const THU1 = () => slot("Thursday", 1, "8:30 AM to 9:10 AM");
+const FRI1 = () => slot("Friday", 1, "8:30 AM to 9:10 AM");
+const MON2 = () => slot("Monday", 2, "9:10 AM to 9:50 AM");
 /** A period that has a lesson opens on its teacher (the box has two steps): Change goes to the list of subjects. */
 const subjectsOf = async (user: User, period: HTMLElement) => {
   await user.click(period);
@@ -110,30 +111,37 @@ const subjectsOf = async (user: User, period: HTMLElement) => {
   if (change) await user.click(change);
   await screen.findAllByRole("option");
 };
-const put = async (user: User, period: HTMLElement, name: string) => {
+/** The window goes on to the teacher after the subject; unless a test is about that step (`stay`) it is shut, as a person does, so the week is in reach again (2026-12-24: it is a modal window now). */
+const shut = async (user: User) => {
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+};
+const put = async (user: User, period: HTMLElement, name: string, stay = false) => {
   await subjectsOf(user, period);
   await user.click(await screen.findByRole("option", { name }));
+  if (!stay) await shut(user);
 };
 const ready = () => screen.findByRole("table", { name: "Weekly timetable" });
 /** The box's choice of how far a picked subject goes (a Pre-Primary class only). */
 const howFar = () => screen.findByRole("radiogroup", { name: "Put the subject in" });
 /** Clicks a period, says in its box how far the subject goes, then picks the subject. */
-async function putHow(user: User, period: HTMLElement, how: string, name: string) {
+async function putHow(user: User, period: HTMLElement, how: string, name: string, stay = false) {
   await user.click(period);
   await user.click(within(await howFar()).getByRole("radio", { name: how }));
   const change = within(screen.getByRole("dialog")).queryByRole("button", { name: "Change" });
   if (change) await user.click(change);
   await user.click(await screen.findByRole("option", { name }));
+  if (!stay) await shut(user);
 }
 
 describe("A Pre-Primary class: how far a picked subject goes (in the box of the period)", () => {
-  it("the box has the three choices, the whole day is the one picked, and the toolbar does not repeat them", async () => {
+  it("the box has the three choices, the whole week is the one picked, and the toolbar does not repeat them", async () => {
     const { user } = openPP();
     await ready();
     await user.click(MON1());
     const how = await howFar();
-    expect(within(how).getAllByRole("radio").map((r) => r.textContent)).toEqual(["This period", "Half Monday", "Whole Monday"]);
-    expect(within(how).getByRole("radio", { name: "Whole Monday" })).toBeChecked();
+    expect(within(how).getAllByRole("radio").map((r) => r.textContent)).toEqual(["This period", "Half week", "Whole week"]);
+    expect(within(how).getByRole("radio", { name: "Whole week" })).toBeChecked();
     expect(screen.queryByRole("radiogroup", { name: "When a subject is picked" })).not.toBeInTheDocument();
   });
 
@@ -147,37 +155,38 @@ describe("A Pre-Primary class: how far a picked subject goes (in the box of the 
     expect(screen.queryByRole("radiogroup", { name: "When a subject is picked" })).not.toBeInTheDocument();
   });
 
-  it("a subject picked goes in the whole day, and no other day", async () => {
+  // 2026-12-25, the owner: "whole week m week k saare 1 period yahi hoga; this period srf essi din; half week suru k 3 din, fir dusra choose kro".
+  it("a subject picked goes in that period of every day of the week, and no other period", async () => {
     const { user } = openPP();
     await ready();
     await put(user, MON1(), "English");
     expect(MON1()).toHaveAccessibleName(/ENG$/);
-    expect(MON4()).toHaveAccessibleName(/ENG$/);
-    expect(MON8()).toHaveAccessibleName(/ENG$/);
-    expect(TUE1()).toHaveAccessibleName(/empty$/);
+    expect(TUE1()).toHaveAccessibleName(/ENG$/);
+    expect(FRI1()).toHaveAccessibleName(/ENG$/);
+    expect(MON4()).toHaveAccessibleName(/empty$/);
   });
 
-  it("half a day: the periods before the lunch, then another subject for the periods after it (two things in a day)", async () => {
+  it("half the week: that period of the first three days, then another subject for the last days", async () => {
     const { user } = openPP();
     await ready();
-    await putHow(user, MON1(), "Half Monday", "English");
+    await putHow(user, MON1(), "Half week", "English");
     expect(MON1()).toHaveAccessibleName(/ENG$/);
-    expect(MON3()).toHaveAccessibleName(/ENG$/);
-    expect(MON4()).toHaveAccessibleName(/empty$/);
+    expect(WED1()).toHaveAccessibleName(/ENG$/);
+    expect(THU1()).toHaveAccessibleName(/empty$/);
     // The choice stays for the next period: no need to say it again.
-    await put(user, MON5(), "Mathematics");
-    expect(MON4()).toHaveAccessibleName(/Mathematics$/);
-    expect(MON8()).toHaveAccessibleName(/Mathematics$/);
-    expect(MON3()).toHaveAccessibleName(/ENG$/);
-    expect(TUE1()).toHaveAccessibleName(/empty$/);
+    await put(user, THU1(), "Mathematics");
+    expect(THU1()).toHaveAccessibleName(/Mathematics$/);
+    expect(FRI1()).toHaveAccessibleName(/Mathematics$/);
+    expect(WED1()).toHaveAccessibleName(/ENG$/);
+    expect(MON2()).toHaveAccessibleName(/empty$/);
   });
 
-  it("this period is the old way: that period of every day", async () => {
+  it("this period: only that period of that day", async () => {
     const { user } = openPP();
     await ready();
     await putHow(user, MON1(), "This period", "English");
-    expect(TUE1()).toHaveAccessibleName(/ENG$/);
-    expect(MON4()).toHaveAccessibleName(/empty$/);
+    expect(MON1()).toHaveAccessibleName(/ENG$/);
+    expect(TUE1()).toHaveAccessibleName(/empty$/);
   });
 });
 
@@ -187,23 +196,22 @@ describe("The teachers of the school, in the box that picks the subject", () => 
   it("choosing a subject does not close the box: the teachers who teach it are there, and picking one closes it and names them on the period", async () => {
     const { user } = openPage(MEENA_ENGLISH(GRID));
     await ready();
-    await put(user, MON1(), "English");
+    await put(user, MON1(), "English", true);
     const teachers = await teacherBox("English");
-    // Meena teaches English; Dev does not (he is one click away, Show all teachers, with why he cannot take Mondays).
-    expect(within(teachers).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh"]);
-    await user.click(screen.getByRole("button", { name: "Show all teachers (1 more)" }));
-    expect(within(await teacherBox("English")).getAllByRole("radio").map((r) => r.getAttribute("aria-label")).sort()).toEqual(["Dev Patel", "Meena Singh", "No teacher"]);
+    // Meena teaches English; Dev does not (he is in the list too, after her, with why he cannot take Mondays).
+    expect(within(teachers).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh", "Dev Patel"]);
     await user.click(within(await teacherBox("English")).getByRole("radio", { name: "Meena Singh" }));
     expect(MON1()).toHaveTextContent("Meena Singh");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /: choose the subject$/ })).not.toBeInTheDocument());
   });
 
-  it("another period clicked while the box is open goes on to that period (one click each)", async () => {
+  it("the window of a period is a modal one (2026-12-24): the next period is clicked after it is shut (Escape), and then opens its own window", async () => {
     const { user } = openPage();
     await ready();
-    await put(user, MON1(), "English");
+    await put(user, MON1(), "English", true);
     await teacherBox("English");
-    await put(user, slot("Monday", 2, "9:10 AM to 9:50 AM"), "Mathematics");
+    await shut(user);
+    await put(user, slot("Monday", 2, "9:10 AM to 9:50 AM"), "Mathematics", true);
     expect(slot("Monday", 2, "9:10 AM to 9:50 AM")).toHaveAccessibleName(/Mathematics$/);
     expect(await screen.findByRole("dialog", { name: "Monday, Period 2: choose the subject" })).toBeInTheDocument();
   });
@@ -211,7 +219,7 @@ describe("The teachers of the school, in the box that picks the subject", () => 
   it("in a class that puts a subject on that period of every day, the teacher chosen goes on that period of the other days too (2026-12-09), and a day can be changed by hand", async () => {
     const { user } = openPage(MEENA_ENGLISH(GRID));
     await ready();
-    await put(user, MON1(), "English");
+    await put(user, MON1(), "English", true);
     await user.click(within(await teacherBox("English")).getByRole("radio", { name: "Meena Singh" }));
     expect(MON1()).toHaveTextContent("Meena Singh");
     expect(TUE1()).toHaveTextContent("Meena Singh");
@@ -225,7 +233,7 @@ describe("The teachers of the school, in the box that picks the subject", () => 
   it("with no teacher in the school the box only says so (the way to add one is the button in the header)", async () => {
     const { user } = openPage({ ...GRID, teachers: [] });
     await ready();
-    await put(user, MON1(), "English");
+    await put(user, MON1(), "English", true);
     const box = await screen.findByRole("dialog", { name: /: choose the subject$/ });
     expect(await within(box).findByText("No teacher available in your school")).toBeInTheDocument();
     expect(within(box).queryByRole("link")).not.toBeInTheDocument();
@@ -237,37 +245,34 @@ describe("The teachers of the school, in the box that picks the subject", () => 
     await user.click(MON1());
     // The subject step: the list has room to be seen and scrolls on its own when it is long.
     const list = await screen.findByRole("listbox", { name: "Subjects" });
-    expect(list.className).toContain("min-h-");
-    expect(list.className).toContain("max-h-64");
+    // A fixed height (2026-12-24), the same as the teachers' list, so the window is as high in both steps.
+    expect(list.className).toContain("h-64");
     await user.click(screen.getByRole("option", { name: "English" }));
-    // The teacher step: the teachers' part never shrinks into the buttons below it, and the whole box scrolls when the screen is too short.
+    // The teacher step: the teachers scroll on their own when they are many; Room and Take it out are the window's foot, not part of that list.
     const teachers = await teacherBox("English");
-    const box = await screen.findByRole("dialog", { name: /: choose the subject$/ });
-    expect(box.className).toContain("overflow-y-auto");
-    expect(teachers.parentElement?.className).toContain("shrink-0");
+    expect(teachers.className).toContain("overflow-y-auto");
+    // The search box above it takes the rest of the same height.
+    expect(teachers.className).toContain("h-52");
   });
 
-  it("in a Pre-Primary class the teacher chosen is for the whole day of that subject", async () => {
+  it("in a Pre-Primary class the teacher chosen goes as far as the subject: that period of the whole week", async () => {
     const { user } = openPP(MEENA_ENGLISH(GRID));
     await ready();
-    await put(user, MON1(), "English");
+    await put(user, MON1(), "English", true);
     await user.click(within(await teacherBox("English")).getByRole("radio", { name: "Meena Singh" }));
     expect(MON1()).toHaveTextContent("Meena Singh");
-    expect(MON4()).toHaveTextContent("Meena Singh");
-    expect(MON8()).toHaveTextContent("Meena Singh");
-    expect(TUE1()).toHaveAccessibleName(/empty$/);
+    expect(TUE1()).toHaveTextContent("Meena Singh");
+    expect(FRI1()).toHaveTextContent("Meena Singh");
   });
 
-  it("in a half day the teacher is for that half only, so the other half can have another", async () => {
+  it("in half the week the teacher is for those days only, so the other half can have another", async () => {
     const { user } = openPP(MEENA_ENGLISH(GRID));
     await ready();
-    await putHow(user, MON1(), "Half Monday", "English");
+    await putHow(user, MON1(), "Half week", "English", true);
     await user.click(within(await teacherBox("English")).getByRole("radio", { name: "Meena Singh" }));
-    await put(user, MON5(), "Mathematics");
     expect(MON1()).toHaveTextContent("Meena Singh");
-    expect(MON3()).toHaveTextContent("Meena Singh");
-    // Mathematics has its own usual teacher (Meena too in this fixture); the point is that the first half's teacher was not written on the second.
-    expect(MON4()).toHaveAccessibleName(/Mathematics$/);
+    expect(WED1()).toHaveTextContent("Meena Singh");
+    expect(THU1()).toHaveAccessibleName(/empty$/);
   });
 });
 

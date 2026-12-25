@@ -88,6 +88,18 @@ describe("special days: a date with a timing of its own", () => {
     expect((await post(r.token, { date: "2026-02-30", title: "PTM", slots: HALF_DAY })).status).toBe(400);
   });
 
+  it("2026-12-23 (owner, real world): a period is an hour at most and a lunch 40 minutes at most here too", async () => {
+    const r = await ready();
+    const long = await post(r.token, { date: "2026-11-28", title: "PTM", slots: [{ kind: "period", start: "08:30", end: "09:31" }] });
+    expect(long.status).toBe(400);
+    expect(JSON.stringify(long.body)).toContain("A period lasts 10 to 60 minutes");
+    const lunch = (end: string) => [{ kind: "period", start: "08:30", end: "09:30" }, { kind: "lunch", start: "09:30", end }];
+    const tooLong = await post(r.token, { date: "2026-11-28", title: "PTM", slots: lunch("10:11") });
+    expect(tooLong.status).toBe(400);
+    expect(JSON.stringify(tooLong.body)).toContain("A lunch lasts up to 40 minutes");
+    expect((await post(r.token, { date: "2026-11-28", title: "PTM", slots: lunch("10:10") })).status).toBe(201);
+  });
+
   it("a day of the whole school is read with its own hours; one without classes is like a holiday; one for some classes leaves the school's day", async () => {
     const r = await ready();
     await post(r.token, { date: "2026-11-12", title: "Half day", slots: HALF_DAY });

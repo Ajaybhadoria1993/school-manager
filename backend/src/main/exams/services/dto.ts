@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Subject } from "../../subjects/models/Subject";
+import { Teacher } from "../../staff/models/Teacher";
 import type { ExamFacts } from "../../notifications/services/events";
 import { clockToMinutes, minutesToClock } from "../../timetable/time";
 import { EXAM_TYPE_INFO, type ExamScope, type ExamType } from "../constants";
@@ -57,6 +58,8 @@ export interface PaperDto {
   /** The lines the paper is split into ("Written" 80, "Oral" 20, "Rhymes" a grade: max null); empty: one box (2026-12-23). */
   parts: { name: string; max: number | null }[];
   topic: string | null;
+  /** Who enters this paper's marks when it is set on the paper itself (an oral, a practical); null: the subject's teachers of the class. */
+  teacher: { id: string; name: string } | null;
   /** The chapters of the paper accepted for each of its classes (written by the subject's teacher, docs/exams.md > Chapters of a paper). */
   chapters: { classId: string; text: string; files: ChapterFileInfo[] }[];
   /** How many children have a result (marks or absent) in this paper, in all its classes. */
@@ -147,13 +150,15 @@ export async function markedCounts(school: Types.ObjectId, paperIds: Types.Objec
 export async function describePapers(tenantId: string | Types.ObjectId, papers: IExamPaper[]): Promise<PaperDto[]> {
   if (papers.length === 0) return [];
   const school = asId(tenantId);
-  const [classes, subjects, marked, exams, accepted] = await Promise.all([
+  const [classes, subjects, marked, exams, accepted, markers] = await Promise.all([
     SchoolClass.find({ tenantId: school, _id: { $in: papers.flatMap((p) => p.classIds) } }).select("name order").lean(),
     Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
     markedCounts(school, papers.map((p) => p._id)),
     Exam.find({ tenantId: school, _id: { $in: papers.map((p) => p.examId) } }).select("reportBefore").lean(),
     ExamChapters.find({ tenantId: school, paperId: { $in: papers.map((p) => p._id) }, approved: { $ne: null } }).select("paperId classId approved.text approved.files").lean(),
+    Teacher.find({ tenantId: school, _id: { $in: papers.flatMap((p) => (p.teacherId ? [p.teacherId] : [])) } }).select("name").lean(),
   ]);
+  const markerName = new Map(markers.map((t) => [t._id.toString(), t.name]));
   const reportBefore = new Map(exams.map((e) => [e._id.toString(), e.reportBefore ?? null]));
   const photos = await chapterFileInfos(school, accepted.flatMap((c) => c.approved!.files ?? []));
   const classOf = new Map(classes.map((c) => [c._id.toString(), c]));
@@ -177,6 +182,7 @@ export async function describePapers(tenantId: string | Types.ObjectId, papers: 
       maxMarks: p.maxMarks ?? null,
       parts: (p.parts ?? []).map((x) => ({ name: x.name, max: x.max ?? null })),
       topic: p.topic ?? null,
+      teacher: p.teacherId ? { id: p.teacherId.toString(), name: markerName.get(p.teacherId.toString()) ?? "A teacher" } : null,
       chapters: accepted.filter((c) => c.paperId.equals(p._id)).map((c) => ({ classId: c.classId.toString(), text: c.approved!.text, files: pickFiles(photos, c.approved!.files) })),
       marked: marked.get(p._id.toString()) ?? 0,
       holiday: null,

@@ -103,11 +103,16 @@ async function subjectsOf(user: User, period: HTMLElement) {
   await screen.findAllByRole("option");
 }
 /** Clicks a period, then the subject in the box that opens beside it. */
-async function put(user: User, period: HTMLElement, name: string) {
+async function put(user: User, period: HTMLElement, name: string, stay = false) {
   await subjectsOf(user, period);
   await user.click(await screen.findByRole("option", { name }));
+  // The window goes on to the teacher; unless the test is about that step it is shut (as a person does), so that the week and its buttons are in reach again.
+  if (stay) return;
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 }
-const slot = (day: string, period: number, times: string) => screen.getByRole("button", { name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
+// hidden: true (2026-12-24): a period's window is a modal one now, so while it is open the week behind it is hidden from the reader, but still there.
+const slot = (day: string, period: number, times: string) => screen.getByRole("button", { hidden: true, name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
 const MON1 = () => slot("Monday", 1, "8:30 AM to 9:10 AM");
 const MON2 = () => slot("Monday", 2, "9:10 AM to 9:50 AM");
 const TUE1 = () => slot("Tuesday", 1, "8:30 AM to 9:10 AM");
@@ -125,8 +130,8 @@ describe("A class's timetable: the page", () => {
     expect(within(table).getByRole("rowheader", { name: /^Period 8/ })).toHaveTextContent("1:40 PM to 2:20 PM");
     expect(MON1()).toHaveAccessibleName("Monday, Period 1, 8:30 AM to 9:10 AM: empty");
     expect(screen.getByText("0 filled · 40 empty")).toBeInTheDocument();
-    // Nothing is placed: the server's checks say what is missing.
-    expect(screen.getByText("Mathematics has none of its 6 periods")).toBeInTheDocument();
+    // Nothing is placed: what is only worth a look (a subject with none of its periods) is not said (2026-12-25).
+    expect(screen.queryByText("Mathematics has none of its 6 periods")).not.toBeInTheDocument();
     // There is no subject to pick first: nothing above the week but its tools, and every period is a button that opens its own box.
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -189,6 +194,19 @@ describe("A class's timetable: the page", () => {
     expect(rows()).toEqual(["English"]);
   });
 
+  it("a shorter day (a Saturday of 5 periods) says where it has no period and when it ends, instead of a box that looks shut (2026-12-24)", async () => {
+    // Friday stops after Period 5 (12:20 PM): Periods 6 to 8 are not on it.
+    const short = { ...GRID, days: GRID.days.map((d) => (d.day === 5 ? { ...d, slots: d.slots.filter((s) => s.period === null || s.period <= 5) } : d)) };
+    openPage(short);
+    const table = await screen.findByRole("table", { name: "Weekly timetable" });
+    const none = within(table).getAllByRole("note", { name: "Friday has no Period 6: Friday ends at 12:20 PM, after Period 5" });
+    expect(none).toHaveLength(1);
+    expect(none[0]).toHaveTextContent("No period");
+    expect(within(table).getAllByText("No period")).toHaveLength(3);
+    // The periods Friday has are buttons like any other day's.
+    expect(slot("Friday", 5, "11:40 AM to 12:20 PM")).toBeEnabled();
+  });
+
   it("is a calm page when the class has no timing, and leads to the School timings page", async () => {
     const { router, user } = openPage({ ...GRID, days: [] });
     expect(await screen.findByText(/This class has no school timing yet/)).toBeInTheDocument();
@@ -209,7 +227,7 @@ describe("A class's timetable: the page", () => {
   it("adds a usual subject the school does not have yet when it is picked, and uses it", async () => {
     const { calls, user } = openPage(GRID, { "POST /subjects/quick-add": () => ({ created: [{ ...ART, id: "hindi", name: "Hindi", category: "academic" }], skipped: [] }) });
     await screen.findByRole("table", { name: "Weekly timetable" });
-    await put(user, MON1(), "Hindi");
+    await put(user, MON1(), "Hindi", true);
     await waitFor(() => expect(posts(calls, "/subjects/quick-add")).toHaveLength(1));
     expect(posts(calls, "/subjects/quick-add")[0].body).toEqual({ names: ["Hindi"] });
     expect(await screen.findByText("Hindi is added to your school's subjects")).toBeInTheDocument();
@@ -391,7 +409,9 @@ describe("A class's timetable: saving and copying", () => {
     await screen.findByRole("table", { name: "Weekly timetable" });
     await user.click(await screen.findByRole("button", { name: "Copy to other sections" }));
     const d = await screen.findByRole("dialog", { name: "Copy to the other sections" });
-    expect(within(d).getByRole("button", { name: "Copy" })).toBeDisabled();
+    await user.click(within(d).getByRole("button", { name: "Copy" }));
+    expect(await within(d).findByText("Choose the sections to copy to")).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/timetable/grid/copy")).toBe(false);
     expect(within(d).queryByRole("button", { name: "Section A" })).not.toBeInTheDocument();
     await user.click(within(d).getByRole("button", { name: "Section B" }));
     await user.click(within(d).getByRole("button", { name: "Copy" }));
@@ -409,31 +429,326 @@ describe("A class's timetable: saving and copying", () => {
   });
 });
 
-describe("A class's timetable: the checks", () => {
-  it("lists what the server found in what was saved: what is to fix in red first, what is worth a look after, each with its place", async () => {
-    openPage({
-      ...GRID,
-      exists: true,
-      issues: [
-        { level: "error", code: "TEACHER_BUSY", message: "Meena Singh is teaching Class 5 - B (Mathematics) at the same time", day: 1, period: 1 },
-        { level: "warning", code: "TOO_FEW", message: "English has none of its 5 periods", subjectId: "english" },
-        { level: "warning", code: "BACK_TO_BACK", message: "Mathematics is in two periods in a row on Tuesday", day: 2, period: 3 },
+// The calendar's holidays and events under the day's date (2026-12-25, the owner: "Friday 25 h to Christmas aa jaye, jisse idea lg jaye").
+describe("A class's timetable: what the calendar says about a day", () => {
+  const entry = (id: string, title: string, kind: "holiday" | "event", startDate: string, endDate = startDate) => ({ id, title, kind, startDate, endDate, note: null, source: "school" });
+  const CALENDAR = {
+    items: [
+      entry("h1", "Winter break", "holiday", "2026-12-08"),
+      entry("e1", "Sports day", "event", "2026-12-10"),
+      entry("e2", "Quiz", "event", "2026-12-10"),
+      entry("e3", "Debate", "event", "2026-12-10"),
+      entry("h2", "Long weekend", "holiday", "2026-12-11", "2026-12-12"),
+      entry("h3", "Another week", "holiday", "2026-12-21"),
+    ],
+    hidden: [],
+  };
+  const head = (day: string) => screen.getByRole("columnheader", { name: new RegExp(`^${day}`) });
+
+  it("names a holiday or an event under the date of its day, and nothing under a day that has none", async () => {
+    openPage(GRID, { "GET /classroom/calendar": () => CALENDAR });
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await waitFor(() => expect(head("Tuesday")).toHaveTextContent("Winter break"));
+    expect(head("Thursday")).toHaveTextContent("Debate");
+    expect(head("Monday").querySelectorAll("[data-day-note]")).toHaveLength(0);
+  });
+
+  it("a holiday of several days is under each of them, and a day of another week is not shown here", async () => {
+    openPage(GRID, { "GET /classroom/calendar": () => CALENDAR });
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await waitFor(() => expect(head("Friday")).toHaveTextContent("Long weekend"));
+    expect(screen.queryByText("Another week")).not.toBeInTheDocument();
+  });
+
+  it("a holiday is told apart from an event, and a crowded day shows the first (by name) and the rest as a count, so the heading stays two lines", async () => {
+    openPage(GRID, { "GET /classroom/calendar": () => CALENDAR });
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await waitFor(() => expect(head("Tuesday")).toHaveTextContent("Winter break"));
+    expect(head("Tuesday").querySelector("[data-day-note]")).toHaveAttribute("data-day-note", "holiday");
+    expect(head("Thursday").querySelector("[data-day-note]")).toHaveAttribute("data-day-note", "event");
+    expect(head("Thursday").querySelectorAll("[data-day-note]")).toHaveLength(2);
+    expect(head("Thursday")).toHaveTextContent("+2");
+    expect(head("Thursday").querySelector('[data-day-note="more"]')).toHaveAttribute("title", "Quiz, Sports day");
+  });
+
+  // 2026-12-25, the owner: "Christmas niche mat rakho, height badh rahi, right side Friday ke paas rakho".
+  it("sits at the right of the day's name and date, in the same row, so the heading is no taller", async () => {
+    openPage(GRID, { "GET /classroom/calendar": () => CALENDAR });
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await waitFor(() => expect(head("Tuesday")).toHaveTextContent("Winter break"));
+    const note = head("Tuesday").querySelector("[data-day-note]")!;
+    const row = note.parentElement!.parentElement!;
+    expect(row).toHaveClass("flex");
+    expect(row).toHaveTextContent(/^Tuesday/);
+    expect(note.parentElement!.className).toContain("items-end");
+  });
+
+  it("asks the calendar once for the year, not once for each day or week", async () => {
+    const { calls, user } = openPage({ ...GRID, weeks: [1, 2, 3, 4].map((week) => ({ week, own: week === 1 })) }, { "GET /classroom/calendar": () => CALENDAR });
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await waitFor(() => expect(head("Tuesday")).toHaveTextContent("Winter break"));
+    await user.click(screen.getByRole("tab", { name: /Week 2/ }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("aria-selected", "true"));
+    expect(calls.filter((c) => c.path === "/classroom/calendar").map((c) => c.query)).toEqual(["?from=2025-12-25&to=2027-01-07"]);
+  });
+});
+
+// Clear (2026-12-25, the owner: "uss week ka uss class ka time table blank ho jaye; pehle are you sure; tick kro to sirf teacher remove").
+describe("A class's timetable: Reset timetable", () => {
+  const week: GridView = {
+    ...GRID,
+    exists: true,
+    cells: [
+      { day: 1, period: 1, lessons: [{ subjectId: "maths", teacherId: "meena", room: null }] },
+      { day: 2, period: 1, lessons: [lesson("english")] },
+    ],
+    stats: { ...GRID.stats, filled: 2, free: 38, placed: { maths: 1, english: 1 } },
+  };
+  const ask = async (user: User) => {
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await user.click(screen.getByRole("button", { name: "Reset timetable" }));
+    return screen.findByRole("dialog", { name: "Are you sure?" });
+  };
+
+  it("sits beside Save the timetable, under the week (2026-12-25, owner: 'niche rkho save the time table k pass')", async () => {
+    openPage(week);
+    const save = await screen.findByRole("button", { name: "Save the timetable" });
+    expect(save.parentElement).toContainElement(screen.getByRole("button", { name: "Reset timetable" }));
+  });
+
+  it("has nothing to reset in an empty week", async () => {
+    openPage(GRID);
+    expect(await screen.findByRole("button", { name: "Reset timetable" })).toBeDisabled();
+  });
+
+  it("asks first: Cancel changes nothing", async () => {
+    const { calls, user } = openPage(week);
+    const d = await ask(user);
+    expect(within(d).getByText("Class 5 - A, Week 1: every subject and teacher of this week is taken out.")).toBeInTheDocument();
+    await user.click(within(d).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(puts(calls)).toHaveLength(0);
+  });
+
+  it("empties the whole week and saves it at once", async () => {
+    const { calls, user } = openPage(week);
+    const d = await ask(user);
+    await user.click(within(d).getByRole("button", { name: "Reset timetable" }));
+    expect(await screen.findByText("Timetable reset")).toBeInTheDocument();
+    expect(puts(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", cells: [] });
+    expect(screen.getByRole("button", { name: "Save the timetable" })).toBeDisabled();
+  });
+
+  it("with the box ticked takes only the teachers away: the subjects stay", async () => {
+    const { calls, user } = openPage(week);
+    const d = await ask(user);
+    await user.click(within(d).getByRole("checkbox", { name: "Only remove the teachers" }));
+    expect(within(d).getByText("Class 5 - A, Week 1: every period of this week loses its teacher. The subjects stay.")).toBeInTheDocument();
+    await user.click(within(d).getByRole("button", { name: "Remove the teachers" }));
+    expect(await screen.findByText("Teachers removed")).toBeInTheDocument();
+    expect(puts(calls)[0].body).toEqual({
+      classId: "c5",
+      sectionId: "c5-A",
+      clearTeachers: true,
+      cells: [
+        { day: 1, period: 1, lessons: [lesson("maths")] },
+        { day: 2, period: 1, lessons: [lesson("english")] },
       ],
     });
+  });
+
+  it("says in the window why the server refused", async () => {
+    const { user } = openPage(week, { "PUT /timetable/grid": server(409, "Could not clear this week") });
+    const d = await ask(user);
+    await user.click(within(d).getByRole("button", { name: "Reset timetable" }));
+    expect(await within(d).findByText("Could not clear this week")).toBeInTheDocument();
+  });
+});
+
+// 2026-12-25, the owner: "ye warning wale checks hata do aur ye border bhi, school wale khud check karke hi daalenge; lagta hai error ho".
+describe("A class's timetable: the checks", () => {
+  const ISSUES: GridView = {
+    ...GRID,
+    exists: true,
+    issues: [
+      { level: "error", code: "TEACHER_BUSY", message: "Meena Singh is teaching Class 5 - B (Mathematics) at the same time", day: 1, period: 1 },
+      { level: "warning", code: "TOO_FEW", message: "English has none of its 5 periods", subjectId: "english" },
+      { level: "warning", code: "BACK_TO_BACK", message: "Mathematics is in two periods in a row on Tuesday", day: 2, period: 3 },
+    ],
+  };
+
+  it("lists what is to fix (red) with its place, and nothing that is only worth a look", async () => {
+    openPage(ISSUES);
     const fix = await screen.findByRole("list", { name: "To fix" });
     expect(within(fix).getByText("Monday period 1:")).toBeInTheDocument();
     expect(fix).toHaveTextContent("Meena Singh is teaching Class 5 - B (Mathematics) at the same time");
-    const look = screen.getByRole("list", { name: "Worth a look" });
-    expect(look).toHaveTextContent("English has none of its 5 periods");
-    expect(within(look).getByText("Tuesday period 3:")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Worth a look" })).not.toBeInTheDocument();
+    expect(screen.queryByText("English has none of its 5 periods")).not.toBeInTheDocument();
+    expect(screen.queryByText(/in two periods in a row/)).not.toBeInTheDocument();
   });
 
-  it("stops listing them while the grid has changes (they are about what was saved), and says to save", async () => {
+  it("gives a period that is only worth a look no amber edge", async () => {
+    openPage(ISSUES);
+    await screen.findByRole("list", { name: "To fix" });
+    expect(slot("Tuesday", 3, "9:50 AM to 10:30 AM").className).not.toMatch(/ring-warning/);
+  });
+
+  it("has no Checks box at all when nothing is to fix, saved or not, and no line asking to save to see them", async () => {
     const { user } = openPage();
-    await screen.findByText("Mathematics has none of its 6 periods");
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    expect(screen.queryByRole("region", { name: "Checks" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Checks")).not.toBeInTheDocument();
     await put(user, MON1(), "Mathematics");
-    expect(screen.queryByText("Mathematics has none of its 6 periods")).not.toBeInTheDocument();
-    expect(screen.getByText(/Save the timetable to see all the checks/)).toBeInTheDocument();
+    expect(screen.queryByText("Checks")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Save the timetable to see all the checks/)).not.toBeInTheDocument();
+  });
+
+  it("stops listing what is to fix while the grid has changes (it is about what was saved)", async () => {
+    const { user } = openPage(ISSUES);
+    await screen.findByRole("list", { name: "To fix" });
+    await put(user, TUE1(), "English");
+    expect(screen.queryByRole("list", { name: "To fix" })).not.toBeInTheDocument();
+  });
+});
+
+// The timetable as a school puts it up (2026-12-25, the owner: "Preview class timetable, real school ke time table jesa; Periods & time ke right
+// side"; then, with a school's printed sheet: "class teacher rahe, day wise subject, teacher ka naam bhi; print ka option; weekly ke saath monthly
+// bhi; week 1 se alag ho to highlight"; then: "date hatao, date se lagta hai isi month ka hai; print karke chipkaye to har mahine karna hoga"): no
+// dates, so one print holds every month. Weeks 2 to 4 that follow Week 1 are one table with it.
+describe("A class's timetable: the preview", () => {
+  const withLessons: GridView = { ...GRID, exists: true, classTeacher: { id: "meena", name: "Meena Singh" }, cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }, { day: 5, period: 2, lessons: [lesson("english")] }] };
+  const open = async (user: User) => {
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await user.click(screen.getByRole("button", { name: "Preview timetable" }));
+    return screen.findByRole("dialog", { name: "Class 5 - A timetable" });
+  };
+  const monthly = async (user: User, d: HTMLElement) => user.click(within(d).getByRole("radio", { name: "Monthly" }));
+  const weekTable = (d: HTMLElement, name: string) => within(d).findByRole("table", { name });
+  const dayRow = (table: HTMLElement, name: RegExp) => within(table).getByRole("row", { name });
+
+  it("sits right after Periods & time, and waits for the changes to be saved", async () => {
+    const { user } = openPage(withLessons);
+    const periods = await screen.findByRole("button", { name: "Periods & time" });
+    const line = Array.from(periods.parentElement!.children);
+    expect(line[line.indexOf(periods) + 1]).toBe(screen.getByRole("button", { name: "Preview timetable" }));
+    await put(user, TUE1(), "English");
+    expect(screen.getByRole("button", { name: "Preview timetable" })).toBeDisabled();
+  });
+
+  it("is a school's sheet: the class teacher at the left, the school, Class timetable and the week in the middle, the class at the right, the subjects' teachers under it", async () => {
+    const { user } = openPage(withLessons);
+    const d = await open(user);
+    expect(within(d).getByRole("radio", { name: "Weekly" })).toBeChecked();
+    expect(await weekTable(d, "Every week")).toBeInTheDocument();
+    expect(within(d).getByText("Class timetable").nextElementSibling).toHaveTextContent("Every week");
+    expect(within(d).queryByRole("heading", { name: "Every week" })).not.toBeInTheDocument();
+    expect(within(d).getByText("Class teacher:").parentElement).toHaveTextContent("Class teacher: Meena Singh");
+    expect(within(d).getByText("Class:").parentElement).toHaveTextContent("Class: Class 5 - A");
+    const header = within(d).getByText("Class timetable").closest("header")!;
+    expect(header).toContainElement(within(d).getByText("Class teacher:"));
+    expect(within(d).getByText("Class teacher:").parentElement).toHaveClass("text-left");
+    expect(within(d).getByText("Class:").parentElement).toHaveClass("text-right");
+    const teachers = within(d).getByRole("list", { name: "Subjects and their teachers" });
+    expect(within(teachers).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Mathematics: Meena Singh", "English: No teacher"]);
+  });
+
+  it("has no dates, so the same print holds every month", async () => {
+    const { user } = openPage(withLessons);
+    const d = await open(user);
+    const table = await weekTable(d, "Every week");
+    expect(within(table).getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
+    expect(d).not.toHaveTextContent(/\d+ (Dec|Jan)|December|January|2026|2027/);
+    await monthly(user, d);
+    expect(d).not.toHaveTextContent(/\d+ (Dec|Jan)|December|January|2026|2027/);
+  });
+
+  it("is a school's timetable: the days down the side, the periods across with their times, each lesson with its teacher", async () => {
+    const { user } = openPage(withLessons);
+    const d = await open(user);
+    const table = await weekTable(d, "Every week");
+    const heads = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    // As on a school's printed sheet: "Days", then each period's number over its times.
+    expect(heads[0]).toBe("Days");
+    expect(heads[1]).toBe("1 8:30 – 9:10 AM");
+    expect(heads).toContain("Lunch 10:30 – 11:00 AM");
+    const monday = dayRow(table, /^Monday/);
+    expect(monday).toHaveTextContent("Mathematics");
+    expect(monday).toHaveTextContent("Meena Singh");
+    expect(dayRow(table, /^Friday/)).toHaveTextContent("English");
+  });
+
+  // 2026-12-25, the owner: "essa preview nahi, thoda chhota karo width aur real time table jaisa dikhe".
+  it("is a sheet of paper in a window of its own width, not the whole screen, with no column for what comes before the first period", async () => {
+    const assembly = { kind: "break" as const, label: "Assembly", start: "08:15", end: "08:30", period: null };
+    const { user } = openPage({ ...withLessons, days: withLessons.days.map((day) => ({ ...day, slots: [assembly, ...day.slots] })) });
+    const d = await open(user);
+    expect(d.className).toContain("sm:max-w-[60rem]!");
+    const heads = within(await weekTable(d, "Every week")).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads.some((h) => h?.includes("Assembly"))).toBe(false);
+    expect(heads[1]).toBe("1 8:30 – 9:10 AM");
+    expect(within(d).getByTestId("timetable-paper")).toBeInTheDocument();
+  });
+
+  it("Monthly with Weeks 2 to 4 like Week 1 is the one table, Every week, and no key of the weeks", async () => {
+    const { user } = openPage(withLessons);
+    const d = await open(user);
+    await monthly(user, d);
+    expect(within(d).getAllByRole("table").map((t) => t.getAttribute("aria-label"))).toEqual(["Every week"]);
+    expect(within(d).queryByTestId("week-key")).not.toBeInTheDocument();
+  });
+
+  describe("a week with its own timetable", () => {
+    const weeks = [1, 2, 3, 4].map((week) => ({ week, own: week === 1 || week === 3 }));
+    const handlers = { "GET /timetable/grid": (_b: unknown, q: URLSearchParams) => (q.get("week") === "3" ? { ...withLessons, weeks, week: 3, cells: [{ day: 1, period: 1, lessons: [lesson("english")] }] } : { ...withLessons, weeks }) };
+
+    it("Monthly: a table for Week 1 and the weeks that follow it, one for the week of its own, the key of which Monday each week is; read once", async () => {
+      const { calls, user } = openPage({ ...withLessons, weeks }, handlers);
+      const d = await open(user);
+      await monthly(user, d);
+      await waitFor(() => expect(within(d).getAllByRole("table").map((t) => t.getAttribute("aria-label"))).toEqual(["Week 1, 2 and 4", "Week 3"]));
+      expect(within(d).getByText("Class timetable").nextElementSibling).toHaveTextContent("Week 1 to Week 4");
+      expect(within(d).getByTestId("week-key")).toHaveTextContent("Week 1: Monday 1st – 7th · Week 2: 8th – 14th · Week 3: 15th – 21st · Week 4: 22nd on");
+      const week3 = await weekTable(d, "Week 3");
+      await waitFor(() => expect(dayRow(week3, /^Monday/)).toHaveTextContent("English"));
+      expect(dayRow(await weekTable(d, "Week 1, 2 and 4"), /^Monday/)).toHaveTextContent("Mathematics");
+      const asked = calls.filter((c) => c.path === "/timetable/grid").map((c) => new URLSearchParams(c.query).get("week"));
+      expect(asked.filter((w) => w === "3")).toHaveLength(1);
+      expect(asked.some((w) => w === "2" || w === "4")).toBe(false);
+    });
+
+    it("Weekly on Week 1 is the table of Week 1 and the weeks that follow it", async () => {
+      const { user } = openPage({ ...withLessons, weeks }, handlers);
+      const d = await open(user);
+      expect(await weekTable(d, "Week 1, 2 and 4")).toBeInTheDocument();
+      expect(within(d).queryByRole("table", { name: "Week 3" })).not.toBeInTheDocument();
+    });
+
+    it("marks a period that is not what Week 1 has there, and says what Week 1 has; a period like Week 1's is not marked", async () => {
+      const { user } = openPage({ ...withLessons, weeks }, handlers);
+      const d = await open(user);
+      await monthly(user, d);
+      const week3 = await weekTable(d, "Week 3");
+      await waitFor(() => expect(dayRow(week3, /^Monday/)).toHaveTextContent("English"));
+      const changed = within(dayRow(week3, /^Monday/)).getByText("English").closest("td")!;
+      expect(changed).toHaveAttribute("data-differs");
+      expect(changed).toHaveAttribute("title", "Week 1: Mathematics · Meena Singh");
+      // Week 1 has English on Friday period 2 and Week 3 has nothing there: that is a change too.
+      expect(within(dayRow(week3, /^Friday/)).getAllByRole("cell").filter((c) => c.hasAttribute("data-differs"))).toHaveLength(1);
+      expect((await weekTable(d, "Week 1, 2 and 4")).querySelectorAll("[data-differs]")).toHaveLength(0);
+      expect(within(d).getByText("Not the same as Week 1")).toBeInTheDocument();
+    });
+  });
+
+  it("prints the sheet that is on show", async () => {
+    const print = vi.fn();
+    window.print = print as unknown as typeof window.print;
+    const { user } = openPage(withLessons);
+    const d = await open(user);
+    await weekTable(d, "Every week");
+    await user.click(within(d).getByRole("button", { name: "Print" }));
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    expect(document.querySelector(".print-root")).toHaveTextContent("Every week");
+    expect(document.querySelector(".print-root")).toHaveTextContent("Class teacher: Meena Singh");
   });
 });
 
@@ -450,25 +765,18 @@ describe("A class's timetable: when its day ends", () => {
     return Array.from({ length: 5 }, () => time);
   };
 
-  it("says for each day when the class ends: the end of the last period that has a lesson, with nothing to set; a day with no lesson has none", async () => {
+  it("says for each day when the class ends: the end of the day's last period, whatever lessons are in (2026-12-24)", async () => {
     openPage({ ...GRID, cells: [{ day: 1, period: 3, lessons: [lesson("maths")] }, { day: 2, period: 5, lessons: [lesson("english")] }] });
     await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(endsOf()).toEqual(["10:30 AM", "12:20 PM", "–", "–", "–"]);
+    expect(endsOf()).toEqual(["2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM"]);
   });
 
-  it("follows the lessons as they are put in, before anything is saved", async () => {
+  it("does not move as lessons are put in or taken out: with one lesson in, the class still ends with the last period", async () => {
     const { user } = openPage();
     await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(endsOf()).toEqual(["–", "–", "–", "–", "–"]);
+    expect(endsOf()).toEqual(["2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM"]);
     await put(user, MON1(), "Mathematics");
-    expect(endsOf()[0]).toBe("9:10 AM");
-    await put(user, MON2(), "English");
-    expect(endsOf()[0]).toBe("9:50 AM");
-    // Period 2 went on every day too; a day whose lessons are taken out ends earlier.
-    expect(endsOf().slice(0, 2)).toEqual(["9:50 AM", "9:50 AM"]);
-    await user.click(MON2());
-    await user.click(await screen.findByRole("button", { name: "Take it out" }));
-    expect(endsOf().slice(0, 2)).toEqual(["9:10 AM", "9:50 AM"]);
+    expect(endsOf()).toEqual(["2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM", "2:20 PM"]);
   });
 });
 
@@ -522,15 +830,13 @@ describe("A class's timetable: choosing the teacher in the box of a period", () 
   it("a period with a lesson lists the teachers who teach the subject; one who cannot take it is shown and cannot be picked; a pick goes on that period of the other days too (2026-12-09), and goes with Save", async () => {
     const { calls, user } = openPage(MEENA_ENGLISH(GRID));
     await screen.findByRole("table", { name: "Weekly timetable" });
-    await put(user, MON1(), "English");
+    await put(user, MON1(), "English", true);
     // The box stays beside the period and goes on to the teacher: the subject on top, the teachers who teach it under it.
     const group = await teachersOf("English");
     const radios = within(group).getAllByRole("radio");
-    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh"]);
+    // Everyone is in the one list that scrolls (2026-12-24: no Show all teachers), the teachers of the subject first, with why one of them cannot take the period.
     expect(radios[0]).toBeChecked();
-    // The others are one click away, with why one of them cannot take the period.
-    await user.click(screen.getByRole("button", { name: "Show all teachers (1 more)" }));
-    const all = within(await teachersOf("English")).getAllByRole("radio");
+    const all = radios;
     expect(all.map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh", "Dev Patel"]);
     expect(all[2]).toBeDisabled();
     expect(all[2]).toHaveTextContent("Dev Patel does not come on Monday");
@@ -545,17 +851,63 @@ describe("A class's timetable: choosing the teacher in the box of a period", () 
     expect(sent.find((c) => c.day === 2)!.lessons[0].teacherId).toBe("meena");
   });
 
-  it("only the teachers who teach the subject are listed (and the usual teacher): the school's others are behind Show all teachers, which can be undone", async () => {
+  it("is a window (2026-12-24) that says plainly which subject the period has and which teacher takes it, and closes with Escape", async () => {
+    const { user } = openPage(MEENA_ENGLISH(GRID));
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "Mathematics", true);
+    const dialog = await screen.findByRole("dialog", { name: "Monday, Period 1: choose the subject" });
+    expect(within(dialog).getByRole("heading", { name: "Monday, Period 1" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Subject").parentElement).toHaveTextContent("Mathematics");
+    expect(within(dialog).getByText("Teacher now").parentElement).toHaveTextContent("Meena Singh");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("the teachers have a search box like the subjects (2026-12-24): typing keeps the names that have it, and Enter picks the first one", async () => {
+    const { user } = openPage(MEENA_ENGLISH(GRID));
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "English", true);
+    const find = await screen.findByRole("textbox", { name: "Search a teacher" });
+    expect(find).toHaveFocus();
+    const names = () => within(screen.getByRole("radiogroup", { name: "Teacher for English" })).getAllByRole("radio").map((r) => r.getAttribute("aria-label"));
+    await user.type(find, "dev");
+    expect(names()).toEqual(["Dev Patel"]);
+    await user.clear(find);
+    await user.type(find, "zzq");
+    expect(screen.getByText("No teacher has this name")).toBeInTheDocument();
+    await user.clear(find);
+    await user.type(find, "mee{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(MON1()).toHaveTextContent("Meena Singh");
+  });
+
+  it("has no Room button for now (2026-12-24, owner); Take it out is still there", async () => {
+    const { user } = openPage(MEENA_ENGLISH(GRID));
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "English", true);
+    const dialog = await screen.findByRole("dialog", { name: "Monday, Period 1: choose the subject" });
+    expect(within(dialog).queryByRole("button", { name: /Room/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Take it out" })).toBeInTheDocument();
+  });
+
+  it("each teacher's row says on its right what they teach (2026-12-24): the subject of this period first, then their others", async () => {
+    const { user } = openPage(MEENA_ENGLISH(GRID));
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "English", true);
+    const group = await teachersOf("English");
+    // Meena teaches Mathematics and English: English (this period's) comes first. Dev teaches nothing, so his row has no subjects.
+    expect(within(group).getByRole("radio", { name: "Meena Singh" })).toHaveTextContent(/English, Mathematics$/);
+    expect(within(group).getByRole("radio", { name: "Dev Patel" })).not.toHaveTextContent(/English|Mathematics/);
+  });
+
+  it("every teacher of the school is in the list at once (2026-12-24): the teachers of the subject first, and a word when nobody is set to teach it", async () => {
     const { user } = openPage(GRID);
     await screen.findByRole("table", { name: "Weekly timetable" });
-    await put(user, MON1(), "English");
-    // Nobody is set to teach English here: only No teacher, and a word about it.
-    expect(within(await teachersOf("English")).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher"]);
+    await put(user, MON1(), "English", true);
+    // Nobody is set to teach English here: a word about it, then everybody.
     expect(screen.getByText("No teacher is set to teach English yet.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show all teachers (2 more)" }));
     expect(within(await teachersOf("English")).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Dev Patel", "Meena Singh"]);
-    await user.click(screen.getByRole("button", { name: "Only teachers of English" }));
-    expect(within(await teachersOf("English")).getAllByRole("radio")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Show all teachers/ })).not.toBeInTheDocument();
   });
 
   it("the box goes from the subject to its teacher at once: a click on a subject selects it, and the teachers show under it with the subject kept on top", async () => {
@@ -565,8 +917,8 @@ describe("A class's timetable: choosing the teacher in the box of a period", () 
     await user.click(await screen.findByRole("option", { name: "English" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByRole("listbox", { name: "Subjects" })).not.toBeInTheDocument();
-    expect(within(dialog).getByText("Subject")).toBeInTheDocument();
-    expect(within(dialog).getByText("English")).toBeInTheDocument();
+    // The subject on top (a teacher's row may name it too, on its right: 2026-12-24).
+    expect(within(dialog).getByText("Subject").parentElement).toHaveTextContent("English");
     expect(within(dialog).getByText("Teacher")).toBeInTheDocument();
     // The teacher step has the keys: Escape closes the box from where the focus is.
     await user.keyboard("{Escape}");
@@ -716,64 +1068,56 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     expect(screen.getByRole("status", { name: "A note" })).toHaveTextContent("The periods that had Meena Singh have no teacher now.");
   });
 
-  it("with a mother teacher, a subject put in (this period, all week) has her on every day it goes on", async () => {
+  it("with a mother teacher, a subject put in for the whole week has her on every day it goes on", async () => {
     const { user } = openPP(withMeena(GRID));
     await screen.findByRole("table", { name: "Weekly timetable" });
-    // The box says how far the subject goes (the whole day is the usual answer in a Pre-Primary class).
+    // The box says how far the subject goes (2026-12-25: the whole week is the usual answer).
     await user.click(MON1());
-    await user.click(within(await screen.findByRole("radiogroup", { name: "Put the subject in" })).getByRole("radio", { name: "This period" }));
+    await user.click(within(await screen.findByRole("radiogroup", { name: "Put the subject in" })).getByRole("radio", { name: "Whole week" }));
     await user.click(await screen.findByRole("option", { name: "English" }));
     for (const d of ["Monday", "Tuesday", "Friday"]) expect(slot(d, 1, "8:30 AM to 9:10 AM")).toHaveTextContent("Meena Singh");
   });
 
-  it("the box puts a subject in the whole day by default: every period of that day, the other days left as they are", async () => {
+  // 2026-12-25, the owner: "whole monday aur half monday jesi koe cheez nhi hoti; whole week, half week ya this period".
+  it("the box puts a subject in that period of the whole week by default; the other periods are left as they are", async () => {
     const { user } = openPP(withMeena(GRID));
     await screen.findByRole("table", { name: "Weekly timetable" });
     await user.click(MON1());
     const how = await screen.findByRole("radiogroup", { name: "Put the subject in" });
-    expect(within(how).getAllByRole("radio").map((r) => r.textContent)).toEqual(["This period", "Half Monday", "Whole Monday"]);
-    expect(within(how).getByRole("radio", { name: "Whole Monday" })).toBeChecked();
-    await user.click(within(how).getByRole("radio", { name: "Whole Monday" }));
+    expect(within(how).getAllByRole("radio").map((r) => r.textContent)).toEqual(["This period", "Half week", "Whole week"]);
+    expect(within(how).getByRole("radio", { name: "Whole week" })).toBeChecked();
     await user.click(screen.getByRole("option", { name: "English" }));
-    expect(slot("Monday", 1, "8:30 AM to 9:10 AM")).toHaveAccessibleName(/ENG$/);
-    expect(slot("Monday", 8, "1:40 PM to 2:20 PM")).toHaveAccessibleName(/ENG$/);
-    expect(slot("Monday", 8, "1:40 PM to 2:20 PM")).toHaveTextContent("Meena Singh");
-    expect(TUE1()).toHaveAccessibleName(/empty$/);
-    expect(screen.getByText("8 filled · 32 empty")).toBeInTheDocument();
+    for (const d of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) expect(slot(d, 1, "8:30 AM to 9:10 AM")).toHaveAccessibleName(/ENG$/);
+    expect(MON2()).toHaveAccessibleName(/empty$/);
+    expect(screen.getByText("5 filled · 35 empty")).toBeInTheDocument();
   });
 
-  it("a whole day replaces what the day had, even when the period picked already has that subject", async () => {
-    const { user } = openPP({ ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("english")] }, { day: 1, period: 2, lessons: [lesson("maths")] }] });
+  it("the whole week replaces what that period had, even when the period picked already has that subject", async () => {
+    const { user } = openPP({ ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("english")] }, { day: 2, period: 1, lessons: [lesson("maths")] }] });
     await screen.findByRole("table", { name: "Weekly timetable" });
     await user.click(MON1());
-    await user.click(within(await screen.findByRole("radiogroup", { name: "Put the subject in" })).getByRole("radio", { name: "Whole Monday" }));
     // The period has English, so the box is on its teacher: Change goes to the list.
     await user.click(screen.getByRole("button", { name: "Change" }));
     await user.click(screen.getByRole("option", { name: "English" }));
-    expect(MON2()).toHaveAccessibleName(/ENG$/);
+    expect(TUE1()).toHaveAccessibleName(/ENG$/);
   });
 
   it("the box names the class teacher first in its list of teachers", async () => {
     const { user } = openPP(withMeena({ ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("english")] }] }));
     await screen.findByRole("table", { name: "Weekly timetable" });
     await user.click(MON1());
-    // Meena is the class's class teacher, so she is listed first whether or not she teaches English; Dev (who does not) is behind Show all teachers.
+    // Meena is the class's class teacher, so she is listed first whether or not she teaches English; Dev (who does not) follows her.
     const radios = within(await screen.findByRole("radiogroup", { name: "Teacher for English" })).getAllByRole("radio");
-    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh"]);
+    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh", "Dev Patel"]);
     expect(radios[1]).toHaveTextContent("Class teacher");
-    await user.click(screen.getByRole("button", { name: "Show all teachers (1 more)" }));
-    expect(within(await screen.findByRole("radiogroup", { name: "Teacher for English" })).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["No teacher", "Meena Singh", "Dev Patel"]);
   });
 
-  it("periods left with no teacher (copied from another section, say) are given her in one click", async () => {
+  // 2026-12-25 (owner: "put bharat jain on 24 period essa koe button t do"): the one-click button is gone; teachers are picked in the period's window.
+  it("offers no button to put her on the periods with no teacher", async () => {
     const cells = [{ day: 1, period: 1, lessons: [lesson("english")] }, { day: 2, period: 1, lessons: [lesson("english")] }];
-    const { user } = openPP(withMeena({ ...GRID, exists: true, cells }));
+    openPP(withMeena({ ...GRID, exists: true, cells }));
     await screen.findByRole("table", { name: "Weekly timetable" });
-    await user.click(await screen.findByRole("button", { name: "Put Meena Singh on 2 periods with no teacher" }));
-    expect(MON1()).toHaveTextContent("Meena Singh");
-    expect(TUE1()).toHaveTextContent("Meena Singh");
     expect(screen.queryByRole("button", { name: /periods? with no teacher/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Not saved")).toBeInTheDocument();
   });
 
   it("says so when the school has no teacher to choose", async () => {
@@ -802,7 +1146,7 @@ describe("Assign class: a teacher given periods on the class's own timetable", (
     const { calls, user } = openPage(GRID, {}, ASSIGN);
     await screen.findByRole("table", { name: "Weekly timetable" });
     expect(screen.getByRole("status", { name: "Assigning a class" })).toHaveTextContent("Assigning Dev Patel");
-    await put(user, TUE1(), "Mathematics");
+    await put(user, TUE1(), "Mathematics", true);
     const teachers = await screen.findByRole("radiogroup", { name: "Teacher for Mathematics" });
     const first = within(teachers).getAllByRole("radio")[0];
     expect(first).toHaveTextContent("Dev Patel");

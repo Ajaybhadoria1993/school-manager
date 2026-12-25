@@ -19,21 +19,29 @@ beforeEach(async () => {
 });
 
 describe("the school day: one save for every day of the week", () => {
-  it("makes one timing of the days that are the same, and one for a day that is different; a day not sent is a holiday", async () => {
+  it("makes one timing of the school days; a day not sent is a holiday", async () => {
     const s = await timetableSchool();
-    const res = await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5), day(6, SHORT_DAY)] });
+    const res = await put(s.token, { days: [1, 2, 3, 4, 5, 6].map((d) => day(d)) });
     expect(res.status).toBe(200);
     const items = await list(s.token);
-    expect(items).toHaveLength(2);
-    expect(items.find((t) => t.days.length === 5)).toMatchObject({ name: "Regular", days: [1, 2, 3, 4, 5], scope: "all", periods: 8 });
-    expect(items.find((t) => t.days.length === 1)).toMatchObject({ name: "Saturday", days: [6], scope: "all", periods: 4 });
-    expect(res.body.data.items).toHaveLength(2);
+    expect(items).toEqual([expect.objectContaining({ name: "Regular", days: [1, 2, 3, 4, 5, 6], scope: "all", periods: 8 })]);
+    expect(res.body.data.items).toHaveLength(1);
+  });
+
+  it("refuses a day with a timing of its own (2026-12-24, owner: no different Saturday timing): every school day has the same timing", async () => {
+    const s = await timetableSchool();
+    await addTiming(s.token, { days: [1, 2, 3, 4, 5, 6] });
+    const res = await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5), day(6, SHORT_DAY)] });
+    expect(res.status).toBe(400);
+    expect(res.body.details).toEqual([{ path: "days", message: "Every school day has the same timing" }]);
+    // Nothing changed.
+    expect(await list(s.token)).toEqual([expect.objectContaining({ name: "Regular", days: [1, 2, 3, 4, 5, 6], periods: 8 })]);
   });
 
   it("joins days that end up the same, and replaces what was there instead of adding to it", async () => {
     const s = await timetableSchool();
-    await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5), day(6, SHORT_DAY)] });
-    // Saturday is now a full day like the others.
+    await addTiming(s.token, { days: [1, 2, 3, 4, 5] });
+    // Saturday is now a school day like the others.
     expect((await put(s.token, { days: [1, 2, 3, 4, 5, 6].map((d) => day(d)) })).status).toBe(200);
     const items = await list(s.token);
     expect(items).toHaveLength(1);
@@ -43,8 +51,8 @@ describe("the school day: one save for every day of the week", () => {
   it("keeps the name of the school's usual timing", async () => {
     const s = await timetableSchool();
     await addTiming(s.token, { name: "Main day" });
-    await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5), day(6, SHORT_DAY)] });
-    expect((await list(s.token)).map((t) => t.name).sort()).toEqual(["Main day", "Saturday"]);
+    await put(s.token, { days: [1, 2, 3, 4, 5, 6].map((d) => day(d, SHORT_DAY)) });
+    expect(await list(s.token)).toEqual([expect.objectContaining({ name: "Main day", days: [1, 2, 3, 4, 5, 6], periods: 4 })]);
   });
 
   it("leaves a timing made for some classes as it is", async () => {
@@ -67,7 +75,8 @@ describe("the school day: one save for every day of the week", () => {
     await saveAllotments(s.token, unit, [{ subjectId: maths, periodsPerWeek: 6, teacherId }]);
     await request(app).put("/api/v1/timetable/grid").set(auth(s.token)).send({ ...unit, cells: [{ day: 6, period: 7, lessons: [{ subjectId: maths }] }] });
 
-    const res = await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5), day(6, SHORT_DAY)] });
+    // Saturday becomes a holiday: its lesson would have no period.
+    const res = await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5)] });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("SCHEDULE_IN_USE");
     expect(res.body.message).toContain("Class 5, Saturday period 7");
@@ -80,7 +89,7 @@ describe("the school day: one save for every day of the week", () => {
     const s = await timetableSchool();
     const res = await put(s.token, { days: [day(1, [{ kind: "period", start: "08:30", end: "08:35" }])] });
     expect(res.status).toBe(400);
-    expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 120 minutes" }]);
+    expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 60 minutes" }]);
   });
 
   it("needs at least one school day, each day once", async () => {

@@ -4,6 +4,7 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { seatedIn } from "../../academics/services/viewedYear";
 import { childrenOf } from "../../classroom/services/children";
 import { myClassesOf } from "../../classroom/services/myClass.service";
+import { withPapersGiven } from "./markers";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
@@ -106,7 +107,7 @@ export class ResultsService {
     if (!exam) throw EXAM_NOT_FOUND();
     const [{ papers, nameOf }, mine, marks] = await Promise.all([
       papersOf(school, exam._id),
-      myClassesOf(tenantId, userId),
+      myClassesOf(tenantId, userId).then((m) => withPapersGiven(tenantId, m)),
       ExamMark.find({ tenantId: school, examId: exam._id }).lean(),
     ]);
     const today = todayInIndia();

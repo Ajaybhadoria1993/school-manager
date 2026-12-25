@@ -1,26 +1,21 @@
-import { useRef, useState } from "react";
-import { Popover } from "@heroui/react";
-import { Clock3 } from "lucide-react";
-import { clock12, readClock } from "../../utils/clock";
+import { X } from "lucide-react";
 import { cn } from "../../utils/helpers";
-import { Input } from "./Input";
+import { Select } from "./Select";
 
 const pad = (n: number) => String(n).padStart(2, "0");
-/** The hours of a school day, shown first; the night and the early morning are one click away. */
-const DAY_HOURS = Array.from({ length: 14 }, (_, i) => i + 6);
-const ALL_HOURS = Array.from({ length: 24 }, (_, i) => i);
-const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
-const halfOf = (h: number) => (h < 12 ? "AM" : "PM");
-const hourOf = (h: number) => (h % 12 === 0 ? 12 : h % 12);
+const HOURS = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: pad(i + 1) }));
+const MINUTES = Array.from({ length: 60 }, (_, i) => ({ value: String(i), label: pad(i) }));
+
+/** 12-hour clock to 24-hour: 12 AM is 00, 12 PM is 12, 1 PM is 13. */
+const to24 = (hour12: number, pm: boolean) => (hour12 % 12) + (pm ? 12 : 0);
 
 /**
- * A time of day (2026-11-22, asked for: "time select karne ka UI accha karo, jaldi select kar paun"): the box takes a typed time, and the clock at
- * its right opens the hours of a school day (6 AM to 7 PM; Show all hours for the rest) and the minutes by fives. An hour keeps the minutes (00 when
- * there were none), a minute sets them and closes it: two clicks.
+ * A time of day, set in three picks (2026-12-24, owner: "hour select, minute select, AM PM, jaldi set ho"): an Hour dropdown (01 to 12), a
+ * Minute dropdown (00 to 59) and an AM / PM switch, in one row. No typing and no popup grid to hunt through; the 24-hour clock never shows.
  *
- * Always AM / PM (2026-12-12, owner): the browser's own time box follows the computer's setting and said 13:00 on some, so this is a plain text box
- * that says "1:00 PM" and reads "1 pm", "1:00 PM" or "13:00" (`readClock`). `value` and what `onChange` gives stay "13:00". A time that cannot be read
- * is put back as it was when the box is left. `label` names the box ("Usual day: lunch from"); the clock is "Pick <label>".
+ * `value` and what `onChange` gives stay "13:00" ("" when no time is set yet). Picking a part of an empty time fills the rest with a
+ * school-day guess (hour: 06-11 is AM, 12-05 PM; 00 minutes), so one pick already gives a whole time. `clearable` adds a small cross that
+ * empties an optional time. `label` names the group ("Usual day: lunch from"); its parts are "<label> hour", "<label> minute", "<label> AM".
  */
 export function TimeBox({
   id,
@@ -28,116 +23,88 @@ export function TimeBox({
   value,
   onChange,
   className,
-  inputClassName,
   disabled,
   invalid,
+  clearable,
 }: {
   id?: string;
   label: string;
   value: string;
   onChange: (clock: string) => void;
   className?: string;
-  inputClassName?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** An optional time: a cross empties it. */
+  clearable?: boolean;
 }) {
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  /** What is being typed; null: the box says the value. */
-  const [typed, setTyped] = useState<string | null>(null);
   const match = /^(\d{2}):(\d{2})$/.exec(value);
-  const hour = match ? Number(match[1]) : null;
+  const hour24 = match ? Number(match[1]) : null;
   const minute = match ? Number(match[2]) : null;
-  const [allHours, setAllHours] = useState(false);
-  const hours = allHours || (hour !== null && !DAY_HOURS.includes(hour)) ? ALL_HOURS : DAY_HOURS;
+  const pm = hour24 !== null && hour24 >= 12;
+  const hour12 = hour24 === null ? null : hour24 % 12 === 0 ? 12 : hour24 % 12;
 
-  const type = (box: HTMLInputElement) => {
-    const text = box.value;
-    const read = readClock(text);
-    if (text.trim() === "") onChange("");
-    else if (read) onChange(read);
-    // Pasted or filled in from outside: there is no typing to wait for.
-    setTyped(read && document.activeElement !== box ? null : text);
-  };
-  const pick = (clock: string) => {
-    setTyped(null);
-    onChange(clock);
-  };
+  const set = (h24: number, m: number) => onChange(`${pad(h24)}:${pad(m)}`);
+  const pickHour = (h: number) => set(hour24 === null ? to24(h, h === 12 || h < 6) : to24(h, pm), minute ?? 0);
+  const pickMinute = (m: number) => set(hour24 ?? 8, m);
+  const pickHalf = (toPm: boolean) => (hour24 === null ? set(toPm ? 13 : 8, 0) : set(to24(hour12 ?? 12, toPm), minute ?? 0));
 
-  const cell = (on: boolean) =>
-    cn(
-      "flex cursor-pointer flex-col items-center justify-center rounded-lg border text-sm font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-      on ? "border-primary-deep bg-primary-deep text-white" : "border-border bg-surface text-foreground hover:border-primary/50 hover:bg-primary-soft"
+  const half = (name: "AM" | "PM") => {
+    const on = match !== null && (name === "PM") === pm;
+    return (
+      <button
+        key={name}
+        type="button"
+        aria-label={`${label} ${name}`}
+        aria-pressed={on}
+        disabled={disabled}
+        onClick={() => pickHalf(name === "PM")}
+        className={cn(
+          "h-8 min-w-10 flex-1 cursor-pointer rounded-md px-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50",
+          on ? "bg-primary text-white shadow-sm" : "text-foreground-muted hover:bg-primary-soft hover:text-primary-deep"
+        )}
+      >
+        {name}
+      </button>
     );
+  };
 
   return (
-    <div className={cn("relative", className)}>
-      <Input
-        id={id}
-        aria-label={label}
-        aria-invalid={invalid || undefined}
-        type="text"
-        autoComplete="off"
-        placeholder="--:-- --"
-        maxLength={11}
+    <div id={id} role="group" aria-label={label} aria-invalid={invalid || undefined} className={cn("flex flex-wrap items-center gap-1.5", className)}>
+      <Select
+        aria-label={`${label} hour`}
+        placeholder="--"
+        options={HOURS}
+        value={hour12 === null ? "" : String(hour12)}
+        onChange={(v) => v && pickHour(Number(v))}
         disabled={disabled}
-        value={typed ?? clock12(value)}
-        onChange={(e) => type(e.target)}
-        onBlur={() => setTyped(null)}
-        className={cn("bg-surface pr-10 tabular-nums", inputClassName)}
+        invalid={invalid}
+        className="w-16"
+        triggerClassName="h-10 pl-2.5 pr-2 tabular-nums"
       />
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={`Pick ${label}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
+      <span aria-hidden className="font-bold text-foreground-muted">
+        :
+      </span>
+      <Select
+        aria-label={`${label} minute`}
+        placeholder="--"
+        options={MINUTES}
+        value={minute === null ? "" : String(minute)}
+        onChange={(v) => v && pickMinute(Number(v))}
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-        className="absolute inset-y-0 right-1 my-auto flex size-8 cursor-pointer items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-primary-soft hover:text-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Clock3 className="size-4" aria-hidden />
-      </button>
-      {open && (
-        <Popover.Content isOpen onOpenChange={(next) => !next && setOpen(false)} triggerRef={trigger} placement="bottom end" offset={6} className="w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-0 shadow-float">
-          <Popover.Dialog aria-label={`${label}: pick a time`} className="space-y-3 p-3 outline-none">
-            <div className="flex items-baseline justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">Hour</p>
-              <p className="text-lg font-bold tabular-nums text-foreground">{match ? clock12(value) : "--:--"}</p>
-            </div>
-            <div role="group" aria-label="Hours" className={cn("grid gap-1.5", hours === ALL_HOURS ? "grid-cols-6" : "grid-cols-7")}>
-              {hours.map((h) => (
-                <button key={h} type="button" aria-label={`${hourOf(h)} ${halfOf(h)}`} aria-pressed={h === hour} onClick={() => pick(`${pad(h)}:${pad(minute ?? 0)}`)} className={cn(cell(h === hour), "h-11")}>
-                  {hourOf(h)}
-                  <span className={cn("text-[9px] font-semibold", h === hour ? "text-white/80" : "text-foreground-muted")}>{halfOf(h)}</span>
-                </button>
-              ))}
-            </div>
-            {hours === DAY_HOURS && (
-              <button type="button" onClick={() => setAllHours(true)} className="cursor-pointer text-xs font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
-                Show all hours
-              </button>
-            )}
-            <p className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">Minute</p>
-            <div role="group" aria-label="Minutes" className="grid grid-cols-6 gap-1.5">
-              {MINUTES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-label={`${pad(m)} minutes`}
-                  aria-pressed={m === minute}
-                  onClick={() => {
-                    pick(`${pad(hour ?? 8)}:${pad(m)}`);
-                    setOpen(false);
-                  }}
-                  className={cn(cell(m === minute), "h-9")}
-                >
-                  {pad(m)}
-                </button>
-              ))}
-            </div>
-          </Popover.Dialog>
-        </Popover.Content>
+        invalid={invalid}
+        className="w-16"
+        triggerClassName="h-10 pl-2.5 pr-2 tabular-nums"
+      />
+      <div className="flex rounded-lg border border-border bg-primary-soft/60 p-0.5">{(["AM", "PM"] as const).map(half)}</div>
+      {clearable && match && !disabled && (
+        <button
+          type="button"
+          aria-label={`Clear ${label}`}
+          onClick={() => onChange("")}
+          className="flex size-7 cursor-pointer items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
       )}
     </div>
   );

@@ -140,13 +140,11 @@ describe("each medium's block", () => {
     expect(screen.getByRole("button", { name: "Sat" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("offers Saturday's own timing only when Saturday is a school day", async () => {
+  it("offers no Saturday timing of its own (2026-12-24, owner): every school day has the usual timing", async () => {
     const { user } = show(initial({ boards: [board([savedPlan("English")])] }));
-    expect(screen.queryByLabelText("Saturday has its own timing")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sat" }));
-    await user.click(screen.getByLabelText("Saturday has its own timing"));
-    expect(screen.getByLabelText("English Medium Saturday: school starts")).toBeInTheDocument();
-    expect(screen.getByLabelText("English Medium Saturday: number of periods")).toHaveValue(4);
+    expect(screen.queryByLabelText("Saturday has its own timing")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("English Medium Saturday: school starts")).not.toBeInTheDocument();
   });
 });
 
@@ -182,10 +180,10 @@ describe("saving the step", () => {
   });
 
   it("shows what the server says under the box it is about", async () => {
-    const onSubmit = vi.fn(async () => ({ "boards.0.plans.0.week.usual": "Up to 12 periods in a day" }));
+    const onSubmit = vi.fn(async () => ({ "boards.0.plans.0.week.usual": "Up to 10 periods in a day" }));
     const { user } = show(initial({ boards: [board([savedPlan("English")])] }), onSubmit);
     await save(user);
-    expect(await within(card("English Medium")).findByText("Up to 12 periods in a day")).toBeInTheDocument();
+    expect(await within(card("English Medium")).findByText("Up to 10 periods in a day")).toBeInTheDocument();
   });
 });
 

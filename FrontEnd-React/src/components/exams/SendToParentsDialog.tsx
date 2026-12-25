@@ -8,7 +8,7 @@ import { rupees } from "../../utils/fees";
 import { clearOf, owingIn, sentWords, unsentOf } from "../../utils/release";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
-import { Button } from "../ui/Button";
+import { Button, quietButtonClass } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
@@ -170,7 +170,7 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-sm text-foreground">{sentWords(c.sent, rupees)}</span>
                           {!data.everyoneSees && (
-                            <button type="button" className="text-sm font-semibold text-primary hover:underline disabled:opacity-50" aria-label={`Take back ${c.name}`} disabled={busy} onClick={() => takeBackOne(c.id, c.name)}>
+                            <button type="button" className={quietButtonClass} aria-label={`Take back ${c.name}`} disabled={busy} onClick={() => takeBackOne(c.id, c.name)}>
                               Take back
                             </button>
                           )}

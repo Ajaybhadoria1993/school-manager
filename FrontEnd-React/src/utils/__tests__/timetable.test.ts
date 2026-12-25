@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GridCell, GridView } from "../../types";
-import { applyMotherTeacher, buildModel, changeLesson, choiceOf, clearCell, dayEnds, isPrePrimaryName, halfOf, placeAcrossWeek, placeHalfDay, placeWholeDay, teacherAcrossWeek, teacherChoices, weekDatesLabel, weekDayDate, shiftMonth, teacherOnRange, localProblems, matchChoices, missingPeriods, periodsInARow, placeSubject, placedCounts, sameGrid, subjectChoices, teacherOf, teacherTrouble } from "../timetable";
+import { applyMotherTeacher, buildModel, halfWeekOf, placeOnDays, teacherOnDays, changeLesson, choiceOf, clearCell, dayEnds, isPrePrimaryName, halfOf, placeAcrossWeek, placeHalfDay, placeWholeDay, teacherAcrossWeek, teacherChoices, weekDatesLabel, weekDayDate, shiftMonth, teacherOnRange, localProblems, matchChoices, missingPeriods, periodsInARow, placeSubject, placedCounts, sameGrid, subjectChoices, teacherOf, teacherTrouble } from "../timetable";
 
 const day = (n: number, name: string) => ({
   day: n,
@@ -226,21 +226,16 @@ describe("what is wrong with a teacher at a period", () => {
 });
 
 describe("when a class's day ends", () => {
-  it("is the end of the last period that has a lesson, day by day, as the grid is now", () => {
-    const ends = dayEnds(VIEW, [cell(1, 1, "maths"), cell(1, 4, "maths"), cell(2, 2, "sanskrit")]);
-    expect(ends.get(1)).toBe("11:40");
-    expect(ends.get(2)).toBe("09:50");
+  // 2026-12-24, the owner: "class ends 3:25 PM hai to 10:15 AM kyu": the day ends with its last period, not with the last lesson put in so far.
+  it("is the end of the day's last period, day by day, whatever lessons are in the grid", () => {
+    const short = { ...VIEW, days: [VIEW.days[0], { ...VIEW.days[1], slots: VIEW.days[1].slots.slice(0, 3) }] } as unknown as GridView;
+    for (const ends of [dayEnds(short), dayEnds(VIEW)]) expect(ends.get(1)).toBe("12:20");
+    expect(dayEnds(short).get(2)).toBe("10:30");
   });
 
-  it("is nothing for a day with no lesson, and a lesson in a period the day does not have is not counted", () => {
-    const ends = dayEnds(VIEW, [cell(1, 9, "maths")]);
-    expect(ends.get(1)).toBeNull();
-    expect(ends.get(2)).toBeNull();
-  });
-
-  it("follows a change that is not saved yet (the lessons given, not the stored ones)", () => {
-    expect(dayEnds(VIEW, [cell(1, 5, "maths")]).get(1)).toBe("12:20");
-    expect(dayEnds(VIEW, []).get(1)).toBeNull();
+  it("is nothing for a day that has no period", () => {
+    const none = { days: [{ day: 1, name: "Monday", slots: [{ kind: "lunch" as const, label: "Lunch", start: "10:30", end: "11:00", period: null }] }] } as unknown as GridView;
+    expect(dayEnds(none).get(1)).toBeNull();
   });
 });
 
@@ -584,5 +579,57 @@ describe("the date of each day under a week tab (2026-12-09, owner: dates beside
   it("goes over the month end for Week 4", () => {
     // Week 4 of December starts on the 28th: Saturday is 2 Jan.
     expect([1, 4, 6, 7].map((d) => weekDayDate(4, "2026-12-01", d))).toEqual(["28 Dec", "31 Dec", "2 Jan", "3 Jan"]);
+  });
+});
+
+// 2026-12-25, the owner: "whole monday aur half monday jesi koe cheez nhi hoti; whole week, half week ya this period" (a Pre-Primary class's box).
+describe("a Pre-Primary subject or teacher for this period, half the week or the whole week", () => {
+  const free = (id: string, name: string) => ({ subjectId: id, subjectName: name, subjectCode: null, category: "academic", periodsPerWeek: 0, blockSize: 1, teacherId: null, group: null });
+  const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const W6 = buildModel({ ...VIEW, days: names.map((n, i) => day(i + 1, n)), allotments: [...VIEW.allotments, free("art", "Art"), free("rhymes", "Rhymes")] } as unknown as GridView);
+  const W5 = buildModel({ ...VIEW, days: names.slice(0, 5).map((n, i) => day(i + 1, n)), allotments: [...VIEW.allotments, free("art", "Art")] } as unknown as GridView);
+  const who = (cells: GridCell[]) => cells.map((c) => `${c.day}.${c.period}:${c.lessons.map((l) => `${l.subjectId}/${l.teacherId ?? "-"}`).join("+")}`);
+
+  it("half the week is the first days or the last days, the bigger half first", () => {
+    expect(halfWeekOf(W6, 2)).toEqual([1, 2, 3]);
+    expect(halfWeekOf(W6, 5)).toEqual([4, 5, 6]);
+    expect(halfWeekOf(W5, 3)).toEqual([1, 2, 3]);
+    expect(halfWeekOf(W5, 4)).toEqual([4, 5]);
+    expect(halfWeekOf(W6, 7)).toEqual([]);
+  });
+
+  it("this period: only that period of that day, in place of what was there", () => {
+    const { cells, placed } = placeOnDays(W6, [cell(2, 1, "maths"), cell(3, 1, "maths")], "rhymes", 2, 1, "period", null);
+    expect(who(cells)).toEqual(["2.1:rhymes/-", "3.1:maths/-"]);
+    expect(placed).toBe(1);
+  });
+
+  it("half the week: that period of the first three days, then another subject for the last three", () => {
+    const first = placeOnDays(W6, [cell(1, 1, "maths"), cell(1, 2, "maths")], "rhymes", 2, 1, "half", null).cells;
+    expect(who(first)).toEqual(["1.1:rhymes/-", "1.2:maths/-", "2.1:rhymes/-", "3.1:rhymes/-"]);
+    const both = placeOnDays(W6, first, "art", 5, 1, "half", null).cells;
+    expect(who(both).filter((c) => c.includes(".1:"))).toEqual(["1.1:rhymes/-", "2.1:rhymes/-", "3.1:rhymes/-", "4.1:art/-", "5.1:art/-", "6.1:art/-"]);
+  });
+
+  it("the whole week: that period of every day; a day the mother teacher does not come is left out and named", () => {
+    expect(who(placeOnDays(W6, [], "art", 1, 1, "week", null).cells)).toEqual(["1.1:art/-", "2.1:art/-", "3.1:art/-", "4.1:art/-", "5.1:art/-", "6.1:art/-"]);
+    const { cells, note } = placeOnDays(W6, [], "art", 1, 1, "week", "meena");
+    expect(who(cells)).toEqual(["1.1:art/meena", "3.1:art/meena", "4.1:art/meena", "5.1:art/meena", "6.1:art/meena"]);
+    expect(note).toBe("Art is not on Tuesday: its teacher cannot take that period.");
+  });
+
+  it("the teacher goes the same way: that subject in that period, on this day, half the week or every day", () => {
+    const grid = [1, 2, 3, 4, 5, 6].map((d) => cell(d, 1, "art")).concat([cell(1, 2, "art")]);
+    const of = (cells: GridCell[]) => who(cells).map((w) => w.replace(/:art/, ""));
+    expect(of(teacherOnDays(W6, grid, 1, 1, "art", "dev", "period").cells)).toEqual(["1.1/dev", "2.1/-", "3.1/-", "4.1/-", "5.1/-", "6.1/-", "1.2/-"]);
+    expect(of(teacherOnDays(W6, grid, 4, 1, "art", "dev", "half").cells)).toEqual(["1.1/-", "2.1/-", "3.1/-", "4.1/dev", "5.1/dev", "6.1/dev", "1.2/-"]);
+    expect(of(teacherOnDays(W6, grid, 1, 1, "art", "dev", "week").cells)).toEqual(["1.1/dev", "2.1/dev", "3.1/dev", "4.1/dev", "5.1/dev", "6.1/dev", "1.2/-"]);
+  });
+
+  it("a day the teacher cannot take keeps its teacher, and the note says so", () => {
+    const grid = [1, 2, 3].map((d) => cell(d, 1, "art"));
+    const { cells, note } = teacherOnDays(W6, grid, 1, 1, "art", "meena", "half");
+    expect(who(cells)).toEqual(["1.1:art/meena", "2.1:art/-", "3.1:art/meena"]);
+    expect(note).toMatch(/Tuesday keeps its teacher\.$/);
   });
 });
