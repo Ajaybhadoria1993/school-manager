@@ -78,9 +78,9 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
         {overview.plans?.basic?.yearly && !overview.basicPaid && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(addon) => start("yearly", { addon })} />}
       </div>
 
-      {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={() => start("yearly", "addonOnly")} />}
+      {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(cycle) => start(cycle, "addonOnly")} />}
 
-      {overview.plans?.basic?.yearly && <Compare plans={overview.plans} basic={overview.plans.basic} />}
+      {overview.plans?.basic?.yearly && <Compare plans={overview.plans} basic={overview.plans.basic} proRate={overview.priceSet ? overview.rate : null} />}
 
       <Card className="p-5">
         <h2 className="text-base font-semibold text-foreground">What's included</h2>
@@ -127,7 +127,7 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
                 <Tr key={p.id}>
                   <Td>{p.number}</Td>
                   <Td>{p.paidOn ? formatDate(p.paidOn) : "-"}</Td>
-                  <Td>{p.kind === "addon" ? "Rest of plan" : CYCLE_NAME[p.cycle]}</Td>
+                  <Td>{p.kind === "addon" ? (p.cycle === "monthly" ? "1 month" : "Rest of plan") : CYCLE_NAME[p.cycle]}</Td>
                   <Td>{tierName(p)}</Td>
                   <Td>{p.students}</Td>
                   <Td>{rupees(p.amount)}</Td>
@@ -336,14 +336,14 @@ function PlanHead({ name, price, note, highlight }: { name: string; price: strin
 }
 
 /** The plans side by side, in the app's own table (it scrolls sideways on a phone, the feature names stay in view): what each costs, and feature by feature what each has. */
-function Compare({ plans, basic }: { plans: NonNullable<SubscriptionOverview["plans"]>; basic: NonNullable<NonNullable<SubscriptionOverview["plans"]>["basic"]> }) {
+function Compare({ plans, basic, proRate }: { plans: NonNullable<SubscriptionOverview["plans"]>; basic: NonNullable<NonNullable<SubscriptionOverview["plans"]>["basic"]>; proRate: number | null }) {
   const hasAddon = basic.yearlyWithAddon !== null;
   const cols = hasAddon ? 3 : 2;
   const facts: { label: string; pro: string; basic: string; addon: string }[] = [
-    { label: "How it is paid", pro: "Monthly or yearly", basic: "Yearly", addon: "Yearly" },
-    { label: "Charged by", pro: "Active students", basic: "One price for the whole school", addon: "Basic price + add-on for each active student" },
+    { label: "How it is paid", pro: "Monthly or yearly", basic: "Yearly", addon: "Basic: yearly. Add-on: monthly, or for the rest of the year" },
+    { label: "Charged by", pro: "Active students", basic: "One price for the whole school", addon: "Basic: one price. Add-on: each active student" },
   ];
-  const addonLine = basic.addonRate === null ? "" : `+ ${rupees(basic.addonRate)} per student, per month`;
+  const addonLine = basic.addonRate === null ? "" : `+ add-on ${rupees(basic.addonRate)} per student, per month`;
   const first = "sticky left-0 z-10 bg-surface px-4 py-3.5 text-left text-sm font-semibold text-foreground";
 
   return (
@@ -357,9 +357,9 @@ function Compare({ plans, basic }: { plans: NonNullable<SubscriptionOverview["pl
               <Th className="sticky left-0 z-10 bg-background px-4 py-4 normal-case tracking-normal">
                 <span className="text-sm font-bold text-foreground">Plan</span>
               </Th>
-              <PlanHead name="Pro" price="Price for each student" note="Everything included" />
+              <PlanHead name="Pro" price={proRate === null ? "Price for each student" : `${rupees(proRate)} per student, per month`} note="Everything included" />
               <PlanHead name="Basic" price={`${rupees(basic.yearly?.base ?? 0)} a year`} note="Core school modules" />
-              {hasAddon && <PlanHead name="Basic + add-on" price={`${rupees(basic.yearlyWithAddon?.base ?? 0)} a year`} note={addonLine} highlight />}
+              {hasAddon && <PlanHead name="Basic + add-on" price={`${rupees(basic.yearly?.base ?? 0)} a year`} note={addonLine} highlight />}
             </tr>
           </Thead>
           <tbody>
@@ -410,7 +410,7 @@ function HowItWorks({ overview }: { overview: SubscriptionOverview }) {
     ...(basic
       ? [
           "Basic is a yearly plan. Photo upload, document upload, WhatsApp messages and the bus tracking map stay switched off while it runs.",
-          "Add-on: pay it with Basic, or add it later, and all four features come on together. It is charged for each active student, each month, for the 12 months.",
+          "Add-on: pay it with Basic for the whole year, or add it later month by month, or for the rest of the plan. All four features come on together. It is charged for each active student, each month.",
         ]
       : []),
     "If a plan ends, nothing is switched off. You see a reminder until you renew.",
@@ -431,9 +431,13 @@ function HowItWorks({ overview }: { overview: SubscriptionOverview }) {
   );
 }
 
-/** For a school on Basic: switch all four features on now, for the months its plan has left. */
-function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { addon: NonNullable<SubscriptionOverview["addonNow"]>; gstPercent: number; students: number; busy: boolean; canPay: boolean; onChoose: () => void }) {
-  const { quote } = addon;
+/** For a school on Basic: the four features, paid for month by month or for all the rest of the Basic plan at once. */
+function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { addon: NonNullable<SubscriptionOverview["addonNow"]>; gstPercent: number; students: number; busy: boolean; canPay: boolean; onChoose: (cycle: BillingCycle) => void }) {
+  const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
+  const options: { cycle: BillingCycle; title: string; note: string; from: string; to: string; count: number; quote: Quote }[] = [
+    ...(addon.monthly ? [{ cycle: "monthly" as const, title: "Monthly", note: "Pay for one month at a time", from: addon.monthly.from, to: addon.monthly.to, count: 1, quote: addon.monthly.quote }] : []),
+    { cycle: "yearly", title: addon.monthly ? "Rest of your Basic plan" : "Till the end of your Basic plan", note: "Pay once for all the months left", from: addon.from, to: addon.until, count: addon.months, quote: addon.quote },
+  ];
   return (
     <Card className="border-primary p-6 ring-1 ring-primary">
       <div className="flex items-center gap-3">
@@ -442,7 +446,9 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
         </span>
         <div>
           <h2 className="text-base font-bold text-foreground">Add the 4 missing features to your Basic plan</h2>
-          <p className="text-sm text-foreground-muted">Photo upload, document upload, WhatsApp and the bus tracking map</p>
+          <p className="text-sm text-foreground-muted">
+            {rupees(addon.rate)} for each student, each month{gstPercent > 0 ? ` + ${gstPercent}% GST` : ""}. You have {studentsOf(students)}.
+          </p>
         </div>
       </div>
       <p className="mt-4 text-sm font-semibold text-foreground">What the add-on switches on</p>
@@ -457,14 +463,29 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-sm text-foreground">
-        Your Basic plan {addon.startsLater ? `starts on ${formatDate(addon.from)} and` : "runs"} till {formatDate(addon.until)}, that is {addon.months} {addon.months === 1 ? "month" : "months"}. You have {students} active {students === 1 ? "student" : "students"}, so it is {students} × {rupees(addon.rate)} ×{" "}
-        {addon.months} {addon.months === 1 ? "month" : "months"} = <span className="font-semibold">{rupees(quote.base)}</span>. You pay only for those months, and the features {addon.startsLater ? "come on the day your Basic plan starts" : "start as soon as you pay"}.
+      <p className="mt-4 text-sm text-foreground-muted">
+        Your Basic plan {addon.startsLater ? `starts on ${formatDate(addon.from)} and` : "runs"} till {formatDate(addon.until)}.
+        {addon.onTill ? ` The 4 features are on till ${formatDate(addon.onTill)}.` : ""} {addon.startsLater ? "The features come on from the day your Basic plan starts." : "The features start as soon as you pay."}
       </p>
-      {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
-      <Button type="button" className="mt-4" onClick={onChoose} disabled={!canPay || busy}>
-        Add the 4 features for {rupees(quote.total)}
-      </Button>
+      <div className={cn("mt-4 grid gap-4", options.length > 1 && "md:grid-cols-2")}>
+        {options.map(({ cycle, title, note, from, to, count, quote }) => (
+          <article key={cycle} className="flex flex-col rounded-[var(--radius-card)] border border-border p-5">
+            <h3 className="text-base font-bold text-foreground">{title}</h3>
+            <p className="text-sm text-foreground-muted">{note}</p>
+            <p className="mt-3 text-3xl font-extrabold text-foreground">{rupees(quote.base)}</p>
+            <p className="text-xs text-foreground-muted">
+              {studentsOf(students)} × {rupees(addon.rate)} × {months(count)}
+            </p>
+            <p className="mt-2 text-sm text-foreground">
+              Covers <span className="font-semibold">{formatDate(from)} to {formatDate(to)}</span>
+            </p>
+            {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
+            <Button type="button" className="mt-4 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={() => onChoose(cycle)} disabled={!canPay || busy}>
+              Add for {rupees(quote.total)}
+            </Button>
+          </article>
+        ))}
+      </div>
     </Card>
   );
 }
@@ -488,15 +509,15 @@ function GstLines({ quote, gstPercent }: { quote: Quote; gstPercent: number }) {
 /** Basic is paid for: it is not sold again while it lasts, so this says what the school has, and that the add-on is the only thing left to add. */
 function BasicPaid({ paid }: { paid: NonNullable<SubscriptionOverview["basicPaid"]> }) {
   return (
-    <Card className="p-6">
+    <Card className="border-2 border-success bg-success-soft/40 p-6 ring-4 ring-success/15">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-lg bg-success-soft text-success">
+        <span className="grid size-10 place-items-center rounded-lg bg-success text-white">
           <BadgeCheck className="size-5" aria-hidden />
         </span>
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold text-foreground">Basic</h2>
-            <Badge tone="success">Paid</Badge>
+            <Badge tone="success">Your plan</Badge>
           </div>
           <p className="text-sm text-foreground-muted">
             {formatDate(paid.from)} to {formatDate(paid.to)}
@@ -507,7 +528,7 @@ function BasicPaid({ paid }: { paid: NonNullable<SubscriptionOverview["basicPaid
       <ul className="mt-4 space-y-3">
         {BASIC_NOT_INCLUDED.map((feature) => (
           <li key={feature.title} className="flex gap-2.5">
-            {paid.addonTaken ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />}
+            {paid.addonTill ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />}
             <div>
               <p className="text-sm font-semibold text-foreground">{feature.title}</p>
               <p className="text-xs text-foreground-muted">{feature.detail}</p>
@@ -515,7 +536,16 @@ function BasicPaid({ paid }: { paid: NonNullable<SubscriptionOverview["basicPaid
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-sm text-foreground-muted">{paid.addonTaken ? "All 4 features are added to your Basic plan." : "You can add these 4 features to your Basic plan. See the box below."}</p>
+      <p className="mt-4 text-sm text-foreground-muted">
+        {paid.addonTaken
+          ? "All 4 features are added to your Basic plan."
+          : paid.addonTill
+            ? `The 4 features are on till ${formatDate(paid.addonTill)}. You can add more months in the box below.`
+            : "You can add these 4 features to your Basic plan, month by month or for the rest of the plan. See the box below."}
+      </p>
+      <Button type="button" className="mt-4 w-full" disabled aria-label="Basic is paid">
+        <Check className="size-4" aria-hidden /> Paid
+      </Button>
     </Card>
   );
 }
@@ -582,7 +612,7 @@ function BasicPlan({
               <input type="checkbox" className="mt-1 size-4 accent-[var(--color-primary)]" checked={addon} onChange={(e) => setAddon(e.target.checked)} />
               <span>
                 <span className="block text-sm font-semibold text-foreground">Add the 4 missing features</span>
-                <span className="block text-xs text-foreground-muted">Switches on photo upload, document upload, WhatsApp messages and the bus tracking map.</span>
+                <span className="block text-xs text-foreground-muted">Switches on photo upload, document upload, WhatsApp messages and the bus tracking map, for the whole year. (You can also add it later, month by month.)</span>
                 <span className="block text-xs text-foreground-muted">
                   {rupees(basic.addonRate ?? 0)} for each student, each month: {studentsOf(students)} × {rupees(basic.addonRate ?? 0)} × 12 = {rupees(basic.yearlyWithAddon ? basic.yearlyWithAddon.base - basic.yearly!.base : 0)} a year
                 </span>
@@ -614,6 +644,10 @@ function PayDialog({
   const [confirm, confirming] = useConfirmOrderMutation();
   const [failed, setFailed] = useState<string | null>(null);
   const readSessionAgain = useReadSessionAgain();
+  const { push } = useToast();
+  // What Razorpay gave after the money was taken. Kept, so that if the server cannot be reached the school only asks the server again,
+  // and never opens a payment window for an order that is already paid.
+  const [taken, setTaken] = useState<{ razorpayPaymentId: string; razorpaySignature: string } | null>(null);
 
   const [paying, setPaying] = useState(false);
 
@@ -626,18 +660,22 @@ function PayDialog({
           void readSessionAgain();
           onPaid(res.data);
         },
-        (err) => setFailed(getApiError(err)?.message ?? "The payment did not go through.")
+        (err) => setFailed(`${getApiError(err)?.message ?? "The payment did not go through."}${taken ? " Your money has been taken. Press \"Check my payment\"; it is also counted by itself within a few minutes." : ""}`)
       );
 
   const pay = () => {
     setFailed(null);
+    if (taken) return void settle(taken);
     if (!order.razorpay) return void settle({});
     // Our dialog steps aside while Razorpay's window is open: a modal blocks every click outside itself, and Razorpay's window is outside it.
     setPaying(true);
-    payWithRazorpay(order.razorpay, `EduCentrex ${tierName(order)} ${order.cycle} subscription`).then(
+    payWithRazorpay(order.razorpay, `EduCentrex ${tierName(order)} ${order.cycle} subscription`, (message) => push("error", message)).then(
       (result) => {
         setPaying(false);
-        return result ? settle({ razorpayPaymentId: result.razorpay_payment_id, razorpaySignature: result.razorpay_signature }) : undefined;
+        if (!result) return undefined;
+        const proof = { razorpayPaymentId: result.razorpay_payment_id, razorpaySignature: result.razorpay_signature };
+        setTaken(proof);
+        return settle(proof);
       },
       (err: unknown) => {
         setPaying(false);
@@ -661,14 +699,16 @@ function PayDialog({
             Cancel
           </Button>
           <Button type="button" onClick={pay} loading={busy}>
-            Pay {rupees(order.amount)}
+            {taken ? "Check my payment" : `Pay ${rupees(order.amount)}`}
           </Button>
         </>
       }
     >
       {order.kind === "addon" ? (
         <p className="text-sm text-foreground">
-          All features for the rest of your Basic plan, {studentsOf(order.students)} × {rupees(order.rate)} a month. Till {order.to ? formatDate(order.to) : ""}.
+          The 4 features for your Basic plan{order.cycle === "monthly" ? ", one month" : ", the rest of the plan"}: {studentsOf(order.students)} × {rupees(order.rate)} a month. Covers{" "}
+          {order.from ? `${formatDate(order.from)} to ` : "till "}
+          {order.to ? formatDate(order.to) : ""}.
         </p>
       ) : order.tier === "basic" ? (
         <p className="text-sm text-foreground">

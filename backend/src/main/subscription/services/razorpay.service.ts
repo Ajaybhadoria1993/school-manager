@@ -43,6 +43,8 @@ export class RazorpayService {
 
   /** The signature checkout gives the browser: HMAC of "order_id|payment_id" with the key secret. */
   static paymentIsGenuine(orderId: string, paymentId: string, signature: string | undefined): boolean {
+    // With no key secret the signature would be signed with nothing, which anyone can do: nothing is genuine then.
+    if (!env.razorpay.keySecret) return false;
     return same(signed(env.razorpay.keySecret, `${orderId}|${paymentId}`), signature);
   }
 

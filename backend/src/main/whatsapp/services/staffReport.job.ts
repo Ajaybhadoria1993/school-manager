@@ -85,7 +85,9 @@ export class StaffReportJob {
       isActive: true,
       "whatsapp.allowed": true,
       "whatsapp.enabled": { $ne: false },
+      // Switched off by the super admin, or by the school's plan (Basic without the add-on).
       disabledFeatures: { $ne: "whatsapp" },
+      planDisabledFeatures: { $ne: "whatsapp" },
       "whatsapp.staffReport.mobile": { $type: "string" },
     })
       .select("name whatsapp.staffReport")

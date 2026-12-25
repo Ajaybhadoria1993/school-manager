@@ -1,7 +1,7 @@
 import { Building2, Clock3, MapPin, Send, Sparkles, UserPlus } from "lucide-react";
 import { Avatar, Chip, ProgressCircle } from "@heroui/react";
 import { useCountUp } from "../../hooks/useMotion";
-import { useGetPaymentsQuery } from "../../redux/api/subscriptionApi";
+import { useGetSchoolPlanQuery } from "../../redux/api/subscriptionApi";
 import { tierName } from "../../utils/subscription";
 import { STATUS_META, formatDateTime, timeAgo } from "../../utils/status";
 import { initials } from "../../utils/helpers";
@@ -50,8 +50,8 @@ export function ReviewHero({ data, signals, now }: { data: SchoolReview; signals
   const boards = boardNames(steps);
   const status = tenant.approvalStatus;
   // The plan the school is really on (docs/subscription.md): only an approved school has one.
-  const standings = useGetPaymentsQuery(undefined, { skip: status !== "approved" });
-  const standing = standings.data?.data.schools.find((s) => s.id === tenant.id);
+  const standings = useGetSchoolPlanQuery(tenant.id, { skip: status !== "approved" });
+  const standing = standings.data?.data;
   const planLabel = !standing ? null : standing.tier && standing.cycle ? `${tierName(standing)}, ${standing.cycle}` : standing.state === "free" ? "Free period" : "No plan yet";
   const meta = STATUS_META[status];
 

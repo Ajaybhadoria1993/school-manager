@@ -46,11 +46,16 @@ function loadScript(): Promise<CheckoutConstructor> {
 
 /**
  * Opens checkout for an order the server made. Resolves with what Razorpay gives after the payment (the server checks its signature),
- * or null when the school closes the window; rejects when it fails or cannot load.
+ * or null when the school closes the window; rejects only when checkout cannot load. A failed attempt does not end it: Razorpay keeps its window
+ * open for another try, so `onFailed` is told and the wait goes on until the payment succeeds or the window is closed.
  */
-export async function payWithRazorpay(order: { keyId: string; orderId: string; amountPaise: number }, description: string): Promise<CheckoutResult | null> {
+export async function payWithRazorpay(
+  order: { keyId: string; orderId: string; amountPaise: number },
+  description: string,
+  onFailed?: (message: string) => void
+): Promise<CheckoutResult | null> {
   const Checkout = await loadScript();
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const window_ = new Checkout({
       key: order.keyId,
       order_id: order.orderId,
@@ -61,7 +66,7 @@ export async function payWithRazorpay(order: { keyId: string; orderId: string; a
       handler: resolve,
       modal: { ondismiss: () => resolve(null) },
     });
-    window_.on("payment.failed", (failure) => reject(new Error(failure.error?.description ?? "The payment failed.")));
+    window_.on("payment.failed", (failure) => onFailed?.(failure.error?.description ?? "The payment failed. You can try again in the payment window."));
     window_.open();
   });
 }

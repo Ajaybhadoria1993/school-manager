@@ -24,6 +24,7 @@ export const savePricing = asyncHandler(async (req: Request, res: Response) => s
 
 export const listSchoolPlans = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await SubscriptionService.schools()));
 
+export const schoolPlan = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SubscriptionService.planOf(String(req.params.id))));
 export const listPayments = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await SubscriptionService.payments()));
 
 export const setFreeTill = asyncHandler(async (req: Request, res: Response) => {

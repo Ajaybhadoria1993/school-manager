@@ -34,18 +34,21 @@ Online payment goes through **Razorpay** when its keys are set (below); without 
   (`basicYearly`, 20,000 to begin with; yearly only), with **photo upload, document upload, WhatsApp and the bus tracking map off**
   (`BASIC_OFF_FEATURES`). The **add-on** (one for all four, `addonRate` per student per month, 5 to begin with) switches them on:
   Basic + add-on yearly = `basicYearly + students × addonRate × 12`. A price left empty (null) is not offered.
-- **The add-on in the middle of the year.** A school on a running Basic plan can take the add-on any day: `POST /subscription/orders`
-  `{ cycle: "yearly", tier: "basic", addonOnly: true }`. It costs students × `addonRate` × the months left of the plan (a part of a month
-  counts as one; GST on top) and covers no new days: the payment has `kind: "addon"`, `from` = the day it is paid, `to` = the Basic plan's last
-  day, and `paidTill` is not touched. The four features come on at once. Refused with `NO_BASIC_PLAN` (no Basic plan running) or
-  `ADDON_ALREADY_ON`. `GET /subscription` gives `addonNow` (until, months, rate, quote) while there is something to add. At the next renewal
-  the school chooses Basic or Basic + add-on again.
+- **The add-on after Basic is paid (month by month, or the rest of the plan).** Basic is paid once: while a Basic plan is paid (running, or
+  paid and starting later, as for a school still in its free time) it is not sold again (`BASIC_ALREADY_PAID`); only the add-on can be added:
+  `POST /subscription/orders` `{ cycle: "monthly" | "yearly", tier: "basic", addonOnly: true }`. `monthly` covers one month, `yearly` covers all
+  the rest of the Basic plan. Each begins on the first day not covered yet (today, the plan's first day, or the day after the add-on paid
+  already), so months can follow one another. It costs students × `addonRate` × the months (GST on top) and covers no new days: the payment has
+  `kind: "addon"`, `from`, `to`, and `paidTill` is not touched. Refused with `NO_BASIC_PLAN` or `ADDON_ALREADY_ON` (covered to the plan's end).
+  `GET /subscription` gives `basicPaid` (from, to, `addonTill`, `addonTaken`) and `addonNow` (the rest of the plan, and `monthly`) while there is
+  something to add. Basic with the add-on bought together is for the whole year. An open Razorpay order for the same thing is given again, not made
+  twice, so one thing cannot be paid twice by two orders.
 - **How Basic switches features off.** `Tenant.planDisabledFeatures`, kept by `PlanFeatures` (`planFeatures.service.ts`) after each payment and
   every 30 minutes. `disabledFeaturesOf()` gives it together with the super admin's own switches (`disabledFeatures`), so the two never
-  overwrite each other. Free time and a lapsed plan switch nothing off.
+  overwrite each other. Free time and a lapsed Pro plan switch nothing off; a Basic plan that has ended without the add-on keeps the four off (the school never paid for them).
 - **GST.** `gstPercent` (0 to begin with) is added **on top** of every price. A payment keeps `base`, `gst`, `gstPercent` and `amount` (the
   total charged); the receipt shows the rows.
-- **"Your price" on the school's page.** In plain words: the active students today, and the final amount of Pro (monthly and yearly), Basic and Basic + add-on worked out for them, with the GST.
+- **The school's page.** Top to bottom: the Pro and Basic cards (price, GST in small print, what is in and out, active students), the add-on card (only when Basic is paid), the comparison table, then the descriptions and the payment history. A paid Basic shows as one highlighted card with a disabled Paid button.
 - **Super admin's Plan page.** Money cards, the schools table with each school's plan, add-on and renewal day, and the list of payments (`GET /plans/payments`).
 - **Who.** The price and the list are the super admin's. A school's subscription is its administrator's alone (not a permission).
 

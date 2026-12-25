@@ -42,6 +42,14 @@ export interface SubscriptionPlans {
 }
 
 /** A school on the super admin's Plan page. rate and monthly are null while no price is set. */
+/** One school's plan today (its review page): Pro or Basic with the add-on or not; no tier while it has never paid. */
+export interface SchoolPlan {
+  state: SubscriptionState;
+  tier: Tier | null;
+  addon: boolean;
+  cycle: BillingCycle | null;
+}
+
 export interface SchoolPlanRow {
   id: string;
   name: string;
@@ -152,8 +160,20 @@ export interface SubscriptionOverview {
   plans?: SubscriptionPlans;
   /** The add-on for the rest of the Basic plan running now: until when, the months left and the price. Null when there is nothing to add. */
   /** The Basic plan already paid for (running, or starting later) and whether it has the add-on. Null when there is none: then Basic can be bought. */
-  basicPaid?: { from: string; to: string; addonTaken: boolean } | null;
-  addonNow?: { from: string; startsLater: boolean; until: string; months: number; rate: number; quote: Quote } | null;
+  basicPaid?: { from: string; to: string; addonTill: string | null; addonTaken: boolean } | null;
+  addonNow?: {
+    from: string;
+    startsLater: boolean;
+    until: string;
+    months: number;
+    rate: number;
+    /** The rest of the plan, from `from` to `until`. */
+    quote: Quote;
+    /** The add-on is on already till this day (paid month by month); null when it is not. */
+    onTill: string | null;
+    /** One month, when more than a month is left. */
+    monthly: { from: string; to: string; quote: Quote } | null;
+  } | null;
   canPay: boolean;
   testMode: boolean;
   payments: SubscriptionPayment[];

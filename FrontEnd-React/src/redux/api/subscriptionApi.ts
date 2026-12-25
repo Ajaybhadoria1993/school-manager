@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, BillingCycle, Offers, Pricing, SchoolPlanRow, PaymentsOverview, SubscriptionOrder, SubscriptionOverview, SubscriptionPayment, Tier } from "../../types";
+import type { ApiResponse, BillingCycle, Offers, Pricing, SchoolPlan, SchoolPlanRow, PaymentsOverview, SubscriptionOrder, SubscriptionOverview, SubscriptionPayment, Tier } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /** What the schools pay for the software: the super admin's price list and the school's own subscription (docs/subscription.md). */
@@ -14,6 +14,7 @@ export const subscriptionApi = createApi({
     getOffers: build.query<ApiResponse<Offers>, void>({ query: () => "/plans/offers", providesTags: ["Pricing"] }),
     saveOffers: build.mutation<ApiResponse<Offers>, Offers>({ query: (body) => ({ url: "/plans/offers", method: "PUT", body }), invalidatesTags: ["Pricing", "SchoolPlans"] }),
     getPayments: build.query<ApiResponse<PaymentsOverview>, void>({ query: () => "/plans/payments", providesTags: ["SchoolPlans"] }),
+    getSchoolPlan: build.query<ApiResponse<SchoolPlan>, string>({ query: (id) => `/plans/schools/${id}/plan`, providesTags: ["SchoolPlans"] }),
     getSchoolPlans: build.query<ApiResponse<{ items: SchoolPlanRow[] }>, void>({ query: () => "/plans/schools", providesTags: ["SchoolPlans"] }),
     setFreeTill: build.mutation<ApiResponse<unknown>, { id: string; freeTill: string }>({
       query: ({ id, freeTill }) => ({ url: `/plans/schools/${id}/free-till`, method: "PUT", body: { freeTill } }),
@@ -33,4 +34,4 @@ export const subscriptionApi = createApi({
   }),
 });
 
-export const { useGetPricingQuery, useSavePricingMutation, useGetOffersQuery, useGetPaymentsQuery, useSaveOffersMutation, useGetSchoolPlansQuery, useSetFreeTillMutation, useGetSubscriptionQuery, useMakeOrderMutation, useConfirmOrderMutation } = subscriptionApi;
+export const { useGetPricingQuery, useSavePricingMutation, useGetOffersQuery, useGetPaymentsQuery, useGetSchoolPlanQuery, useSaveOffersMutation, useGetSchoolPlansQuery, useSetFreeTillMutation, useGetSubscriptionQuery, useMakeOrderMutation, useConfirmOrderMutation } = subscriptionApi;

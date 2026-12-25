@@ -42,7 +42,7 @@ export async function subscriptionReceiptPdf(school: Types.ObjectId, id: string)
       ],
       [
         [
-          p.kind === "addon" ? "All-features add-on for the rest of the Basic plan" : p.tier === "basic" ? `Basic yearly plan${p.addon ? " with the all-features add-on" : ""}` : `${PLAN[p.cycle]} subscription${p.discountPercent ? ` (${p.discountPercent}% off)` : ""}`,
+          p.kind === "addon" ? p.cycle === "monthly" ? "All-features add-on for one month" : "All-features add-on for the rest of the Basic plan" : p.tier === "basic" ? `Basic yearly plan${p.addon ? " with the all-features add-on" : ""}` : `${PLAN[p.cycle]} subscription${p.discountPercent ? ` (${p.discountPercent}% off)` : ""}`,
           String(p.students),
           p.tier === "basic" && !p.addon && p.kind !== "addon" ? "-" : rs(p.rate),
           rs(p.base ?? p.amount),

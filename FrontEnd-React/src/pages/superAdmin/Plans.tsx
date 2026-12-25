@@ -157,7 +157,14 @@ function OfferDialog({ saved, onClose }: { saved: Offers; onClose: () => void })
       icon={Sparkles}
       question="Change the Basic plan?"
       changed={JSON.stringify(next) !== JSON.stringify(saved)}
-      check={() => (next.gstPercent > 50 ? ["GST up to 50%"] : [])}
+      check={() => {
+        const bad = (box: string, value: number | null) => box !== "" && (value === null || !Number.isFinite(value) || value <= 0);
+        return [
+          ...(bad(basic, next.basicYearly) ? ["Basic plan: enter a price like 20000, or leave it empty to stop offering it"] : []),
+          ...(bad(addon, next.addonRate) ? ["Add-on: enter a price like 5, or leave it empty to stop offering it"] : []),
+          ...(!Number.isFinite(next.gstPercent) ? ["GST: enter a number like 18"] : next.gstPercent > 50 ? ["GST up to 50%"] : []),
+        ];
+      }}
       now={show(saved)}
       next={show(next)}
       note="Applies to payments made from now on. Leave a price empty to stop offering it."

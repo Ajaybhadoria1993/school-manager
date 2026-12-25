@@ -7,8 +7,8 @@ import { SubscriptionPayment } from "../models/SubscriptionPayment";
 
 /**
  * What the school's plan leaves off (docs/subscription.md): the Basic plan without the all-features add-on has uploads, WhatsApp and bus
- * tracking off. It goes by the paid period that covers today; free time and a lapsed plan switch nothing off (the rule is: nothing is switched
- * off for not paying). Kept on the school's record as `planDisabledFeatures`, next to the super admin's own switches (features/catalog.ts), so
+ * tracking off. It goes by the paid period that covers today. Free time switches nothing off, and neither does a lapsed Pro plan (nothing is
+ * switched off for not paying). A Basic plan that has ended without the add-on keeps those four off: the school never paid for them. Kept on the school's record as `planDisabledFeatures`, next to the super admin's own switches (features/catalog.ts), so
  * no request has to look at payments.
  */
 export class PlanFeatures {
@@ -22,7 +22,17 @@ export class PlanFeatures {
     const plan = covering.find((p) => (p.kind ?? "plan") === "plan");
     // The add-on taken later for the rest of the plan switches the features on, as one taken with the plan does.
     const addonOn = !!plan && (plan.addon || covering.some((p) => p.kind === "addon"));
-    return plan && plan.tier === "basic" && !addonOn ? [...BASIC_OFF_FEATURES] : [];
+    if (plan) return plan.tier === "basic" && !addonOn ? [...BASIC_OFF_FEATURES] : [];
+
+    // No paid period covers today. A school whose last plan was Basic without the add-on is still on Basic (it only has not renewed yet).
+    const last = await SubscriptionPayment.findOne({ tenantId: root, status: "paid", kind: { $ne: "addon" }, to: { $lt: today } })
+      .select("tier addon from to")
+      .sort({ to: -1 })
+      .lean();
+    if (!last || last.tier !== "basic" || last.addon) return [];
+    // An add-on paid month by month counts only when it ran to the plan's last day.
+    const addonBought = await SubscriptionPayment.exists({ tenantId: root, status: "paid", kind: "addon", to: { $gte: last.to ?? today } });
+    return addonBought ? [] : [...BASIC_OFF_FEATURES];
   }
 
   /** Brings the school's record in line with its plan. Writes only when something changed. */
