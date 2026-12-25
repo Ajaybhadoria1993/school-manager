@@ -492,7 +492,7 @@ A class's timetable was one week repeated for ever. Now a class has a timetable 
 - **Reading**: `loadWorld(tenant, year, { week })` gives every class's timetable as that week has it, so every rule (clashes, teacher's week, arrangements) works per
   week unchanged. A request about a date asks for `weekOfDate(date)`: `readDay` (arrangement, my-day, attendance cover), my-class timetable, the parent's child timetable.
 - **Clashes** are checked inside one week. Saving **Week 1** also checks the weeks that follow it (those with no timetable of their own); the message says
-  "In Week 3, which follows Week 1: ...". Publishing checks all four weeks.
+  "In Week 3 (it uses this timetable too): ...". Publishing checks all four weeks.
 - **API**: `GET /timetable/grid?week=` (answer has `week` and `weeks: [{week, own}]`), `PUT /timetable/grid { week }`, `DELETE /timetable/grid/week?week=2..4`
   (back to following Week 1; refused with a clash if Week 1's lessons would put a teacher in two places that week), `POST /grid/publish|unpublish { week }`
   (the class is published as a whole; `week` only says which week the answer shows), `POST /grid/autofill { week }`.

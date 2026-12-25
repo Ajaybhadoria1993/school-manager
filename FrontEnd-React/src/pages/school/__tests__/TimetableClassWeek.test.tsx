@@ -524,41 +524,35 @@ describe("A class's timetable: Reset timetable", () => {
   it("asks first: Cancel changes nothing", async () => {
     const { calls, user } = openPage(week);
     const d = await ask(user);
-    expect(within(d).getByText("Class 5 - A, Week 1: every subject and teacher of this week is taken out.")).toBeInTheDocument();
+    expect(within(d).getByText("Class 5 - A, Week 1: every subject and teacher is taken out. Its one-day changes are removed too.")).toBeInTheDocument();
     await user.click(within(d).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(puts(calls)).toHaveLength(0);
+    expect(posts(calls, "/timetable/grid/reset")).toHaveLength(0);
   });
 
-  it("empties the whole week and saves it at once", async () => {
-    const { calls, user } = openPage(week);
+  // 2026-12-25, the owner: "week 1 reset kiya to sirf week 1 ka ho; checkbox do week 2 week 3 week 4".
+  it("empties only this week at once, unless other weeks are ticked", async () => {
+    const { calls, user } = openPage(week, { "POST /timetable/grid/reset": () => GRID });
     const d = await ask(user);
     await user.click(within(d).getByRole("button", { name: "Reset timetable" }));
     expect(await screen.findByText("Timetable reset")).toBeInTheDocument();
-    expect(puts(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", cells: [] });
+    expect(posts(calls, "/timetable/grid/reset")[0].body).toEqual({ classId: "c5", sectionId: "c5-A", week: 1, alsoWeeks: [], teachersOnly: false });
+    expect(puts(calls)).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Save the timetable" })).toBeDisabled();
   });
 
   it("with the box ticked takes only the teachers away: the subjects stay", async () => {
-    const { calls, user } = openPage(week);
+    const { calls, user } = openPage(week, { "POST /timetable/grid/reset": () => GRID });
     const d = await ask(user);
     await user.click(within(d).getByRole("checkbox", { name: "Only remove the teachers" }));
-    expect(within(d).getByText("Class 5 - A, Week 1: every period of this week loses its teacher. The subjects stay.")).toBeInTheDocument();
+    expect(within(d).getByText("Class 5 - A, Week 1: every period loses its teacher. The subjects stay. Its one-day changes are removed too.")).toBeInTheDocument();
     await user.click(within(d).getByRole("button", { name: "Remove the teachers" }));
     expect(await screen.findByText("Teachers removed")).toBeInTheDocument();
-    expect(puts(calls)[0].body).toEqual({
-      classId: "c5",
-      sectionId: "c5-A",
-      clearTeachers: true,
-      cells: [
-        { day: 1, period: 1, lessons: [lesson("maths")] },
-        { day: 2, period: 1, lessons: [lesson("english")] },
-      ],
-    });
+    expect(posts(calls, "/timetable/grid/reset")[0].body).toEqual({ classId: "c5", sectionId: "c5-A", week: 1, alsoWeeks: [], teachersOnly: true });
   });
 
   it("says in the window why the server refused", async () => {
-    const { user } = openPage(week, { "PUT /timetable/grid": server(409, "Could not clear this week") });
+    const { user } = openPage(week, { "POST /timetable/grid/reset": server(409, "Could not clear this week") });
     const d = await ask(user);
     await user.click(within(d).getByRole("button", { name: "Reset timetable" }));
     expect(await within(d).findByText("Could not clear this week")).toBeInTheDocument();
@@ -701,13 +695,13 @@ describe("A class's timetable: the preview", () => {
     const weeks = [1, 2, 3, 4].map((week) => ({ week, own: week === 1 || week === 3 }));
     const handlers = { "GET /timetable/grid": (_b: unknown, q: URLSearchParams) => (q.get("week") === "3" ? { ...withLessons, weeks, week: 3, cells: [{ day: 1, period: 1, lessons: [lesson("english")] }] } : { ...withLessons, weeks }) };
 
-    it("Monthly: a table for Week 1 and the weeks that follow it, one for the week of its own, the key of which Monday each week is; read once", async () => {
+    it("Monthly: a table for Week 1 and the weeks that follow it, one for the week of its own, with no line of dates (2026-12-25, owner: 'date mat dikhao'); read once", async () => {
       const { calls, user } = openPage({ ...withLessons, weeks }, handlers);
       const d = await open(user);
       await monthly(user, d);
       await waitFor(() => expect(within(d).getAllByRole("table").map((t) => t.getAttribute("aria-label"))).toEqual(["Week 1, 2 and 4", "Week 3"]));
       expect(within(d).getByText("Class timetable").nextElementSibling).toHaveTextContent("Week 1 to Week 4");
-      expect(within(d).getByTestId("week-key")).toHaveTextContent("Week 1: Monday 1st – 7th · Week 2: 8th – 14th · Week 3: 15th – 21st · Week 4: 22nd on");
+      expect(within(d).queryByTestId("week-key")).not.toBeInTheDocument();
       const week3 = await weekTable(d, "Week 3");
       await waitFor(() => expect(dayRow(week3, /^Monday/)).toHaveTextContent("English"));
       expect(dayRow(await weekTable(d, "Week 1, 2 and 4"), /^Monday/)).toHaveTextContent("Mathematics");

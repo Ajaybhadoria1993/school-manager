@@ -90,7 +90,6 @@ export interface CheckResult {
   free: number;
 }
 
-const roomKey = (room: string) => room.trim().toLowerCase().replace(/\s+/g, " ");
 const WORDS: Record<number, string> = { 2: "two", 3: "three", 4: "four", 5: "five" };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -129,25 +128,18 @@ export function analyse(input: CheckInput): CheckResult {
     filled += 1;
 
     const where = { day: cell.day, period: cell.period };
+    // One subject in a period, with one teacher (2026-12-25, the owner: "hamesha ek period me ek hi subject rahega"): the screen puts one only;
+    // a period kept from before with more is said here, by its day and period, so it can be put right. (Two subjects together, one subject twice,
+    // one teacher for two subjects and the rooms are no longer checked: none of them can happen now.)
+    if (cell.lessons.length > 1) add({ level: "error", code: "ONE_SUBJECT", message: `${DAY_NAMES[cell.day]} period ${cell.period} has ${cell.lessons.length} subjects: a period has one subject`, ...where });
     const helper = input.helper;
     if (helper) {
       const clash = input.busy.find((b) => b.teacherId === helper.id && b.day === cell.day && overlaps(b, span));
       if (clash) add({ level: "error", code: "TEACHER_BUSY", message: `${helper.name} is teaching ${clash.where} (${clash.subjectName}) at the same time`, teacherId: helper.id, ...where });
     }
-    const subjectsHere = new Set<string>();
-    const teachersHere = new Map<string, string>();
-    const roomsHere = new Set<string>();
-    let allKnown = true;
-
     for (const lesson of cell.lessons) {
       const allotment = input.allotments.get(lesson.subjectId);
-      if (subjectsHere.has(lesson.subjectId)) {
-        add({ level: "error", code: "LESSON_TWICE", message: `${allotment?.subjectName ?? "A subject"} is twice in this period`, subjectId: lesson.subjectId, ...where });
-        continue;
-      }
-      subjectsHere.add(lesson.subjectId);
       if (!allotment) {
-        allKnown = false;
         add({ level: "error", code: "SUBJECT_NOT_STUDIED", message: "This class does not study this subject", subjectId: lesson.subjectId, ...where });
         continue;
       }
@@ -166,10 +158,6 @@ export function analyse(input: CheckInput): CheckResult {
           if (teacher.offDays.includes(cell.day)) {
             add({ level: "error", code: "TEACHER_OFF", message: `${teacher.name} does not come on ${DAY_NAMES[cell.day]}`, teacherId, subjectId: lesson.subjectId, ...where });
           }
-          if (teachersHere.has(teacherId)) {
-            add({ level: "error", code: "TEACHER_TWICE", message: `${teacher.name} cannot teach two subjects in one period`, teacherId, subjectId: lesson.subjectId, ...where });
-          }
-          teachersHere.set(teacherId, lesson.subjectId);
           const clash = input.busy.find((b) => b.teacherId === teacherId && b.day === cell.day && overlaps(b, span));
           if (clash) {
             add({ level: "error", code: "TEACHER_BUSY", message: `${teacher.name} is teaching ${clash.where} (${clash.subjectName}) at the same time`, teacherId, subjectId: lesson.subjectId, ...where });
@@ -180,33 +168,6 @@ export function analyse(input: CheckInput): CheckResult {
         }
       }
 
-      if (lesson.room) {
-        const room = roomKey(lesson.room);
-        if (roomsHere.has(room)) {
-          add({ level: "error", code: "ROOM_TWICE", message: `${lesson.room} cannot be used by two lessons in one period`, subjectId: lesson.subjectId, ...where });
-        }
-        roomsHere.add(room);
-        const clash = input.busy.find((b) => b.room && roomKey(b.room) === room && b.day === cell.day && overlaps(b, span));
-        if (clash) {
-          add({ level: "error", code: "ROOM_BUSY", message: `${lesson.room} is being used by ${clash.where} (${clash.subjectName}) at the same time`, subjectId: lesson.subjectId, ...where });
-        }
-      }
-    }
-
-    // Subjects share a period only when they are the subjects of one choice.
-    if (subjectsHere.size > 1 && allKnown) {
-      const groups = [...subjectsHere].map((id) => input.allotments.get(id)?.group?.toLowerCase() ?? null);
-      if (groups.some((g) => g === null) || new Set(groups).size > 1) {
-        add({ level: "error", code: "NOT_A_CHOICE", message: "Only the subjects of one choice can share a period", ...where });
-      }
-    }
-    // A period with some of a choice's subjects but not all leaves the others' students without a lesson.
-    const inCell = new Set(cell.lessons.map((l) => l.subjectId));
-    for (const group of new Set(cell.lessons.map((l) => input.allotments.get(l.subjectId)?.group).filter((g): g is string => !!g))) {
-      const missing = [...input.allotments.values()].filter((a) => a.group?.toLowerCase() === group.toLowerCase() && !inCell.has(a.subjectId));
-      if (missing.length > 0) {
-        add({ level: "warning", code: "CHOICE_INCOMPLETE", message: `In this period the choice '${group}' has no lesson for ${missing.map((m) => m.subjectName).join(", ")}`, ...where });
-      }
     }
   }
 

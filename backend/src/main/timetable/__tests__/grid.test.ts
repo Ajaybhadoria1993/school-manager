@@ -253,15 +253,17 @@ describe("teachers in the timetable", () => {
 });
 
 describe("rooms, choices and double periods", () => {
-  it("a room is for one class at a time", async () => {
+  // 2026-12-25, the owner: "room ka scenario hata do, room number baad me add kar lenge": a room is neither checked nor kept.
+  it("a room is not checked, and not kept", async () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.hindi, { room: "Computer Lab" }))]);
-    const clash = await put(r.token, r.b, [cell(1, 1, lesson(r.english, { room: "computer  lab" }))]);
-    expect(clash.status).toBe(409);
-    expect(details(clash)[0]).toMatchObject({ path: "d1p1", code: "ROOM_BUSY" });
+    const other = await put(r.token, r.b, [cell(1, 1, lesson(r.english, { room: "computer  lab" }))]);
+    expect(other.status).toBe(200);
+    expect(other.body.data.cells[0].lessons[0].room).toBeNull();
   });
 
-  it("subjects of a choice share a period, each with its own teacher; others cannot", async () => {
+  // 2026-12-25, the owner: "hamesha ek period me ek hi subject rahega": a choice's subjects each have periods of their own.
+  it("subjects of a choice cannot share a period: each has periods of its own", async () => {
     const s = await timetableSchool();
     const klass = await addClass(s.token, "Class 9", ["A"]);
     await addTiming(s.token);
@@ -276,12 +278,13 @@ describe("rooms, choices and double periods", () => {
       { subjectId: french, periodsPerWeek: 4, group: "Third language", teacherId: t2 },
       { subjectId: maths, periodsPerWeek: 6, teacherId: t2 },
     ]);
-    const ok = await put(s.token, unit, [cell(1, 1, lesson(sanskrit), lesson(french)), cell(2, 1, lesson(sanskrit), lesson(french))]);
+    const together = await put(s.token, unit, [cell(1, 1, lesson(sanskrit), lesson(french))]);
+    expect(together.status).toBe(409);
+    expect(details(together)).toEqual([{ path: "d1p1", message: "Monday period 1 has 2 subjects: a period has one subject", code: "ONE_SUBJECT" }]);
+    expect((await put(s.token, unit, [cell(1, 1, lesson(sanskrit), lesson(maths))])).status).toBe(409);
+    const ok = await put(s.token, unit, [cell(1, 1, lesson(sanskrit)), cell(1, 2, lesson(french))]);
     expect(ok.status).toBe(200);
-    expect(ok.body.data.stats.placed).toEqual({ [sanskrit]: 2, [french]: 2 });
-    const bad = await put(s.token, unit, [cell(1, 1, lesson(sanskrit), lesson(maths))]);
-    expect(bad.status).toBe(409);
-    expect(details(bad)).toEqual([{ path: "d1p1", message: "Only the subjects of one choice can share a period", code: "NOT_A_CHOICE" }]);
+    expect(ok.body.data.stats.placed).toEqual({ [sanskrit]: 1, [french]: 1 });
   });
 
   it("warns when a subject given in blocks is not in a block, and when a subject is in two periods in a row", async () => {

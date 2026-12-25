@@ -8,7 +8,7 @@ import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { DAY_NAMES, type SlotKind, type TimetableStyle } from "../constants";
 import { BASE_WEEK, Timetable } from "../models/Timetable";
 import { TIMETABLE_WEEKS } from "../constants";
-import type { SaveGridInput, LessonTeacherInput } from "../schemas/timetable.schemas";
+import type { SaveGridInput, LessonTeacherInput, FreeTeacherInput } from "../schemas/timetable.schemas";
 import { minutesToClock, overlaps } from "../time";
 import { analyse, type AllotmentInfo, type CellIn, type Issue } from "./checker";
 import { resolveSchedule, type Slot } from "./scheduleRules";
@@ -160,11 +160,22 @@ export function clashError(errors: Issue[]): ApiError {
 }
 
 /** A week's lessons as one line, to tell whether two weeks hold the same. */
-const canon = (cells: { day: number; period: number; lessons: { subjectId: unknown; teacherId?: unknown; room?: string | null }[] }[]) =>
+export const canon = (cells: { day: number; period: number; lessons: { subjectId: unknown; teacherId?: unknown; room?: string | null }[] }[]) =>
   [...cells]
     .sort((a, b) => a.day - b.day || a.period - b.period)
     .map((c) => `${c.day}.${c.period}:${c.lessons.map((l) => `${String(l.subjectId)}/${l.teacherId ? String(l.teacherId) : ""}/${l.room ?? ""}`).sort().join("+")}`)
     .join("|");
+
+/**
+ * A week (2 to 4) whose record holds just what Week 1 holds follows Week 1 again: its record is taken away (2026-12-25, the owner: "jo hafta Week 1
+ * jaisa ban jaye, uska record mita do, taaki wo Week 1 ke saath chale"). Otherwise a later change of Week 1 would not reach it, though nothing shows it
+ * as a week of its own. After every save and every reset.
+ */
+export async function followWeekOneWhereSame(filter: { tenantId: Types.ObjectId; academicYearId: Types.ObjectId; classId: Types.ObjectId; sectionId: Types.ObjectId | null }): Promise<void> {
+  const docs = await Timetable.find(filter).select("week cells").lean();
+  const base = canon(docs.find((d) => d.week !== 2 && d.week !== 3 && d.week !== 4)?.cells ?? []);
+  for (const d of docs) if ((d.week === 2 || d.week === 3 || d.week === 4) && canon(d.cells) === base) await Timetable.deleteOne({ _id: d._id, tenantId: filter.tenantId });
+}
 
 /**
  * Which weeks have a timetable of their own (2026-12-25, the owner: "khali rkha h fir bh aa rah confusion h"): a week that is stored but holds exactly
@@ -197,11 +208,12 @@ async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ pub
  * Clear > Only the teachers (2026-12-25): the class's subjects name no main teacher. The other weeks' documents keep who they had: a lesson of
  * theirs that followed the main teacher names them now. (A week that follows Week 1 follows its document, so it is kept or cleared with it.)
  */
-async function dropMainTeachers(filter: { tenantId: Types.ObjectId; academicYearId: Types.ObjectId; classId: Types.ObjectId; sectionId: Types.ObjectId | null }, week: number, dropped: Map<string, string>) {
+export async function dropMainTeachers(filter: { tenantId: Types.ObjectId; academicYearId: Types.ObjectId; classId: Types.ObjectId; sectionId: Types.ObjectId | null }, cleared: readonly number[], dropped: Map<string, string>) {
   const docs = await Timetable.find(filter).select("week cells").lean();
   for (const doc of docs) {
     const docWeek = doc.week === 2 || doc.week === 3 || doc.week === 4 ? doc.week : 1;
-    if (docWeek === week) continue;
+    // `cleared`: the weeks whose teachers were taken away (they keep none).
+    if (cleared.includes(docWeek)) continue;
     let changed = false;
     const cells = doc.cells.map((c) => ({
       ...c,
@@ -215,6 +227,45 @@ async function dropMainTeachers(filter: { tenantId: Types.ObjectId; academicYear
     if (changed) await Timetable.updateOne({ _id: doc._id, tenantId: filter.tenantId }, { $set: { cells } });
   }
   await Allotment.updateMany({ ...filter, subjectId: { $in: [...dropped.keys()].map((id) => new Types.ObjectId(id)) } }, { $set: { teacherId: null } });
+}
+
+/**
+ * The weeks that follow Week 1, when a period was given to another teacher "only in Week 1" (2026-12-25): Week 1's new cells, with each such lesson
+ * taught by the teacher it had before. Null when no answer says "only in Week 1" (the other weeks simply follow Week 1).
+ */
+function keptForOtherWeeks(cells: CellIn[], stored: CellIn[], before: Map<string, AllotmentInfo> | undefined, allotments: Map<string, AllotmentInfo>, changes: NonNullable<SaveGridInput["changes"]>): CellIn[] | null {
+  const onlyHere = changes.filter((c) => c.scope === "week");
+  if (onlyHere.length === 0) return null;
+  const teacherIn = (lesson: { subjectId: string; teacherId: string | null }, list: Map<string, AllotmentInfo> | undefined) => lesson.teacherId ?? list?.get(lesson.subjectId)?.teacherId ?? null;
+  let changed = false;
+  const kept = cells.map((cell) => ({
+    ...cell,
+    lessons: cell.lessons.map((lesson) => {
+      const answer = onlyHere.find((c) => c.subjectId === lesson.subjectId && c.teacherId === teacherIn(lesson, allotments));
+      const was = stored.find((s) => s.day === cell.day && s.period === cell.period)?.lessons.find((l) => l.subjectId === lesson.subjectId);
+      if (!answer || !was || teacherIn(was, before) !== answer.previousTeacherId) return lesson;
+      changed = true;
+      return { ...lesson, teacherId: answer.previousTeacherId === allotments.get(lesson.subjectId)?.teacherId ? null : answer.previousTeacherId };
+    }),
+  }));
+  return changed ? kept : null;
+}
+
+/**
+ * The periods a "every week, Week 3 too" answer reaches (2026-12-25): each period of the new cells where the subject is now taught by the answer's
+ * new teacher and was taught by the one before, as that period is now. The weeks with a timetable of their own get them in place of what they had.
+ */
+function lessonsForEveryWeek(cells: CellIn[], stored: CellIn[], before: Map<string, AllotmentInfo> | undefined, allotments: Map<string, AllotmentInfo>, changes: NonNullable<SaveGridInput["changes"]>): CellIn[] {
+  const everywhere = changes.filter((c) => c.scope === "all");
+  if (everywhere.length === 0) return [];
+  const teacherIn = (lesson: { subjectId: string; teacherId: string | null }, list: Map<string, AllotmentInfo> | undefined) => lesson.teacherId ?? list?.get(lesson.subjectId)?.teacherId ?? null;
+  return cells.filter((cell) =>
+    cell.lessons.some((lesson) => {
+      const answer = everywhere.find((c) => c.subjectId === lesson.subjectId && c.teacherId === teacherIn(lesson, allotments));
+      const was = stored.find((s) => s.day === cell.day && s.period === cell.period)?.lessons.find((l) => l.subjectId === lesson.subjectId);
+      return !!answer && !!was && teacherIn(was, before) === answer.previousTeacherId;
+    })
+  );
 }
 
 export class GridService {
@@ -275,11 +326,31 @@ export class GridService {
       .map((c) => ({
         day: c.day,
         period: c.period,
-        lessons: c.lessons.map((l) => ({ subjectId: l.subjectId, teacherId: l.teacherId && l.teacherId === allotments.get(l.subjectId)?.teacherId ? null : l.teacherId, room: l.room })),
+        // No room is kept for now (2026-12-25, the owner: "room ka scenario hata do, room number baad me add kar lenge").
+        lessons: c.lessons.map((l) => ({ subjectId: l.subjectId, teacherId: l.teacherId && l.teacherId === allotments.get(l.subjectId)?.teacherId ? null : l.teacherId, room: null })),
       }));
 
-    const errors = (await GridService.clashesIn(tenantId, unit, key, week, cells, allotments, style, world)).filter((i) => i.level === "error");
+    // "Only in Week 1" (2026-12-25, the owner: "sirf yahi change rakhna hai is week ka, ya chaaron week"): the weeks that follow Week 1 keep the
+    // teacher they had in those periods, so they get a timetable of their own, Week 1's with those lessons as they were.
+    const followers = week === 1 ? TIMETABLE_WEEKS.filter((w) => w > 1 && !(world.timetables.get(key)?.ownWeeks ?? []).includes(w)) : [];
+    const kept = followers.length > 0 ? keptForOtherWeeks(cells, world.timetables.get(key)?.cells ?? [], world.allotments.get(key), allotments, input.changes ?? []) : null;
+
+    const errors = (await GridService.clashesIn(tenantId, unit, key, week, cells, allotments, style, world, kept ?? undefined)).filter((i) => i.level === "error");
     errors.push(...(await otherWeekIssues(tenantId, unit, week, world, plans, allotments, style)));
+
+    // "Every week, Week 3 too" (2026-12-25): the weeks with a timetable of their own get the lesson in that period, in place of what they had; what
+    // that would clash with there is said by its week.
+    const ownOthers = week === 1 ? (world.timetables.get(key)?.ownWeeks ?? []).filter((w) => w > 1) : [];
+    const everywhere = ownOthers.length > 0 ? lessonsForEveryWeek(cells, world.timetables.get(key)?.cells ?? [], world.allotments.get(key), allotments, input.changes ?? []) : [];
+    const ownWeekCells = new Map<number, CellIn[]>();
+    for (const w of everywhere.length > 0 ? ownOthers : []) {
+      const there = await loadWorld(tenantId, unit.yearId, { week: w });
+      const placed = new Set(everywhere.map((c) => `${c.day}:${c.period}`));
+      const next = [...(there.timetables.get(key)?.cells ?? []).filter((c) => !placed.has(`${c.day}:${c.period}`)), ...everywhere].sort((a, b) => a.day - b.day || a.period - b.period);
+      ownWeekCells.set(w, next);
+      const found = analyse({ days: unitDays(there, unit.classId), cells: next, allotments, teachers: there.teachers, busy: busyFrom(there, key), ...checksOf(there, key, style) }).issues;
+      errors.push(...found.filter((i) => i.level === "error" && placed.has(`${i.day}:${i.period}`)).map((i) => ({ ...i, message: `In Week ${w}: ${i.message}` })));
+    }
     if (errors.length > 0) throw clashError(errors);
 
     const filter = { tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null };
@@ -325,10 +396,14 @@ export class GridService {
       else await Timetable.deleteOne(where);
       throw clashError(raced);
     }
+    // The weeks that follow Week 1, when the school said "only in Week 1": a timetable of their own with the teachers they had.
+    if (kept) for (const w of followers) await GridService.upsert({ ...filter, week: w }, { $set: { cells: GridService.toDocument(kept), style, updatedBy: new Types.ObjectId(userId) } });
+    for (const [w, list] of ownWeekCells) await GridService.upsert({ ...filter, week: w }, { $set: { cells: GridService.toDocument(list), updatedBy: new Types.ObjectId(userId) } });
     if (cells.length > 0) await GridService.goLive(tenantId, userId, unit);
     await applySubjectPlans(tenantId, unit, week, plans);
-    if (dropped.size > 0) await dropMainTeachers(filter, week, dropped);
+    if (dropped.size > 0) await dropMainTeachers(filter, [week], dropped);
     else await adoptMainTeachers(tenantId, unit);
+    await followWeekOneWhereSame(filter);
     return GridService.reload(tenantId, unit, week);
   }
 
@@ -380,7 +455,7 @@ export class GridService {
    * also the timetable of every week that has none of its own, so those weeks are checked too (an issue found there says which week it is in).
    * `world` is the world of `week` when the caller has it already; otherwise (a race check) every world is read now.
    */
-  static async clashesIn(tenantId: string, unit: Unit, key: string, week: number, cells: CellIn[], allotments: Map<string, AllotmentInfo>, style?: TimetableStyle, world?: World): Promise<Issue[]> {
+  static async clashesIn(tenantId: string, unit: Unit, key: string, week: number, cells: CellIn[], allotments: Map<string, AllotmentInfo>, style?: TimetableStyle, world?: World, others?: CellIn[]): Promise<Issue[]> {
     const base = world ?? (await loadWorld(tenantId, unit.yearId, { week }));
     const own = base.timetables.get(key)?.ownWeeks ?? [];
     const weeks = week === 1 ? TIMETABLE_WEEKS.filter((w) => w === 1 || !own.includes(w)) : [week];
@@ -389,29 +464,106 @@ export class GridService {
     const sameAs = (i: Issue) => `${i.level}|${i.code}|${i.day ?? ""}|${i.period ?? ""}|${i.message}`;
     for (const w of weeks) {
       const there = w === week ? base : await loadWorld(tenantId, unit.yearId, { week: w });
-      const found = analyse({ days: unitDays(there, unit.classId), cells, allotments, teachers: there.teachers, busy: busyFrom(there, key), ...checksOf(there, key, style) }).issues;
+      // `others`: what the weeks that follow Week 1 will have instead ("only in Week 1", 2026-12-25).
+      const found = analyse({ days: unitDays(there, unit.classId), cells: w !== week && others ? others : cells, allotments, teachers: there.teachers, busy: busyFrom(there, key), ...checksOf(there, key, style) }).issues;
       // What is wrong in the week saved is said as it always was; a following week says only what is NEW there (the same thing again is not repeated).
       for (const i of found) {
         if (w !== week && said.has(sameAs(i))) continue;
         said.add(sameAs(i));
-        issues.push(w === week ? i : { ...i, message: `In Week ${w}, which follows Week 1: ${i.message}` });
+        // 2026-12-25, the owner: "which follows Week 1" was not understood; said plainly: that week uses this timetable too.
+        issues.push(w === week ? i : { ...i, message: `In Week ${w} (it uses this timetable too): ${i.message}` });
       }
     }
     return issues;
   }
 
-  /** A week (2 to 4) goes back to following Week 1: its own timetable is taken away, unless Week 1's would put a teacher in two places in that week. */
-  static async resetWeek(tenantId: string, classId: string, sectionId: string | null, week: number): Promise<GridView> {
+  /**
+   * A week (2 to 4) goes back to following Week 1: its own timetable is taken away, unless Week 1's would put a teacher in two places in that week.
+   * Then the periods where it would are said, and with `keepClashes` (2026-12-25, the owner: "baaki sab Week 1 jaisa, clash wala period waise
+   * hi") the week becomes Week 1's timetable with those periods as this week has them (so it stays a week of its own).
+   */
+  static async resetWeek(tenantId: string, classId: string, sectionId: string | null, week: number, keep: "clashes" | "teachers" | null = null): Promise<GridView> {
     if (week < 2) throw ApiError.badRequest("Week 1 is the class's own timetable: it cannot follow another week.", "WEEK_1", [{ path: "week", message: "Choose Week 2, 3 or 4" }]);
     const unit = await resolveUnit(tenantId, classId, sectionId);
     const key = unitKey(unit.classId, unit.sectionId);
     const first = await loadWorld(tenantId, unit.yearId, { week: 1 });
     const weekWorld = await loadWorld(tenantId, unit.yearId, { week });
     const cells = cellsOf(first, key);
-    const errors = analyse({ days: unitDays(weekWorld, unit.classId), cells, allotments: weekWorld.allotments.get(key) ?? new Map(), teachers: weekWorld.teachers, busy: busyFrom(weekWorld, key), ...checksOf(weekWorld, key) }).issues.filter((i) => i.level === "error");
-    if (errors.length > 0) throw clashError(errors.map((i) => ({ ...i, message: `Week ${week} cannot follow Week 1: ${i.message}` })));
-    await Timetable.deleteOne({ tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week });
+    const check = (list: CellIn[]) => analyse({ days: unitDays(weekWorld, unit.classId), cells: list, allotments: weekWorld.allotments.get(key) ?? new Map(), teachers: weekWorld.teachers, busy: busyFrom(weekWorld, key), ...checksOf(weekWorld, key) }).issues.filter((i) => i.level === "error");
+    const errors = check(cells);
+    const where = { tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week };
+    if (errors.length === 0) {
+      await Timetable.deleteOne(where);
+      return GridService.reload(tenantId, unit, week);
+    }
+    if (!keep) throw clashError(errors.map((i) => ({ ...i, message: `Week ${week} cannot be the same as Week 1 here: ${i.message}` })));
+    // Keep the teachers here (2026-12-25, the owner: "Esha ko yahan rakho"): the other classes' lessons that have them then, in this week, are taken
+    // out; the week then follows Week 1 altogether. A clash that is not another class's lesson (a day off, say) still refuses.
+    if (keep === "teachers") {
+      const busy = errors.filter((i) => i.code === "TEACHER_BUSY" && i.teacherId && i.day && i.period);
+      const other = errors.filter((i) => !busy.includes(i));
+      if (other.length > 0) throw clashError(other.map((i) => ({ ...i, message: `Week ${week} cannot be the same as Week 1 here: ${i.message}` })));
+      const done = new Set<string>();
+      for (const i of busy) {
+        const id = `${i.teacherId}|${i.day}|${i.period}`;
+        if (done.has(id)) continue;
+        done.add(id);
+        await GridService.freeTeacher(tenantId, { classId: unit.classId, sectionId: unit.sectionId, week, day: i.day!, period: i.period!, teacherId: i.teacherId! });
+      }
+      const again = await loadWorld(tenantId, unit.yearId, { week });
+      const left = analyse({ days: unitDays(again, unit.classId), cells, allotments: again.allotments.get(key) ?? new Map(), teachers: again.teachers, busy: busyFrom(again, key), ...checksOf(again, key) }).issues.filter((i) => i.level === "error");
+      if (left.length > 0) throw clashError(left.map((i) => ({ ...i, message: `Week ${week} cannot be the same as Week 1 here: ${i.message}` })));
+      await Timetable.deleteOne(where);
+      return GridService.reload(tenantId, unit, week);
+    }
+    // Week 1's timetable, but the periods that clash keep what this week has there (or stay empty when it has nothing there).
+    const clash = new Set(errors.filter((i) => i.day && i.period).map((i) => `${i.day}:${i.period}`));
+    const mine = cellsOf(weekWorld, key);
+    const merged = [...cells.filter((c) => !clash.has(`${c.day}:${c.period}`)), ...mine.filter((c) => clash.has(`${c.day}:${c.period}`))].sort((a, b) => a.day - b.day || a.period - b.period);
+    const left = check(merged);
+    if (left.length > 0) throw clashError(left.map((i) => ({ ...i, message: `Week ${week} cannot be the same as Week 1 here: ${i.message}` })));
+    await Timetable.updateOne(where, { $set: { cells: GridService.toDocument(merged) } });
     return GridService.reload(tenantId, unit, week);
+  }
+
+  /**
+   * The teacher stays in this class's period (2026-12-25, the owner: "Dinesh ko yahin rakhna zaroori hai, doosri jagah se hat jaye"): every lesson
+   * another class of this school has with them at that time is taken out, in every week this week's timetable serves (Week 1 and the weeks that
+   * follow it). A lesson is taken out of the timetable it is kept in (another class's Week 1 serves its following weeks too). The person then
+   * saves this class's week. Lessons on the school's other mediums are not touched.
+   */
+  static async freeTeacher(tenantId: string, input: FreeTeacherInput): Promise<{ taken: { label: string; week: number; day: number; period: number; subjectName: string }[] }> {
+    const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
+    const key = unitKey(unit.classId, unit.sectionId);
+    const base = await loadWorld(tenantId, unit.yearId, { week: input.week });
+    const span = unitDays(base, unit.classId).find((d) => d.day === input.day)?.periods.find((p) => p.period === input.period);
+    if (!span) throw ApiError.conflict(`${unit.label} has no such period.`, "NO_PERIOD");
+    const own = base.timetables.get(key)?.ownWeeks ?? [];
+    const weeks = input.week === 1 ? TIMETABLE_WEEKS.filter((w) => w === 1 || !own.includes(w)) : [input.week];
+    const found = new Map<string, { classId: string; sectionId: string | null; week: number; day: number; period: number; subjectId: string; label: string; subjectName: string }>();
+    for (const w of weeks) {
+      const there = w === input.week ? base : await loadWorld(tenantId, unit.yearId, { week: w });
+      // This school's lessons only (`only` leaves the other mediums out).
+      for (const b of busyFrom(there, key, () => true)) {
+        if (b.teacherId !== input.teacherId || b.day !== input.day || !overlaps(b, span) || !b.at?.subjectId) continue;
+        const table = there.timetables.get(unitKey(b.at.classId, b.at.sectionId));
+        if (!table) continue;
+        const kept = table.ownWeeks?.includes(w) ? w : 1;
+        const id = `${b.at.classId}|${b.at.sectionId}|${kept}|${b.day}|${b.at.period}|${b.at.subjectId}`;
+        if (!found.has(id)) found.set(id, { classId: b.at.classId, sectionId: b.at.sectionId, week: kept, day: b.day, period: b.at.period, subjectId: b.at.subjectId, label: b.where, subjectName: b.subjectName });
+      }
+    }
+    if (found.size === 0) throw ApiError.conflict("This teacher has no other class at that time.", "NOTHING_TO_FREE");
+    for (const f of found.values()) {
+      const where = { tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(f.classId), sectionId: f.sectionId ? new Types.ObjectId(f.sectionId) : null, week: f.week === 1 ? BASE_WEEK : f.week };
+      const doc = await Timetable.findOne(where).select("cells").lean();
+      if (!doc) continue;
+      const cells = doc.cells
+        .map((c) => (c.day === f.day && c.period === f.period ? { ...c, lessons: c.lessons.filter((l) => l.subjectId.toString() !== f.subjectId) } : c))
+        .filter((c) => c.lessons.length > 0);
+      await Timetable.updateOne(where, { $set: { cells } });
+    }
+    return { taken: [...found.values()].map(({ label, week, day, period, subjectName }) => ({ label, week, day, period, subjectName })) };
   }
 
   /** Stored cells as the document keeps them (ids as ObjectIds). */

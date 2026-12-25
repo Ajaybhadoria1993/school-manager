@@ -163,7 +163,8 @@ describe("double periods and choices", () => {
     }
   });
 
-  it("the subjects of a choice share each of their periods", () => {
+  // 2026-12-25: one subject in a period; a choice's subjects are placed one by one, like any other.
+  it("puts each subject of a choice in periods of its own", () => {
     const i = input([
       allot("sanskrit", "Sanskrit", { periodsPerWeek: 4, group: "third language", teacherId: "meena" }),
       allot("french", "French", { periodsPerWeek: 4, group: "third language", teacherId: "dev" }),
@@ -171,9 +172,10 @@ describe("double periods and choices", () => {
     ]);
     const result = autofill(i);
     expect(result.unplaced).toEqual([]);
-    expect(periodsOf(result.cells, "sanskrit")).toEqual(periodsOf(result.cells, "french"));
     expect(periodsOf(result.cells, "sanskrit")).toHaveLength(4);
-    expect(check(i, result.cells).issues.filter((x) => x.code === "CHOICE_INCOMPLETE" || x.level === "error")).toEqual([]);
+    expect(periodsOf(result.cells, "french")).toHaveLength(4);
+    expect(result.cells.every((c) => c.lessons.length === 1)).toBe(true);
+    expect(check(i, result.cells).issues.filter((x) => x.level === "error")).toEqual([]);
   });
 });
 

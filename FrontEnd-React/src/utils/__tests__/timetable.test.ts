@@ -77,19 +77,20 @@ describe("putting a subject in a period", () => {
     expect(placeSubject(model, [], "lab", 1, 5).placed).toBe(1);
   });
 
-  it("a choice puts all its subjects side by side, whichever of them was picked", () => {
+  // 2026-12-25, the owner: "hamesha ek period me ek hi subject rahega": a subject of a choice is put by itself too.
+  it("puts the subject picked by itself, a subject of a choice too", () => {
     const { cells } = placeSubject(model, [], "french", 1, 1);
-    expect(where(cells)).toEqual(["1.1:sanskrit+french"]);
-    expect(choiceOf(model, "sanskrit").map((a) => a.subjectId)).toEqual(["sanskrit", "french"]);
+    expect(where(cells)).toEqual(["1.1:french"]);
+    expect(choiceOf(model, "sanskrit").map((a) => a.subjectId)).toEqual(["sanskrit"]);
     expect(choiceOf(model, "maths").map((a) => a.subjectId)).toEqual(["maths"]);
   });
 
   it("a second click on a period that has exactly that subject takes it off", () => {
     const first = placeSubject(model, [], "maths", 1, 1).cells;
     expect(placeSubject(model, first, "maths", 1, 1).cells).toEqual([]);
-    // A period with a choice is not "exactly that subject": it is replaced by the same choice.
+    // A subject of a choice is one subject like any other (2026-12-25).
     const choice = placeSubject(model, [], "sanskrit", 1, 1).cells;
-    expect(where(placeSubject(model, choice, "sanskrit", 1, 1).cells)).toEqual(["1.1:sanskrit+french"]);
+    expect(placeSubject(model, choice, "sanskrit", 1, 1).cells).toEqual([]);
   });
 
   it("does nothing for a subject the class does not study or a period the day does not have", () => {
@@ -131,16 +132,17 @@ describe("what can be said at once about a period", () => {
     expect(teacherOf(model, { subjectId: "maths", teacherId: null, room: null })).toBe("meena");
   });
 
-  it("a teacher or a room another class has at that period", () => {
+  // Rooms are not checked (2026-12-25, the owner: "room number baad me add kar lenge").
+  it("a teacher another class has at that period; a room is not checked", () => {
     const problems = localProblems(model, [{ day: 1, period: 2, lessons: [{ subjectId: "lab", teacherId: null, room: "computer lab" }] }]);
-    expect(problems.get("1:2")).toEqual(["Dev Patel is teaching Class 6 - A (Computer) at the same time", "computer lab is being used by Class 6 - A (Computer) at the same time"]);
+    expect(problems.get("1:2")).toEqual(["Dev Patel is teaching Class 6 - A (Computer) at the same time"]);
     expect(localProblems(model, [cell(1, 1, "lab")]).size).toBe(0);
   });
 
-  it("two subjects in one period that are not one choice, and a teacher in two lessons of one period", () => {
-    expect(localProblems(model, [cell(1, 1, "maths", "lab")]).get("1:1")).toEqual(["Only the subjects of one choice can share a period"]);
-    const twice = localProblems(model, [{ day: 1, period: 1, lessons: [{ subjectId: "sanskrit", teacherId: "dev", room: null }, { subjectId: "french", teacherId: null, room: null }] }]);
-    expect(twice.get("1:1")).toEqual(["Dev Patel cannot teach two subjects in one period"]);
+  it("a period with more than one subject, a choice's too, as the server says it", () => {
+    expect(localProblems(model, [cell(1, 1, "maths", "lab")]).get("1:1")).toEqual(["Monday period 1 has 2 subjects: a period has one subject"]);
+    const choice = localProblems(model, [{ day: 1, period: 1, lessons: [{ subjectId: "sanskrit", teacherId: "dev", room: null }, { subjectId: "french", teacherId: null, room: null }] }]);
+    expect(choice.get("1:1")).toEqual(["Monday period 1 has 2 subjects: a period has one subject"]);
   });
 
   it("nothing for a clean grid", () => {
@@ -295,9 +297,9 @@ describe("a subject put in an empty period goes on every day", () => {
     expect(where(place([cell(2, 2, "hindi")], "block", 1, 1).cells)).toEqual(["1.1:block", "1.2:block", "2.2:hindi", "3.1:block", "3.2:block"]);
   });
 
-  it("the subjects of a choice go together on every day; a day one of their teachers cannot is left out", () => {
+  it("a subject of a choice goes by itself on every day; a day its teacher cannot is left out", () => {
     const { cells, note } = place([], "sanskrit", 1, 1);
-    expect(where(cells)).toEqual(["1.1:sanskrit+french", "3.1:sanskrit+french"]);
+    expect(where(cells)).toEqual(["1.1:sanskrit", "3.1:sanskrit"]);
     expect(note).toBe("Sanskrit is not on Tuesday: its teacher cannot take that period.");
   });
 
@@ -402,7 +404,7 @@ describe("Pre-Primary (2026-11-10): the mother teacher and a whole day of one su
 
   it("a whole day without a mother teacher leaves the teacher to the subject; a choice puts all its subjects; an unknown subject changes nothing", () => {
     expect(who(placeWholeDay(PP, [], "art", 3, null).cells)[0]).toBe("3.1:art/-");
-    expect(who(placeWholeDay(PP, [], "sanskrit", 3, null).cells)[0]).toBe("3.1:sanskrit/-+french/-");
+    expect(who(placeWholeDay(PP, [], "sanskrit", 3, null).cells)[0]).toBe("3.1:sanskrit/-");
     expect(placeWholeDay(PP, [cell(1, 1, "maths")], "nothing", 1, "meena")).toEqual({ cells: [cell(1, 1, "maths")], placed: 0, note: null });
   });
 
@@ -475,7 +477,7 @@ describe("a Pre-Primary day in halves (before the lunch, after it)", () => {
   it("the mother teacher goes on a subject with no usual teacher; a choice puts all its subjects; an unknown subject changes nothing", () => {
     expect(who(placeHalfDay(HALF, [], "art", 1, 1, "meena").cells)[0]).toBe("1.1:art/meena");
     expect(who(placeHalfDay(HALF, [], "maths", 1, 1, "dev").cells)[0]).toBe("1.1:maths/-");
-    expect(who(placeHalfDay(HALF, [], "sanskrit", 1, 1, null).cells)[0]).toBe("1.1:sanskrit/-+french/-");
+    expect(who(placeHalfDay(HALF, [], "sanskrit", 1, 1, null).cells)[0]).toBe("1.1:sanskrit/-");
     expect(placeHalfDay(HALF, [cell(1, 1, "maths")], "nothing", 1, 1, "meena")).toEqual({ cells: [cell(1, 1, "maths")], placed: 0, note: null });
     expect(placeHalfDay(HALF, [], "art", 9, 1, null)).toEqual({ cells: [], placed: 0, note: null });
   });

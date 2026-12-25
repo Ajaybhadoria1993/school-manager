@@ -207,7 +207,7 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
   return { world, weekday, mark, arrivedAt, holiday, lessons, usual, exams, duties, subs, periodsFor, leave, leaveEnds, heads, covers, logins };
 }
 
-type Day = Awaited<ReturnType<typeof readDay>>;
+export type Day = Awaited<ReturnType<typeof readDay>>;
 
 /**
  * Who is away that day: marked Absent or Leave; on an approved leave (and not marked present: they came after all) when they come that weekday and have

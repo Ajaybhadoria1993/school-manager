@@ -162,9 +162,9 @@ function subjectTeachers(sheets: readonly Sheet[]): { subject: string; teachers:
 
 /**
  * The printed sheet (2026-12-25, after a school's own sheet): the class teacher at the left, the school, "Class timetable" and which weeks in the
- * middle, the class at the right; the tables; who teaches what. When the weeks are not all the same, a line says which Monday makes each week.
+ * middle, the class at the right; the tables; who teaches what. No line of which Monday makes each week (2026-12-25, the owner: "har week ki date fix nahi hai, isliye date mat dikhao").
  */
-function TimetableSheet({ school, classTeacher, label, which, keyed, sheets }: { school: string | null; classTeacher: string | null; label: string; which: string; keyed: boolean; sheets: Sheet[] }) {
+function TimetableSheet({ school, classTeacher, label, which, sheets }: { school: string | null; classTeacher: string | null; label: string; which: string; sheets: Sheet[] }) {
   const teachers = subjectTeachers(sheets);
   const marked = sheets.some((s) => changedPeriods(s).size > 0);
   return (
@@ -182,11 +182,6 @@ function TimetableSheet({ school, classTeacher, label, which, keyed, sheets }: {
           <b>Class:</b> {label}
         </p>
       </header>
-      {keyed && (
-        <p data-testid="week-key" className="text-center text-[11px] text-foreground-muted">
-          Week 1: Monday 1st – 7th · Week 2: 8th – 14th · Week 3: 15th – 21st · Week 4: 22nd on
-        </p>
-      )}
       {sheets.map((s) => (
         <WeekTable key={s.name} sheet={s} titled={sheets.length > 1} />
       ))}
@@ -248,7 +243,7 @@ export function MonthPreview({
   const views: Record<number, GridView | undefined> = { 1: week1.data?.data, 2: week2.data?.data, 3: week3.data?.data, 4: week4.data?.data };
   const sheets: Sheet[] = shownSources.map((from) => ({ name: weeksName(weeksOf(from)), view: views[from], base: from === 1 ? null : (views[1] ?? null) }));
   const which = sheets.length > 1 ? "Week 1 to Week 4" : (sheets[0]?.name ?? "");
-  const sheet = <TimetableSheet school={tenant?.name ?? null} classTeacher={classTeacher} label={label} which={which} keyed={sources.length > 1} sheets={sheets} />;
+  const sheet = <TimetableSheet school={tenant?.name ?? null} classTeacher={classTeacher} label={label} which={which} sheets={sheets} />;
 
   return (
     <AppModal title={`${label} timetable`} icon={Eye} size="lg" dialogClassName="sm:max-w-[60rem]!" inlineHeader onClose={onClose}>

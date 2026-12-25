@@ -80,10 +80,12 @@ describe("a lesson must be where the class has a period and studies the subject"
     expect(messages(result, "CELL_OUTSIDE")).toEqual(["Monday has no period 6 in this class's timing", "This class has no school on Wednesday"]);
   });
 
-  it("refuses a subject the class does not study, and a subject twice in one period", () => {
-    const result = analyse(input([cell(1, 1, "art"), cell(1, 2, "maths", "maths")]));
-    expect(issues(result, "error")).toEqual(["SUBJECT_NOT_STUDIED d1p1", "LESSON_TWICE d1p2"]);
+  // 2026-12-25, the owner: "hamesha ek period me ek hi subject rahega": more than one subject in a period (the same twice, or two) is one error.
+  it("refuses a subject the class does not study, and a period with more than one subject", () => {
+    const result = analyse(input([cell(1, 1, "art"), cell(1, 2, "maths", "maths"), cell(1, 3, "maths", "english")]));
+    expect(issues(result, "error")).toEqual(["SUBJECT_NOT_STUDIED d1p1", "ONE_SUBJECT d1p2", "ONE_SUBJECT d1p3"]);
     expect(messages(result, "SUBJECT_NOT_STUDIED")).toEqual(["This class does not study this subject"]);
+    expect(messages(result, "ONE_SUBJECT")).toEqual(["Monday period 2 has 2 subjects: a period has one subject", "Monday period 3 has 2 subjects: a period has one subject"]);
   });
 });
 
@@ -105,13 +107,6 @@ describe("teachers", () => {
     expect(issues(touching, "error")).toEqual([]);
     const otherDay = analyse(input([cell(1, 2, "maths")], { busy: [elsewhere({ teacherId: "meena", day: 2, start: t("09:10"), end: t("09:50") })] }));
     expect(issues(otherDay, "error")).toEqual([]);
-  });
-
-  it("cannot be in two lessons of one period (two subjects of a choice with one teacher)", () => {
-    const base = input([cell(1, 1, { subjectId: "maths", teacherId: "dev" }, { subjectId: "english" })]);
-    base.allotments.set("maths", allot("maths", "Mathematics", { teacherId: "meena", group: "choice" }));
-    base.allotments.set("english", allot("english", "English", { teacherId: "dev", group: "choice" }));
-    expect(issues(analyse(base), "error")).toEqual(["TEACHER_TWICE d1p1"]);
   });
 
   it("must still be teaching here, and must come on that day", () => {
@@ -155,20 +150,11 @@ describe("teachers", () => {
   });
 });
 
+// 2026-12-25, the owner: "room ka scenario hata do, room number baad me add kar lenge": rooms are not checked.
 describe("rooms", () => {
-  it("one room is for one class at a time, however it is spelled; the same room in another period is fine", () => {
-    const result = analyse(input([cell(1, 1, { subjectId: "maths", room: "Computer  Lab" })], { busy: [elsewhere({ room: "computer lab", subjectName: "Computer" })] }));
-    expect(issues(result, "error")).toEqual(["ROOM_BUSY d1p1"]);
-    expect(messages(result, "ROOM_BUSY")).toEqual(["Computer  Lab is being used by Class 7 - B (Computer) at the same time"]);
-    const later = analyse(input([cell(1, 2, { subjectId: "maths", room: "Computer Lab" })], { busy: [elsewhere({ room: "computer lab" })] }));
-    expect(issues(later, "error")).toEqual([]);
-  });
-
-  it("is not for two lessons of one period either", () => {
-    const base = input([cell(1, 1, { subjectId: "maths", room: "Lab" }, { subjectId: "english", room: "lab" })]);
-    base.allotments.set("maths", allot("maths", "Mathematics", { teacherId: "meena", group: "choice" }));
-    base.allotments.set("english", allot("english", "English", { teacherId: "dev", group: "choice" }));
-    expect(issues(analyse(base), "error")).toEqual(["ROOM_TWICE d1p1"]);
+  it("are not checked: a room another class has at that time is no error", () => {
+    const result = analyse(input([cell(1, 1, { subjectId: "maths", room: "Computer Lab" })], { busy: [elsewhere({ room: "computer lab", subjectName: "Computer" })] }));
+    expect(issues(result, "error")).toEqual([]);
   });
 });
 
@@ -180,23 +166,18 @@ describe("a choice (subjects taught side by side)", () => {
     return base;
   };
 
-  it("shares a period: the lessons of the choice together are fine, and count one period each", () => {
-    const base = { ...choice(), cells: [cell(1, 1, "sanskrit", "french"), cell(2, 1, "sanskrit", "french")] };
+  // 2026-12-25: one subject in a period; a choice's subjects each have periods of their own.
+  it("cannot share a period", () => {
+    const base = { ...choice(), cells: [cell(1, 1, "sanskrit", "french")] };
+    expect(issues(analyse(base), "error")).toEqual(["ONE_SUBJECT d1p1"]);
+  });
+
+  it("each has periods of its own, with no warning that the other is missing", () => {
+    const base = { ...choice(), cells: [cell(1, 1, "sanskrit"), cell(1, 2, "french")] };
     const result = analyse(base);
     expect(issues(result, "error")).toEqual([]);
-    expect(result.placed.get("sanskrit")).toBe(2);
-    expect(result.placed.get("french")).toBe(2);
-  });
-
-  it("only the subjects of one choice may share a period", () => {
-    const base = { ...choice(), cells: [cell(1, 1, "sanskrit", { subjectId: "maths", teacherId: "dev" }), cell(1, 2, "sanskrit", "french")] };
-    expect(issues(analyse(base), "error")).toEqual(["NOT_A_CHOICE d1p1"]);
-    expect(messages(analyse(base), "NOT_A_CHOICE")).toEqual(["Only the subjects of one choice can share a period"]);
-  });
-
-  it("warns when a period has some of a choice's subjects but not all (its other students would have no lesson)", () => {
-    const base = { ...choice(), cells: [cell(1, 1, "sanskrit")] };
-    expect(messages(analyse(base), "CHOICE_INCOMPLETE")).toEqual(["In this period the choice 'third language' has no lesson for French"]);
+    expect(result.issues.filter((i) => i.code === "CHOICE_INCOMPLETE")).toEqual([]);
+    expect(result.placed.get("sanskrit")).toBe(1);
   });
 });
 

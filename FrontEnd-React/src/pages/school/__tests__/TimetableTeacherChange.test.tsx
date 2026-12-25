@@ -89,7 +89,7 @@ describe("a saved lesson given to another teacher", () => {
     const { user, calls } = openPage();
     const dialog = await giveToDev(user);
     expect(dialog).toHaveTextContent("Main teacher of English: Meena Singh");
-    expect(within(dialog).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["From now on, every English period", "Only Tuesday, Period 1, every week", "Only on 8 Dec"]);
+    expect(within(dialog).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["From now on, every English period", "Only Tuesday, Period 1, every week", "Only Tuesday, Period 1, in Week 1", "Only on 8 Dec"]);
     expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(slot("Tuesday")).toHaveTextContent("Meena Singh");

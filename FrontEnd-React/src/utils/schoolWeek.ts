@@ -87,19 +87,15 @@ export function setupOf(plan: WeekPlan, day: number): DaySetup | null {
 export const mainTiming = <T extends { days: number[] }>(timings: readonly T[]): T => timings.reduce((best, t) => (t.days.length > best.days.length ? t : best), timings[0]);
 
 /**
- * A class's or department's timings put on the school's times (2026-12-19, the tick on School timings): every day of them (and of `also`) as the
- * school has that day, from its start, assembly, breaks and lunch too, up to as many periods as the timing covering the day has. On the school's
- * usual day that many even when the school has fewer (at the school's usual length); on a day the school keeps different, no more than the school
- * has. A day the school is closed is left out: the classes then follow the school.
+ * A class's or department's timings put on the school's times (the tick on School timings): every day of them (and of `also`) exactly as the
+ * school has that day, its periods too (2026-12-25, owner chose "A": keeping its own number of periods, the 2026-12-19 rule, made Nursery run to
+ * 3:25 PM in a school that now ends at 2:05 PM, and the save was refused). A day the school is closed is left out: the classes then follow the school.
  */
 export function followSchool(timings: readonly { days: number[]; slots: readonly Slot[] }[], plan: WeekPlan, also: readonly number[] = []): { day: number; slots: Slot[] }[] {
-  const main = mainTiming(timings);
   const days = [...new Set([...timings.flatMap((t) => t.days), ...also])].sort((a, b) => a - b);
   return days.flatMap((day) => {
     const setup = setupOf(plan, day);
-    if (!setup) return [];
-    const own = (timings.find((t) => t.days.includes(day)) ?? main).slots.filter((s) => s.kind === "period").length;
-    return [{ day, slots: generateDay({ ...setup, periods: own }).slots }];
+    return setup ? [{ day, slots: generateDay(setup).slots }] : [];
   });
 }
 

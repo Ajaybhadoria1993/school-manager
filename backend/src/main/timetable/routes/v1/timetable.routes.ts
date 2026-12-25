@@ -7,6 +7,7 @@ import { teacherExists } from "../../../staff/controllers/staff.controller";
 import {
   autofillGrid,
   changeLessonTeacher,
+  freeTeacher,
   copyGrid,
   createSchedule,
   createSpecialDay,
@@ -38,6 +39,7 @@ import {
   saveOneDay,
   removeOneDay,
   resetGridWeek,
+  resetGrid,
   saveSchoolDay,
   scheduleExists,
   specialDayExists,
@@ -56,6 +58,8 @@ import {
   createScheduleSchema,
   idParamSchema,
   lessonTeacherSchema,
+  freeTeacherSchema,
+  gridResetSchema,
   myDayQuerySchema,
   myClassWeekQuerySchema,
   overviewQuerySchema,
@@ -113,6 +117,10 @@ router.delete("/teacher-timings/:id", validate(idParamSchema, "params"), departm
 router.put("/grid", validate(saveGridSchema), saveGrid);
 // One period of one lesson is given to another teacher, from the list of clashes a timing change would make (2026-12-19).
 router.put("/lesson-teacher", validate(lessonTeacherSchema), changeLessonTeacher);
+// The teacher stays in this period: the other classes' lessons that have them then are taken out (2026-12-25).
+router.post("/grid/free-teacher", validate(freeTeacherSchema), freeTeacher);
+// Reset timetable: the week and the weeks ticked with it are emptied (or lose their teachers), with their one-day changes (2026-12-25).
+router.post("/grid/reset", validate(gridResetSchema), resetGrid);
 // One period of one date is given to another teacher; the week stays as it is (2026-12-10).
 router.put("/one-day", validate(oneDaySchema), saveOneDay);
 router.delete("/one-day/:id", validate(idParamSchema, "params"), removeOneDay);

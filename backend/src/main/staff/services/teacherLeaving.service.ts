@@ -6,7 +6,7 @@ import { analyse } from "../../timetable/services/checker";
 import { GridService } from "../../timetable/services/grid.service";
 import { busyFrom, loadWorld, unitDays, type StoredTimetable, type World } from "../../timetable/services/world";
 
-const TEACHER_ERRORS: readonly string[] = ["TEACHER_GONE", "TEACHER_OFF", "TEACHER_TWICE", "TEACHER_BUSY"];
+const TEACHER_ERRORS: readonly string[] = ["TEACHER_GONE", "TEACHER_OFF", "TEACHER_BUSY"];
 const asId = (id: string) => new Types.ObjectId(id);
 
 /** What changes in one open year. */

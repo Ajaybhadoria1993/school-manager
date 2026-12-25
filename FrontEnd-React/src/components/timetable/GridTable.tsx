@@ -213,18 +213,20 @@ export function GridTable({
                                 </span>
                               );
                             })}
-                            {wrong && (
-                              <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-bold text-danger">
-                                <TriangleAlert className="size-3 shrink-0" aria-hidden />
-                                <span className="truncate">{wrong[0]}</span>
-                              </span>
-                            )}
                           </>
                         ) : (
                           <span aria-hidden className="m-auto flex items-center gap-1 text-sm font-medium text-foreground-muted/70 transition-colors group-hover:text-primary group-focus-visible:text-primary">
                             <span className="group-hover:hidden group-focus-visible:hidden">–</span>
                             <Plus className="hidden size-4 group-hover:inline group-focus-visible:inline" />
                             <span className="hidden group-hover:inline group-focus-visible:inline">Add subject</span>
+                          </span>
+                        )}
+                        {/* A small "Clash" tag in the corner, the reason in the title and in the box over the week (2026-12-25, the owner: the long
+                            message ran over the next periods and the week looked all wrong). */}
+                        {wrong && (
+                          <span data-clash className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded-md bg-danger px-1 py-0.5 text-[10px] font-bold leading-none text-white">
+                            <TriangleAlert className="size-2.5 shrink-0" aria-hidden />
+                            Clash
                           </span>
                         )}
                       </button>
