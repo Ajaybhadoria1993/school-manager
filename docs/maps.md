@@ -41,6 +41,8 @@ Files: `FrontEnd-React/src/components/location/` (`SchoolLocation.tsx`, `GoogleP
 | Server `deploy/.env` (or Coolify's variables) | `GOOGLE_MAPS_API_KEY` | the API key |
 | Same | `GOOGLE_MAP_ID` | the map ID |
 | Parent app `educentrex_parent_app/.env` | `GOOGLE_MAPS_KEY`, `GOOGLE_MAP_ID` | the same two values |
+| Parent app `educentrex_parent_app/.env` (Android map) | `GOOGLE_MAPS_ANDROID_KEY` | a **second key**, restricted to "Android apps" (package `com.educentrex.parent` + the app's SHA-1: debug, upload and Play signing keys). Not the website key: a native app sends no referrer, so the website key is refused. Read at build time into `app/build.gradle` (`google_maps_android_key`) and the manifest. |
+| Staff app `school_mob_app/.env` (Android map) | `GOOGLE_MAPS_ANDROID_KEY` | a key restricted to "Android apps" with package `com.educentrex.school` and the app's SHA-1 (may be the same Cloud key as the parent app's if both packages are added to it) |
 | Staff app `school_mob_app/.env` | `GOOGLE_MAPS_KEY`, `GOOGLE_MAP_ID` | the same two values (My bus, for a teacher or staff member who was given a bus) |
 | Website dev (`FrontEnd-React/.env.local`) | `VITE_GOOGLE_MAPS_API_KEY`, `VITE_GOOGLE_MAP_ID` | only to try it on localhost (add `http://localhost:5173/*` to the key's referrers) |
 
@@ -55,8 +57,8 @@ Google charges per **map load** (a person opening a map), not per bus movement. 
 1,000 loads (check the current figures at https://developers.google.com/maps/billing-and-pricing/pricing). The school's staff open the map a
 few times a day; parents open it when they check the bus. The budget alert and the daily quota in step 5 are the safety net.
 
-If the bill ever matters, the parent app's map can move to the native Android Maps SDK (no per-load charge for mobile maps); only
-`features/bus/BusMap.tsx` changes.
+**Parent app on Android uses the native Maps SDK for Android** (2026-12-25): Google lists its use as unlimited and free of a per-load charge, so a parent can open the map any number of times at no cost.
+File: `src/features/bus/BusMap.android.tsx` (`react-native-maps`, Google provider). The iPhone keeps the web view (`BusMap.tsx`, billed per load) because the iOS SDK's billing was not checked and its pod setup is not done. The staff app's My bus map is the same (`school_mob_app/src/features/personbus/ui/BusMap.android.tsx`, package `com.educentrex.school`, its own Android key in its `.env`). Only the website's live map is still billed per load. Neither app is tried on a phone yet.
 
 ## Checking it works
 

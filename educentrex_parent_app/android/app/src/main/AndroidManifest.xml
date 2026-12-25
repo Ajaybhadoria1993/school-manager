@@ -16,6 +16,10 @@
       android:theme="@style/LaunchTheme"
       android:usesCleartextTraffic="${appCleartext}"
       android:supportsRtl="true">
+      <!-- The bus map (react-native-maps, Maps SDK for Android): the key comes from GOOGLE_MAPS_ANDROID_KEY in .env at build time (app/build.gradle). -->
+      <meta-data
+        android:name="com.google.android.geo.API_KEY"
+        android:value="@string/google_maps_android_key" />
       <!-- A push message of the server that the app is closed for rings on this channel (made in MainApplication). -->
       <meta-data
         android:name="com.google.firebase.messaging.default_notification_channel_id"
