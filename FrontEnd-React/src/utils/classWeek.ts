@@ -133,9 +133,10 @@ export function rowsBetween(start: string, end: string, reference: readonly Slot
 export function rowsForPeriods(start: string, n: number, reference: readonly Slot[]): Slot[] | null {
   const from = clockToMinutes(start);
   if (from === null || n < 1 || n > MAX_PERIODS) return null;
-  const { slots } = generateDay(classSetup(start, from, Infinity, reference, n));
+  // A day past midnight has no rows after 11:59 PM (2026-12-25), so it is told by `endsNextDay`, not by a row that is not a time.
+  const { slots, endsNextDay } = generateDay(classSetup(start, from, Infinity, reference, n));
   const last = slots.at(-1);
-  return last && clockToMinutes(last.end) !== null ? slots : null;
+  return !endsNextDay && last && clockToMinutes(last.end) !== null ? slots : null;
 }
 
 /**

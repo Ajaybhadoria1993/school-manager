@@ -3,7 +3,8 @@ import { Button } from "@heroui/react";
 import { useSaveClassDayMutation } from "../../redux/api/timetableApi";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
-import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
+import { LostPeriodsNote } from "./LostPeriods";
+import { lostPeriodsOf, takeOutLabel } from "../../utils/lostPeriods";
 import { useToast } from "../ui/toast-context";
 
 /**

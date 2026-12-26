@@ -14,7 +14,7 @@ import { WEEK_DAYS, daySummary, followSchool, mainTiming, moveStart, readWeek, s
 import { clockToMinutes, generateDay, type DaySetup } from "../../utils/timings";
 import { showProblem } from "../../utils/showFirstProblem";
 import type { ClassItem, DepartmentItem, LostPeriods, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
-import { lostPeriodsOf } from "./LostPeriods";
+import { lostPeriodsOf } from "../../utils/lostPeriods";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button, quietButtonClass } from "../ui/Button";
@@ -132,14 +132,9 @@ function WeekDays({ plan, setMode }: { plan: WeekPlan; setMode: (day: number, mo
 
   return (
     <Card className="space-y-4 p-5">
-      <div className="flex min-w-0 items-start gap-3">
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-          <CalendarDays className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-section-heading">Days of the week</h2>
-          <p className="text-sm text-foreground-muted">{line}</p>
-        </div>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-section-heading">Days of the week</h2>
+        <p className="text-sm text-foreground-muted">{line}</p>
       </div>
 
       <div role="group" aria-label="School days" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
@@ -157,10 +152,16 @@ function WeekDays({ plan, setMode }: { plan: WeekPlan; setMode: (day: number, mo
               title={on ? `${DAY_NAMES[d]}: school` : `${DAY_NAMES[d]}: holiday`}
               onClick={() => setMode(d, on ? "off" : "usual")}
               className={cn(
-                "relative flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
-                on ? "border-primary/30 bg-primary-soft/70 text-primary-deep hover:bg-primary-soft" : "border-dashed border-border bg-surface text-foreground-muted hover:border-primary/40 hover:text-foreground"
+                // Plainly chosen or not (2026-12-25, owner: "lagna chahiye ki clicked hai"): a school day is filled with a tick, a holiday is dashed.
+                "relative flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-2 py-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+                on ? "border-primary bg-primary text-white hover:bg-primary-deep" : "border-dashed border-border bg-surface text-foreground-muted hover:border-primary/50 hover:text-foreground"
               )}
             >
+              {on && (
+                <span aria-hidden className="absolute right-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-white text-primary">
+                  <Check className="size-3" strokeWidth={3} />
+                </span>
+              )}
               <span className="text-sm font-bold">{DAY_NAMES[d]}</span>
               <span aria-hidden className="text-xs font-medium tabular-nums opacity-80">
                 {hours}
@@ -556,11 +557,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             </div>
 
             <DayFigures slots={usualSlots} />
-
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-foreground">Your day at a glance</p>
-              <DayBar name="Usual day" slots={usualSlots} />
-            </div>
+            {/* No "Your day at a glance" bar here (2026-12-26, owner): the periods and breaks below show the same, in its colours. */}
 
             <div className="border-t border-border pt-5">
               <DayFields adaptive idPrefix="usual" name="Usual day" value={plan.usual} onChange={editUsual} />
@@ -570,7 +567,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
                 {problemOf("usual")}
               </p>
             )}
-            {/* Only when the start moved and some class or department keeps hours of its own: a tick for each, to move it too when this is saved. */}
+            {/* Only when the school's week changed and some class or department keeps hours of its own: a tick for each, to move it too when this is saved. */}
             {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} lunch={lunchMoved} clashOf={clashOf} />}
           </Card>
 

@@ -10,7 +10,8 @@ import { describeDay, generateDay, setupFromSlots, withoutArrival, type DaySetup
 import type { ClassItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
-import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
+import { LostPeriodsNote } from "./LostPeriods";
+import { lostPeriodsOf, takeOutLabel } from "../../utils/lostPeriods";
 import { useToast } from "../ui/toast-context";
 import { DayFields } from "./DayFields";
 import { TimingClashList } from "./TimingClashList";

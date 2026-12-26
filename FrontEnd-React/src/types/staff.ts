@@ -185,6 +185,8 @@ export interface TeacherTeaching extends TeacherUnit {
 export interface TeacherClasses {
   classTeacherOf: TeacherUnit[];
   subjects: TeacherTeaching[];
+  /** Periods in some weeks of a class whose subject is another teacher's (2026-12-26); missing from an older server. */
+  periodsOnly?: (TeacherUnit & { subjectId: string; subjectName: string; weeks: number[]; periods: number; mainTeacher: string | null })[];
 }
 
 /** `PUT /staff/class-teachers`: the class teacher of a section (or of a class without sections); null takes it away. */

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, BookOpen, Check, Plus, Search, Trash2, UserCog, UserRound } from "lucide-react";
 import { cn } from "../../utils/helpers";
 import { matchChoices, type Spread, type SubjectChoice, type TeacherChoice } from "../../utils/timetable";
@@ -62,7 +62,18 @@ export function PeriodPicker({
   onTakeOut,
   onClose,
   dotOf,
+  top,
+  bottom,
+  actions,
+  emptyText,
 }: {
+  /** The teacher's timetable (2026-12-26): what the window asks first (the class), above the choice of how far; what the pick will do, under the
+   * list; and its Save, in the footer. The class's own window has none of these. */
+  top?: ReactNode;
+  bottom?: ReactNode;
+  actions?: ReactNode;
+  /** Said in the list when it has no subject to offer (the class is not chosen yet). */
+  emptyText?: string;
   /** A subject's colour (its dot in the list, as in the week), when it has one. */
   dotOf?: (subjectId: string) => string | undefined;
   /** For example "Monday, Period 1". */
@@ -211,6 +222,7 @@ export function PeriodPicker({
       onClose={onClose}
       footer={
         <div className="flex min-h-10 w-full flex-wrap items-center justify-end gap-2">
+          {actions}
           {/* No Room button for now (2026-12-24, owner: "room number abhi nahi dena"); a period with several subjects keeps Teacher & room, its only way to its teachers. */}
           {filled && ((onEditLesson && !teachers) || onTakeOut) && (
             <>
@@ -233,6 +245,7 @@ export function PeriodPicker({
     >
       <div ref={root} tabIndex={-1} className="space-y-4 outline-none">
         <p className="-mt-1 text-sm font-semibold text-foreground-muted">{times}</p>
+        {top}
 
         {/* The clash of this period, and the way out besides another teacher: keep this one, take them out of the other class (2026-12-25). */}
         {clash && (
@@ -345,6 +358,7 @@ export function PeriodPicker({
           <div className="flex flex-col">
           <p className="shrink-0 pb-1 text-[11px] font-bold uppercase tracking-wide text-foreground-muted">Subjects</p>
           <ul id={`${uid}-list`} ref={list} role="listbox" aria-label="Subjects" aria-busy={busy} className={cn("relative h-64 overflow-y-auto rounded-xl border border-border p-1.5", busy && "pointer-events-none opacity-60")}>
+            {rows.length === 0 && emptyText && <li className="px-2.5 py-2 text-sm font-medium text-foreground-muted">{emptyText}</li>}
             {rows.map((row, i) => {
               const isActive = i === at;
               const common = {
@@ -389,6 +403,7 @@ export function PeriodPicker({
           </ul>
           </div>
         )}
+        {bottom}
 
         {step === "teacher" && teachers && (
           <div className="flex flex-col">

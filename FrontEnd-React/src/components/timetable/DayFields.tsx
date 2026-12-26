@@ -50,7 +50,8 @@ function BreakTimes({ id, name, what, from, to, onFrom, onTo, corner = false, ma
 /** "After Period 3": where the lunch falls in the day, from the periods before it. */
 function afterPeriod(value: DaySetup, kind: "lunch" | "break"): string | undefined {
   const { slots } = generateDay(value);
-  const at = slots.findIndex((s) => s.kind === kind);
+  // The short break by its own start: the assembly and the arrival are rows of the same kind, and read "Before the first period" (2026-12-25).
+  const at = slots.findIndex((s) => (kind === "lunch" ? s.kind === "lunch" : s.kind === "break" && s.start === value.breakStart));
   if (at < 0) return undefined;
   const before = slots.slice(0, at).filter((s) => s.kind === "period").length;
   return before > 0 ? `After Period ${before}` : "Before the first period";
@@ -117,7 +118,16 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
 
   return (
     <div className={cn("space-y-3", adaptive && "@container")}>
-      <div className={cn("grid grid-cols-1 gap-3", showEnd ? (adaptive ? "@xl:grid-cols-2" : "md:grid-cols-2") : adaptive ? "@xl:grid-cols-2 @5xl:grid-cols-4" : "md:grid-cols-2 2xl:grid-cols-4")}>
+      {/* No "Each period" box (2026-12-25, owner: every period has its own time, so one length for all only confused): a new school's periods start
+          at 40 min (`periodMinutes`, the length a period added with "Periods in the day" gets), each changed in "Time of each period". */}
+      {/* The day's three main numbers stand out (2026-12-25, owner: "sabse imp cheez, alag dikhe"): a tinted band, each box on a white tile. */}
+      <div
+        className={cn(
+          // Their names in bold, as "Period 1" (2026-12-25, owner): the label each box's Field draws first.
+          "grid grid-cols-1 gap-3 rounded-xl border border-primary/20 bg-primary-soft/50 p-3 [&>*]:rounded-lg [&>*]:border [&>*]:border-border [&>*]:bg-surface [&>*]:p-3 [&>*]:shadow-sm [&>*>label]:font-bold [&>*>label]:text-foreground [&>*>p:first-child]:font-bold [&>*>p:first-child]:text-foreground",
+          showEnd ? (adaptive ? "@xl:grid-cols-2" : "md:grid-cols-2") : adaptive ? "@xl:grid-cols-3" : "md:grid-cols-3"
+        )}
+      >
         <Field quiet id={`${idPrefix}-start`} label="School starts">
           <TimeBox id={`${idPrefix}-start`} label={`${name}: school starts`} value={value.start} onChange={(start) => change({ start })} />
         </Field>
@@ -134,10 +144,6 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
             </p>
           </div>
         )}
-        <Field quiet id={`${idPrefix}-length`} label="Each period">
-          <Stepper id={`${idPrefix}-length`} label={`${name}: minutes in a period`} min={MIN_PERIOD_MINUTES} max={MAX_PERIOD_MINUTES} unit="min" step={5} value={value.periodMinutes} onChange={(periodMinutes) => change({ periodMinutes })} />
-          <InWords minutes={value.periodMinutes} />
-        </Field>
         <Field quiet id={`${idPrefix}-periods`} label="Periods in the day">
           <Stepper id={`${idPrefix}-periods`} label={`${name}: number of periods`} min={1} max={MAX_PERIODS} value={value.periods} onChange={(periods) => change({ periods })} />
         </Field>
@@ -147,20 +153,18 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
         idPrefix={idPrefix}
         name={name}
         rows={generateDay(value).slots}
-        usual={value.periodMinutes}
         own={value.periodLengths}
         onSet={(period, minutes) => onChange(withPeriodLength(value, period, minutes))}
-        onReset={(periods) => {
-          const next = periods.reduce((day, n) => withPeriodLength(day, n, day.periodMinutes), value);
-          delete next.periodLengths;
-          onChange(next);
-        }}
       />
 
-      {/* Assembly, Lunch and Short break in one line when the box is wide (2026-11-23, user: "ek hi line mein rakho"); one under the other when it is narrow. */}
-      <div role="group" aria-label={`${name}: assembly, lunch and short break`} className="grid gap-2.5 @4xl:grid-cols-3">
+      {/* Thin rows (2026-12-25, owner: less height, the − and + on the line of the name, all lined up): in a wide box the assembly and the short
+          break side by side, the lunch under them across; one under the other when narrow. It was one line of three cards (2026-11-23). */}
+      {/* The assembly as wide as it needs, the short break the rest, so its From and To stay on one line as the lunch's (2026-12-25, owner); in a
+          box too narrow for that, each row is across, one under the other (still one line each). */}
+      <div role="group" aria-label={`${name}: assembly, lunch and short break`} className="grid gap-2 @7xl:grid-cols-[auto_minmax(0,1fr)]">
         <ToggleRow
-          across
+          slim
+          tone="break"
           title="Assembly"
           sub={assemblyFrom && classes ? `${clock12(assemblyFrom)}–${clock12(classes)}` : "Before first period"}
           switchLabel={`${name}: assembly`}
@@ -177,18 +181,8 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
           <InWords minutes={value.assemblyMinutes} />
         </ToggleRow>
         <ToggleRow
-          across
-          title="Lunch"
-          sub={value.lunchStart !== null ? afterPeriod(value, "lunch") : undefined}
-          switchLabel={`${name}: lunch break`}
-          on={value.lunchStart !== null}
-          onToggle={(on) => change(on ? { lunchStart: "10:30", lunchEnd: "11:00" } : { lunchStart: null, lunchEnd: null })}
-          offText="No lunch"
-        >
-          <BreakTimes max={MAX_LUNCH_MINUTES} corner id={`${idPrefix}-lunch-from`} name={name} what="lunch" from={value.lunchStart ?? ""} to={value.lunchEnd ?? ""} onFrom={(lunchStart) => change({ lunchStart })} onTo={(lunchEnd) => change({ lunchEnd })} />
-        </ToggleRow>
-        <ToggleRow
-          across
+          slim
+          tone="break"
           title="Short break"
           sub={value.breakStart !== null ? afterPeriod(value, "break") : "Optional, e.g. 10 min"}
           switchLabel={`${name}: short break`}
@@ -196,8 +190,21 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
           onToggle={(on) => change(on ? firstBreak(value) : { breakStart: null, breakEnd: null })}
           offText="Not in this day"
         >
-          <BreakTimes max={MAX_BREAK_MINUTES} corner id={`${idPrefix}-break-from`} name={name} what="short break" from={value.breakStart ?? ""} to={value.breakEnd ?? ""} onFrom={(breakStart) => change({ breakStart })} onTo={(breakEnd) => change({ breakEnd })} />
+          <BreakTimes max={MAX_BREAK_MINUTES} id={`${idPrefix}-break-from`} name={name} what="short break" from={value.breakStart ?? ""} to={value.breakEnd ?? ""} onFrom={(breakStart) => change({ breakStart })} onTo={(breakEnd) => change({ breakEnd })} />
         </ToggleRow>
+        <div className="@7xl:col-span-2">
+          <ToggleRow
+            slim
+            title="Lunch"
+            sub={value.lunchStart !== null ? afterPeriod(value, "lunch") : undefined}
+            switchLabel={`${name}: lunch break`}
+            on={value.lunchStart !== null}
+            onToggle={(on) => change(on ? { lunchStart: "10:30", lunchEnd: "11:00" } : { lunchStart: null, lunchEnd: null })}
+            offText="No lunch"
+          >
+            <BreakTimes max={MAX_LUNCH_MINUTES} id={`${idPrefix}-lunch-from`} name={name} what="lunch" from={value.lunchStart ?? ""} to={value.lunchEnd ?? ""} onFrom={(lunchStart) => change({ lunchStart })} onTo={(lunchEnd) => change({ lunchEnd })} />
+          </ToggleRow>
+        </div>
       </div>
 
       {clash && (
@@ -213,46 +220,36 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
 }
 
 /**
- * The time of each period (2026-12-19, owner: fully custom timing): every period starts at the "Each period" length and can be given its own.
- * One that differs is tinted; the button puts them all back. A number on the way to being typed (an empty box, "3" before "35") stays in its
- * box and changes nothing.
+ * The time of each period (2026-12-19, owner: fully custom timing): every period starts at the school's length (40 min for a new school) and can
+ * be given its own; one that differs is tinted. A number on the way to being typed (an empty box, "3" before "35") stays in its box and changes
+ * nothing.
  */
-function PeriodTimes({ idPrefix, name, rows, usual, own, onSet, onReset }: {
+function PeriodTimes({ idPrefix, name, rows, own, onSet }: {
   idPrefix: string;
   name: string;
   /** The rows of the day as it is. */
   rows: readonly Slot[];
-  usual: number;
   own: Record<number, number> | undefined;
   onSet: (period: number, minutes: number) => void;
-  /** Gives these periods (the ones with a time of their own) the usual time. */
-  onReset: (periods: number[]) => void;
 }) {
   const [draft, setDraft] = useState<{ period: number; minutes: number } | null>(null);
   const periods = rows.filter((s) => s.kind === "period");
   if (periods.length === 0) return null;
-  const changed = periods.map((_, i) => i + 1).filter((n) => own?.[n] !== undefined);
   const set = (period: number, minutes: number) => {
     if (minutes < MIN_PERIOD_MINUTES || minutes > MAX_PERIOD_MINUTES) return setDraft({ period, minutes });
     setDraft(null);
     onSet(period, minutes);
   };
   return (
-    <div role="group" aria-label={`${name}: time of each period`} className="space-y-2">
-      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
-        <p className="text-body-label">Time of each period</p>
-        {changed.length > 0 && (
-          <button type="button" onClick={() => onReset(changed)} className={quietButtonClass}>
-            All {usual} min
-          </button>
-        )}
-      </div>
+    // A section of its own with a heading in bold (2026-12-25, owner); no "All 40 min" button (it only confused: each period has its own time).
+    <div role="group" aria-label={`${name}: time of each period`} className="space-y-3 rounded-xl border border-border bg-surface-muted/50 p-3">
+      <p className="text-base font-bold text-foreground">Time of each period</p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2">
         {periods.map((slot, i) => {
           const n = i + 1;
           const minutes = (clockToMinutes(slot.end) ?? 0) - (clockToMinutes(slot.start) ?? 0);
           return (
-            <div key={n} onBlur={() => setDraft(null)} className={cn("space-y-1.5 rounded-xl border p-2.5", own?.[n] !== undefined ? "border-primary/40 bg-primary-soft/60" : "border-border bg-surface")}>
+            <div key={n} onBlur={() => setDraft(null)} className={cn("space-y-1.5 rounded-xl border p-2.5", i % 2 === 0 ? "bg-primary-soft" : "bg-primary/15", own?.[n] !== undefined ? "border-primary ring-1 ring-primary/40" : "border-primary/20")}>
               <p className="text-xs font-bold text-foreground">
                 Period {n}
                 <span className="block font-medium tabular-nums text-foreground-muted">
@@ -315,7 +312,6 @@ function firstLunch(hours: Hours): Pick<Hours, "lunchStart" | "lunchEnd"> {
  */
 export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: { idPrefix: string; name: string; value: Hours; schoolPeriod: number; onChange: (next: Hours) => void }) {
   const change = (patch: Partial<Hours>) => onChange({ ...value, ...patch });
-  const length = value.periodMinutes ?? schoolPeriod;
   // School time and class time apart, as on the school's day (2026-11-22): the time between is the time to come in; the lunch moves with the periods.
   const opens = clockToMinutes(value.start);
   const classesAt = opens === null ? null : opens + (value.arrivalMinutes ?? 0);
@@ -335,7 +331,8 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
   const end = clash.end;
   return (
     <div className="@container space-y-3">
-      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @5xl:grid-cols-4">
+      {/* No "Each period" box here either (2026-12-25, owner): the periods start at the school's length and each is changed below. */}
+      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
         <Field quiet id={`${idPrefix}-start`} label="School starts">
           <TimeBox id={`${idPrefix}-start`} label={`${name}: school starts`} value={value.start} onChange={(start) => change({ start })} />
         </Field>
@@ -345,23 +342,13 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
         <Field quiet id={`${idPrefix}-end`} label="School ends">
           <TimeBox id={`${idPrefix}-end`} label={`${name}: school ends`} value={value.end} onChange={(end) => change({ end })} />
         </Field>
-        <Field quiet id={`${idPrefix}-length`} label="Each period">
-          <Stepper id={`${idPrefix}-length`} label={`${name}: minutes in a period`} min={MIN_PERIOD_MINUTES} max={MAX_PERIOD_MINUTES} unit="min" step={5} value={length} onChange={(periodMinutes) => change({ periodMinutes })} />
-          <InWords minutes={length} />
-        </Field>
       </div>
       <PeriodTimes
         idPrefix={idPrefix}
         name={name}
         rows={hoursRows(value, schoolPeriod) ?? []}
-        usual={length}
         own={value.periodLengths}
         onSet={(period, minutes) => onChange(withHoursPeriodLength(value, schoolPeriod, period, minutes))}
-        onReset={(periods) => {
-          const next = periods.reduce((day, n) => withHoursPeriodLength(day, schoolPeriod, n, length), value);
-          delete next.periodLengths;
-          onChange(next);
-        }}
       />
       <ToggleRow
         title="Lunch"

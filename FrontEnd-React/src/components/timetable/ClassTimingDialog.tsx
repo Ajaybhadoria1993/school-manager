@@ -7,7 +7,8 @@ import { useGetSchedulesQuery, useSaveClassDayMutation } from "../../redux/api/t
 import { classHours, classTimingBody, classWeek, daySummaryOf, outsideSchoolProblem, periodCount, referenceDay, rowsBetween, rowsForPeriods } from "../../utils/classWeek";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
-import { LostPeriodsNote, lostPeriodsOf, takeOutLabel } from "./LostPeriods";
+import { LostPeriodsNote } from "./LostPeriods";
+import { lostPeriodsOf, takeOutLabel } from "../../utils/lostPeriods";
 import { Field } from "../ui/Field";
 import { Label } from "../ui/Input";
 import { Skeleton } from "../ui/Skeleton";

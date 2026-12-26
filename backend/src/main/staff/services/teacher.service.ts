@@ -87,6 +87,9 @@ export interface TeachingDto extends UnitRefDto {
 export interface TeacherClassesDto {
   classTeacherOf: UnitRefDto[];
   subjects: TeachingDto[];
+  /** Periods the teacher has in some weeks of a class whose subject is another teacher's (2026-12-26, Week 1 to 4 of the Assign class window):
+   * the weeks, the most periods in one of them, and whose subject it is. */
+  periodsOnly: (UnitRefDto & { subjectId: string; subjectName: string; weeks: number[]; periods: number; mainTeacher: string | null })[];
 }
 
 /** The numbers on top of the Teacher page (see TeacherService.summary). */
@@ -371,7 +374,7 @@ export class TeacherService {
   static async classes(tenantId: string, id: string): Promise<TeacherClassesDto> {
     if (!(await TeacherService.exists(tenantId, id))) throw NOT_FOUND();
     const years = await openYearIds(tenantId);
-    if (years.length === 0) return { classTeacherOf: [], subjects: [] };
+    if (years.length === 0) return { classTeacherOf: [], subjects: [], periodsOnly: [] };
     const school = new Types.ObjectId(tenantId);
     const [classTeacherOf, rows] = await Promise.all([
       ClassTeacherService.ofTeacher(tenantId, id),
@@ -397,6 +400,7 @@ export class TeacherService {
     }
     return {
       classTeacherOf,
+      periodsOnly: await TeacherService.periodsOnly(tenantId, id, years),
       subjects: named
         .map((r) => ({
           row: r,
@@ -418,6 +422,57 @@ export class TeacherService {
         )
         .map((x) => x.dto),
     };
+  }
+
+  /** The lessons that name the teacher in a class whose subject is someone else's (or nobody's), week by week (a week with no timetable of its own
+   * is Week 1's). */
+  private static async periodsOnly(tenantId: string, id: string, years: Types.ObjectId[]): Promise<TeacherClassesDto["periodsOnly"]> {
+    const school = new Types.ObjectId(tenantId);
+    const me = new Types.ObjectId(id);
+    const docs = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, "cells.lessons.teacherId": me }).select("academicYearId classId sectionId").lean();
+    if (docs.length === 0) return [];
+    const units = new Map(docs.map((d) => [`${d.academicYearId}:${d.classId}:${d.sectionId ?? "-"}`, d]));
+    const found = new Map<string, { unit: (typeof docs)[number]; subjectId: string; byWeek: Map<number, number> }>();
+    for (const [key, u] of units) {
+      const all = await Timetable.find({ tenantId: school, academicYearId: u.academicYearId, classId: u.classId, sectionId: u.sectionId ?? null }).select("week cells").lean();
+      const base = all.find((d) => d.week !== 2 && d.week !== 3 && d.week !== 4);
+      for (const w of [1, 2, 3, 4]) {
+        const doc = all.find((d) => d.week === w && w > 1) ?? base;
+        for (const cell of doc?.cells ?? []) {
+          for (const l of cell.lessons) {
+            if (!l.teacherId?.equals(me)) continue;
+            const at = `${key}:${l.subjectId}`;
+            const row = found.get(at) ?? { unit: u, subjectId: l.subjectId.toString(), byWeek: new Map<number, number>() };
+            row.byWeek.set(w, (row.byWeek.get(w) ?? 0) + 1);
+            found.set(at, row);
+          }
+        }
+      }
+    }
+    // Only where the subject is not theirs in the class's list (there it is a row of `subjects` already).
+    const lists = await Allotment.find({ tenantId: school, academicYearId: { $in: years }, classId: { $in: [...units.values()].map((u) => u.classId) } }).select("academicYearId classId sectionId subjectId teacherId").lean();
+    const mainOf = (r: { unit: (typeof docs)[number]; subjectId: string }) =>
+      lists.find((a) => String(a.academicYearId) === String(r.unit.academicYearId) && a.classId.equals(r.unit.classId) && String(a.sectionId ?? "") === String(r.unit.sectionId ?? "") && a.subjectId.toString() === r.subjectId)?.teacherId ?? null;
+    const rows = [...found.values()].filter((r) => !mainOf(r)?.equals(me));
+    if (rows.length === 0) return [];
+    const [subjects, teachers, named] = await Promise.all([
+      Subject.find({ tenantId: school, _id: { $in: rows.map((r) => new Types.ObjectId(r.subjectId)) } }).select("name").lean(),
+      Teacher.find({ tenantId: school, _id: { $in: rows.map(mainOf).filter((t): t is Types.ObjectId => !!t) } }).select("name").lean(),
+      describeUnits(tenantId, rows.map((r) => ({ academicYearId: r.unit.academicYearId, classId: r.unit.classId, sectionId: r.unit.sectionId ?? null, row: r }))),
+    ]);
+    return named
+      .sort((a, b) => a.order - b.order || a.sectionName.localeCompare(b.sectionName, undefined, { numeric: true, sensitivity: "base" }))
+      .map((n) => {
+        const main = mainOf(n.row);
+        return {
+          ...n.ref,
+          subjectId: n.row.subjectId,
+          subjectName: subjects.find((s) => s._id.toString() === n.row.subjectId)?.name ?? "A subject",
+          weeks: [...n.row.byWeek.keys()].sort((a, b) => a - b),
+          periods: Math.max(...n.row.byWeek.values()),
+          mainTeacher: main ? (teachers.find((t) => t._id.equals(main))?.name ?? null) : null,
+        };
+      });
   }
 
   /** The teacher who signed in: their own record (found by their login, never by an id they send). */

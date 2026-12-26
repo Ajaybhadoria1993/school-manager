@@ -46,41 +46,71 @@ function whyBusy(day: Day, lesson: { start: number; end: number }, teacherId: st
  * assign kro, fir topic nhi likh paye"). The week stays as it is. It is kept beside the arrangements (`Substitution`, marked `planned`), so the
  * teachers' days and the class's today show it, and the new teacher writes that day's class work and homework of the subject, nothing else.
  */
-export class OneDayService {
-  static async set(tenantId: string, actorId: string, input: OneDayInput): Promise<GridView> {
-    const today = indiaNow().date;
-    if (input.date < today) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "Choose today or a day to come" }]);
-    const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
-    const day = await readDay(tenantId, input.date, unit.yearId);
-    const lesson = day.lessons.find((l) => l.classId === unit.classId && l.sectionId === unit.sectionId && l.period === input.period && l.subjectId === input.subjectId);
-    if (!lesson) throw ApiError.conflict(`${unit.label} has no such period on that day. The timetable must be saved and the day must have school.`, "NO_LESSON");
-    if (!lesson.teacherId) throw ApiError.conflict("This period has no teacher yet. Choose the teacher of the period itself.", "NO_TEACHER");
-    if (input.teacherId === lesson.teacherId) throw ApiError.conflict("This is already the teacher of this period.", "SAME_TEACHER");
+/** A one-day change written by `set`: its id, its date, and the teacher the date had before (null: none, it was made). */
+export interface OneDayWritten {
+  id: string;
+  date: string;
+  before: string | null;
+}
 
-    const sub = day.subs.find((s) => s.classId.toString() === unit.classId && (s.sectionId?.toString() ?? null) === unit.sectionId && s.period === input.period && s.absentTeacherId.toString() === lesson.teacherId);
-    const before = sub?.substituteTeacherId.toString() ?? null;
-    if (before !== input.teacherId && !freeFor(day, lesson, sub ? sub._id.toString() : null).some((t) => t.id === input.teacherId)) {
-      // Where they are, by name (2026-12-25): the other class's one-day change, when that is it, can be taken back from the window.
-      const why = whyBusy(day, lesson, input.teacherId, sub ? sub._id.toString() : null);
-      throw ApiError.conflict(`On ${dayMonth(input.date)}, ${why.reason} (${spanWords(lesson)}).`, "TEACHER_NOT_FREE", [{ path: "teacherId", message: why.reason, ...(why.subId ? { oneDayId: why.subId } : {}) }]);
+export class OneDayService {
+  static async set(tenantId: string, actorId: string, input: OneDayInput): Promise<GridView & { written: OneDayWritten[] }> {
+    const today = indiaNow().date;
+    // Several dates at once (2026-12-26, the owner: "sirf 28 ke saath multiple date bhi choose kar paun"): every date is checked before any is written.
+    const dates = [...new Set(input.dates ?? (input.date ? [input.date] : []))].sort();
+    const many = dates.length > 1;
+    if (dates.some((d) => d < today)) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: input.dates ? "dates" : "date", message: "Choose today or a day to come" }]);
+    const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
+    const plans: { date: string; day: Day; lesson: Day["lessons"][number] & { teacherId: string }; sub: Day["subs"][number] | undefined; before: string | null }[] = [];
+    for (const date of dates) {
+      const on = many ? ` on ${dayMonth(date)}` : "";
+      const day = await readDay(tenantId, date, unit.yearId);
+      const lesson = day.lessons.find((l) => l.classId === unit.classId && l.sectionId === unit.sectionId && l.period === input.period && l.subjectId === input.subjectId);
+      if (!lesson) throw ApiError.conflict(`${unit.label} has no such period ${many ? `on ${dayMonth(date)}` : "on that day"}. The timetable must be saved and the day must have school.`, "NO_LESSON");
+      if (!lesson.teacherId) throw ApiError.conflict(`This period has no teacher yet${on}. Choose the teacher of the period itself.`, "NO_TEACHER");
+      if (input.teacherId === lesson.teacherId) throw ApiError.conflict(`This is already the teacher of this period${on}.`, "SAME_TEACHER");
+      const sub = day.subs.find((s) => s.classId.toString() === unit.classId && (s.sectionId?.toString() ?? null) === unit.sectionId && s.period === input.period && s.absentTeacherId.toString() === lesson.teacherId);
+      const before = sub?.substituteTeacherId.toString() ?? null;
+      if (before !== input.teacherId && !freeFor(day, lesson, sub ? sub._id.toString() : null).some((t) => t.id === input.teacherId)) {
+        // Where they are, by name (2026-12-25): the other class's one-day change, when that is it, can be taken back from the window.
+        const why = whyBusy(day, lesson, input.teacherId, sub ? sub._id.toString() : null);
+        throw ApiError.conflict(`On ${dayMonth(date)}, ${why.reason} (${spanWords(lesson)}).`, "TEACHER_NOT_FREE", [{ path: "teacherId", message: why.reason, ...(why.subId ? { oneDayId: why.subId } : {}) }]);
+      }
+      plans.push({ date, day, lesson: lesson as Day["lessons"][number] & { teacherId: string }, sub, before });
     }
-    await Substitution.findOneAndUpdate(
-      {
-        tenantId: new Types.ObjectId(tenantId),
-        date: input.date,
-        classId: new Types.ObjectId(unit.classId),
-        sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null,
-        period: input.period,
-        absentTeacherId: new Types.ObjectId(lesson.teacherId),
-      },
-      { $set: { substituteTeacherId: new Types.ObjectId(input.teacherId), subjectId: new Types.ObjectId(lesson.subjectId), planned: true, handedBackAt: null }, $setOnInsert: { academicYearId: unit.yearId } },
-      { upsert: true }
-    );
+
+    // Then written; a date that fails takes back the ones written before it (no transactions).
+    const written: { filter: Record<string, unknown>; before: string | null; id: string; date: string }[] = [];
+    try {
+      for (const { date, lesson, before } of plans) {
+        const filter = {
+          tenantId: new Types.ObjectId(tenantId),
+          date,
+          classId: new Types.ObjectId(unit.classId),
+          sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null,
+          period: input.period,
+          absentTeacherId: new Types.ObjectId(lesson.teacherId),
+        };
+        const doc = await Substitution.findOneAndUpdate(
+          filter,
+          { $set: { substituteTeacherId: new Types.ObjectId(input.teacherId), subjectId: new Types.ObjectId(lesson.subjectId), planned: true, handedBackAt: null }, $setOnInsert: { academicYearId: unit.yearId } },
+          { upsert: true, new: true }
+        );
+        written.push({ filter, before, id: doc!._id.toString(), date });
+      }
+    } catch (err) {
+      for (const w of written) {
+        if (w.before) await Substitution.updateOne(w.filter, { $set: { substituteTeacherId: new Types.ObjectId(w.before) } });
+        else await Substitution.deleteOne(w.filter);
+      }
+      throw err;
+    }
     await adoptMainTeachers(tenantId, unit);
-    if (before !== input.teacherId) {
+    for (const { date, day, lesson, before } of plans) {
+      if (before === input.teacherId) continue;
       const facts = {
-        date: input.date,
-        today: input.date === today,
+        date,
+        today: date === today,
         label: lesson.label,
         period: lesson.period,
         hours: spanWords(lesson),
@@ -90,7 +120,9 @@ export class OneDayService {
       Notify.substitute(tenantId, actorId, "added", { ...facts, teacherId: input.teacherId });
       if (before) Notify.substitute(tenantId, actorId, "removed", { ...facts, teacherId: before });
     }
-    return GridService.reload(tenantId, unit, weekOfDate(input.date));
+    // What was written (2026-12-26): a page that saves more after this can take it back if that fails (`before`: the teacher the date had).
+    const grid = await GridService.reload(tenantId, unit, weekOfDate(dates[0]));
+    return { ...grid, written: written.filter((w) => w.before !== input.teacherId).map(({ id, date, before }) => ({ id, date, before })) };
   }
 
   static async remove(tenantId: string, actorId: string, id: string): Promise<GridView> {

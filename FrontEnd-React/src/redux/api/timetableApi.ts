@@ -1,6 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { examsApi } from "./examsApi";
-import type { ClassSubjects, TeacherMedium,
+import type { ClassSubjects, TeacherMedium, OneDayWritten, TeacherPeriodsRemove,
   ApiResponse,
   ArrangementDay,
   ArrangementInput,
@@ -47,6 +47,8 @@ import type { ClassSubjects, TeacherMedium,
   TeacherQuery,
   TeacherSummary,
   TeacherWeek,
+  TeacherPeriodsEntry,
+  TeacherPeriodsSaved,
   TimetableOverview,
   UnitRef,
   UpdateTeacherSettingsInput,
@@ -384,7 +386,7 @@ export const timetableApi = createApi({
       keepUnusedDataFor: 0,
     }),
     // One period of one date for another teacher, and taking that back (2026-12-10): the week itself is not changed.
-    saveOneDay: build.mutation<ApiResponse<GridView>, UnitRef & { date: string; period: number; subjectId: string; teacherId: string }>({
+    saveOneDay: build.mutation<ApiResponse<GridView & { written?: OneDayWritten[] }>, UnitRef & ({ date: string } | { dates: string[] }) & { period: number; subjectId: string; teacherId: string }>({
       query: (body) => ({ url: "/timetable/one-day", method: "PUT", body }),
       invalidatesTags: ["Grid", "TeacherWeek"],
     }),
@@ -452,10 +454,20 @@ export const timetableApi = createApi({
     }),
 
     // ---- Teachers' weeks, the overview ----------------------------------------------------------------------------------------------
-    getTeacherWeek: build.query<ApiResponse<TeacherWeek>, string>({
-      query: (id) => `/timetable/teachers/${id}`,
+    // A teacher id alone: the week today is in; with `week` (2026-12-26, the tabs above the teacher's timetable): Week 1 to 4.
+    getTeacherWeek: build.query<ApiResponse<TeacherWeek>, string | { id: string; week?: number }>({
+      query: (arg) => (typeof arg === "string" ? `/timetable/teachers/${arg}` : { url: `/timetable/teachers/${arg.id}`, params: arg.week ? { week: arg.week } : {} }),
       providesTags: ["TeacherWeek"],
       keepUnusedDataFor: 0,
+    }),
+    // The teacher's Assign class window (2026-12-26): several classes' subjects and periods at once, all or none.
+    placeTeacherPeriods: build.mutation<ApiResponse<TeacherPeriodsSaved>, { id: string; entries: TeacherPeriodsEntry[] }>({
+      query: ({ id, entries }) => ({ url: `/timetable/teachers/${id}/periods`, method: "PUT", body: { entries } }),
+      invalidatesTags: ["Teacher", "Allotment", "Overview", "TeacherWeek", "Grid"],
+    }),
+    removeTeacherPeriods: build.mutation<ApiResponse<{ removed: number }>, { id: string } & TeacherPeriodsRemove>({
+      query: ({ id, ...body }) => ({ url: `/timetable/teachers/${id}/periods/remove`, method: "POST", body }),
+      invalidatesTags: ["Teacher", "Allotment", "Overview", "TeacherWeek", "Grid"],
     }),
     replaceTeacher: build.mutation<ApiResponse<{ allotments: number; lessons: number }>, { id: string } & ReplaceTeacherInput>({
       query: ({ id, ...body }) => ({ url: `/timetable/teachers/${id}/replace`, method: "POST", body }),
@@ -536,6 +548,7 @@ export const timetableApi = createApi({
 
 export const {
   useGetSubjectsQuery,
+  usePlaceTeacherPeriodsMutation,
   useGetSubjectsByClassQuery,
   useCreateSubjectMutation,
   useQuickAddSubjectsMutation,
@@ -551,6 +564,7 @@ export const {
   useGetTeacherClassesQuery,
   useSetHelperTeacherMutation,
   useSetClassTeacherMutation,
+  useRemoveTeacherPeriodsMutation,
   useAssignTeacherMutation,
   useSaveUnitTeachersMutation,
   useReadTeacherFileMutation,

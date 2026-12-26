@@ -28,6 +28,8 @@ import {
   listSchedules,
   listSpecialDays,
   placeTeacherPeriods,
+  placeTeacherPeriodsMany,
+  removeTeacherPeriods,
   publishGrid,
   removeDepartmentDay,
   saveArrangement,
@@ -72,6 +74,9 @@ import {
   schoolDaySchema,
   specialDaySchema,
   teacherPeriodsSchema,
+  teacherPeriodsManySchema,
+  teacherPeriodsRemoveSchema,
+  teacherWeekQuerySchema,
   teacherTimingSchema,
 
   updateScheduleSchema,
@@ -93,7 +98,7 @@ router.get("/my-week", requireRole("teacher"), requirePermission("timetable.view
 router.get("/my-day", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), validate(myDayQuerySchema, "query"), getMyDay);
 // The classes whose timetable is published (what a teacher may open), and one teacher's week across the school.
 router.get("/published", requirePermission("timetable.view", "timetable.edit"), listPublished);
-router.get("/teachers/:id", requirePermission("timetable.view", "timetable.edit"), validate(idParamSchema, "params"), teacherExists, getTeacherWeek);
+router.get("/teachers/:id", requirePermission("timetable.view", "timetable.edit"), validate(idParamSchema, "params"), teacherExists, validate(teacherWeekQuerySchema, "query"), getTeacherWeek);
 
 router.use(requirePermission("timetable.edit"));
 // The set-up in one read: the timings, and each class or section with where it stands.
@@ -148,6 +153,9 @@ router.put("/arrangements/attendance", validate(attendanceCoverSchema), saveAtte
 router.post("/arrangements/hand-back", validate(handBackSchema), handBackPeriod);
 
 // A teacher who has left: their classes and lessons go to another teacher.
+router.put("/teachers/:id/periods", validate(idParamSchema, "params"), teacherExists, validate(teacherPeriodsManySchema), placeTeacherPeriodsMany);
+router.post("/teachers/:id/periods/remove", validate(idParamSchema, "params"), teacherExists, validate(teacherPeriodsRemoveSchema), removeTeacherPeriods);
+
 router.post("/teachers/:id/replace", validate(idParamSchema, "params"), teacherExists, validate(replaceTeacherSchema), replaceTeacher);
 
 export default router;

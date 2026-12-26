@@ -1,23 +1,23 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { CalendarCheck, FilePen, BookOpen, Briefcase, KeyRound, ListPlus, LogOut, Pencil, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { useMedium } from "../../hooks/useMedium";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
 import { DAY_SHORT } from "../../constants/timetable";
-import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGetTeacherWeekQuery, useGiveTeacherLoginMutation, useResetTeacherLoginMutation } from "../../redux/api/timetableApi";
+import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGiveTeacherLoginMutation, useResetTeacherLoginMutation } from "../../redux/api/timetableApi";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { askedFields, ownAnswerText } from "../../utils/teacherOwn";
 import { formatMobile } from "../../utils/students";
-import type { Teacher } from "../../types";
+import type { AssignStart, Teacher } from "../../types";
 import { Block, None, Row } from "../../components/teachers/DetailBlocks";
 import { BringBackTeacherModal } from "../../components/teachers/BringBackTeacherModal";
 import { LeaveTeacherModal } from "../../components/teachers/LeaveTeacherModal";
 import { PersonAttendanceDialog } from "../../components/attendance/PersonAttendanceDialog";
 import { TeacherClassesBlock } from "../../components/teachers/TeacherClassesBlock";
-import { TeacherWeekPanel } from "../../components/teachers/TeacherWeekPanel";
+import { AssignPeriodsDialog } from "../../components/teachers/AssignPeriodsDialog";
 import { useCan } from "../../hooks/useCan";
 import { TeacherMediumsBlock } from "../../components/teachers/TeacherMediumsBlock";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
@@ -39,7 +39,8 @@ const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 const addressText = (a: Teacher["address"]) => [a.line1, a.city, a.state, a.pincode].filter(Boolean).join(", ");
-type TeacherTab = "overview" | "classes" | "timetable";
+// No Timetable tab (2026-12-26, owner: "time table tab hatao"): Assign class puts the periods in, from the Classes tab.
+type TeacherTab = "overview" | "classes";
 
 /**
  * One teacher (`/teachers/:id` from Teacher, `/school/teachers/:id` from Manage Teacher): the classes they are given (class teacher of,
@@ -61,7 +62,6 @@ export default function TeacherDetailPage() {
   // One who is also on the Staff list is switched off and on by that list's rule (a Director who teaches: by the admin alone).
   const maySwitch = (teacher: { onStaff?: boolean; runsSchool?: boolean }) => isAdmin || !teacher.onStaff || (!teacher.runsSchool && canOnSchool(user, "staff.status"));
   const mayReset = canOnSchool(user, "logins.reset");
-  const canSeeTimetable = can("timetable.view", "timetable.edit");
   // A photo and a resume: those who may change a teacher; for one who left the buttons stay, switched off.
   const mayEditFiles = !readOnly && mayChange;
   // Only the administrator sees every medium of the school, and a school with one medium has none to add a teacher to.
@@ -75,13 +75,13 @@ export default function TeacherDetailPage() {
   const [resetLogin] = useResetTeacherLoginMutation();
   // The school's own fields the school asks (Teacher > Fields): a card of their answers.
   const own = askedFields(useGetTeacherSettingsQuery().data?.data.customFields);
-  const navigate = useNavigate();
   const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "back" | "attendance" | null>(null);
+  // The Assign class window, and the class and subject it opens on ("Put in timetable").
+  const [assigning, setAssigning] = useState<{ start?: AssignStart } | null>(null);
   const t = res.data?.data;
   const crumbs = [{ label, to: base }];
   const askedTab = params.get("tab");
-  const activeTab: TeacherTab = askedTab === "classes" ? "classes" : askedTab === "timetable" && canSeeTimetable ? "timetable" : "overview";
-  const weekRes = useGetTeacherWeekQuery(id, { skip: activeTab !== "timetable" || !canSeeTimetable });
+  const activeTab: TeacherTab = askedTab === "classes" ? "classes" : "overview";
 
   if (res.isLoading) {
     return (
@@ -114,7 +114,6 @@ export default function TeacherDetailPage() {
   const tabs: PageTab<TeacherTab>[] = [
     { id: "overview", label: "Overview" },
     { id: "classes", label: "Classes & subjects", count: t.assignments.length + t.classTeacherOf.length },
-    ...(canSeeTimetable ? [{ id: "timetable" as const, label: "Timetable", count: t.load.periodsAllotted }] : []),
   ];
   const chooseTab = (next: TeacherTab) => {
     setParams((current) => {
@@ -182,18 +181,7 @@ export default function TeacherDetailPage() {
 
       <TabPanel tab={activeTab} className="space-y-6">
       {activeTab === "classes" ? (
-        <TeacherClassesBlock teacher={t} onAssign={() => navigate(`/school/timetable?teacher=${t.id}`)} canChange={mayChange} />
-      ) : activeTab === "timetable" ? (
-        weekRes.isLoading ? (
-          <Skeleton className="h-96 rounded-2xl" aria-busy="true" />
-        ) : weekRes.error || !weekRes.data?.data ? (
-          <Card className="flex flex-col items-center gap-3 py-10 text-center">
-            <p className="text-sm text-danger">{getApiError(weekRes.error)?.message ?? "Could not load this teacher's timetable."}</p>
-            <Button variant="outline" onClick={() => weekRes.refetch()}>Try again</Button>
-          </Card>
-        ) : (
-          <TeacherWeekPanel week={weekRes.data.data} />
-        )
+        <TeacherClassesBlock teacher={t} onAssign={(start) => setAssigning({ start })} canChange={mayChange} />
       ) : (
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 items-start gap-6 xl:grid-cols-2">
@@ -297,6 +285,7 @@ export default function TeacherDetailPage() {
       {dialog === "restart" && (
         <GiveLoginDialog name={t.name} email={null} action="restart" send={async (email) => (await resetLogin({ id: t.id, email }).unwrap()).data.invite} onClose={() => setDialog(null)} />
       )}
+      {assigning && <AssignPeriodsDialog teacher={t} start={assigning.start} onClose={() => setAssigning(null)} />}
       {dialog === "leave" && <LeaveTeacherModal teacher={t} onClose={() => setDialog(null)} />}
       {dialog === "back" && <BringBackTeacherModal teacher={t} onClose={() => setDialog(null)} />}
     </div>

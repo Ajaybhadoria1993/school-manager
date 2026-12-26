@@ -76,3 +76,9 @@ export function oneDayDate(week: number, shownDate: string, day: number, today: 
   while (date < from) date.setUTCDate(date.getUTCDate() + 7);
   return date.toISOString().slice(0, 10);
 }
+
+/** The date and the next ones of the same weekday, a week apart (2026-12-26: the dates the How long question offers; four by default). */
+export function nextDates(first: string, count = 4): string[] {
+  const at = new Date(`${first}T00:00:00Z`);
+  return Array.from({ length: count }, (_, i) => new Date(at.getTime() + i * 7 * 86_400_000).toISOString().slice(0, 10));
+}

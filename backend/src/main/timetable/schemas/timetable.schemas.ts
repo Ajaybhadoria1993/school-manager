@@ -269,13 +269,18 @@ export const gridResetSchema = z.object({
 export type GridResetInput = z.infer<typeof gridResetSchema>;
 
 /** `PUT /timetable/one-day`: one period of one date is given to another teacher; the week stays as it is. */
-export const oneDaySchema = z.object({
-  ...unit,
-  date: z.string({ required_error: "Choose the date" }).regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date"),
-  period: z.number({ invalid_type_error: "Choose the period" }).int("Choose the period").min(1, "Choose the period").max(MAX_PERIODS, "Choose the period"),
-  subjectId: objectId,
-  teacherId: objectId,
-});
+const isoDate = z.string({ required_error: "Choose the date" }).regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date");
+export const oneDaySchema = z
+  .object({
+    ...unit,
+    date: isoDate.optional(),
+    /** Several dates at once (2026-12-26): the same period on each. */
+    dates: z.array(isoDate).min(1, "Choose the dates").max(31, "Choose up to 31 dates").optional(),
+    period: z.number({ invalid_type_error: "Choose the period" }).int("Choose the period").min(1, "Choose the period").max(MAX_PERIODS, "Choose the period"),
+    subjectId: objectId,
+    teacherId: objectId,
+  })
+  .refine((v) => v.date !== undefined || v.dates !== undefined, { path: ["date"], message: "Choose the date" });
 export type OneDayInput = z.infer<typeof oneDaySchema>;
 
 /** `PUT /timetable/lesson-teacher`: one period of one lesson of the class's week is given to another teacher (the clash list of the timings page). */
@@ -307,10 +312,15 @@ export type FreeTeacherInput = z.infer<typeof freeTeacherSchema>;
  * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods, in one request. `slots` are the days (1 = Monday)
  * and period numbers to put the subject in; `periodsPerWeek` is asked of a subject the class does not study yet (the days say it when it is left out).
  */
-export const teacherPeriodsSchema = z.object({
+const periodSlot = z.object({
+  day: z.number().int().min(1, "Choose a day from 1 to 7").max(7, "Choose a day from 1 to 7"),
+  period: z.number().int().min(1, "The first period is 1").max(MAX_PERIODS, `A day has up to ${MAX_PERIODS} periods`),
+});
+
+/** What one class's subject gets: the days and periods, and the answers to the two questions the window asks. */
+const teacherPeriodsEntry = {
   ...unit,
   subjectId: objectId,
-  teacherId: objectId,
   periodsPerWeek: z
     .number({ invalid_type_error: "Enter the periods a week as a number" })
     .int("Enter whole periods")
@@ -318,12 +328,7 @@ export const teacherPeriodsSchema = z.object({
     .max(MAX_PERIODS_PER_WEEK, `Up to ${MAX_PERIODS_PER_WEEK} periods a week`)
     .optional(),
   slots: z
-    .array(
-      z.object({
-        day: z.number().int().min(1, "Choose a day from 1 to 7").max(7, "Choose a day from 1 to 7"),
-        period: z.number().int().min(1, "The first period is 1").max(MAX_PERIODS, `A day has up to ${MAX_PERIODS} periods`),
-      })
-    )
+    .array(periodSlot)
     .max(7 * MAX_PERIODS, "Too many periods")
     .superRefine((slots, ctx) => {
       const seen = new Set<string>();
@@ -333,8 +338,47 @@ export const teacherPeriodsSchema = z.object({
         seen.add(at);
       }
     }),
-});
+  /** The periods the class uses for another subject that the school agreed to give this one instead (2026-12-26: the tick under the red line);
+   * with `week`, in that week only (without it, in every week of the row). */
+  replace: z.array(periodSlot.extend({ week: z.number().int().min(1).max(4).optional() })).max(4 * 7 * MAX_PERIODS, "Too many periods").optional(),
+  /** The weeks of the month the row is for (2026-12-26, the owner: "ho sakta hai Asha sirf starting ke 2 week tak padhaye"); every week when left out. */
+  weeks: z
+    .array(z.number().int().min(1, "Choose a week from 1 to 4").max(4, "Choose a week from 1 to 4"))
+    .min(1, "Choose the weeks")
+    .refine((list) => new Set(list).size === list.length, "A week is in the list twice")
+    .optional(),
+  /** The subject is taught by another teacher in this class and the school agreed to give it to this one (its periods go with it). */
+  takeSubject: z.boolean().optional(),
+  /** Only these periods are the teacher's, every week too: the subject keeps its teacher (2026-12-26, the How long question: "Only Monday, Period 1, every week"). */
+  keepMain: z.boolean().optional(),
+};
+
+/**
+ * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods, in one request. `slots` are the days (1 = Monday)
+ * and period numbers to put the subject in; `periodsPerWeek` is asked of a subject the class does not study yet (the days say it when it is left out).
+ */
+export const teacherPeriodsSchema = z.object({ ...teacherPeriodsEntry, teacherId: objectId });
 export type TeacherPeriodsInput = z.infer<typeof teacherPeriodsSchema>;
+
+/**
+ * `PUT /timetable/teachers/:id/periods` (2026-12-26, the teacher's Assign class window): several classes' subjects and periods for one teacher,
+ * all checked before any is kept.
+ */
+export const teacherPeriodsManySchema = z.object({
+  entries: z.array(z.object(teacherPeriodsEntry)).min(1, "Add a class").max(20, "Up to 20 rows at a time"),
+});
+export type TeacherPeriodsManyInput = z.infer<typeof teacherPeriodsManySchema>;
+
+/**
+ * `POST /timetable/teachers/:id/periods/remove` (2026-12-26, the owner: "click karke remove kar paun", "delete icon do"): the teacher's periods of a
+ * subject in a class are taken out, and the periods are left empty. `slots`: only those (a box of their timetable); without it, all of them.
+ */
+export const teacherPeriodsRemoveSchema = z.object({
+  ...unit,
+  subjectId: objectId,
+  slots: z.array(periodSlot).min(1, "Choose the period").max(60, "Up to 60 periods at a time").optional(),
+});
+export type TeacherPeriodsRemoveInput = z.infer<typeof teacherPeriodsRemoveSchema>;
 
 export const unitBodySchema = z.object(unit);
 
@@ -424,6 +468,9 @@ export const arrangementQuerySchema = z.object({ date: dateText });
 export type ArrangementQuery = z.infer<typeof arrangementQuerySchema>;
 
 /** Which week of my class's timetable: 0 is this one, 1 the next, -1 the one before (the lessons are the same; its exams, holidays and special days are of that week). */
+/** `GET /timetable/teachers/:id?week=` (2026-12-26): the teacher's timetable as Week 1 to 4 has it; the week today is in when left out. */
+export const teacherWeekQuerySchema = z.object({ week: z.coerce.number().int().min(1, "Choose a week from 1 to 4").max(4, "Choose a week from 1 to 4").optional() });
+
 export const myClassWeekQuerySchema = z.object({ week: z.coerce.number().int().min(-4).max(8).optional() });
 export type MyClassWeekQuery = z.infer<typeof myClassWeekQuerySchema>;
 
