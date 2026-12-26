@@ -4,6 +4,54 @@ export type BillingCycle = "monthly" | "yearly";
 /** Pro: every feature, a price for each student. Basic: a flat yearly price; uploads, WhatsApp and bus tracking are off unless the add-on is taken. */
 export type Tier = "pro" | "basic";
 export type SubscriptionState = "free" | "paid" | "due";
+export type PaymentKind = "plan" | "addon" | "students";
+
+/** New students on one yearly payment: how many over what it covers, at its rate, for its months left (a part of a month is a whole one). */
+export interface ExtraLine {
+  payment: string;
+  tier: Tier;
+  addon: boolean;
+  /** "plan": a Pro yearly plan or Basic with the add-on; "addon": the add-on bought for the rest of a Basic plan. */
+  kind: "plan" | "addon";
+  paidFor: number;
+  students: number;
+  rate: number;
+  months: number;
+  from: string;
+  to: string;
+  base: number;
+}
+
+/** A student added after the last payment. */
+export interface NewStudent {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  addedOn: string;
+}
+
+/**
+ * The students added since the last payment (the latest 50 of `total`). Monthly: `next` is the next payment, which counts them. Yearly: `billOn`
+ * is set in the plan's first 15 days (or before it starts), the day they are counted and billed.
+ */
+export interface NewStudentsInfo {
+  cycle: BillingCycle;
+  since: string;
+  total: number;
+  students: NewStudent[];
+  next: { on: string; students: number; quote: Quote } | null;
+  billOn: string | null;
+}
+
+/** What the school owes for students added after paying for a year: to be paid by `payBy` (15 days), overdue after it (warnings only). */
+export interface ExtraStudentsDue {
+  students: number;
+  since: string;
+  payBy: string;
+  overdue: boolean;
+  lines: ExtraLine[];
+  quote: Quote;
+}
 
 export interface PriceSlab {
   /** The most students this rate covers; null on the last slab. */
@@ -86,6 +134,8 @@ export interface SchoolStanding {
   renewsOn: string;
   daysLeft: number;
   lastPaid: { on: string | null; amount: number } | null;
+  /** Students added after a yearly plan, not paid for yet (only shown: nothing is switched off). */
+  extraStudents?: { students: number; amount: number; payBy: string; overdue: boolean } | null;
 }
 
 export interface PaymentsOverview {
@@ -112,8 +162,13 @@ export interface SubscriptionPayment {
   /** Missing on an older payment: Pro, no add-on, no GST. */
   tier?: Tier;
   addon?: boolean;
-  /** "addon": the all-features add-on taken for the rest of a running Basic plan (no new days). Missing: a plan. */
-  kind?: "plan" | "addon";
+  /**
+   * "addon": the all-features add-on taken for the rest of a running Basic plan (no new days). "students": the students added after a yearly
+   * plan was paid, for its months left (`extraFor`). Missing: a plan.
+   */
+  kind?: PaymentKind;
+  /** Only on a "students" payment: for each yearly payment, how many new students, at its rate, for how many months. */
+  extraFor?: { students: number; rate: number; months: number; from: string; to: string }[];
   rate: number;
   /** What was charged. `base` and `gst` are the price and the GST in it. */
   amount: number;
@@ -174,6 +229,10 @@ export interface SubscriptionOverview {
     /** One month, when more than a month is left. */
     monthly: { from: string; to: string; quote: Quote } | null;
   } | null;
+  /** Students added after a yearly plan was paid; null when there are none. Missing from an older server. */
+  extraStudents?: ExtraStudentsDue | null;
+  /** Who was added since the last payment that counted the students, and on what day. Null when nobody. */
+  newStudents?: NewStudentsInfo | null;
   canPay: boolean;
   testMode: boolean;
   payments: SubscriptionPayment[];

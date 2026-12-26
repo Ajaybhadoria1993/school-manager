@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, CalendarRange, Check, CheckCircle2, CreditCard, GraduationCap, Repeat, Sparkles, X, XCircle } from "lucide-react";
+import { BadgeCheck, CalendarRange, Check, CheckCircle2, CreditCard, GraduationCap, Repeat, Sparkles, UserPlus, X, XCircle } from "lucide-react";
 import { AppModal, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -13,7 +13,7 @@ import { useToast } from "../../components/ui/toast-context";
 import { BASIC_NOT_INCLUDED, SUBSCRIPTION_FEATURES } from "../../constants/subscriptionFeatures";
 import { useReadSessionAgain } from "../../hooks/usePermissionRefresh";
 import { useConfirmOrderMutation, useGetSubscriptionQuery, useMakeOrderMutation } from "../../redux/api/subscriptionApi";
-import type { BillingCycle, Quote, SubscriptionOrder, SubscriptionOverview, SubscriptionPayment } from "../../types";
+import type { BillingCycle, ExtraStudentsDue, NewStudentsInfo, Quote, SubscriptionOrder, SubscriptionOverview, SubscriptionPayment } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { rupees } from "../../utils/fees";
 import { cn, formatDate } from "../../utils/helpers";
@@ -47,20 +47,33 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
   const [makeOrder, making] = useMakeOrderMutation();
   const [order, setOrder] = useState<SubscriptionOrder | null>(null);
   const [done, setDone] = useState<SubscriptionPayment | null>(null);
+  // Which button started the order being made: only that one turns. The others look as they are; a click on one while an order is being
+  // made is ignored (one order at a time).
+  const [pressed, setPressed] = useState<string | null>(null);
+  const pending = making.isLoading ? pressed : null;
   const { push } = useToast();
 
-  // A Pro order is only the cycle; Basic says so, and whether the add-on is taken.
-  const start = (cycle: BillingCycle, basic?: { addon: boolean } | "addonOnly") =>
-    void makeOrder(basic === "addonOnly" ? { cycle, tier: "basic", addonOnly: true } : basic ? { cycle, tier: "basic", addon: basic.addon } : { cycle })
+  // A Pro order is only the cycle; Basic says so, and whether the add-on is taken. New students: the server works out how many and the amount.
+  const start = (button: string, cycle: BillingCycle, basic?: { addon: boolean } | "addonOnly" | "extraStudents") => {
+    if (making.isLoading) return;
+    setPressed(button);
+    void makeOrder(
+      basic === "extraStudents" ? { cycle, extraStudents: true } : basic === "addonOnly" ? { cycle, tier: "basic", addonOnly: true } : basic ? { cycle, tier: "basic", addon: basic.addon } : { cycle }
+    )
       .unwrap()
       .then(
         (res) => setOrder(res.data),
         (err) => push("error", getApiError(err)?.message ?? "Could not start the payment.")
       );
+  };
 
   return (
     <>
       <Standing overview={overview} />
+
+      {overview.newStudents && <NewStudents info={overview.newStudents} owed={!!overview.extraStudents} />}
+
+      {overview.extraStudents && <ExtraStudents due={overview.extraStudents} students={overview.students} gstPercent={overview.plans?.gstPercent ?? 0} pending={pending} canPay={overview.canPay} onPay={() => start("extra", "yearly", "extraStudents")} />}
 
       {overview.priceSet && overview.students === 0 && (
         <Card className="p-5 text-sm text-foreground-muted">
@@ -72,13 +85,13 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
         {!overview.priceSet ? (
           <Card className="p-5 text-sm text-foreground-muted">The price is not set yet.<span className="mt-1 block">Pro, priced for each student, cannot be bought until EduCentrex sets it. Please contact EduCentrex.</span></Card>
         ) : (
-          <ProSection overview={overview} busy={making.isLoading} onChoose={(cycle) => start(cycle)} />
+          <ProSection overview={overview} pending={pending} onChoose={(cycle) => start(`pro-${cycle}`, cycle)} />
         )}
         {overview.plans?.basic?.yearly && overview.basicPaid && <BasicPaid paid={overview.basicPaid} />}
-        {overview.plans?.basic?.yearly && !overview.basicPaid && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(addon) => start("yearly", { addon })} />}
+        {overview.plans?.basic?.yearly && !overview.basicPaid && <BasicPlan basic={overview.plans.basic} gstPercent={overview.plans.gstPercent} students={overview.students} pending={pending} canPay={overview.canPay} onChoose={(addon) => start("basic", "yearly", { addon })} />}
       </div>
 
-      {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} busy={making.isLoading} canPay={overview.canPay} onChoose={(cycle) => start(cycle, "addonOnly")} />}
+      {overview.addonNow && <AddonNow addon={overview.addonNow} gstPercent={overview.plans?.gstPercent ?? 0} students={overview.students} pending={pending} canPay={overview.canPay} onChoose={(cycle) => start(`addon-${cycle}`, cycle, "addonOnly")} />}
 
       {overview.plans?.basic?.yearly && <Compare plans={overview.plans} basic={overview.plans.basic} proRate={overview.priceSet ? overview.rate : null} />}
 
@@ -127,7 +140,7 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
                 <Tr key={p.id}>
                   <Td>{p.number}</Td>
                   <Td>{p.paidOn ? formatDate(p.paidOn) : "-"}</Td>
-                  <Td>{p.kind === "addon" ? (p.cycle === "monthly" ? "1 month" : "Rest of plan") : CYCLE_NAME[p.cycle]}</Td>
+                  <Td>{p.kind === "students" ? "Rest of plan" : p.kind === "addon" ? (p.cycle === "monthly" ? "1 month" : "Rest of plan") : CYCLE_NAME[p.cycle]}</Td>
                   <Td>{tierName(p)}</Td>
                   <Td>{p.students}</Td>
                   <Td>{rupees(p.amount)}</Td>
@@ -212,7 +225,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /** The Pro plan: the price for each student, everything it includes (with ticks), and the two ways to pay for it. */
-function ProSection({ overview, busy, onChoose }: { overview: SubscriptionOverview; busy: boolean; onChoose: (cycle: BillingCycle) => void }) {
+function ProSection({ overview, pending, onChoose }: { overview: SubscriptionOverview; pending: string | null; onChoose: (cycle: BillingCycle) => void }) {
   const gst = overview.plans?.gstPercent ?? 0;
   const rate = overview.rate ?? 0;
   return (
@@ -250,14 +263,14 @@ function ProSection({ overview, busy, onChoose }: { overview: SubscriptionOvervi
       <p className="mt-1 text-sm text-foreground-muted">It is the same Pro plan. Pay month by month, or pay for the whole year at once.</p>
       <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         {(["monthly", "yearly"] as const).map((cycle) => (
-          <Plan key={cycle} cycle={cycle} overview={overview} busy={busy} onChoose={() => onChoose(cycle)} />
+          <Plan key={cycle} cycle={cycle} overview={overview} pending={pending} onChoose={() => onChoose(cycle)} />
         ))}
       </div>
     </Card>
   );
 }
 
-function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overview: SubscriptionOverview; busy: boolean; onChoose: () => void }) {
+function Plan({ cycle, overview, pending, onChoose }: { cycle: BillingCycle; overview: SubscriptionOverview; pending: string | null; onChoose: () => void }) {
   // The plan of today is the current one; one paid for that has not started is marked with its first day.
   // The period of the Basic plan is not Pro's: its days are shown on the Basic card, not as a tag here.
   const isBasic = (p: { from: string }) => p.from === overview.basicPaid?.from;
@@ -308,7 +321,7 @@ function Plan({ cycle, overview, busy, onChoose }: { cycle: BillingCycle; overvi
         </div>
       </dl>
       {quote && quote.gst > 0 && <GstLines quote={quote} gstPercent={overview.plans?.gstPercent ?? 0} />}
-      <Button type="button" className="mt-5 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={onChoose} disabled={!overview.canPay || overview.students === 0 || busy}>
+      <Button type="button" className="mt-5 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={onChoose} disabled={!overview.canPay || overview.students === 0} loading={pending === `pro-${cycle}`}>
         {verb} {cycle}
       </Button>
     </article>
@@ -434,7 +447,7 @@ function HowItWorks({ overview }: { overview: SubscriptionOverview }) {
 }
 
 /** For a school on Basic: the four features, paid for month by month or for all the rest of the Basic plan at once. */
-function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { addon: NonNullable<SubscriptionOverview["addonNow"]>; gstPercent: number; students: number; busy: boolean; canPay: boolean; onChoose: (cycle: BillingCycle) => void }) {
+function AddonNow({ addon, gstPercent, students, pending, canPay, onChoose }: { addon: NonNullable<SubscriptionOverview["addonNow"]>; gstPercent: number; students: number; pending: string | null; canPay: boolean; onChoose: (cycle: BillingCycle) => void }) {
   const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
   const options: { cycle: BillingCycle; title: string; note: string; from: string; to: string; count: number; quote: Quote }[] = [
     ...(addon.monthly ? [{ cycle: "monthly" as const, title: "Monthly", note: "Pay for one month at a time", from: addon.monthly.from, to: addon.monthly.to, count: 1, quote: addon.monthly.quote }] : []),
@@ -482,12 +495,116 @@ function AddonNow({ addon, gstPercent, students, busy, canPay, onChoose }: { add
               Covers <span className="font-semibold">{formatDate(from)} to {formatDate(to)}</span>
             </p>
             {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
-            <Button type="button" className="mt-4 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={() => onChoose(cycle)} disabled={!canPay || busy}>
+            <Button type="button" className="mt-4 w-full" variant={cycle === "yearly" ? "primary" : "outline"} onClick={() => onChoose(cycle)} disabled={!canPay} loading={pending === `addon-${cycle}`}>
               Add for {rupees(quote.total)}
             </Button>
           </article>
         ))}
       </div>
+    </Card>
+  );
+}
+
+const monthsOf = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
+
+/**
+ * Who was added since the last payment that counted the students, and on what day (docs/subscription.md > New students). Monthly: they are in
+ * the next monthly payment. Yearly: counted on the plan's 15th day, then billed (the "New students to pay for" card) with 15 days to pay.
+ */
+function NewStudents({ info, owed }: { info: NewStudentsInfo; owed: boolean }) {
+  const more = info.total - info.students.length;
+  const note =
+    info.cycle === "monthly"
+      ? info.next
+        ? `Their billing is due in your next monthly payment on ${formatDate(info.next.on)}: ${studentsOf(info.next.students)}, ${rupees(info.next.quote.total)}${info.next.quote.gst > 0 ? " with GST" : ""}. Nothing to pay now.`
+        : "Their billing is due in your next monthly payment. Nothing to pay now."
+      : info.billOn
+        ? `Your yearly plan counts new students on ${formatDate(info.billOn)} (its 15th day). Then you have 15 days to pay for them.`
+        : owed
+          ? "They are billed in the card below: pay within 15 days."
+          : "Your yearly plan already covers them (students who left make room).";
+  return (
+    <Card className="border-primary p-6 ring-1 ring-primary">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 place-items-center rounded-lg bg-primary-soft text-primary">
+          <UserPlus className="size-5" aria-hidden />
+        </span>
+        <div>
+          <h2 className="text-base font-bold text-foreground">New students since your last payment</h2>
+          <p className="text-sm text-foreground-muted">
+            {studentsOf(info.total)} added since {formatDate(info.since)}.
+          </p>
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-foreground">{note}</p>
+      <div className="mt-4 max-h-72 overflow-y-auto">
+        <Table>
+          <Thead>
+            <tr>
+              <Th>Student</Th>
+              <Th>Admission no.</Th>
+              <Th>Added on</Th>
+            </tr>
+          </Thead>
+          <tbody>
+            {info.students.map((s) => (
+              <Tr key={s.id}>
+                <Td className="font-semibold">{s.name}</Td>
+                <Td>{s.admissionNumber}</Td>
+                <Td>{formatDate(s.addedOn)}</Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+      {more > 0 && <p className="mt-2 text-xs text-foreground-muted">and {more} more</p>}
+    </Card>
+  );
+}
+
+/**
+ * Students added after a yearly plan was paid (docs/subscription.md > New students on a yearly plan): each yearly payment's new students at its
+ * rate for its months left, to be paid within 15 days. Past that it says so in red; nothing is switched off.
+ */
+function ExtraStudents({ due, students, gstPercent, pending, canPay, onPay }: { due: ExtraStudentsDue; students: number; gstPercent: number; pending: string | null; canPay: boolean; onPay: () => void }) {
+  return (
+    <Card className={cn("p-6 ring-1", due.overdue ? "border-danger ring-danger" : "border-warning ring-warning")}>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className={cn("grid size-10 place-items-center rounded-lg", due.overdue ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
+            <UserPlus className="size-5" aria-hidden />
+          </span>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold text-foreground">New students to pay for</h2>
+              <Badge tone={due.overdue ? "danger" : "warning"}>{due.overdue ? "Overdue" : `Pay by ${formatDate(due.payBy)}`}</Badge>
+            </div>
+            <p className="text-sm text-foreground-muted">
+              {studentsOf(due.students)} {due.students === 1 ? "was" : "were"} added after your yearly plan was paid. You have {studentsOf(students)} now.
+            </p>
+          </div>
+        </div>
+        <p className="text-3xl font-extrabold text-foreground">{rupees(due.quote.total)}</p>
+      </div>
+      <dl className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
+        {due.lines.map((line) => (
+          <div key={line.payment} className="flex flex-wrap justify-between gap-3">
+            <dt className="text-foreground-muted">
+              {line.kind === "addon" ? "The 4 features" : line.tier === "basic" ? "Basic with the 4 features" : "Pro yearly"}, paid for {studentsOf(line.paidFor)}: {studentsOf(line.students)} × {rupees(line.rate)} × {monthsOf(line.months)} ({formatDate(line.from)} to {formatDate(line.to)})
+            </dt>
+            <dd className="font-semibold text-foreground">{rupees(line.base)}</dd>
+          </div>
+        ))}
+      </dl>
+      {due.quote.gst > 0 && <GstLines quote={due.quote} gstPercent={gstPercent} />}
+      <p className="mt-3 text-sm text-foreground-muted">
+        {due.overdue
+          ? `This was due on ${formatDate(due.payBy)}. Please pay now.`
+          : `A monthly plan counts new students in its next payment; a yearly one is paid for them now, at the monthly rate for the months left. Pay within 15 days, by ${formatDate(due.payBy)}.`}
+      </p>
+      <Button type="button" className="mt-4 w-full sm:w-auto" onClick={onPay} disabled={!canPay} loading={pending === "extra"}>
+        Pay {rupees(due.quote.total)}
+      </Button>
     </Card>
   );
 }
@@ -557,14 +674,14 @@ function BasicPlan({
   basic,
   gstPercent,
   students,
-  busy,
+  pending,
   canPay,
   onChoose,
 }: {
   basic: NonNullable<NonNullable<SubscriptionOverview["plans"]>["basic"]>;
   gstPercent: number;
   students: number;
-  busy: boolean;
+  pending: string | null;
   canPay: boolean;
   onChoose: (addon: boolean) => void;
 }) {
@@ -622,7 +739,7 @@ function BasicPlan({
             </label>
           )}
           {quote.gst > 0 && <GstLines quote={quote} gstPercent={gstPercent} />}
-          <Button type="button" className="w-full" onClick={() => onChoose(addon)} disabled={!canPay || busy || (addon && students === 0)}>
+          <Button type="button" className="w-full" onClick={() => onChoose(addon)} disabled={!canPay || (addon && students === 0)} loading={pending === "basic"}>
             Subscribe Basic{addon ? " + the 4 features" : ""}
           </Button>
         </div>
@@ -671,7 +788,7 @@ function PayDialog({
     if (!order.razorpay) return void settle({});
     // Our dialog steps aside while Razorpay's window is open: a modal blocks every click outside itself, and Razorpay's window is outside it.
     setPaying(true);
-    payWithRazorpay(order.razorpay, `EduCentrex ${tierName(order)} ${order.cycle} subscription`, (message) => push("error", message)).then(
+    payWithRazorpay(order.razorpay, order.kind === "students" ? "EduCentrex new students" : `EduCentrex ${tierName(order)} ${order.cycle} subscription`, (message) => push("error", message)).then(
       (result) => {
         setPaying(false);
         if (!result) return undefined;
@@ -706,7 +823,16 @@ function PayDialog({
         </>
       }
     >
-      {order.kind === "addon" ? (
+      {order.kind === "students" ? (
+        <div className="space-y-1 text-sm text-foreground">
+          <p>The students added after your yearly plan was paid, for the months left:</p>
+          {(order.extraFor ?? []).map((line) => (
+            <p key={`${line.from}-${line.to}`} className="font-semibold">
+              {studentsOf(line.students)} × {rupees(line.rate)} × {monthsOf(line.months)} ({formatDate(line.from)} to {formatDate(line.to)})
+            </p>
+          ))}
+        </div>
+      ) : order.kind === "addon" ? (
         <p className="text-sm text-foreground">
           The 4 features for your Basic plan{order.cycle === "monthly" ? ", one month" : ", the rest of the plan"}: {studentsOf(order.students)} × {rupees(order.rate)} a month. Covers{" "}
           {order.from ? `${formatDate(order.from)} to ` : "till "}
@@ -735,7 +861,7 @@ function PayDialog({
           </div>
         </dl>
       )}
-      {order.kind === "addon" ? null : overview.state === "due" ? (
+      {order.kind === "addon" || order.kind === "students" ? null : overview.state === "due" ? (
         <p className="text-sm text-foreground-muted">{period(order)}</p>
       ) : (
         <PlanNote free={freeOf(overview)} running={overview.running} plans={withPlan(overview.upcoming, order)} />
@@ -752,7 +878,7 @@ function DoneDialog({ payment, overview, onClose }: { payment: SubscriptionPayme
   const { from, to, cycle } = payment;
   // Read again after paying, the page may or may not count this payment yet: it is put among the coming ones once either way. A payment
   // made after the cover was over starts today, so it is the running one and there is nothing to wait for.
-  const later = payment.kind !== "addon" && from && to && (overview.state === "free" || (overview.running && overview.running.from !== from));
+  const later = (payment.kind ?? "plan") === "plan" && from && to && (overview.state === "free" || (overview.running && overview.running.from !== from));
 
   return (
     <AppModal title="Subscription done" icon={BadgeCheck} size="sm" onClose={onClose} footer={<Button type="button" onClick={onClose}>OK</Button>}>
@@ -760,7 +886,11 @@ function DoneDialog({ payment, overview, onClose }: { payment: SubscriptionPayme
         Paid {rupees(payment.amount)}
         {payment.number ? ` (receipt ${payment.number})` : ""}
       </p>
-      {payment.kind === "addon" ? (
+      {payment.kind === "students" ? (
+        <p className="text-sm text-foreground-muted">
+          {studentsOf(payment.students)} added to your yearly plan{payment.to ? `, till ${formatDate(payment.to)}` : ""}. Nothing more is due for them.
+        </p>
+      ) : payment.kind === "addon" ? (
         <p className="text-sm text-foreground-muted">All features are on now, till {payment.to ? formatDate(payment.to) : ""}. They may take a minute to show everywhere.</p>
       ) : later ? (
         <PlanNote free={freeOf(overview)} running={overview.running} plans={withPlan(overview.upcoming, { cycle, from, to })} />

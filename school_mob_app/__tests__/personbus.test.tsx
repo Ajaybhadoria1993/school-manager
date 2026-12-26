@@ -183,7 +183,8 @@ describe('the School bus window of a list row', () => {
 describe('Add staff with a bus', () => {
   const fill = async () => {
     await typeIn('Name *', 'Ram Lal');
-    await typeIn('Mobile number *', '9876543210');
+    // Mobile is mandatory only when the school says so (Staff > Manage fields); the default asks it without the star.
+    await typeIn('Mobile number', '9876543210');
     await toggle('Give login access', false);
     await press('Role *');
     await typeIn('Search Role *', 'Peon');

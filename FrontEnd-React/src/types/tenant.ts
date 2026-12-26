@@ -28,6 +28,8 @@ export interface SessionSubscription {
   warn: boolean;
   /** A plan of the other kind is paid for behind the running one. */
   change?: { running: "monthly" | "yearly"; next: "monthly" | "yearly"; on: string };
+  /** Students added after a yearly plan was paid: how many, what they cost (with GST), the last day to pay, and whether it is past. */
+  extra?: { students: number; amount: number; payBy: string; overdue: boolean };
 }
 
 /** The signed-in user's school. null for the super admin. */

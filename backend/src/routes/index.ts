@@ -32,6 +32,7 @@ import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
 import chatRoutes from "../main/chat/routes/v1/chat.routes";
 import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes";
+import monitoringRoutes from "../main/monitoring/routes/v1/monitoring.routes";
 import plansRoutes from "../main/subscription/routes/v1/plans.routes";
 import subscriptionRoutes from "../main/subscription/routes/v1/subscription.routes";
 import historyRoutes from "../main/history/routes/v1/history.routes";
@@ -95,6 +96,8 @@ router.use("/permissions", permissionRoutes);
 // What a school pays for the software: the super admin's price list, and the school's own subscription (docs/subscription.md).
 router.use("/plans", plansRoutes);
 router.use("/subscription", subscriptionRoutes);
+// The super admin's School health: each school's people and counts, and the failures kept for it (docs/school-health.md).
+router.use("/monitoring", monitoringRoutes);
 // The signed-in person's own details and photo (Settings > Personal details).
 router.use("/profile", profileRoutes);
 // Who changed what and when: the History panel of every page (docs/history.md).

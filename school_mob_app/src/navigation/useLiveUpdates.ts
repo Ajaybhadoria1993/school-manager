@@ -7,6 +7,7 @@ import { staleForAreas } from '@/core/realtime/liveData';
 import { connectLive, disconnectLive } from '@/core/services/socketService';
 import { useSession } from '@/core/session/sessionStore';
 import { tokenStorage } from '@/core/session/tokenStorage';
+import { maySubscribe } from '@/core/utils/permissions';
 
 /** Saves that can change what the person may do, their name and role, or the school's name. */
 const SESSION_AREAS = new Set([
@@ -17,7 +18,16 @@ const SESSION_AREAS = new Set([
   'onboarding',
   'role-change',
   'tenants',
+  // The subscription bars on the home page (a payment, a plan the super admin changed).
+  'subscription',
+  'plans',
 ]);
+
+/**
+ * A student added, made inactive or brought back can bring or take away the "new students to pay for" bar (the web: 2026-12-25). Only whoever pays
+ * sees that bar, so only their phone reads the session again, not every phone of the school.
+ */
+const PAYER_AREAS = new Set(['students']);
 
 export function useLiveUpdates() {
   const signedIn = useSession(s => s.status === 'signedIn');
@@ -33,7 +43,14 @@ export function useLiveUpdates() {
         for (const key of staleForAreas(areas)) {
           void queryClient.invalidateQueries({ queryKey: [key] });
         }
-        if (areas.some(area => SESSION_AREAS.has(area))) {
+        const { user, tenant } = useSession.getState();
+        if (
+          areas.some(area => SESSION_AREAS.has(area)) ||
+          (user &&
+            maySubscribe(user) &&
+            !!tenant?.subscription &&
+            areas.some(area => PAYER_AREAS.has(area)))
+        ) {
           void useSession.getState().readAgain();
         }
       },

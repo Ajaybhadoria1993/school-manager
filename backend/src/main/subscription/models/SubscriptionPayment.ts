@@ -13,9 +13,10 @@ export interface ISubscriptionPayment {
   addon: boolean;
   /**
    * "plan": a plan for its days (the usual payment). "addon": the all-features add-on taken for the rest of a Basic plan that is running; it
-   * covers no new days, only switches the features on until the Basic plan's last day. Missing on an older payment: "plan".
+   * covers no new days, only switches the features on until the Basic plan's last day. "students": the students added after a yearly plan (or a
+   * yearly add-on) was paid, for its months left (`extraFor`); no new days either. Missing on an older payment: "plan".
    */
-  kind: "plan" | "addon";
+  kind: PaymentKind;
   rate: number;
   /** What was charged: the price and the GST on it. `base` and `gst` are missing on an older payment, whose amount had no GST. */
   amount: number;
@@ -34,7 +35,36 @@ export interface ISubscriptionPayment {
   orderedBy: Types.ObjectId;
   orderedAt: Date;
   paidAt: Date | null;
+  /** Only on a "students" payment: for each yearly payment the new students were added to, how many, at its rate, for how many months. */
+  extraFor?: IExtraLine[];
 }
+
+export const PAYMENT_KINDS = ["plan", "addon", "students"] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+/** New students paid for on one yearly payment (a Pro plan, Basic with the add-on, or the add-on for the rest of a Basic plan). */
+export interface IExtraLine {
+  /** The yearly payment whose students these add to. */
+  payment: Types.ObjectId;
+  students: number;
+  /** That payment's own rate for a student a month. */
+  rate: number;
+  months: number;
+  from: string;
+  to: string;
+}
+
+const extraLineSchema = new Schema<IExtraLine>(
+  {
+    payment: { type: Schema.Types.ObjectId, required: true },
+    students: { type: Number, required: true },
+    rate: { type: Number, required: true },
+    months: { type: Number, required: true },
+    from: { type: String, required: true },
+    to: { type: String, required: true },
+  },
+  { _id: false }
+);
 
 const subscriptionPaymentSchema = new Schema<ISubscriptionPayment>(
   {
@@ -43,7 +73,7 @@ const subscriptionPaymentSchema = new Schema<ISubscriptionPayment>(
     students: { type: Number, required: true },
     tier: { type: String, enum: TIERS, default: "pro" },
     addon: { type: Boolean, default: false },
-    kind: { type: String, enum: ["plan", "addon"], default: "plan" },
+    kind: { type: String, enum: PAYMENT_KINDS, default: "plan" },
     rate: { type: Number, required: true },
     amount: { type: Number, required: true },
     base: { type: Number },
@@ -59,6 +89,7 @@ const subscriptionPaymentSchema = new Schema<ISubscriptionPayment>(
     orderedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     orderedAt: { type: Date, required: true },
     paidAt: { type: Date, default: null },
+    extraFor: { type: [extraLineSchema], default: undefined },
   },
   { timestamps: true }
 );

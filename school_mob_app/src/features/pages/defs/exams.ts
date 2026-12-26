@@ -291,6 +291,12 @@ function reportRow(
       ? dot(
           `Published ${fullDay(todayInIndia(new Date(report.published.at)))}`,
           `by ${report.published.by}`,
+          // Since 2026-12-22 a parent sees their child's card only once the school sends that child (website: Send to parent app).
+          report.sent
+            ? `Sent to the parent app: ${report.sent.count} of ${report.sent.of}`
+            : report.sent === null
+            ? 'Every parent of this class sees them'
+            : '',
           incomplete ? waiting : '',
         )
       : report.ready
@@ -300,6 +306,8 @@ function reportRow(
     tone: incomplete ? 'amber' : published ? 'green' : report.ready ? 'blue' : 'amber',
     // The cards are looked at only once every mark is in (or the class is published already).
     ...(open ? { reportCards: { examId, ...unit, label: c.label } } : {}),
+    // Only the school sends results to the parent app (2026-12-22): the button shows for the school admin and the principal (the screen draws it by role).
+    ...(open && unit.classId ? { sendToParents: { examId, ...unit, label: c.label } } : {}),
     under:
       open && report.canPublish
         ? [
@@ -314,9 +322,11 @@ function reportRow(
                   : `Publish the report cards of ${c.label}?`,
                 note: published
                   ? 'The parents will not see their child\'s marks or report card until you publish again. Nothing is deleted.'
-                  : 'Each parent will see their child\'s marks and report card, and will be told. You can take it back later.',
+                  : 'The class is published, but a parent sees their child\'s marks and report card only after the school sends that child to the parent app (fees can be checked there). You can take it back later.',
                 send: () => examsApi.setPublished(examId, unit, !published),
-                done: published ? 'Report cards taken back.' : 'Report cards published. The parents can see them now.',
+                done: published
+                  ? 'Report cards taken back.'
+                  : 'Report cards published. The parents see a child\'s only after the school sends it to the parent app.',
                 save: published ? 'Take back' : 'Publish',
               }),
             },

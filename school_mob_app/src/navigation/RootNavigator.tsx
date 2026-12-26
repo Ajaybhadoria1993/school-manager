@@ -14,6 +14,9 @@ import { AddClassTestScreen } from '@/features/classtests/ui/AddClassTestScreen'
 import { ClassTestMarksScreen } from '@/features/classtests/ui/ClassTestMarksScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 import { ReportCardsScreen } from '@/features/exams/ui/ReportCardsScreen';
+import { SendToParentsScreen } from '@/features/exams/ui/SendToParentsScreen';
+import { PaidLeaveScreen } from '@/features/attendance/ui/PaidLeaveScreen';
+import { StudentSubjectsScreen } from '@/features/students/subjects/StudentSubjectsScreen';
 import { MarksheetScreen } from '@/features/exams/ui/MarksheetScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
 import { ClassTimetableScreen } from '@/features/timetable/ui/ClassTimetableScreen';
@@ -474,6 +477,14 @@ export function RootNavigator() {
                 />
               )}
             </Stack.Screen>
+            <Stack.Screen name="SendToParents">
+              {({ navigation, route }) => (
+                <SendToParentsScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
             <Stack.Screen name="Marksheet">
               {({ navigation, route }) => (
                 <MarksheetScreen
@@ -490,6 +501,19 @@ export function RootNavigator() {
             <Stack.Screen name="QrScan">
               {({ navigation }) => (
                 <QrScanScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="StudentSubjects">
+              {({ navigation, route }) => (
+                <StudentSubjectsScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="PaidLeave">
+              {({ navigation }) => (
+                <PaidLeaveScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="History">

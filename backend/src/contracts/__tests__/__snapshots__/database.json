@@ -8824,6 +8824,92 @@
     }
   },
   {
+    "model": "SchoolLog",
+    "collection": "schoollogs",
+    "timestamps": false,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "lastAt": -1
+        },
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "fingerprint": 1,
+          "day": 1
+        },
+        "unique": true,
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "kind": 1,
+          "lastAt": -1
+        },
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "count": {
+        "type": "Number",
+        "default": 1
+      },
+      "day": {
+        "type": "String",
+        "required": true
+      },
+      "detail": {
+        "type": "String",
+        "default": null
+      },
+      "fingerprint": {
+        "type": "String",
+        "required": true
+      },
+      "firstAt": {
+        "type": "Date",
+        "required": true
+      },
+      "kind": {
+        "type": "String",
+        "required": true,
+        "enum": [
+          "error",
+          "message",
+          "payment",
+          "activity"
+        ]
+      },
+      "lastAt": {
+        "type": "Date",
+        "required": true
+      },
+      "message": {
+        "type": "String",
+        "required": true
+      },
+      "source": {
+        "type": "String",
+        "required": true
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "ref": "Tenant",
+        "default": null
+      }
+    }
+  },
+  {
     "model": "SchoolLogo",
     "collection": "schoollogos",
     "timestamps": true,
@@ -8897,6 +8983,10 @@
       "createdAt": {
         "type": "Date",
         "immutable": true
+      },
+      "extraSince": {
+        "type": "String",
+        "default": null
       },
       "freeTill": {
         "type": "String",
@@ -11489,6 +11579,35 @@
         "type": "Number",
         "default": 0
       },
+      "extraFor": {
+        "type": "Array",
+        "fields": {
+          "from": {
+            "type": "String",
+            "required": true
+          },
+          "months": {
+            "type": "Number",
+            "required": true
+          },
+          "payment": {
+            "type": "ObjectId",
+            "required": true
+          },
+          "rate": {
+            "type": "Number",
+            "required": true
+          },
+          "students": {
+            "type": "Number",
+            "required": true
+          },
+          "to": {
+            "type": "String",
+            "required": true
+          }
+        }
+      },
       "from": {
         "type": "String",
         "default": null
@@ -11519,7 +11638,8 @@
         "type": "String",
         "enum": [
           "plan",
-          "addon"
+          "addon",
+          "students"
         ],
         "default": "plan"
       },

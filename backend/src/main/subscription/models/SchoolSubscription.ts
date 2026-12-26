@@ -11,6 +11,11 @@ export interface ISchoolSubscription {
   paidTill: string | null;
   /** What the last payment was, which says how early to warn. */
   paidCycle: BillingCycle | null;
+  /**
+   * The first day the school had more active students than its yearly plan is paid for; null while it has not. They are to be paid within
+   * EXTRA_PAY_DAYS of it. Kept by ExtraStudents.track (half-hourly, and when the Subscription page or an order looks).
+   */
+  extraSince?: string | null;
 }
 
 const schoolSubscriptionSchema = new Schema<ISchoolSubscription>(
@@ -18,6 +23,7 @@ const schoolSubscriptionSchema = new Schema<ISchoolSubscription>(
     freeTill: { type: String, required: true },
     paidTill: { type: String, default: null },
     paidCycle: { type: String, enum: [...BILLING_CYCLES, null], default: null },
+    extraSince: { type: String, default: null },
   },
   { timestamps: true }
 );

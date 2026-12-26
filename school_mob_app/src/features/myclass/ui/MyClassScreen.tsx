@@ -42,6 +42,7 @@ import { Card, ListRow, Note, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { useRootNavigation } from '@/navigation/routes';
 import { myClassApi } from '../api';
 import { LeaveWindow } from './LeaveWindow';
 import { ClassTimeTable } from './ClassTimeTable';
@@ -700,6 +701,7 @@ export function MyClassScreen({
   initialView?: View_;
 }) {
   const user = useSession(st => st.user);
+  const navigation = useRootNavigation();
   // The server asks for it too: a teacher the school gave no timetable to does not see the tab.
   const mayTimetable = !!user && can(user, 'timetable.view', 'timetable.edit');
   const [chosen, setChosen] = useState<MyClassRef | null>(null);
@@ -792,6 +794,21 @@ export function MyClassScreen({
             value={view}
             onChange={setView}
           />
+          {/* The class teacher's (and helper's) classes: who takes which subject. A subject teacher has no say; a helper only reads (the server's answer). */}
+          {view === 'students' && open.post && (
+            <AppButton
+              title="Student subjects"
+              icon="book"
+              ghost
+              onPress={() =>
+                navigation.navigate('StudentSubjects', {
+                  classId: open.classId,
+                  sectionId: open.sectionId,
+                  label: open.label,
+                })
+              }
+            />
+          )}
           {view === 'students' ? (
             <Students
               students={open.students}

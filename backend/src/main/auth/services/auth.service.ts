@@ -13,6 +13,7 @@ import { SubscriptionService } from "../../subscription/services/subscription.se
 import { loadTenantState, type TenantState } from "../../tenants/services/tenantState";
 import { TokenService, type SessionMeta } from "./token.service";
 import { LoginActivityService } from "../../loginActivity/services/loginActivity.service";
+import { SchoolLogs } from "../../monitoring/services/schoolLog.service";
 
 /** The school of a session. Its administrator, and a teacher or staff member who works in more than one medium, are also told the mediums they can move between. */
 async function sessionTenant(user: { _id: { toString(): string }; tenantId?: Parameters<typeof loadTenantState>[0]; role: string }): Promise<TenantState | null> {
@@ -87,6 +88,11 @@ export class AuthService {
     // A login whose invitation is still pending has no password yet (only a random one nobody knows): it never opens, and says no more than a wrong password.
     // Parents have no password sign-in (2026-12-01): their mobile app signs them in by a code (ParentAuthService), so an old parent username opens nothing.
     if (!user || !passwordOk || user.invitePending || user.role === "parent") {
+      // A wrong password on a real account is kept for its school (School health shows many in a day). Not awaited: the answer and its timing
+      // stay the same as for an unknown account.
+      if (user && !passwordOk && !user.invitePending && user.role !== "parent") {
+        void SchoolLogs.record({ tenantId: user.tenantId, kind: "activity", source: "login", message: "Wrong password", detail: `${user.role}: ${user.email ?? user.username ?? user._id.toString()}` });
+      }
       throw ApiError.unauthorized("Invalid email/username or password");
     }
 

@@ -283,6 +283,16 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('attendance.qr'),
   ),
+  // How many days of leave a year are paid for teachers and staff (2026-12-23; the web's Attendance > Paid leave).
+  entry(
+    'Attendance and leave',
+    'Paid leave',
+    'Paid leave',
+    'cal',
+    'green',
+    HEADS,
+    school('attendance.paidLeave'),
+  ),
   entry(
     'Attendance and leave',
     'Leave & arrangements',

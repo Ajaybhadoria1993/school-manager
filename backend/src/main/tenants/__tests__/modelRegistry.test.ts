@@ -19,6 +19,7 @@ const PLATFORM_MODELS: Record<string, string> = {
   RefreshToken: "a user's session, found by the token and tied to a user",
   ParentOtp: "the parent app's sign-in code, found by the mobile number, which may be a parent's in several schools",
   PricingPlan: "the platform's one price list, set by the super admin",
+  SchoolLog: "the super admin's School health: failures of every school, and of none (the server, a job for all schools)",
 };
 
 /**

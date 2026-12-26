@@ -3,14 +3,13 @@ import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
 import { reportError } from "../../../utils/logger";
-import { Student } from "../../students/models/Student";
 import { Tenant } from "../../tenants/models/Tenant";
 import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
-import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { ORDER_MINUTES, UNPAID_GATEWAY_ORDER_HOURS, WARN_DAYS, type BillingCycle, type Tier } from "../constants";
 import { SchoolSubscription } from "../models/SchoolSubscription";
-import { SubscriptionPayment, type ISubscriptionPayment } from "../models/SubscriptionPayment";
-import { addDays, addMonths, daysBetween } from "./days";
+import { SubscriptionPayment, type IExtraLine, type ISubscriptionPayment, type PaymentKind } from "../models/SubscriptionPayment";
+import { addDays, addMonths, daysBetween, monthsLeft } from "./days";
+import { countActiveStudents, ExtraStudents } from "./extraStudents.service";
 import { PlanFeatures } from "./planFeatures.service";
 import { PricingService, type Pricing, type Quote } from "./pricing.service";
 import { isRazorpayOn, RazorpayService } from "./razorpay.service";
@@ -45,6 +44,8 @@ export interface SessionSubscription {
   warn: boolean;
   /** A plan of the other kind is paid for behind the running one: which runs now, which comes, and from what day. */
   change?: { running: BillingCycle; next: BillingCycle; on: string };
+  /** Students added after a yearly plan was paid: how many, what they cost (with GST), the last day to pay, and whether that is past. */
+  extra?: { students: number; amount: number; payBy: string; overdue: boolean };
 }
 
 export interface PlanPeriod {
@@ -65,12 +66,6 @@ function periodsOf(payments: { cycle: BillingCycle; from: string | null; to: str
 }
 
 const indiaDay = (date: Date) => new Date(date.getTime() + 330 * 60_000).toISOString().slice(0, 10);
-/** Months left from `from` to `to`, a part of a month counted as a whole one (so a plan with 40 days left has 2 months). At least 1. */
-function monthsLeft(from: string, to: string): number {
-  let months = 1;
-  while (addDays(addMonths(from, months), -1) < to && months < 12) months += 1;
-  return months;
-}
 
 const later = (a: string, b: string | null) => (b && b > a ? b : a);
 
@@ -111,6 +106,8 @@ const toPaymentDto = (p: ISubscriptionPayment & { _id: Types.ObjectId }) => ({
   from: p.from,
   to: p.to,
   paidOn: p.paidAt ? indiaDay(p.paidAt) : null,
+  // A payment for new students: on which yearly payment, how many, at what rate, for how many months.
+  ...(p.extraFor?.length ? { extraFor: p.extraFor.map((line) => ({ students: line.students, rate: line.rate, months: line.months, from: line.from, to: line.to })) } : {}),
 });
 
 /** The prices a school can pick from, with the GST on each, for the Subscription page's cards. Null where a plan is not offered. */
@@ -133,9 +130,7 @@ export class SubscriptionService {
 
   /** Active students of every side of the school: what it is charged for. */
   static async countStudents(tenantId: string): Promise<number> {
-    const sides = await recordsOfSchool(tenantId);
-    const counts = await Promise.all(sides.map((side) => Student.countDocuments({ tenantId: side, status: "active" })));
-    return counts.reduce((sum, n) => sum + n, 0);
+    return countActiveStudents(tenantId);
   }
 
   /** The day a school's free time started: the day it was approved. */
@@ -199,6 +194,10 @@ export class SubscriptionService {
       next: { monthly: nextPeriod(cover, "monthly", today), yearly: nextPeriod(cover, "yearly", today) },
       plans: plansOf(pricing, students),
       addonNow: await SubscriptionService.addonNow(root, pricing, students, today),
+      /** Students added after a yearly plan was paid, to be paid for within 15 days (docs/subscription.md). Null when there are none. */
+      extraStudents: await ExtraStudents.due(root, pricing, async () => students, { write: true, today }),
+      /** Who was added since the last payment and when: for a monthly plan, what the next payment will be. Null when nobody. */
+      newStudents: await ExtraStudents.newSince(root, pricing, students, today),
       /** The Basic plan already paid for (running, or paid and starting later): it is not sold again, only the add-on can be added to it. */
       basicPaid: await SubscriptionService.runningBasic(root, today),
       /** Through Razorpay when its keys are set; else the test step (no money), which a live server has switched off. */
@@ -268,23 +267,28 @@ export class SubscriptionService {
     const today = indiaNow().date;
     const { state, plan, validTill, daysLeft } = standingOf(await SubscriptionService.coverOf(tenantId, pricing), today);
     const session: SessionSubscription = { state, plan, validTill, daysLeft, warn: pricing.slabs.length > 0 && daysLeft <= WARN_DAYS[plan] };
+    // New students on a yearly plan (one paid during the free time too, for when it starts). Students are counted only when there is one.
+    const root = await SubscriptionService.rootOf(tenantId);
+    const extra = await ExtraStudents.due(root, pricing, () => countActiveStudents(root), { write: false, today });
+    if (extra) session.extra = { students: extra.students, amount: extra.quote.total, payBy: extra.payBy, overdue: extra.overdue };
     if (state !== "paid") return session;
-    const { running, upcoming } = periodsOf(await SubscriptionPayment.find({ tenantId, status: "paid", kind: { $ne: "addon" }, to: { $gte: today } }).select("cycle from to").lean(), today);
+    const { running, upcoming } = periodsOf(await SubscriptionPayment.find({ tenantId, status: "paid", kind: { $nin: ["addon", "students"] }, to: { $gte: today } }).select("cycle from to").lean(), today);
     const next = running && upcoming.find((p) => p.cycle !== running.cycle);
     return running && next ? { ...session, change: { running: running.cycle, next: next.cycle, on: next.from } } : session;
   }
 
   /** Step 1 of paying: the amount is worked out here, never taken from the browser. A new order replaces an unpaid one. */
-  static async order(tenantId: string, input: { cycle: BillingCycle; tier?: Tier; addon?: boolean; addonOnly?: boolean }, userId: string) {
+  static async order(tenantId: string, input: { cycle: BillingCycle; tier?: Tier; addon?: boolean; addonOnly?: boolean; extraStudents?: boolean }, userId: string) {
     const gateway = isRazorpayOn() ? "razorpay" : env.paymentTestMode ? "test" : null;
     if (!gateway) throw new ApiError(503, "Online payment is not set up yet.", undefined, "PAYMENTS_NOT_READY");
+    const root = await SubscriptionService.rootOf(tenantId);
+    const pricing = await PricingService.get();
+    if (input.extraStudents === true) return SubscriptionService.orderExtraStudents(root, pricing, gateway, userId);
     const addonOnly = input.addonOnly === true;
     const tier = addonOnly ? "basic" : (input.tier ?? "pro");
     // The add-on belongs to Basic: Pro already has every feature.
     const addon = addonOnly || (tier === "basic" && input.addon === true);
     const { cycle } = input;
-    const root = await SubscriptionService.rootOf(tenantId);
-    const pricing = await PricingService.get();
     if (tier === "basic" && !addonOnly) {
       const have = await SubscriptionService.runningBasic(root, indiaNow().date);
       if (have) throw ApiError.conflict(`You have already paid for the Basic plan (till ${have.to}). It cannot be paid again while it lasts. You can add the 4 features to it.`, "BASIC_ALREADY_PAID");
@@ -310,7 +314,66 @@ export class SubscriptionService {
     if (!quote) throw ApiError.conflict(`The price is not set yet. Please contact ${env.supportEmail}.`, "PRICE_NOT_SET");
     // Basic by itself costs the same for any number of students; Pro and the add-on are charged for each student.
     if (students === 0 && (tier === "pro" || addon)) throw ApiError.conflict("There are no active students to pay for.", "NO_STUDENTS");
+    return SubscriptionService.place(root, pricing, gateway, userId, {
+      kind: addonDays ? "addon" : "plan",
+      tier,
+      addon,
+      cycle,
+      students,
+      quote,
+      discountPercent: tier === "pro" && cycle === "yearly" ? pricing.yearlyDiscountPercent : 0,
+      // The days of an add-on are known now; those of a plan are set when it is paid.
+      days: addonDays,
+      shownDays: addonDays ?? nextPeriod(cover, cycle, indiaNow().date),
+    });
+  }
 
+  /**
+   * The students added after a yearly plan was paid, for its months left (docs/subscription.md > New students on a yearly plan). The amount and
+   * the lines are worked out here from today's students, as for any order.
+   */
+  private static async orderExtraStudents(root: string, pricing: Pricing, gateway: "razorpay" | "test", userId: string) {
+    await SubscriptionService.ensure(root, pricing);
+    const due = await ExtraStudents.due(root, pricing, () => SubscriptionService.countStudents(root), { write: true });
+    if (!due) throw ApiError.conflict("There are no new students to pay for.", "NO_EXTRA_STUDENTS");
+    const [first] = due.lines;
+    const days = { from: due.lines.reduce((a, l) => (l.from < a ? l.from : a), first.from), to: due.lines.reduce((a, l) => (l.to > a ? l.to : a), first.to) };
+    return SubscriptionService.place(root, pricing, gateway, userId, {
+      kind: "students",
+      tier: first.tier,
+      addon: first.addon,
+      cycle: "yearly",
+      students: due.students,
+      quote: due.quote,
+      discountPercent: 0,
+      days,
+      shownDays: days,
+      extraFor: ExtraStudents.toStored(due.lines),
+    });
+  }
+
+  /** Makes the order (or gives the same one still open again) and, with Razorpay on, its order at Razorpay. */
+  private static async place(
+    root: string,
+    pricing: Pricing,
+    gateway: "razorpay" | "test",
+    userId: string,
+    what: {
+      kind: PaymentKind;
+      tier: Tier;
+      addon: boolean;
+      cycle: BillingCycle;
+      students: number;
+      quote: Quote;
+      discountPercent: number;
+      /** Days fixed when ordering (the add-on, new students); null for a plan, whose days are set when it is paid. */
+      days: { from: string; to: string } | null;
+      /** The days the order is shown with. */
+      shownDays: { from: string; to: string };
+      extraFor?: IExtraLine[];
+    }
+  ) {
+    const { kind, tier, addon, cycle, quote, days } = what;
     // An unpaid test order is dropped at once. An unpaid Razorpay order is kept a day: a payment can still come in for it (webhook).
     const staleBefore = new Date(indiaNow().at.getTime() - UNPAID_GATEWAY_ORDER_HOURS * 3_600_000);
     await SubscriptionPayment.deleteMany({ tenantId: root, status: "created", $or: [{ gateway: "test" }, { orderedAt: { $lt: staleBefore } }] });
@@ -324,19 +387,20 @@ export class SubscriptionService {
             status: "created",
             gateway: "razorpay",
             gatewayOrderId: { $ne: null },
-            kind: addonDays ? "addon" : "plan",
+            kind,
             tier,
             addon,
             cycle,
             amount: quote.total,
-            ...(addonDays ? { from: addonDays.from, to: addonDays.to } : {}),
+            ...(days ? { from: days.from, to: days.to } : {}),
+            ...(kind === "students" ? { students: what.students } : {}),
             orderedAt: { $gte: new Date(now.at.getTime() - UNPAID_GATEWAY_ORDER_HOURS * 3_600_000) },
           }).lean()
         : null;
     if (open?.gatewayOrderId) {
       return {
         ...toPaymentDto(open),
-        ...(addonDays ?? nextPeriod(cover, cycle, now.date)),
+        ...what.shownDays,
         razorpay: { keyId: RazorpayService.publicKey(), orderId: open.gatewayOrderId, amountPaise: Math.round(quote.total * 100) },
       };
     }
@@ -349,25 +413,25 @@ export class SubscriptionService {
       cycle,
       tier,
       addon,
-      kind: addonDays ? "addon" : "plan",
-      // The days of an add-on are known now; those of a plan are set when it is paid.
-      ...(addonDays ? { from: addonDays.from, to: addonDays.to } : {}),
-      students,
+      kind,
+      ...(days ? { from: days.from, to: days.to } : {}),
+      ...(what.extraFor ? { extraFor: what.extraFor } : {}),
+      students: what.students,
       rate: quote.rate,
       amount: quote.total,
       base: quote.base,
       gst: quote.gst,
       gstPercent: pricing.gstPercent,
-      discountPercent: tier === "pro" && cycle === "yearly" ? pricing.yearlyDiscountPercent : 0,
+      discountPercent: what.discountPercent,
       gateway,
       orderedBy: new Types.ObjectId(userId),
       orderedAt: now.at,
     });
-    const dto = { ...toPaymentDto(payment.toObject()), ...(addonDays ?? nextPeriod(cover, cycle, now.date)) };
+    const dto = { ...toPaymentDto(payment.toObject()), ...what.shownDays };
     if (gateway === "test") return dto;
 
     try {
-      const order = await RazorpayService.createOrder(quote.total, number, { school: root, payment: id.toString(), tier, addon: String(addon) });
+      const order = await RazorpayService.createOrder(quote.total, number, { school: root, payment: id.toString(), tier, addon: String(addon), kind });
       await SubscriptionPayment.updateOne({ _id: id, tenantId: root }, { $set: { gatewayOrderId: order.id } });
       // What checkout needs: the public key and the order. The secret stays here.
       return { ...dto, razorpay: { keyId: RazorpayService.publicKey(), orderId: order.id, amountPaise: Math.round(quote.total * 100) } };
@@ -397,6 +461,8 @@ export class SubscriptionService {
 
     if (order.gateway === "razorpay") {
       if (!genuine) {
+        // Money may have been taken (the webhook still counts it), or someone sent a made-up proof: worth a look either way.
+        reportError(new Error(`A payment could not be checked (${order.number}): ${proof?.paymentId ? "the signature did not match" : "no payment id was sent"}`), { source: "razorpay", tenantId: root });
         throw ApiError.badRequest("The payment could not be checked. If money was taken from you, it will be counted within a few minutes; otherwise try again.", "PAYMENT_NOT_VERIFIED");
       }
       try {
@@ -453,6 +519,12 @@ export class SubscriptionService {
       { $set: { status: "paid", paidAt: now.at, ...(paymentId ? { gatewayPaymentId: paymentId } : {}) } }
     );
     if (!claimed) throw paidAlready();
+
+    // New students on a yearly plan cover no new days: the payment counts them (its lines), and the 15 days are looked at again.
+    if (order.kind === "students") {
+      await ExtraStudents.afterPayment(root, order).catch((err) => reportError(err, { source: "extraStudents", tenantId: root }));
+      return toPaymentDto((await SubscriptionPayment.findOne({ _id: order._id, tenantId: root }).lean())!);
+    }
 
     // The money is taken, so it is counted, but a second payment for what the school already has (Basic again, or the add-on again) is told to the
     // owner so it can be refunded or looked at: the order is not made twice any more (order()), so this is only two different prices at once.
@@ -553,10 +625,13 @@ export class SubscriptionService {
     const thisMonth = real.filter((p) => p.paidAt && indiaDay(p.paidAt).startsWith(month));
     const sum = (rows: StandingPayment[], pick: (p: StandingPayment) => number) => rows.reduce((total, p) => total + pick(p), 0);
 
-    const standings = schools.map((school) => {
+    const pricing = await PricingService.get();
+    const standings = await Promise.all(schools.map(async (school) => {
       const mine = everything.filter((p) => p.tenantId.toString() === school.id);
       const { running, addon } = SubscriptionService.runningOf(mine, today);
       const renewsOn = school.state === "free" ? school.freeTill : school.validTill;
+      // Students added after a yearly plan, not paid for yet: how many, the last day, and whether it is past (only shown, nothing switched off).
+      const extra = mine.some((p) => p.to && p.to >= today && p.cycle === "yearly") ? await ExtraStudents.due(school.id, pricing, async () => school.students, { write: false, today }) : null;
       return {
         id: school.id,
         name: school.name,
@@ -570,8 +645,9 @@ export class SubscriptionService {
         renewsOn,
         daysLeft: daysBetween(today, renewsOn),
         lastPaid: mine[0] ? { on: mine[0].paidAt ? indiaDay(mine[0].paidAt) : null, amount: mine[0].amount } : null,
+        extraStudents: extra ? { students: extra.students, amount: extra.quote.total, payBy: extra.payBy, overdue: extra.overdue } : null,
       };
-    });
+    }));
 
     return {
       totals: {

@@ -415,7 +415,7 @@ function Payments({ payments }: { payments: PaymentRow[] }) {
                 <Td>{p.paidOn ? formatDate(p.paidOn) : "-"}</Td>
                 <Td className="font-semibold">{p.school}</Td>
                 <Td>
-                  {p.kind === "addon" ? "Add-on only, rest of the year" : `${p.tier === "basic" ? "Basic" : "Pro"}, ${cycleName[p.cycle].toLowerCase()}`}
+                  {p.kind === "students" ? "New students, yearly plan" : p.kind === "addon" ? "Add-on only, rest of the year" : `${p.tier === "basic" ? "Basic" : "Pro"}, ${cycleName[p.cycle].toLowerCase()}`}
                 </Td>
                 <Td>{p.addon ? <Badge tone="success">Yes</Badge> : "No"}</Td>
                 <Td>{p.students}</Td>
@@ -431,6 +431,17 @@ function Payments({ payments }: { payments: PaymentRow[] }) {
         </Table>
       )}
     </section>
+  );
+}
+
+/** Students added after a yearly plan and not paid for: before the last day a warning, after it "overdue" (only shown, nothing is switched off). */
+function ExtraBadge({ extra }: { extra?: SchoolStanding["extraStudents"] }) {
+  if (!extra) return null;
+  const label = `${extra.students} new ${extra.students === 1 ? "student" : "students"} unpaid`;
+  return (
+    <Badge tone={extra.overdue ? "danger" : "warning"}>
+      <span title={`${rupees(extra.amount)}, ${extra.overdue ? "was due on" : "to pay by"} ${formatDate(extra.payBy)}`}>{extra.overdue ? `${label}, overdue` : label}</span>
+    </Badge>
   );
 }
 
@@ -473,7 +484,10 @@ function Schools({ standings }: { standings?: SchoolStanding[] }) {
                 <Td>{school.students}</Td>
                 <Td>{school.monthly === null ? "-" : rupees(school.monthly)}</Td>
                 <Td>
-                  <Badge tone={STATE[school.state].tone}>{STATE[school.state].label}</Badge>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge tone={STATE[school.state].tone}>{STATE[school.state].label}</Badge>
+                    <ExtraBadge extra={standing.get(school.id)?.extraStudents} />
+                  </div>
                 </Td>
                 {standings && <Td>{planOf(standing.get(school.id) ?? { tier: null, addon: false, cycle: null })}</Td>}
                 {standings && <Td>{standing.get(school.id)?.tier === "basic" ? (standing.get(school.id)?.addon ? <Badge tone="success">Yes</Badge> : "No") : "-"}</Td>}

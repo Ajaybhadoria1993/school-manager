@@ -36,6 +36,7 @@ export const offersSchema = z.object({
 });
 
 export const freeTillSchema = z.object({ freeTill: z.string().refine(isRealDay, "Enter a real date") });
-export const orderSchema = z.object({ cycle: z.enum(BILLING_CYCLES), tier: z.enum(TIERS).optional(), addon: z.boolean().optional(), addonOnly: z.boolean().optional() });
+// `extraStudents`: pay for the students added after a yearly plan was paid (the rest is then not used; the server works out the amount).
+export const orderSchema = z.object({ cycle: z.enum(BILLING_CYCLES), tier: z.enum(TIERS).optional(), addon: z.boolean().optional(), addonOnly: z.boolean().optional(), extraStudents: z.boolean().optional() });
 /** What Razorpay checkout gave the browser after paying: checked on the server before the payment counts. Nothing for the test step. */
 export const confirmSchema = z.object({ razorpayPaymentId: z.string().max(100).optional(), razorpaySignature: z.string().max(200).optional() });

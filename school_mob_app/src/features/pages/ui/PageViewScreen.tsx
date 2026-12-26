@@ -48,6 +48,9 @@ const matches = (row: PRow, words: string) =>
     .toLowerCase()
     .includes(words);
 
+/** Who may send a class's results to the parent app (backend exams routes: `schoolOnly`). */
+const SENDS_TO_PARENTS: readonly string[] = ['school_admin', 'principal'];
+
 /** A row that opens another screen (a marks sheet, a letter, a day's class work): the only kind that needs the navigator. */
 function MarksRow({ row }: { row: PRow }) {
   const navigation = useRootNavigation();
@@ -59,6 +62,11 @@ function MarksRow({ row }: { row: PRow }) {
       (a.own || canOnSchool(user, ...a.needs)) &&
       !(a.notHeads && FULL_ACCESS_ROLES.includes(user.role)),
   );
+  // Sending results to the parent app is the school admin's and the principal's alone (the server's rule too).
+  const sending =
+    row.sendToParents && user && SENDS_TO_PARENTS.includes(user.role)
+      ? row.sendToParents
+      : null;
   return (
     <View style={styles.rowBox}>
       <ListRow
@@ -89,6 +97,14 @@ function MarksRow({ row }: { row: PRow }) {
             : row.letter && navigation.navigate('Letter', row.letter)
         }
       />
+      {sending && (
+        <AppButton
+          title="Send to parent app"
+          icon="send"
+          ghost
+          onPress={() => navigation.navigate('SendToParents', sending)}
+        />
+      )}
       {under.length > 0 && <ActionButtons actions={under} />}
     </View>
   );

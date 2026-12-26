@@ -29,6 +29,19 @@ export const logger = {
   },
 };
 
+/** Where reported errors are also kept (the super admin's School health, main/monitoring). Set once at start; tests leave it unset. */
+type ErrorSink = (err: unknown, context?: Record<string, unknown>) => void;
+let errorSink: ErrorSink | null = null;
+export function setErrorSink(sink: ErrorSink | null) {
+  errorSink = sink;
+}
+
 export function reportError(err: unknown, context?: Record<string, unknown>) {
   logger.error("unhandled_error", err, context);
+  // Keeping it must never break the caller, nor report itself again (the sink logs its own failures with logger.error only).
+  try {
+    errorSink?.(err, context);
+  } catch (sinkErr) {
+    logger.error("error_sink_failed", sinkErr);
+  }
 }

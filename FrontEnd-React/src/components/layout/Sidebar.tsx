@@ -25,7 +25,7 @@ export function Sidebar({
 }) {
   const location = useLocation();
   const { user, tenant } = useAuth();
-  const { pending, roleChanges } = usePending();
+  const { pending, roleChanges, health } = usePending();
   const [folded, setFolded] = useSidebarCollapsed();
   // A look other than Classic has a deep menu (index.css, .app-sidebar): the wordmark is the one for dark backgrounds.
   const deepMenu = useThemeScope() !== "classic";
@@ -73,7 +73,7 @@ export function Sidebar({
   const renderLink = (item: NavItem, compact: boolean, nested = false) => {
     const active = item === current;
     const Icon = item.icon;
-    const count = item.pendingBadge === "schools" ? pending : item.pendingBadge === "roleChanges" ? roleChanges : 0;
+    const count = item.pendingBadge === "schools" ? pending : item.pendingBadge === "roleChanges" ? roleChanges : item.pendingBadge === "health" ? health : 0;
     return (
       <li key={item.href}>
         <Link

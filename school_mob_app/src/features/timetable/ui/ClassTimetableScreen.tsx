@@ -12,6 +12,8 @@ import {
 } from '@/core/utils/dates';
 import { dot, plural } from '@/features/pages/format';
 import { read } from '@/features/pages/http';
+import { useRootNavigation } from '@/navigation/routes';
+import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { ClassChips } from '@/shared/ui/filters';
 import { Badge, Card, Pill, SectionTitle } from '@/shared/ui/kit';
@@ -94,6 +96,7 @@ export function ClassTimetableScreen({
   onBack: () => void;
 }) {
   const today = todayInIndia();
+  const navigation = useRootNavigation();
   // The school may give Week 2, 3 and 4 a timetable of their own: the one shown is the week this week is.
   const [shown, setShown] = useState(today);
   const weekNo = weekOfDate(shown);
@@ -141,6 +144,15 @@ export function ClassTimetableScreen({
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <>
+          {/* Who takes which subject of this class (the web's Student subjects on the class's timetable page); the server says who may change it. */}
+          <AppButton
+            title="Student subjects"
+            icon="book"
+            ghost
+            onPress={() =>
+              navigation.navigate('StudentSubjects', { classId, sectionId, label })
+            }
+          />
           <WeekStepper
             date={shown}
             today={today}

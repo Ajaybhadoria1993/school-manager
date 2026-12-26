@@ -21,6 +21,7 @@ export * from "./letters";
 export * from "./marksheet";
 export * from "./studentPickup";
 export * from "./subscription";
+export * from "./monitoring";
 export * from "./inquiries";
 export * from "./history";
 export * from "./loginActivity";

@@ -85,6 +85,8 @@ async function transport(): Promise<PushTransport | null> {
 /** What the bell made for a person (INotification, as far as push needs it). */
 export interface PushSource {
   _id: Types.ObjectId;
+  /** The school of the line, so a push that fails is kept under it (School health). */
+  tenantId?: Types.ObjectId;
   userId: Types.ObjectId;
   kind: string;
   title: string;
@@ -143,8 +145,10 @@ export class PushService {
       for (const r of rows) phonesOf.set(r.userId.toString(), [...(phonesOf.get(r.userId.toString()) ?? []), r.token]);
 
       const messages: PushMessage[] = [];
+      const schoolOf: (Types.ObjectId | undefined)[] = [];
       for (const line of lines) {
         for (const token of phonesOf.get(line.userId.toString()) ?? []) {
+          schoolOf.push(line.tenantId);
           messages.push({
             token,
             title: line.title,
@@ -160,8 +164,14 @@ export class PushService {
         return o && !o.ok && o.dead;
       });
       if (dead.length > 0) await DeviceToken.deleteMany({ token: { $in: dead.map((m) => m.token) } }).setOptions(ALL_TENANTS);
-      const failed = outcomes.filter((o) => !o.ok && !o.dead).length;
-      if (failed > 0) reportError(new Error(`${failed} of ${messages.length} push messages were not sent`), { source: "push" });
+      // Told for each school whose phones were not reached.
+      const failedBySchool = new Map<string, number>();
+      outcomes.forEach((o, i) => {
+        if (o && !o.ok && !o.dead) failedBySchool.set(schoolOf[i]?.toString() ?? "", (failedBySchool.get(schoolOf[i]?.toString() ?? "") ?? 0) + 1);
+      });
+      for (const [school, failed] of failedBySchool) {
+        reportError(new Error(`${failed} push ${failed === 1 ? "message was" : "messages were"} not sent`), { source: "push", ...(school ? { tenantId: school } : {}) });
+      }
     } catch (err) {
       reportError(err, { source: "push" });
     }

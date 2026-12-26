@@ -71,7 +71,51 @@ export interface ReportState {
   /** The class teacher (or the school) may publish; a helper teacher only reads. */
   canPublish: boolean;
   published: { at: string; by: string } | null;
+  /**
+   * Since 2026-12-22 parents see a published class child by child, as the school sends each one from the website: how many were sent, of how
+   * many. null for a class not published, or published before that rule (every parent sees it). An older server leaves it out.
+   */
+  sent?: { count: number; of: number } | null;
 }
+
+/** One child of a class as the school sends the results home (backend exams/services/release.service.ts). */
+export interface ReleaseChild {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  rollNumber: number | null;
+  /** `dueNow`: overdue plus due today. */
+  fees: { dueNow: number; due: number; hasAccount: boolean };
+  /** `withDues`: what was due when the school sent the child anyway. */
+  sent: { at: string; by: string; withDues: number } | null;
+}
+
+/** A class's children with their fees and whether each is sent to the parent app (the school admin and the principal only). */
+export interface ReleaseSheet {
+  exam: { id: string; name: string };
+  label: string;
+  ready: boolean;
+  waiting: { subject: string; left: number }[];
+  published: { at: string; by: string } | null;
+  /** Published before children were sent one by one: every parent already sees it, until the class is taken back. */
+  everyoneSees: boolean;
+  children: ReleaseChild[];
+}
+
+/** The children who can be sent with nothing to ask: not sent yet, and no fee due (the web's utils/release.ts). */
+export const clearOf = (children: readonly ReleaseChild[]): string[] =>
+  children.filter(c => !c.sent && c.fees.dueNow <= 0).map(c => c.id);
+
+/** Everyone not sent yet, whatever their fees say. */
+export const unsentOf = (children: readonly ReleaseChild[]): string[] =>
+  children.filter(c => !c.sent).map(c => c.id);
+
+/** The chosen children not sent yet who owe fees: sending them is the school's own decision. */
+export const owingIn = (
+  children: readonly ReleaseChild[],
+  picked: ReadonlySet<string>,
+): ReleaseChild[] =>
+  children.filter(c => picked.has(c.id) && !c.sent && c.fees.dueNow > 0);
 
 /** One child's report card, as far as the app lays it out. */
 export interface ReportCardData {

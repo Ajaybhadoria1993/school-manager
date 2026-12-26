@@ -344,3 +344,10 @@ The owner: the Attendance pages and the dashboard show the school's working days
 - Web: `WorkingDaysPill` beside the date box on the three Attendance tabs; the dashboard's header as a tag beside the year badge, no icon (one day says just 'Working day'; the ranges: This Week, This Month, This Year, Custom: the school year April to March counts as one range). App: a line under the date filter of the
   admin home. Words: `workingDaysText` ("21 working days", "1 working day", "No working days").
 - One school-wide number on every page: the student page does not use a class's own weekly offs.
+
+## Paid leave on the staff app (2026-12-25)
+
+The school's paid leave rule (2026-12-23, web Attendance > Paid leave; `GET/PUT /attendance/paid-leave`, `attendance.paidLeave`, school admin and
+principal) has its own screen in the staff app: menu Attendance and leave > **Paid leave** (`features/attendance/ui/PaidLeaveScreen.tsx`, rules in
+`features/attendance/paidLeave.ts`). The same boxes as the web: days a year and the most in a month for teachers and for staff, a role with its own
+numbers, extra days for one person, and what a half day costs. Written whole with Save, checked like the web page before it is sent.
