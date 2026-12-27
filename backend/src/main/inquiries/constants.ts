@@ -27,6 +27,9 @@ export const INQUIRY_SOURCE_LABEL: Record<InquirySource, string> = {
   other: "Other",
 };
 
+/** "Thank you for ... our school": what the family did, for their WhatsApp message (docs/whatsapp.md). */
+export const howTheyCame = (source: InquirySource) => (source === "walk_in" ? "visiting" : source === "phone" ? "calling" : "contacting");
+
 export const MAX_NAME = 80;
 export const MAX_NOTE = 500;
 export const MAX_SHORT = 80;
@@ -39,6 +42,12 @@ export const MAX_FOLLOW_UPS = 200;
  */
 export const PERSON_KINDS = ["teacher", "staff", "other"] as const;
 export type PersonKind = (typeof PERSON_KINDS)[number];
+/** What a person came for, as their WhatsApp message names it: "Teacher's job (Maths)", "Staff job", "Meeting the principal". */
+export function cameFor(kind: PersonKind, wants: string | null): string {
+  if (kind === "other") return wants || "General inquiry";
+  const job = kind === "teacher" ? "Teacher's job" : "Staff job";
+  return wants ? `${job} (${wants})` : job;
+}
 /** The tabs of the Inquiries page: the families ("student") and the three kinds of people. */
 export const INQUIRY_KINDS = ["student", ...PERSON_KINDS] as const;
 export type InquiryKind = (typeof INQUIRY_KINDS)[number];

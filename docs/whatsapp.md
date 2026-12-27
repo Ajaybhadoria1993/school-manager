@@ -22,6 +22,9 @@ Messages also stop while the school is suspended.
 | `fee_receipt_pdf` (header: Document) | by itself, when the school takes a payment, or marks a cheque or draft cleared; not for an uploaded old payment. Again with the receipt's WhatsApp button | school, amount, student, receipt number, paid on, paid so far this session, still to pay, what is next |
 | `fee_receipt` | the same without the PDF: Meta cannot use `fee_receipt_pdf`, or the PDF could not be drawn or uploaded | school, amount, student, receipt number, paid on |
 | `school_document_pdf` (header: Document) | the WhatsApp button of a fee bill, total receipt, money given back, event receipt, or a receipt whose cheque is not cleared | school, student, the paper, one line about it ("Rs 5,000 to pay now") |
+| `admission_inquiry_banner` (picture), else `admission_inquiry` | the WhatsApp button of a family's open admission inquiry (below); never by itself | parent, what they did ("visiting", "calling", "contacting"), school, inquiry number, child, class asked for, the school's phone |
+| `school_visit_banner` (picture), else `school_visit` | the same button for a teacher, a staff member or anyone else who came | name, school, what they came for ("Teacher's job (Maths)", "General inquiry"), date, the school's phone |
+| `admission_confirmed_banner` (picture), else `admission_confirmed` | by itself, when one child is admitted with the form (website or staff app, from an inquiry too); **not** for a bulk import | student, school, admission number, class, roll number, admission date, session |
 | `staff_attendance_report` | once on each school day, to the school's own number | school, date, present, absent, on leave, not marked (counts), then the names of the absent and of those not marked |
 
 The words of a template live on Meta (WhatsApp Manager > Message templates); a change there needs Meta's review. The code sends only the values.
@@ -73,6 +76,61 @@ emojis, the footer "Sent with EduCentrex" and a button.
 
 The PDF is uploaded to Meta for each message (`/{phone number id}/media`) and named by its id in the header. Sharing a receipt with "Send to app"
 sends the app notification only, so a parent is not charged a second WhatsApp message.
+
+### Admission inquiry and admission (2026-12-27)
+
+The owner: an inquiry should get a "thank you for visiting", an admission a confirmation with the student's details; the inquiry's only with a button ("save krte waqt mt bhejo, button do"), the admission's by itself. **Submitted to Meta's review on 2026-12-28** in the QuantraByte account; until they are
+approved Meta refuses them, nothing reaches the parent and the refusal is only logged. **Never Marketing** (the owner, 2026-12-28): the words only confirm what
+was noted. If Meta calls one Marketing, change its words and submit again; do not use it as Marketing.
+Meta reads "sign in ... with this mobile number" as a login code (Authentication) and refuses it, so the admission message does not say it. All Utility, `en`, footer "Sent with EduCentrex". The banner ones have an Image header; the plain ones have the same words and no header.
+
+`admission_inquiry_banner`, `admission_inquiry` (no button: this family cannot sign in to the parent app yet):
+
+```
+Dear {{1}},
+your admission inquiry is registered. Thank you for {{2}} our school, *{{3}}*. 🙏
+
+📝 Inquiry no.: *{{4}}*
+🎓 Child: *{{5}}*
+📘 Class: *{{6}}*
+
+We will contact you about this inquiry. For any question, please call *{{7}}*.
+If you did not make this inquiry, please ignore this message.
+```
+
+`school_visit_banner`, `school_visit` (no button):
+
+```
+Dear {{1}},
+your visit is noted. Thank you for visiting our school, *{{2}}*. 🙏
+
+📝 About: *{{3}}*
+📅 Date: *{{4}}*
+
+We will call you if we need anything more. For any question, please call *{{5}}*.
+If you did not visit us, please ignore this message.
+```
+
+`admission_confirmed_banner`, `admission_confirmed` (button "EduCentrex Parent App", the Play Store page):
+
+```
+Dear Parent,
+the admission of *{{1}}* at *{{2}}* is confirmed. 🎉
+
+🆔 Admission no.: *{{3}}*
+📘 Class: *{{4}}*
+🔢 Roll no.: *{{5}}*
+📅 Admission date: *{{6}}*
+📚 Session: *{{7}}*
+
+Please give the admission number when you contact the school. You can see attendance and fees in the EduCentrex Parent App.
+```
+
+- **The inquiry's button** asks "Send on WhatsApp?" first: "Save & send on WhatsApp" in the new inquiry's window (it is saved either way), and on the list and the
+  inquiry's page; on the phone after saving and in the opened row. `POST /inquiries/:id/whatsapp` and `/inquiries/people/:id/whatsapp` (`inquiries.manage`), with the
+  codes of the table below; a closed inquiry is refused (`INQUIRY_CLOSED`: the message says the school will get back to them).
+- The admission message goes to the **primary guardian's** mobile, the inquiry's to the number the desk wrote.
+- No class asked for: "Not decided yet". No roll number: "Not given yet". No phone on the branch or the school: "the school office".
 
 Attendance is **not** sent on WhatsApp (the owner, 2026-12-14): parents see it in the parent app. The `attendance_absent` template is approved on
 Meta and unused.

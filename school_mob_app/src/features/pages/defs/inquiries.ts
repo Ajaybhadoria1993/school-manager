@@ -9,7 +9,8 @@ import { read } from '../http';
 import type { PageDef, PRow } from '../types';
 import type { Tone } from '@/core/theme/theme';
 import { resumeProblem, pickResume } from '@/core/device/resume';
-import { inquiryApi } from '@/features/inquiries/api';
+import { askThenSend } from '@/features/accounts/confirmWhatsApp';
+import { inquiryApi, THANKS } from '@/features/inquiries/api';
 import {
   askFollowUp,
   askInquiryChange,
@@ -72,6 +73,16 @@ const closed = (i: Inquiry) =>
   i.status === 'admitted' || i.status === 'not_interested';
 const DESK = { needs: ['inquiries.manage'] };
 
+/** The thank-you on WhatsApp: asked once more, then it goes at once (docs/whatsapp.md). */
+const thank = (id: string, name: string, mobile: string, person = false) => ({
+  ...DESK,
+  label: 'Send on WhatsApp',
+  icon: 'send' as const,
+  features: ['whatsapp'],
+  run: () =>
+    askThenSend(THANKS, name, mobile, () => inquiryApi.thank(id, person)),
+});
+
 const familyRow = (i: Inquiry): PRow => ({
   id: i.id,
   call: i.mobile,
@@ -89,6 +100,8 @@ const familyRow = (i: Inquiry): PRow => ({
       icon: 'pencil',
       ask: () => askInquiryChange(i.id),
     },
+    // A closed inquiry is not told "we will get back to you".
+    ...(closed(i) ? [] : [thank(i.id, i.parentName, i.mobile)]),
   ],
   title: i.childName,
   lead: initialsOf(i.childName),
@@ -167,6 +180,7 @@ const personRow = (p: Person): PRow => ({
       icon: 'pencil',
       ask: () => askPersonChange(p.kind, p),
     },
+    thank(p.id, p.name, p.mobile, true),
   ],
   title: p.name,
   lead: initialsOf(p.name),

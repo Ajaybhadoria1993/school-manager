@@ -10,7 +10,7 @@ import { uploadWhatsAppPicture } from "../../../utils/whatsapp";
 import { Tenant } from "../../tenants/models/Tenant";
 import { logoForPdf } from "../../tenants/services/schoolLogo";
 
-export type BannerKind = "fee-reminder" | "fee-received" | "attendance";
+export type BannerKind = "fee-reminder" | "fee-received" | "attendance" | "admission-inquiry" | "school-visit" | "admission-confirmed";
 
 const BOARDS = path.resolve(__dirname, "../../../../assets/whatsapp");
 /** The board's size, and where its empty plate (the logo) and the room for the name are (assets/whatsapp). */

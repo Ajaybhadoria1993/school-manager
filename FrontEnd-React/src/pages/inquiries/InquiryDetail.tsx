@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { GraduationCap, Mail, Pencil, Phone } from "lucide-react";
 import { InquiryDialog } from "../../components/inquiries/InquiryDialog";
+import { ThankButton } from "../../components/inquiries/ThankOnWhatsApp";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -12,7 +13,7 @@ import { Textarea } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
-import { INQUIRY_STATUS_OPTIONS, INQUIRY_TONE } from "../../constants/inquiries";
+import { INQUIRY_STATUS_OPTIONS, INQUIRY_TONE, isOpenInquiry } from "../../constants/inquiries";
 import { useCan, useCanWriteInquiries } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useAddFollowUpMutation, useGetInquiryQuery } from "../../redux/api/inquiriesApi";
@@ -108,7 +109,7 @@ export default function InquiryDetailPage() {
   const res = useGetInquiryQuery(id, { refetchOnMountOrArgChange: true });
   const [editing, setEditing] = useState(false);
   const i = res.data?.data;
-  const open = i && i.status !== "admitted" && i.status !== "not_interested";
+  const open = i && isOpenInquiry(i.status);
 
   if (res.isLoading) return <Skeleton className="h-64 rounded-2xl" />;
   if (!i)
@@ -139,6 +140,7 @@ export default function InquiryDetailPage() {
                 Admit
               </Button>
             )}
+            {mayWrite && open && <ThankButton to={{ id: i.id, name: i.parentName, mobile: i.mobile }} />}
             {mayWrite && (
               <Button variant="outline" onClick={() => setEditing(true)}>
                 <Pencil className="size-4" aria-hidden />

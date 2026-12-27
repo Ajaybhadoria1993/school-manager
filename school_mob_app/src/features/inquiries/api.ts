@@ -9,7 +9,12 @@ export interface SavedInquiry {
   id: string;
   number: string;
   childName: string;
+  parentName: string;
+  mobile: string;
 }
+
+/** What the thank-you is called in the question before it goes. */
+export const THANKS = "A thank-you with the inquiry's details";
 
 export const inquiryApi = {
   /** The classes a family may ask for (the list stays usable without them: the class is then left out). */
@@ -25,9 +30,15 @@ export const inquiryApi = {
     unwrap<SavedInquiry>((await authedApi.post('/inquiries', body)).data),
   /** A teacher, a staff member or anyone else who came. */
   addPerson: async (body: Record<string, string>) =>
-    unwrap<{ id: string; name: string }>(
+    unwrap<{ id: string; name: string; mobile: string }>(
       (await authedApi.post('/inquiries/people', body)).data,
     ),
+  /** The thank-you on WhatsApp, a family's or another person's: the number it went to. */
+  thank: async (id: string, person = false): Promise<string> => {
+    const path = person ? `/inquiries/people/${id}` : `/inquiries/${id}`;
+    const r = await authedApi.post(`${path}/whatsapp`, {});
+    return unwrap<{ mobile: string }>(r.data).mobile;
+  },
   /** Opens a saved resume in the phone's browser, by a link that works for one day. */
   openResume: async (id: string) => {
     const r = await authedApi.post(`/inquiries/people/${id}/resume/share`, {});

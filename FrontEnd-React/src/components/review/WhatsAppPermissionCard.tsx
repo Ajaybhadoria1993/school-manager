@@ -25,7 +25,7 @@ export function WhatsAppPermissionCard({ schoolId, access }: { schoolId: string;
         <MessageCircle className="size-5 text-primary" aria-hidden />
         <h2 className="text-section-heading">WhatsApp messages</h2>
       </div>
-      <p className="mt-2 text-sm text-foreground-muted">Fee reminders and receipts to parents, and the school's daily staff attendance report. Each message is charged to the platform's Meta account.</p>
+      <p className="mt-2 text-sm text-foreground-muted">Fee reminders, receipts and admission messages to parents, a thank-you for an inquiry, and the school's daily staff attendance report. Each message is charged to the platform's Meta account.</p>
       <Switch className="mt-4" checked={isLoading ? originalArgs?.allowed === true : access.allowed} busy={isLoading} onChange={change}>
         Allow for this school
       </Switch>

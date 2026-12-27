@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { Download, MessageSquarePlus, MessagesSquare, Pencil, Phone, Search } from "lucide-react";
 import { InquiryDialog } from "../../components/inquiries/InquiryDialog";
 import { PersonInquiryDialog } from "../../components/inquiries/PersonInquiryDialog";
+import { ThankButton } from "../../components/inquiries/ThankOnWhatsApp";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
@@ -12,7 +13,7 @@ import { DateTabs } from "../../components/ui/DateTabs";
 import { Input } from "../../components/ui/Input";
 import { PageTabs } from "../../components/ui/PageTabs";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { INQUIRY_TONE, PERSON_KIND_TEXT } from "../../constants/inquiries";
+import { INQUIRY_TONE, isOpenInquiry, PERSON_KIND_TEXT } from "../../constants/inquiries";
 import { useCanWriteInquiries } from "../../hooks/useCan";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -57,10 +58,10 @@ function Head({ cells }: { cells: string[] }) {
 }
 
 /** The families who asked about admission: who came, for which child and class, when to ring them again. */
-function FamilyRows({ items }: { items: InquirySummary[] }) {
+function FamilyRows({ items, mayWrite }: { items: InquirySummary[]; mayWrite: boolean }) {
   return (
     <table aria-label="Student inquiries" className="w-full min-w-[56rem] border-collapse text-sm">
-      <Head cells={["Number", "Child", "Parent who came", "Class", "Ring again", "Status"]} />
+      <Head cells={["Number", "Child", "Parent who came", "Class", "Ring again", "Status", ...(mayWrite ? [""] : [])]} />
       <tbody>
         {items.map((i) => (
           <tr key={i.id} className="border-t border-surface-muted align-middle first:border-t-0">
@@ -83,6 +84,11 @@ function FamilyRows({ items }: { items: InquirySummary[] }) {
             <td className={TD}>
               <Badge tone={INQUIRY_TONE[i.status]}>{i.statusLabel}</Badge>
             </td>
+            {mayWrite && (
+              <td className={cn(TD, "text-right")}>
+                {isOpenInquiry(i.status) && <ThankButton small to={{ id: i.id, name: i.parentName, mobile: i.mobile }} />}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -125,7 +131,8 @@ function PeopleRows({ kind, items, onEdit }: { kind: PersonKind; items: PersonIn
               <span className="line-clamp-2">{p.notes ?? "-"}</span>
             </td>
             {onEdit && (
-              <td className={cn(TD, "text-right")}>
+              <td className={cn(TD, "whitespace-nowrap text-right")}>
+                <ThankButton small to={{ id: p.id, name: p.name, mobile: p.mobile, person: true }} />
                 <Button variant="ghost" size="sm" aria-label={`Change ${p.name}`} onClick={() => onEdit(p)}>
                   <Pencil className="size-4" aria-hidden />
                 </Button>
@@ -257,7 +264,7 @@ export default function InquiriesPage() {
             {person && peopleData ? (
               <PeopleRows kind={person} items={peopleData.items} onEdit={mayWrite ? setEditing : undefined} />
             ) : (
-              familyData && <FamilyRows items={familyData.items} />
+              familyData && <FamilyRows items={familyData.items} mayWrite={mayWrite} />
             )}
           </Card>
           {(page > 1 || data.hasMore) && (

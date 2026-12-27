@@ -32,6 +32,10 @@ export const updateInquiry = asyncHandler(async (req: Request, res: Response) =>
 export const addFollowUp = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await InquiryService.addFollowUp(school(req), userOf(req), idOf(req), req.validatedBody as FollowUpInput), "Follow-up saved"));
 export const markAdmitted = asyncHandler(async (req: Request, res: Response) => sendOk(res, await InquiryService.markAdmitted(school(req), userOf(req), idOf(req), (req.validatedBody as { studentId: string }).studentId), "Inquiry closed as admitted"));
 
+/** The thank-you on WhatsApp, asked for with a button (docs/whatsapp.md). */
+export const thankInquiry = asyncHandler(async (req: Request, res: Response) => sendOk(res, await InquiryService.sendOnWhatsApp(school(req), idOf(req)), "Sent on WhatsApp"));
+export const thankPerson = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PeopleInquiryService.sendOnWhatsApp(school(req), idOf(req)), "Sent on WhatsApp"));
+
 // Teachers, staff and anyone else who came (docs/inquiries.md > People).
 export const personExists = asyncHandler(async (req, _res, next) => {
   await PeopleInquiryService.exists(school(req), idOf(req));
