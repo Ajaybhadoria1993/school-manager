@@ -6,6 +6,7 @@ import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
 import { waitingWords } from "../../fees/constants";
+import { Tenant } from "../../tenants/models/Tenant";
 import { WHATSAPP_TEMPLATES } from "../constants";
 import { sendNewest, withBanner } from "./newestTemplate";
 import { WhatsAppAccessService } from "./whatsappAccess.service";
@@ -120,6 +121,61 @@ function feeDueMessage(tenantId: string, facts: FeeDueFacts): Outgoing {
   };
 }
 
+/** A family asked about admission, and what the desk wrote down. */
+export interface InquiryFacts {
+  mobile: string;
+  parentName: string;
+  /** What they did: "visiting", "calling" or "contacting". */
+  how: string;
+  number: string;
+  childName: string;
+  className: string | null;
+}
+
+/** Someone who came about anything but an admission. */
+export interface VisitFacts {
+  mobile: string;
+  name: string;
+  /** "Teacher's job (Maths)" */
+  about: string;
+  /** "2026-12-27" */
+  date: string;
+}
+
+/** A child who was admitted, as the family is told of it. */
+export interface AdmissionFacts {
+  studentId: string;
+  admissionNumber: string;
+  /** "Class 5B" */
+  className: string;
+  rollNumber: number | null;
+  /** "2027-04-01" */
+  admissionDate: string;
+  session: string;
+}
+
+/** Whom the family may call: the branch's own number, else the school's. Meta takes no empty value. */
+async function phoneOf(tenantId: string): Promise<string> {
+  const own = await Tenant.findById(tenantId).select("contactPhone parentTenantId").lean();
+  const phone = own?.contactPhone || (own?.parentTenantId && (await Tenant.findById(own.parentTenantId).select("contactPhone").lean())?.contactPhone);
+  return phone || "the school office";
+}
+
+function admissionMessage(tenantId: string, facts: AdmissionFacts): Outgoing {
+  const template = WHATSAPP_TEMPLATES.admissionConfirmed;
+  return {
+    studentId: facts.studentId,
+    template,
+    send: (mobile, child, school) => {
+      const values = [child, school, facts.admissionNumber, facts.className, facts.rollNumber?.toString() ?? "Not given yet", longDay(facts.admissionDate), facts.session];
+      return sendNewest(tenantId, [
+        withBanner(tenantId, "admission-confirmed", WHATSAPP_TEMPLATES.admissionConfirmedBanner, mobile, values),
+        { template, send: () => sendWhatsAppTemplate(mobile, template, values) },
+      ]);
+    },
+  };
+}
+
 function receiptMessage(tenantId: string, studentId: string, read: () => Promise<ReceiptMessage>): Outgoing {
   const template = WHATSAPP_TEMPLATES.feeReceiptPdf;
   return {
@@ -162,6 +218,8 @@ const asked = new Set<string>();
 const SAME_AGAIN_MS = 60_000;
 export const forgetAsked = () => asked.clear();
 
+const UNAVAILABLE = () => new ApiError(503, "WhatsApp messages cannot be sent right now. Please try again later.", undefined, "WHATSAPP_UNAVAILABLE");
+
 /** What the person who pressed the button is told when the message did not go. */
 function whyNot(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
@@ -175,7 +233,7 @@ function whyNot(err: unknown): ApiError {
 const pending = new Set<Promise<void>>();
 
 /**
- * The fee messages parents get on WhatsApp (docs/whatsapp.md); attendance is left to the parent app. Sent only for a school the super admin gave the feature and that has not turned
+ * The messages parents get on WhatsApp: fees, an admission inquiry, an admission (docs/whatsapp.md); attendance is left to the parent app. Sent only for a school the super admin gave the feature and that has not turned
  * it off. Each call returns at once: the work goes on behind the request, one message after another, and a failure is logged, never thrown,
  * so it cannot undo or slow down what the school was doing.
  */
@@ -210,23 +268,36 @@ export class WhatsAppMessages {
    */
   private static async now(tenantId: string, what: string, message: Outgoing): Promise<{ mobile: string }> {
     const school = await WhatsAppAccessService.mustSendAs(tenantId);
-    if (!isWhatsAppConfigured()) throw new ApiError(503, "WhatsApp messages cannot be sent right now. Please try again later.", undefined, "WHATSAPP_UNAVAILABLE");
+    if (!isWhatsAppConfigured()) throw UNAVAILABLE();
     const child = (await childrenWithMobile(tenantId, [message.studentId], { leftToo: true, anyParent: true })).get(message.studentId);
     if (!child) throw ApiError.conflict("No parent of this student has a mobile number. Add one on the student's page first.", "WHATSAPP_NO_MOBILE");
+    await WhatsAppMessages.once(tenantId, what, message.template, () => message.send(child.mobile, child.name, school));
+    return { mobile: child.mobile };
+  }
+
+  /** The same for someone who is no student's parent (yet): the number is known already. */
+  private static async nowTo(tenantId: string, what: string, template: string, mobile: string, send: (school: string) => Promise<void>): Promise<{ mobile: string }> {
+    const school = await WhatsAppAccessService.mustSendAs(tenantId);
+    if (!isWhatsAppConfigured()) throw UNAVAILABLE();
+    await WhatsAppMessages.once(tenantId, what, template, () => send(school));
+    return { mobile };
+  }
+
+  /** Sends it, not twice within a minute, and throws, saying why, when it did not go. */
+  private static async once(tenantId: string, what: string, template: string, send: () => Promise<void>): Promise<void> {
     const key = `${tenantId}|${what}`;
     if (asked.has(key)) throw ApiError.conflict("This was sent just now. Wait a minute to send it again.", "WHATSAPP_JUST_SENT");
     asked.add(key);
     setTimeout(() => asked.delete(key), SAME_AGAIN_MS).unref();
     try {
-      await message.send(child.mobile, child.name, school);
+      await send();
     } catch (err) {
       const why = whyNot(err);
-      if (why !== err) reportError(err, { source: "whatsapp", tenantId, template: message.template });
+      if (why !== err) reportError(err, { source: "whatsapp", tenantId, template });
       // It surely did not go, so it may be asked for again at once.
       if (why.code !== "WHATSAPP_NO_ANSWER") asked.delete(key);
       throw why;
     }
-    return { mobile: child.mobile };
   }
 
   /** Resolves once every send under way has finished, or after `atMostMs` (a shutdown cannot wait out Meta's retries). */
@@ -249,6 +320,35 @@ export class WhatsAppMessages {
   /** The same, asked for by the school with a button. */
   static feeDueNow(tenantId: string, facts: FeeDueFacts) {
     return WhatsAppMessages.now(tenantId, `fee-due|${facts.studentId}`, feeDueMessage(tenantId, facts));
+  }
+
+  /** Thanks a family for its admission inquiry and gives them its number, asked for with a button. Sent to the number the desk wrote down (there is no student yet). */
+  static inquiryNow(tenantId: string, id: string, facts: InquiryFacts) {
+    const template = WHATSAPP_TEMPLATES.inquiryReceived;
+    return WhatsAppMessages.nowTo(tenantId, `inquiry|${id}`, template, facts.mobile, async (school) => {
+      const values = [facts.parentName, facts.how, school, facts.number, facts.childName, facts.className || "Not decided yet", await phoneOf(tenantId)];
+      await sendNewest(tenantId, [
+        withBanner(tenantId, "admission-inquiry", WHATSAPP_TEMPLATES.inquiryReceivedBanner, facts.mobile, values),
+        { template, send: () => sendWhatsAppTemplate(facts.mobile, template, values) },
+      ]);
+    });
+  }
+
+  /** The same for someone else who came to the desk (a job, a meeting): thanks them and says what was noted. */
+  static visitNow(tenantId: string, id: string, facts: VisitFacts) {
+    const template = WHATSAPP_TEMPLATES.visitNoted;
+    return WhatsAppMessages.nowTo(tenantId, `visit|${id}`, template, facts.mobile, async (school) => {
+      const values = [facts.name, school, facts.about, longDay(facts.date), await phoneOf(tenantId)];
+      await sendNewest(tenantId, [
+        withBanner(tenantId, "school-visit", WHATSAPP_TEMPLATES.visitNotedBanner, facts.mobile, values),
+        { template, send: () => sendWhatsAppTemplate(facts.mobile, template, values) },
+      ]);
+    });
+  }
+
+  /** One child admitted with the form (never a bulk import: hundreds of paid messages at once). */
+  static admissionConfirmed(tenantId: string, facts: AdmissionFacts) {
+    WhatsAppMessages.later(tenantId, [admissionMessage(tenantId, facts)]);
   }
 
   /** Money received: the receipt as a PDF, with what is paid, what is left and what comes next. `read` runs only when a message may go. */

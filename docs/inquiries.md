@@ -26,6 +26,7 @@ only): tabs Open, Today, Late, Admitted, Closed; figures Open / Visited / Admitt
 
 ## Rules
 
+- Saving sends nothing. A **WhatsApp button** thanks the family, with the inquiry's number (a teacher, staff member or other person too, in words of their own), after asking (2026-12-27; `docs/whatsapp.md`).
 - The same child (same mobile and name, any case) cannot have two **open** inquiries: `409 INQUIRY_EXISTS` names the first. Once it is closed
   (Admitted or Not interested) the family may inquire again.
 - A follow-up on a **New** inquiry makes it **Follow-up** unless the person chose another status. Closing it (Admitted, Not interested)

@@ -21,7 +21,8 @@ import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Card } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
-import { inquiryApi } from '../api';
+import { confirmWhatsApp } from '@/features/accounts/confirmWhatsApp';
+import { inquiryApi, THANKS } from '../api';
 import {
   checkPerson,
   emptyPerson,
@@ -48,7 +49,12 @@ export function AddPersonScreen({
   const [problems, setProblems] = useState<PersonProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{
+    id: string;
+    name: string;
+    mobile: string;
+  } | null>(null);
+  const [thanking, setThanking] = useState(false);
   const [resume, setResume] = useState<PickedResume | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
 
@@ -112,7 +118,7 @@ export function AddPersonScreen({
       }
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(note);
-      setSaved(done.name);
+      setSaved(done);
     } catch (e) {
       const refusal = refusalOf(e);
       const mine: PersonProblems = {};
@@ -145,12 +151,29 @@ export function AddPersonScreen({
         <>
           <Card style={styles.group}>
             <AppText size={15} weight={700}>
-              {saved} is saved
+              {saved.name} is saved
             </AppText>
             <AppText size={13} color={colors.muted}>
               On the Inquiries list, under {words.tab}.
             </AppText>
           </Card>
+          <FeatureGate features={['whatsapp']}>
+            <AppButton
+              title="Send on WhatsApp"
+              icon="send"
+              ghost
+              loading={thanking}
+              onPress={() =>
+                confirmWhatsApp(
+                  THANKS,
+                  saved.mobile,
+                  () => inquiryApi.thank(saved.id, true),
+                  setThanking,
+                  saved.name,
+                )
+              }
+            />
+          </FeatureGate>
           <AppButton
             title="Add another"
             icon="plus"

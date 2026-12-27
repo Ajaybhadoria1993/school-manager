@@ -3,7 +3,8 @@ import { ChangeRequestService, type RequestCaller } from "../../requests/service
 import { ApiError } from "../../../utils/ApiError";
 import { documentType, resumeFileName } from "../../profile/services/resume.service";
 import { personOf } from "../../users/services/personOf";
-import { PERSON_KINDS, type InquiryKind, type PersonKind } from "../constants";
+import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
+import { cameFor, PERSON_KINDS, type InquiryKind, type PersonKind } from "../constants";
 import { Inquiry } from "../models/Inquiry";
 import { InquiryResume } from "../models/InquiryResume";
 import { PersonInquiry, type IPersonInquiry } from "../models/PersonInquiry";
@@ -13,6 +14,8 @@ import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/store
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 /** Added on these days, in India (the days a person came to the school). */
 export const cameBetween = (from: string, to: string) => ({ $gte: new Date(`${from}T00:00:00.000+05:30`), $lte: new Date(`${to}T23:59:59.999+05:30`) });
+/** The day someone came, in India: "2026-12-27". */
+const dayInIndia = (at: Date) => new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const NOT_FOUND = () => ApiError.notFound("Inquiry not found", "INQUIRY_NOT_FOUND");
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const bad = (code: string, message: string) => ApiError.badRequest(message, code, [{ path: "resume", message }]);
@@ -101,6 +104,13 @@ export class PeopleInquiryService {
       createdBy: await personOf(userId),
     });
     return dtoOf(made.toObject() as IPersonInquiry);
+  }
+
+  /** Thanks them on WhatsApp when the school presses the button. Gives the number it went to, or says why it did not go. */
+  static async sendOnWhatsApp(school: string, id: string): Promise<{ mobile: string }> {
+    const p = await PersonInquiry.findOne({ _id: asId(id), tenantId: asId(school) }).select("mobile name kind wants createdAt").lean();
+    if (!p) throw NOT_FOUND();
+    return WhatsAppMessages.visitNow(school, id, { mobile: p.mobile, name: p.name, about: cameFor(p.kind, p.wants), date: dayInIndia(p.createdAt) });
   }
 
   static async update(school: string, id: string, input: UpdatePersonInput): Promise<PersonInquiryDto> {

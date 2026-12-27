@@ -17,6 +17,7 @@ import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
+import { ConfirmThanks, SaveAndSend, type Thanked } from "./ThankOnWhatsApp";
 
 const empty = (): InquiryBody => ({
   parentName: "",
@@ -67,6 +68,9 @@ export function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry?: Inquiry
   const [update, updating] = useUpdateInquiryMutation();
   const structure = useGetStructureQuery();
   const { push } = useToast();
+  /** Which button is saving, and the saved inquiry whose thank-you is asked about. */
+  const [sending, setSending] = useState(false);
+  const [thanks, setThanks] = useState<Thanked | null>(null);
   const busy = creating.isLoading || updating.isLoading;
   const set = <K extends keyof InquiryBody>(key: K, value: InquiryBody[K]) => setForm((f) => ({ ...f, [key]: value }));
   const today = todayInIndia();
@@ -74,8 +78,9 @@ export function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry?: Inquiry
   const classes = [...(structure.data?.data.classes ?? [])].sort((a, b) => a.order - b.order);
   const classOptions = classes.map((c) => ({ value: c.id, label: c.name }));
 
-  async function save() {
+  async function save(send = false) {
     setProblem(null);
+    setSending(send);
     const local: Record<string, string> = {};
     if (!form.parentName.trim()) local.parentName = "Write the parent's name";
     else if (!isPersonName(form.parentName)) local.parentName = nameLettersMessage("parent's name");
@@ -92,7 +97,8 @@ export function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry?: Inquiry
         : (await create(body).unwrap()).data;
       push("success", inquiry ? "Saved" : `Inquiry ${saved.number} saved`);
       onSaved?.(saved);
-      onClose();
+      if (send) setThanks({ id: saved.id, name: saved.parentName, mobile: saved.mobile });
+      else onClose();
     } catch (err) {
       const e = getApiError(err);
       const details = Array.isArray(e?.details) ? (e?.details as { path?: string; message?: string }[]) : [];
@@ -100,6 +106,8 @@ export function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry?: Inquiry
       setProblem(e?.message ?? "Could not save. Please try again.");
     }
   }
+
+  if (thanks) return <ConfirmThanks to={thanks} onClose={onClose} />;
 
   return (
     <AppModal
@@ -109,12 +117,13 @@ export function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry?: Inquiry
       busy={busy}
       onClose={onClose}
       footer={
-        <>
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <CancelButton onClose={onClose} disabled={busy} />
-          <Button onClick={() => void save()} loading={busy}>
+          {!inquiry && <SaveAndSend onClick={() => void save(true)} loading={busy && sending} disabled={busy} />}
+          <Button onClick={() => void save()} loading={busy && !sending} disabled={busy}>
             {inquiry ? "Save" : "Save inquiry"}
           </Button>
-        </>
+        </div>
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">

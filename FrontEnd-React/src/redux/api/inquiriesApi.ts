@@ -29,6 +29,10 @@ export const inquiriesApi = createApi({
         query: ({ id, body }) => ({ url: `/inquiries/${id}/follow-ups`, method: "POST", body }),
         invalidatesTags: (result) => keep(result),
       }),
+      // The thank-you on WhatsApp, a family's or another person's: nothing of the lists changes. The answer is the number it went to.
+      thankOnWhatsApp: build.mutation<ApiResponse<{ mobile: string }>, { id: string; person?: boolean }>({
+        query: ({ id, person }) => ({ url: `/inquiries/${person ? "people/" : ""}${id}/whatsapp`, method: "POST" }),
+      }),
       // Teachers, staff and anyone else who came: their own list per tab. A save also changes the numbers on the families' tab row.
       getPeople: build.query<ApiResponse<PersonInquiryList>, { kind: PersonKind; search?: string; from?: string; to?: string; page?: number }>({
         query: (q) => ({ url: "/inquiries/people", params: { kind: q.kind, search: q.search || undefined, from: q.from, to: q.to, page: q.page && q.page > 1 ? q.page : undefined } }),
@@ -59,6 +63,7 @@ export const {
   useUpdateInquiryMutation,
   useAddFollowUpMutation,
   useMarkInquiryAdmittedMutation,
+  useThankOnWhatsAppMutation,
   useGetPeopleQuery,
   useCreatePersonMutation,
   useUpdatePersonMutation,

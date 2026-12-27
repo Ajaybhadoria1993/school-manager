@@ -4,7 +4,8 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Student } from "../../students/models/Student";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
-import { INQUIRY_SOURCE_LABEL, INQUIRY_STATUS_LABEL, INQUIRY_STATUSES, MAX_FOLLOW_UPS, OPEN_STATUSES, type InquirySource, type InquiryStatus } from "../constants";
+import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
+import { howTheyCame, INQUIRY_SOURCE_LABEL, INQUIRY_STATUS_LABEL, INQUIRY_STATUSES, MAX_FOLLOW_UPS, OPEN_STATUSES, type InquirySource, type InquiryStatus } from "../constants";
 import { Inquiry, type IInquiry } from "../models/Inquiry";
 import { cameBetween, PeopleInquiryService, type KindCounts } from "./people.service";
 import type { CreateInquiryInput, FollowUpInput, ListQuery, UpdateInquiryInput } from "../schemas/inquiries.schemas";
@@ -223,6 +224,15 @@ export class InquiryService {
     const changed = await Inquiry.findOneAndUpdate({ _id: asId(id), tenantId: asId(school) }, { $set: set, $push: { followUps: entry } }, { new: true }).lean();
     if (!changed) throw NOT_FOUND();
     return detailOf(changed as IInquiry, todayInIndia());
+  }
+
+  /** Thanks the family on WhatsApp, with the inquiry's number, when the school presses the button. Gives the number it went to, or says why it did not go. */
+  static async sendOnWhatsApp(school: string, id: string): Promise<{ mobile: string }> {
+    const i = await Inquiry.findOne({ _id: asId(id), tenantId: asId(school) }).select("mobile parentName source number childName className status").lean();
+    if (!i) throw NOT_FOUND();
+    // The message says the school will get back to them.
+    if (CLOSED.includes(i.status)) throw ApiError.conflict("This inquiry is closed, so the thank-you is not sent.", "INQUIRY_CLOSED");
+    return WhatsAppMessages.inquiryNow(school, id, { mobile: i.mobile, parentName: i.parentName, how: howTheyCame(i.source), number: i.number, childName: i.childName, className: i.className });
   }
 
   /** The child was admitted: the inquiry points at the student and is closed as Admitted. */
