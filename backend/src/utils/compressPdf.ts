@@ -13,6 +13,11 @@ const TIMEOUT_MS = 30_000;
 
 /** Ghostscript runs for one PDF at a time, so uploads cannot take up the whole server. */
 let queue: Promise<unknown> = Promise.resolve();
+export function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = queue.then(work);
+  queue = mine.catch(() => undefined);
+  return mine;
+}
 
 /** A digitally signed PDF loses its signature when it is written again, so it is left alone. */
 const isSigned = (pdf: Buffer) => pdf.includes("/ByteRange");
@@ -20,9 +25,7 @@ const isSigned = (pdf: Buffer) => pdf.includes("/ByteRange");
 /** The PDF made smaller with Ghostscript; the same PDF when that is not possible (locked, broken, signed, no Ghostscript here). */
 export function compressPdf(pdf: Buffer): Promise<Buffer> {
   if (pdf.length <= SMALL_ENOUGH_BYTES || isSigned(pdf)) return Promise.resolve(pdf);
-  const smaller = queue.then(() => runGhostscript(pdf));
-  queue = smaller;
-  return smaller;
+  return inTurn(() => runGhostscript(pdf));
 }
 
 /** Never fails: whatever goes wrong, the PDF comes back as it was. */
@@ -55,7 +58,7 @@ async function runGhostscript(pdf: Buffer): Promise<Buffer> {
   }
 }
 
-function ghostscript(args: string[]): Promise<void> {
+export function ghostscript(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile("gs", args, { timeout: TIMEOUT_MS }, (err) => (err ? reject(err) : resolve()));
   });

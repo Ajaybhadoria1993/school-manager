@@ -7,6 +7,7 @@ import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
 import { waitingWords } from "../../fees/constants";
 import { WHATSAPP_TEMPLATES } from "../constants";
+import { sendNewest, withBanner } from "./newestTemplate";
 import { WhatsAppAccessService } from "./whatsappAccess.service";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -95,18 +96,6 @@ function nextText({ dueNow, next, pending, pendingModes }: Pick<ReceiptMessage, 
   return pending > 0 ? `${asked} (${waitingWords(pendingModes)} of Rs ${amountText(pending)} not cleared yet)` : asked;
 }
 
-/** The newer template; the older one when Meta cannot use it (not approved yet), so the parent still hears. */
-async function orOlder(tenantId: string, template: string, newer: () => Promise<void>, older: () => Promise<void>) {
-  try {
-    await newer();
-  } catch (err) {
-    // Anything else (a wrong number, too many messages, a time-out) would fail the older one too, or send the parent two.
-    if (!isUnusableTemplate(err)) throw err;
-    reportError(err, { source: "whatsapp", tenantId, template });
-    await older();
-  }
-}
-
 /** The fees a reminder asks for: what they come to, the earliest of their due dates, and their names. */
 export interface FeeDueFacts {
   studentId: string;
@@ -117,17 +106,17 @@ export interface FeeDueFacts {
 
 function feeDueMessage(tenantId: string, facts: FeeDueFacts): Outgoing {
   const fee = facts.names.length > 3 ? `${facts.names.slice(0, 3).join(", ")} and ${facts.names.length - 3} more` : facts.names.join(", ");
-  const template = WHATSAPP_TEMPLATES.feeDueNamed;
   return {
     studentId: facts.studentId,
-    template,
-    send: (mobile, child, school) =>
-      orOlder(
-        tenantId,
-        template,
-        () => sendWhatsAppTemplate(mobile, template, [school, child, fee, amountText(facts.amount), longDay(facts.dueDate)]),
-        () => sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeDue, [amountText(facts.amount), child, school, longDay(facts.dueDate)])
-      ),
+    template: WHATSAPP_TEMPLATES.feeDueNamed,
+    send: (mobile, child, school) => {
+      const named = [school, child, fee, amountText(facts.amount), longDay(facts.dueDate)];
+      return sendNewest(tenantId, [
+        withBanner(tenantId, "fee-reminder", WHATSAPP_TEMPLATES.feeDueNamedBanner, mobile, named),
+        { template: WHATSAPP_TEMPLATES.feeDueNamed, send: () => sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeDueNamed, named) },
+        { template: WHATSAPP_TEMPLATES.feeDue, send: () => sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeDue, [amountText(facts.amount), child, school, longDay(facts.dueDate)]) },
+      ]);
+    },
   };
 }
 
@@ -140,7 +129,11 @@ function receiptMessage(tenantId: string, studentId: string, read: () => Promise
       const r = await read();
       const first = [school, amountText(r.amount), child, r.number, longDay(r.paidOn)];
       const wordsOnly = async () => {
-        if (await r.stands()) await sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeReceipt, first);
+        if (!(await r.stands())) return;
+        await sendNewest(tenantId, [
+          withBanner(tenantId, "fee-received", WHATSAPP_TEMPLATES.feeReceiptBanner, mobile, first),
+          { template: WHATSAPP_TEMPLATES.feeReceipt, send: () => sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeReceipt, first) },
+        ]);
       };
       let file: UploadedFile;
       try {
@@ -153,7 +146,13 @@ function receiptMessage(tenantId: string, studentId: string, read: () => Promise
       if (!(await r.stands())) return;
       // The template says "this session": an earlier or later one is named beside the figure.
       const paid = r.session ? `${amountText(r.paid)} (session ${r.session})` : amountText(r.paid);
-      await orOlder(tenantId, template, () => sendWhatsAppDocument(mobile, template, file, [...first, paid, amountText(r.due), nextText(r)]), wordsOnly);
+      const values = [...first, paid, amountText(r.due), nextText(r)];
+      await sendNewest(tenantId, [
+        // This one writes the rupee sign, so its last value does too.
+        { template: WHATSAPP_TEMPLATES.feeReceiptPdfNew, send: () => sendWhatsAppDocument(mobile, WHATSAPP_TEMPLATES.feeReceiptPdfNew, file, [...values.slice(0, -1), values.at(-1)!.replaceAll("Rs ", "₹")]) },
+        { template, send: () => sendWhatsAppDocument(mobile, template, file, values) },
+        { template: WHATSAPP_TEMPLATES.feeReceipt, send: wordsOnly },
+      ]);
     },
   };
 }

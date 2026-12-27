@@ -7,7 +7,7 @@ import { Audience } from "../../notifications/services/audience";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { WhatsAppMessages, type ReceiptMessage } from "../../whatsapp/services/whatsappMessages";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
-import { SchoolLogo } from "../../tenants/models/SchoolLogo";
+import { logoForPdf } from "../../tenants/services/schoolLogo";
 import { Tenant } from "../../tenants/models/Tenant";
 import { sumOf } from "./accountCalc";
 import { accountDto, type AccountDto } from "./accountView";
@@ -29,13 +29,6 @@ const fileName = (kind: string, number: string, student: { name: string; admissi
 
 const schoolOf = (dto: AccountDto, logo?: Buffer) => ({ name: dto.school.name, address: [dto.school.address, dto.school.phone ? `Phone ${dto.school.phone}` : ""].filter(Boolean).join("  |  "), logo });
 
-/** The school's logo for a paper (another medium shows the school's one logo). A WebP cannot be drawn on a PDF, so it is left out. */
-async function logoOf(school: Types.ObjectId): Promise<Buffer | undefined> {
-  const tenant = await Tenant.findById(school).select("parentTenantId").lean();
-  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data storageKey contentType").lean();
-  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? fileBytes(logo.storageKey, logo.data) : undefined;
-}
-
 /** The account that holds a receipt, as the school sees it. */
 export async function dtoOfReceipt(school: Types.ObjectId, paymentId: string) {
   const found = await FeeAccount.findOne({ tenantId: school, "payments._id": paymentId }).lean<IFeeAccount>();
@@ -50,7 +43,7 @@ export async function feeReceiptPdf(school: Types.ObjectId, paymentId: string): 
 }
 
 async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: string): Promise<PdfFile> {
-  const logo = await logoOf(school);
+  const logo = await logoForPdf(school);
   const payment = dto.payments.find((p) => p.id === paymentId)!;
   const parent = dto.student.guardians[0];
   const pdf = await pdfBuffer(`Fee receipt ${payment.number}`, (doc) => {

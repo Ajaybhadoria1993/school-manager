@@ -51,6 +51,26 @@ Due date: {{5}}
 Please pay the fee on time. If you have already paid, please ignore this message.
 ```
 
+### The newer design, with the school's own banner (2026-12-27)
+
+Approved on 2026-12-27 in the QuantraByte account the server sends from (they are in the AlphaTechnoIT account too). The same values in the same order as the older one; bold words, a few
+emojis, the footer "Sent with EduCentrex" and a button.
+
+| Newest | Header | Button | When Meta cannot use it |
+|---|---|---|---|
+| `fee_due_instalment_banner` | picture | EduCentrex Parent App (Play Store) | `fee_due_instalment`, then `fee_due_reminder` |
+| `fee_receipt_pdf_new` | the receipt's PDF | EduCentrex Parent App | `fee_receipt_pdf`, then the two below |
+| `fee_receipt_banner` | picture | EduCentrex Parent App | `fee_receipt` |
+| `staff_attendance_banner` | picture | Open EduCentrex (educentrex.in) | `staff_attendance_report` |
+
+`fee_due_reminder_banner` is on Meta too, but the code does not use it. The code for the sign-in (`otp_verification`) has Meta's own fixed look.
+
+- **The picture** is a blackboard with that school's name and logo (`services/schoolBanner.ts`), drawn as a PDF and made a JPEG by Ghostscript.
+  It is put up once for each school and kind and used for 20 days; a new name or logo makes a new one.
+- No logo, or one that cannot be drawn (WebP): the first letters of the name. A name in a script other than English or Hindi: no banner.
+- No banner for any reason: the older template goes, without a picture. After a failure it is tried again 10 minutes later.
+- A template Meta could not use is not tried again for an hour (`services/newestTemplate.ts`), so the newer ones start by themselves once approved.
+
 The PDF is uploaded to Meta for each message (`/{phone number id}/media`) and named by its id in the header. Sharing a receipt with "Send to app"
 sends the app notification only, so a parent is not charged a second WhatsApp message.
 
@@ -89,7 +109,7 @@ Every WhatsApp button (website and staff app) asks "Send on WhatsApp?" with the 
 A cancelled receipt or voucher is not sent. Each press is one more paid message.
 
 `school_document_pdf`, Utility, English (`en`), header type **Document**, footer "Sent with EduCentrex", button "EduCentrex Parent App" (the Play Store
-page). Submitted on 2026-12-27; until Meta approves it these papers answer `WHATSAPP_NOT_READY`:
+page). Approved on 2026-12-27; if Meta ever stops it, these papers answer `WHATSAPP_NOT_READY`:
 
 ```
 Dear Parent,
