@@ -10,6 +10,7 @@ export function confirmWhatsApp(
   mobile: string,
   send: () => Promise<string>,
   busy: (on: boolean) => void,
+  to = 'the parent',
 ): void {
   const go = async () => {
     busy(true);
@@ -23,10 +24,33 @@ export function confirmWhatsApp(
   };
   Alert.alert(
     'Send on WhatsApp?',
-    `${what} will be sent to the parent on WhatsApp: ${mobile}. It goes at once and cannot be taken back.`,
+    `${what} will be sent to ${to} on WhatsApp: ${mobile}. It goes at once and cannot be taken back.`,
     [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Send', onPress: () => void go() },
     ],
   );
 }
+
+/** The same question for a button of a list's row: resolves with what to say, or '' when the person changed their mind. */
+export const askThenSend = (
+  what: string,
+  to: string,
+  mobile: string,
+  send: () => Promise<string>,
+): Promise<string> =>
+  new Promise((resolve, reject) => {
+    Alert.alert(
+      'Send on WhatsApp?',
+      `${what} will be sent to ${to} on WhatsApp: ${mobile}. It goes at once and cannot be taken back.`,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve('') },
+        {
+          text: 'Send',
+          onPress: () =>
+            void send().then(n => resolve(`Sent on WhatsApp to ${n}`), reject),
+        },
+      ],
+      { cancelable: true, onDismiss: () => resolve('') },
+    );
+  });

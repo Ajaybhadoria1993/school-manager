@@ -32,6 +32,9 @@ export const INQUIRY_TONE: Record<InquiryStatus, "info" | "warning" | "primary" 
   not_interested: "neutral",
 };
 
+/** Still being worked on: only then may the family be thanked on WhatsApp, or the child admitted. */
+export const isOpenInquiry = (status: InquiryStatus) => status !== "admitted" && status !== "not_interested";
+
 /** The words the server uses for a mobile that is not one (the form says them before anything is sent). */
 export const INQUIRY_MOBILE_MESSAGE = "Enter a 10-digit mobile number starting with 6, 7, 8 or 9";
 

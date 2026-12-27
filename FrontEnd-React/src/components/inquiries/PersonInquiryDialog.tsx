@@ -19,6 +19,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
 import { useToast } from "../ui/toast-context";
+import { ConfirmThanks, SaveAndSend, type Thanked } from "./ThankOnWhatsApp";
 
 const bodyOf = (kind: PersonKind, p?: PersonInquiry): PersonBody => ({
   kind,
@@ -49,6 +50,9 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
   const [download, downloading] = useDownloadSheetMutation();
   const [resume, setResume] = useState(person?.resume ?? null);
   const { push } = useToast();
+  /** Which button is saving, and the saved person whose thank-you is asked about. */
+  const [sending, setSending] = useState(false);
+  const [thanks, setThanks] = useState<Thanked | null>(null);
   const lock = useChangeLock(!!person?.resume);
   const confirm = useConfirmUpload();
   const target = { kind: "inquiry_resume" as const, targetId: person?.id ?? "", part: "resume" };
@@ -57,13 +61,14 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
   const set = (key: keyof PersonBody, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
   /** A new person's resume is asked about before they are saved with it. */
-  function save() {
-    if (!person && file) confirm.ask("the resume", () => void saveNow());
-    else void saveNow();
+  function save(send = false) {
+    if (!person && file) confirm.ask("the resume", () => void saveNow(send));
+    else void saveNow(send);
   }
 
-  async function saveNow() {
+  async function saveNow(send: boolean) {
     setProblem(null);
+    setSending(send);
     const local: Record<string, string> = {};
     if (!form.name.trim()) local.name = "Write the name";
     else if (!isPersonName(form.name)) local.name = nameLettersMessage("name");
@@ -81,17 +86,18 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
         return;
       }
       const saved = (await create(body).unwrap()).data;
+      const finish = () => (send ? setThanks({ id: saved.id, name: saved.name, mobile: saved.mobile, person: true }) : onClose());
       if (file) {
         try {
           await saveResume({ id: saved.id, body: resumeForm(file) }).unwrap();
         } catch (err) {
           push("error", `${saved.name} is saved, but the resume was not: ${getApiError(err)?.message ?? "please upload it again"}`);
-          onClose();
+          finish();
           return;
         }
       }
       push("success", `${saved.name} saved`);
-      onClose();
+      finish();
     } catch (err) {
       const e = getApiError(err);
       const details = Array.isArray(e?.details) ? (e?.details as { path?: string; message?: string }[]) : [];
@@ -99,6 +105,8 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
       setProblem(e?.message ?? "Could not save. Please try again.");
     }
   }
+
+  if (thanks) return <ConfirmThanks to={thanks} onClose={onClose} />;
 
   return (
     <AppModal
@@ -108,12 +116,13 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
       busy={busy}
       onClose={onClose}
       footer={
-        <>
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <CancelButton onClose={onClose} disabled={busy} />
-          <Button onClick={save} loading={busy}>
+          {!person && <SaveAndSend onClick={() => save(true)} loading={busy && sending} disabled={busy} />}
+          <Button onClick={() => save()} loading={busy && !sending} disabled={busy}>
             Save
           </Button>
-        </>
+        </div>
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">

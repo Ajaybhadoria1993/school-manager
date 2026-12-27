@@ -47,6 +47,7 @@ import { StudentSettingsService } from "../services/settings.service";
 /** How many students the Export screen's preview shows. */
 const EXPORT_PREVIEW_ROWS = 5;
 import { AdmissionService } from "../services/admission.service";
+import { tellAdmitted } from "../services/admissionMessage";
 import { CapacityService } from "../services/capacity.service";
 import { RollCheckService } from "../services/rollCheck.service";
 import { ClassOverviewService } from "../services/classOverview.service";
@@ -108,6 +109,7 @@ export const getStudent = asyncHandler(async (req: Request, res: Response) => se
 
 export const admitStudent = asyncHandler(async (req: Request, res: Response) => {
   const student = await AdmissionService.admit(tenantOf(req), body<AdmitStudentInput>(req));
+  tellAdmitted(tenantOf(req), student);
   return sendCreated(res, student, `${student.name} admitted (${student.admissionNumber})`);
 });
 

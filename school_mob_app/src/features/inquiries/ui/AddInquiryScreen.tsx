@@ -14,7 +14,9 @@ import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
-import { inquiryApi, type SavedInquiry } from '../api';
+import { confirmWhatsApp } from '@/features/accounts/confirmWhatsApp';
+import { FeatureGate } from '@/shared/ui/FeatureGate';
+import { inquiryApi, THANKS, type SavedInquiry } from '../api';
 import {
   addDays,
   check,
@@ -42,6 +44,7 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState<SavedInquiry | null>(null);
+  const [thanking, setThanking] = useState(false);
   const today = todayInIndia();
 
   const set = (patch: Partial<InquiryValues>, key: keyof InquiryValues) => {
@@ -115,6 +118,23 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
               {saved.childName} is on the Inquiries list.
             </AppText>
           </Card>
+          <FeatureGate features={['whatsapp']}>
+            <AppButton
+              title="Send on WhatsApp"
+              icon="send"
+              ghost
+              loading={thanking}
+              onPress={() =>
+                confirmWhatsApp(
+                  THANKS,
+                  saved.mobile,
+                  () => inquiryApi.thank(saved.id),
+                  setThanking,
+                  saved.parentName,
+                )
+              }
+            />
+          </FeatureGate>
           <AppButton
             title="Add another inquiry"
             icon="plus"

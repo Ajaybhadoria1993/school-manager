@@ -122,7 +122,7 @@ export function WhatsAppSettingCard() {
         checked={isLoading ? originalArgs === true : access.enabled}
         busy={isLoading}
         onChange={change}
-        hint="Fee reminders and fee receipts go to the primary guardian's mobile."
+        hint="Fee reminders, fee receipts and admission confirmations go to the primary guardian's mobile. An inquiry is thanked only with its WhatsApp button."
       >
         Send WhatsApp messages to parents
       </Switch>
