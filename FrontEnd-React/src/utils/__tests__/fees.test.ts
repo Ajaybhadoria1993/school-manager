@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassFees, FeeItem } from "../../types";
-import { busMonthName, monthsOf, countWords, dayInIndia, daysLate, discountPlan, dueNowLines, equalSplit, feeNameChoices, fieldErrorsOf, fitsRupees, lateFeeFor, newPaymentKey, perDayRate, nextFee, ordinal, payNowRows, planDates, studentPlan, rupees, rupeesInWords, sumOf, whatsappLink, whereMoneyGoes } from "../fees";
+import { busMonthName, monthsOf, countWords, dayInIndia, daysLate, discountPlan, dueNowLines, equalSplit, feeNameChoices, fieldErrorsOf, fitsRupees, lateFeeFor, newPaymentKey, perDayRate, nextFee, ordinal, payNowRows, planDates, studentPlan, rupees, rupeesInWords, sumOf, whereMoneyGoes } from "../fees";
 
 describe("fee words and sums", () => {
   it("writes an amount in words, the Indian way, as a receipt does", () => {
@@ -20,10 +20,6 @@ describe("fee words and sums", () => {
     expect(choices.filter((n) => n.toLowerCase() === "tuition fee")).toHaveLength(1);
     expect(choices.some((n) => /^instalment/i.test(n))).toBe(false);
     expect(choices.some((n) => n.toLowerCase() === "exam fee")).toBe(false);
-  });
-
-  it("makes a WhatsApp link to a parent's number with the message written", () => {
-    expect(whatsappLink("9876543210", "Fee ₹100 due & pending")).toBe("https://wa.me/919876543210?text=Fee%20%E2%82%B9100%20due%20%26%20pending");
   });
 
   it("writes rupees the Indian way, with paise only when there are some", () => {

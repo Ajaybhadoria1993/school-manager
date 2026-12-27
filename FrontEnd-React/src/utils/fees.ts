@@ -231,9 +231,6 @@ export function rupeesInWords(amount: number): string {
   return `Rupees ${whole ? indianWords(whole) : "Zero"}${left ? ` and ${twoDigits(left)} Paise` : ""} Only`;
 }
 
-/** Opens WhatsApp on a parent's number (an Indian mobile) with the message written: the school only presses Send. Nothing is sent by itself. */
-export const whatsappLink = (mobile: string, message: string) => `https://wa.me/91${mobile}?text=${encodeURIComponent(message)}`;
-
 /** A fee of a student's account, as much of it as the money rules below read. */
 interface OwedLine {
   id: string;

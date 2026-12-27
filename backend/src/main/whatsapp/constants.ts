@@ -7,6 +7,8 @@ export const WHATSAPP_TEMPLATES = {
   /** Names the fee asked for; `feeDue` goes when Meta refuses this one. */
   feeDueNamed: "fee_due_instalment",
   staffAttendance: "staff_attendance_report",
+  /** Any other paper for a parent, as a PDF (fee bill, total receipt, money given back, event receipt). */
+  document: "school_document_pdf",
 } as const;
 
 /** The daily staff attendance report: minutes after midnight in India. It may be set from 7 in the morning to 9 at night. */

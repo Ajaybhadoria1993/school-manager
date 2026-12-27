@@ -56,6 +56,14 @@ export const sharePaper = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, { url: `${req.protocol}://${req.get("host")}/api/v1/shared/${token}`, expiresAt: expiresAt.toISOString(), fileName: file.filename, told });
 });
 
+/** Sends the paper to the child's parent on WhatsApp, through the school's own message (docs/whatsapp.md). */
+export const whatsappPaper = asyncHandler(async (req: Request, res: Response) => {
+  const { kind, id } = where(req);
+  const { whatsapp } = makerOf(kind);
+  if (!whatsapp) throw ApiError.badRequest("This paper is not sent on WhatsApp.", "PAPER_NOT_SENT");
+  return sendOk(res, await whatsapp(new Types.ObjectId(school(req)), id, (req.validatedBody as { sub?: string }).sub), "Sent on WhatsApp");
+});
+
 /** What a link opens: the PDF, for whoever holds the link (no sign-in), of the school the link was made for. */
 export const openShared = asyncHandler(async (req: Request, res: Response) => {
   const ref = readPaper((req.validatedParams as { token: string }).token);

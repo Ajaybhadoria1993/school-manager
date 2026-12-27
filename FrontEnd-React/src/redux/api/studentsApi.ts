@@ -376,12 +376,12 @@ export const studentsApi = createApi({
     deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string } & LeaveFees>({
       query: (body) => ({ url: "/students/deactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
-      onQueryStarted: (_body, { dispatch, queryFulfilled }) => Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]),
+      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => void (await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)])),
     }),
     reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement; relations?: ReactivateRelation[] }>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
-      onQueryStarted: (_body, { dispatch, queryFulfilled }) => Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]),
+      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => void (await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)])),
     }),
 
     /**
@@ -391,7 +391,7 @@ export const studentsApi = createApi({
     transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput & LeaveFees>({
       query: ({ id, ...body }) => ({ url: `/students/${id}/transfer-out`, method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "StudentInactive", "Student"],
-      onQueryStarted: (_body, { dispatch, queryFulfilled }) => Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]),
+      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => void (await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)])),
     }),
 
     /**

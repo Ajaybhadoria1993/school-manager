@@ -284,12 +284,10 @@ type Asking =
 /** The opened fee row of a student: facts, late fines (let go), and the receipts (sent again; a cheque cleared or bounced). */
 export function FeeAccountBlock({
   studentId,
-  name,
   mobile,
   yearId,
 }: {
   studentId: string;
-  name: string;
   mobile: string | null;
   yearId?: string;
 }) {
@@ -425,9 +423,6 @@ export function FeeAccountBlock({
                 number: p.number,
                 mobile,
                 tellApp: true,
-                message: `Fee receipt ${p.number} for ${name}: ${rupees(
-                  p.amount,
-                )}`,
               }}
             >
               {manage && p.source !== 'carried' ? (

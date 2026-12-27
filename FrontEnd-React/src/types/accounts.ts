@@ -10,6 +10,11 @@ export interface SharedPaper {
   told: number;
 }
 
+/** The number a WhatsApp message went to. */
+export interface SentOnWhatsApp {
+  mobile: string;
+}
+
 // ---- Expenses ---------------------------------------------------------------------------------------------------------------------------
 export type ExpenseMode = "cash" | "upi" | "cheque" | "bank_transfer" | "card" | "online";
 

@@ -184,7 +184,6 @@ function CollectBlock({ collect }: { collect: NonNullable<PRow['collect']> }) {
       />
       <FeeAccountBlock
         studentId={collect.studentId}
-        name={collect.name}
         mobile={collect.mobile}
       />
     </>

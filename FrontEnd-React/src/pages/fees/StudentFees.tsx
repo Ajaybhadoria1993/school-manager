@@ -1,9 +1,9 @@
-import { FeatureGate } from "../../features/FeatureGate";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { CalendarX2, ChevronLeft, ChevronRight, CircleCheck, IndianRupee, MessageCircle, RotateCcw, Search, Users, Wallet } from "lucide-react";
+import { CalendarX2, ChevronLeft, ChevronRight, CircleCheck, IndianRupee, RotateCcw, Search, Users, Wallet } from "lucide-react";
 import { ClassMoneyCards } from "../../components/fees/ClassMoneyCards";
 import { SummaryCard } from "../../components/fees/FeeSummary";
+import { RemindButton } from "../../components/fees/RemindButton";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -18,10 +18,9 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useYearView } from "../../hooks/useYearView";
 import { useGetStudentFeesQuery, useSetStudentTypeMutation } from "../../redux/api/feesApi";
-import { useAppSelector } from "../../redux/hooks";
 import type { FeeShow, StudentFeeRow, StudentType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { countWords, rupees, whatsappLink } from "../../utils/fees";
+import { countWords, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 const SHOW: { value: FeeShow; label: string }[] = [
@@ -42,8 +41,8 @@ function Students({
   pick,
   mayPick,
   mayCollect,
+  mayRemind,
   open,
-  schoolName,
 }: {
   rows: StudentFeeRow[];
   picked: string[];
@@ -51,7 +50,8 @@ function Students({
   mayPick: boolean;
   mayCollect: boolean;
   open: (id: string, pay?: boolean) => void;
-  schoolName: string;
+  /** Not while an earlier year is looked at: nothing is sent from there. */
+  mayRemind: boolean;
 }) {
   const choosable = rows.filter((r) => r.type !== null).map((r) => r.studentId);
   const all = choosable.length > 0 && choosable.every((id) => picked.includes(id));
@@ -77,14 +77,14 @@ function Students({
         <tbody className="divide-y divide-surface-muted">
           {rows.map((r) => {
             const owed = r.dueNow + r.previousDue;
-            const message = `Dear ${r.guardian?.name ?? "Parent"}, school fee of ${rupees(owed)} is pending for ${r.name} (${r.classLabel}). Please pay it at the school. - ${schoolName}`;
             return (
               // 2026-12-07, owner: the row opens the student's account (no Open button); a click on its tick, WhatsApp or Collect fee does only that.
               <tr
                 key={r.studentId}
                 className="cursor-pointer hover:bg-surface-muted/40"
                 onClick={(e) => {
-                  if (!(e.target as HTMLElement).closest("a, button, input, label")) open(r.studentId);
+                  // A click in a window opened from the row (the question before a WhatsApp message) reaches here too: it is not a click on the row.
+                  if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("a, button, input, label")) open(r.studentId);
                 }}
               >
                 {mayPick && (
@@ -131,19 +131,8 @@ function Students({
                 <td className={cn(NUM, owed > 0 && "font-bold text-danger")}>{rupees(r.dueNow)}</td>
                 <td className="px-3 py-1.5 text-right">
                   <span className="inline-flex gap-1.5">
-                    {owed > 0 && r.guardian?.mobile && !r.left && (
-                      <FeatureGate feature="whatsapp">
-                      <a
-                        href={whatsappLink(r.guardian.mobile, message)}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`WhatsApp ${r.name}'s parent`}
-                        title="WhatsApp"
-                        className="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-success shadow-sm hover:bg-background"
-                      >
-                        <MessageCircle className="size-4" aria-hidden />
-                      </a>
-                      </FeatureGate>
+                    {mayRemind && owed > 0 && r.guardian?.mobile && !r.left && (
+                      <RemindButton studentId={r.studentId} name={r.name} mobile={r.guardian.mobile} small />
                     )}
                     {mayCollect && r.due + r.previousDue > 0 && (
                       <Button size="sm" aria-label={`Collect fee of ${r.name}`} onClick={() => open(r.studentId, true)}>
@@ -165,7 +154,7 @@ function Students({
 /**
  * Fees > Student fees (`/fees/students?class=&show=&q=&page=`): what the school should get, has got and is still owed, and today's collection;
  * every class as a card, or the students of a class, a search or a filter. Students are marked new or old here (many at once), and a
- * parent is reminded on WhatsApp with the message written.
+ * parent is reminded on WhatsApp, once the school confirms it.
  */
 export default function StudentFeesPage() {
   const can = useCan();
@@ -173,7 +162,6 @@ export default function StudentFeesPage() {
   const navigate = useNavigate();
   const { push } = useToast();
   const years = useYearView();
-  const schoolName = useAppSelector((state) => state.auth.tenant?.name) ?? "School";
   const [params, setParams] = useSearchParams();
   const classId = params.get("class") ?? "";
   const show = (SHOW.some((s) => s.value === params.get("show")) ? params.get("show") : "all") as FeeShow;
@@ -335,7 +323,7 @@ export default function StudentFeesPage() {
         <Card className="px-5 py-10 text-center text-sm text-foreground-muted">No student here</Card>
       ) : (
         <div className={cn("space-y-3", res.isFetching && "opacity-70")}>
-          <Students rows={data.items} picked={picked} pick={setPicked} mayPick={mayPick} mayCollect={can("fees.collect") && !readOnly} open={open} schoolName={schoolName} />
+          <Students rows={data.items} picked={picked} pick={setPicked} mayPick={mayPick} mayCollect={can("fees.collect") && !readOnly} mayRemind={!readOnly} open={open} />
           {pages > 1 && (
             <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-sm">
               <span className="text-foreground-muted">{`Page ${data.page} of ${pages} · ${countWords(data.count, "student")}`}</span>

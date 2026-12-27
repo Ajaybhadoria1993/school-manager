@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, DayBook, MoneySummary, PaperKind, SharedPaper } from "../../types";
+import type { ApiResponse, DayBook, MoneySummary, PaperKind, SentOnWhatsApp, SharedPaper } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { fileNameOf, saveFile } from "./studentsApi";
 
@@ -32,6 +32,10 @@ export const accountsApi = createApi({
     sharePaper: build.mutation<ApiResponse<SharedPaper>, { kind: PaperKind; id: string; sub?: string; notify?: boolean }>({
       query: ({ kind, id, sub, notify }) => ({ url: `/accounts/papers/${kind}/${id}/share`, method: "POST", body: { sub, notify } }),
     }),
+    /** Sends the paper to the child's parent on WhatsApp, at once; gives the number it went to. */
+    sendPaperOnWhatsApp: build.mutation<ApiResponse<SentOnWhatsApp>, { kind: PaperKind; id: string; sub?: string }>({
+      query: ({ kind, id, sub }) => ({ url: `/accounts/papers/${kind}/${id}/whatsapp`, method: "POST", body: { sub } }),
+    }),
     getDayBook: build.query<ApiResponse<DayBook>, { from: string; to: string }>({ query: (params) => ({ url: "/accounts/day-book", params }), providesTags: ["DayBook"] }),
     getMoneySummary: build.query<ApiResponse<MoneySummary>, { from: string; to: string }>({ query: (params) => ({ url: "/accounts/summary", params }), providesTags: ["DayBook"] }),
     /** The day book as a PDF. */
@@ -52,4 +56,4 @@ export const accountsApi = createApi({
   }),
 });
 
-export const { useDownloadPaperMutation, useSharePaperMutation, useGetDayBookQuery, useGetMoneySummaryQuery, useDownloadDayBookMutation } = accountsApi;
+export const { useDownloadPaperMutation, useSharePaperMutation, useSendPaperOnWhatsAppMutation, useGetDayBookQuery, useGetMoneySummaryQuery, useDownloadDayBookMutation } = accountsApi;

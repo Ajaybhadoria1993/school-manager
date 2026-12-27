@@ -259,7 +259,6 @@ export function ReceiptWindow({ receipt, mobile, onClose }: { receipt: EventRece
           id={receipt.id}
           fileName={`Event-receipt-${receipt.number.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
           mobile={mobile}
-          message={`Receipt for ${receipt.studentName}, ${receipt.eventTitle}, Rs. ${receipt.amount.toLocaleString("en-IN")}`}
         />
       </div>
     </AppModal>

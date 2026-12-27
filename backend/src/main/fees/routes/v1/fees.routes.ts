@@ -14,6 +14,7 @@ import {
   giveRefund,
   listStudentFees,
   readUpload,
+  remindParent,
   removeDiscount,
   resetLines,
   waiveFine,
@@ -98,6 +99,8 @@ const student = [validate(studentParamsSchema, "params"), studentExists];
 router.get("/students", students, validate(studentListSchema, "query"), listStudentFees);
 router.put("/students/type", change, validate(typeSchema), setStudentType);
 router.get("/students/:studentId", oneStudent, ...student, validate(accountQuerySchema, "query"), getAccount);
+// The fee due, asked of the parent on WhatsApp: whoever collects or manages the fees.
+router.post("/students/:studentId/remind", students, ...student, remindParent);
 router.put("/students/:studentId/optional", change, ...student, validate(optionalSchema), setOptional);
 router.put("/students/:studentId/discount", change, ...student, validate(discountSchema), setDiscount);
 router.delete("/students/:studentId/discount", change, ...student, removeDiscount);

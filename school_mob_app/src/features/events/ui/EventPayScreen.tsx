@@ -22,7 +22,6 @@ import {
   EVENT_MODES,
   NEEDS_NUMBER,
   checkPay,
-  eventReceiptWords,
   type EventReceipt,
   type Problems,
 } from '../model';
@@ -87,7 +86,6 @@ export function EventPayScreen({
               kind: 'event-receipt',
               id: saved.id,
               mobile,
-              message: eventReceiptWords(name, title, saved.amount),
             }}
           />
         </Card>

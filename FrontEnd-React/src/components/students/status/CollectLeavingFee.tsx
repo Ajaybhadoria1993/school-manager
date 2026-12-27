@@ -2,7 +2,6 @@ import { useState } from "react";
 import { IndianRupee } from "lucide-react";
 import { useGetFeeAccountQuery } from "../../../redux/api/feesApi";
 import { getApiError } from "../../../utils/apiErrors";
-import { rupees } from "../../../utils/fees";
 import { PaperActions } from "../../accounts/PaperActions";
 import { DocumentDialog } from "../../documents/DocumentDialog";
 import { PaymentDialog } from "../../fees/AccountDialogs";
@@ -36,7 +35,6 @@ export function CollectLeavingFee({ studentId, amount, onDone }: { studentId: st
             id={receipt.id}
             fileName={`Receipt-${receipt.number.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
             mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
-            message={`Fee receipt ${receipt.number} for ${account.student.name}: ${rupees(receipt.amount)}`}
             tellApp={receipt.status === "valid"}
           />
         }

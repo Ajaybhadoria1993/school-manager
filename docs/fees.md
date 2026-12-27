@@ -103,7 +103,7 @@ A second sidebar row under **Fees**, for people with `fees.collect` or `fees.man
   mobile; asks once the typing stops), Reset.
 - **All classes** (2026-12-07, owner): **a card per class** (`ClassMoneyCards`): name and students, **still to pay** large with a bar of how much is
   paid ("63% paid"), then total fee, paid, to pay now; a click anywhere on the card opens the class. A class, a search or a filter: the **students** (50 a
-  page) with their parent, amounts, New / Old / Own fees / Left badges, a **WhatsApp** button for a parent whose child owes now, **Collect fee** (`fees.collect`,
+  page) with their parent, amounts, New / Old / Own fees / Left badges, a **WhatsApp** button that reminds the parent of a child who owes now, **Collect fee** (`fees.collect`,
   a student who owes); a click on the row (or the student's name, a link) opens the account: the **Open** button was removed on 2026-12-07 (owner).
   Collect fee opens the student's account with `?pay=1`: the payment window opens by itself and the address forgets it.
 - Several students ticked: **Mark new** / **Mark old** (`fees.manage`).
@@ -258,7 +258,8 @@ student, amount, date and mode) is **not entered again**. Running year only; up 
 - **App notification** to the parents who have a login: once a day (9 AM to 10 PM India), the school's days before a due date ("Fee due soon for Asha: ₹5,600")
   and then every N days while something is unpaid ("Fee pending for Asha: ₹17,000", counted from the due date, or from the day the fee was written if later).
   One line per child; a due date only reminds. Kinds `fees.due`, `fees.pending`; they open the child's page.
-- **WhatsApp**: a button that opens WhatsApp on the parent's number with the message written; the school presses Send. No paid SMS or WhatsApp service.
+- **WhatsApp**: a button on the list and on the student's page (`POST /api/v1/fees/students/:studentId/remind`, `fees.collect` or `fees.manage`) sends the same
+  reminder at once, for every fee whose day has come, an earlier session's too; nothing to pay now is refused (`FEE_NOTHING_DUE`). See docs/whatsapp.md.
 
 ## The parent's view
 
@@ -316,7 +317,7 @@ The school admin and the principal always; the **accountant** starts with the th
 
 `pages/fees/{FeeStructure,StudentFees,StudentAccount,UploadPaidFees}.tsx`; `components/fees/*` (`AccountDialogs`, `FeeSheets` = receipt and bill,
 `LineStatusBadge`, structure parts); `components/parent/ChildFees.tsx`; `redux/api/feesApi.ts` (tags `Fees`, `StudentFees`, `FeeAccount`: a change puts its
-answer straight into the page, no second read); `utils/fees.ts` (`equalSplit` is the server's; amount in words; WhatsApp link).
+answer straight into the page, no second read); `utils/fees.ts` (`equalSplit` is the server's; amount in words).
 
 ## Tests
 
@@ -409,5 +410,4 @@ Same rules as the website; the server checks them all again.
 
 ## Not built (ask first)
 
-Online payment by parents, copying last year's fees with a raise, SMS / paid WhatsApp, a receipt sent to the
-parent **by itself** (the school sends it: PDF, WhatsApp link or the parents' app, see docs/accounts.md). Collection by date range and by who took it is in the Day book.
+Online payment by parents, copying last year's fees with a raise, SMS. Collection by date range and by who took it is in the Day book.

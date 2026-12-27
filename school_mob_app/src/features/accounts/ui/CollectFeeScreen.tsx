@@ -28,7 +28,6 @@ import {
   checkMoney,
   newPaymentKey,
   payPlan,
-  receiptWords,
   type FeeAccount,
   type FeeLine,
   type Problems,
@@ -114,7 +113,6 @@ export function CollectFeeScreen({
               id: saved.id,
               mobile,
               tellApp: true,
-              message: receiptWords(name, saved.amount),
             }}
           />
         </Card>

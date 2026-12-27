@@ -258,7 +258,7 @@ describe("a paper's buttons", () => {
     render(
       <Provider store={store}>
         <ToastProvider>
-          <PaperActions kind="fee-receipt" id="p1" fileName="Receipt.pdf" mobile="9876543210" message="Fee receipt REC-1" tellApp {...props} />
+          <PaperActions kind="fee-receipt" id="p1" fileName="Receipt.pdf" mobile="9876543210" tellApp {...props} />
         </ToastProvider>
       </Provider>
     );
@@ -266,42 +266,32 @@ describe("a paper's buttons", () => {
   }
   const link = (told = 0) => () => ({ url: "https://school.example/api/v1/shared/tok", expiresAt: "2027-01-06T00:00:00.000Z", fileName: "Receipt.pdf", told });
 
-  // 2026-12-17 (code review): Safari / iPhone drop a window opened after the wait for the link, so a window is opened by the click itself
-  // and sent to WhatsApp when the link is here.
-  it("WhatsApp opens its window at the click, then sends it to the parent's number with the link once it is made", async () => {
-    const tab = { location: { href: "" }, closed: false, opener: {} as unknown, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
-    const { calls, user } = paper({ "POST /accounts/papers/fee-receipt/p1/share": link() });
+  it("WhatsApp asks first, then sends the paper and says to which number, opening no window", async () => {
+    const open = vi.spyOn(window, "open");
+    const { calls, user } = paper({ "POST /accounts/papers/fee-bill/s1/whatsapp": () => ({ mobile: "9876543210" }) }, { kind: "fee-bill", id: "s1", sub: "y1" });
     await user.click(screen.getByRole("button", { name: /send on whatsapp/i }));
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(open.mock.calls[0][0]).toBe("");
-    await waitFor(() => expect(tab.location.href).toContain("https://wa.me/919876543210"));
-    expect(decodeURIComponent(tab.location.href)).toContain("https://school.example/api/v1/shared/tok");
-    expect(tab.opener).toBeNull();
-    expect(calls[0].body).toMatchObject({ notify: false });
-    expect(tab.close).not.toHaveBeenCalled();
+    let ask = await screen.findByRole("dialog", { name: "Send on WhatsApp?" });
+    expect(ask).toHaveTextContent(/The fee bill will be sent.*9876543210/);
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: /send on whatsapp/i }));
+    ask = await screen.findByRole("dialog", { name: "Send on WhatsApp?" });
+    await user.click(within(ask).getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Sent on WhatsApp to 9876543210")).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toEqual({ sub: "y1" });
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it("WhatsApp closes the window it opened when the link could not be made", async () => {
-    const tab = { location: { href: "" }, closed: false, opener: {} as unknown, close: vi.fn() };
-    vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
+  it("WhatsApp says why when the message did not go", async () => {
     const { user } = paper({
-      "POST /accounts/papers/fee-receipt/p1/share": () =>
-        new Response(JSON.stringify({ success: false, message: "No link" }), { status: 500, headers: { "Content-Type": "application/json" } }),
+      "POST /accounts/papers/fee-receipt/p1/whatsapp": () =>
+        new Response(JSON.stringify({ success: false, message: "This number is not on WhatsApp.", code: "WHATSAPP_NO_ACCOUNT" }), { status: 409, headers: { "Content-Type": "application/json" } }),
     });
     await user.click(screen.getByRole("button", { name: /send on whatsapp/i }));
-    await waitFor(() => expect(tab.close).toHaveBeenCalled());
-    expect(tab.location.href).toBe("");
-  });
-
-  it("WhatsApp copies the message when the browser opens no window at all", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    const { user } = paper({ "POST /accounts/papers/fee-receipt/p1/share": link() });
-    await user.click(screen.getByRole("button", { name: /send on whatsapp/i }));
-    expect(await screen.findByText(/did not open WhatsApp/)).toBeInTheDocument();
-    expect(open.mock.calls.map((c) => String(c[0]))[1]).toContain("https://wa.me/919876543210");
-    // user-event's own clipboard (installed by userEvent.setup()) holds what the page copied.
-    expect(await navigator.clipboard.readText()).toContain("https://school.example/api/v1/shared/tok");
+    await user.click(within(await screen.findByRole("dialog", { name: "Send on WhatsApp?" })).getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("This number is not on WhatsApp.")).toBeInTheDocument();
   });
 
   it("Send to app tells the parents and says how many heard", async () => {

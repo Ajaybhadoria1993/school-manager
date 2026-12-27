@@ -1,6 +1,6 @@
 /** The accountant's desk on the phone (docs/accounts.md): expenses, salary slips, the day book, My salary, collecting a fee and sending its receipt. */
 import React from 'react';
-import { Linking, NativeModules, Text } from 'react-native';
+import { Alert, Linking, NativeModules, Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -130,6 +130,8 @@ function serve() {
     const data =
       method === 'post' && url === '/fees/students/st1/payments'
         ? { receiptId: 'p10' }
+        : method === 'post' && url.endsWith('/whatsapp')
+        ? { mobile: '9876500000' }
         : method === 'post' && url.endsWith('/share')
         ? { url: 'https://school.example/api/v1/shared/tok', expiresAt: '2027-01-06', fileName: 'Receipt.pdf', told: 2 }
         : method === 'post' && url.endsWith('/generate')
@@ -621,7 +623,7 @@ describe('collecting a fee', () => {
     expect(words()).not.toContain('received for');
   });
 
-  it('the receipt goes out as a link: PDF opens it, WhatsApp writes it to the parent, Send to app tells the parents', async () => {
+  it('PDF opens the receipt by its link, WhatsApp asks and then sends it to the parent, Send to app tells the parents', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     await screen();
     const amount = tree.root.findAll(n => n.props.accessibilityLabel === 'Amount (₹) *' && typeof n.props.onChangeText === 'function').at(0);
@@ -629,13 +631,21 @@ describe('collecting a fee', () => {
     await press('Save payment');
     await press('Download');
     expect(open).toHaveBeenLastCalledWith('https://school.example/api/v1/shared/tok?download=1');
+    const opened = open.mock.calls.length;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const whatsapps = () => asked.filter(a => a.url === '/accounts/papers/fee-receipt/p10/whatsapp');
     await press('WhatsApp');
-    const wa = String(open.mock.calls.at(-1)?.[0]);
-    expect(wa.startsWith('https://wa.me/919876500000?text=')).toBe(true);
-    expect(decodeURIComponent(wa)).toContain('https://school.example/api/v1/shared/tok');
+    expect(alert.mock.calls[0]?.[0]).toBe('Send on WhatsApp?');
+    expect(whatsapps()).toHaveLength(0);
+    await act(async () => alert.mock.calls[0]?.[2]?.find(b => b.text === 'Send')?.onPress?.());
+    await settle();
+    expect(whatsapps()).toHaveLength(1);
+    expect(alert).toHaveBeenLastCalledWith('Sent on WhatsApp', 'The fee receipt was sent to 9876500000.');
+    alert.mockRestore();
+    expect(open).toHaveBeenCalledTimes(opened);
     await press('Send to app');
     const shares = asked.filter(a => a.url === '/accounts/papers/fee-receipt/p10/share');
-    expect(shares.map(s => (s.body as { notify: boolean }).notify)).toEqual([false, false, true]);
+    expect(shares.map(s => (s.body as { notify: boolean }).notify)).toEqual([false, true]);
   });
 
   it('Save pressed again after a failure sends the same payment key, so no second receipt is made', async () => {

@@ -66,7 +66,7 @@ Demo ke time bolne ke liye. Sirf wahi likha hai jo software me bana hua hai.
 - Class-wise fee structure, naye aur purane student ki alag.
 - Discount, optional fee, admission fee.
 - Receipt aur fee bill PDF.
-- Due list, WhatsApp button (message likha hua khulta hai, school Send dabata hai).
+- Due list, WhatsApp button (poochhne ke baad parent ko message seedha chala jata hai, WhatsApp khulta nahi).
 - Pehle se jama fees Excel se upload.
 - School chhodne wale bachche ka hisaab.
 - "Aaj kitna collect hua" turant.

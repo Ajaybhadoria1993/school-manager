@@ -17,11 +17,11 @@ Messages also stop while the school is suspended.
 
 | Template (Utility, `en`) | When | Values |
 |---|---|---|
-| `fee_due_instalment` | the daily fee reminder (docs/fees.md) | school, student, the fees asked for (up to 3 names), amount, earliest due date |
+| `fee_due_instalment` | the daily fee reminder (docs/fees.md), and the WhatsApp button that reminds one parent | school, student, the fees asked for (up to 3 names), amount, earliest due date |
 | `fee_due_reminder` | the same, when Meta cannot use `fee_due_instalment` | amount, student, school, earliest due date |
-| `fee_receipt_pdf` (header: Document) | by itself, when the school takes a payment, or marks a cheque or draft cleared; not for an uploaded old payment | school, amount, student, receipt number, paid on, paid so far this session, still to pay, what is next |
+| `fee_receipt_pdf` (header: Document) | by itself, when the school takes a payment, or marks a cheque or draft cleared; not for an uploaded old payment. Again with the receipt's WhatsApp button | school, amount, student, receipt number, paid on, paid so far this session, still to pay, what is next |
 | `fee_receipt` | the same without the PDF: Meta cannot use `fee_receipt_pdf`, or the PDF could not be drawn or uploaded | school, amount, student, receipt number, paid on |
-
+| `school_document_pdf` (header: Document) | the WhatsApp button of a fee bill, total receipt, money given back, event receipt, or a receipt whose cheque is not cleared | school, student, the paper, one line about it ("Rs 5,000 to pay now") |
 | `staff_attendance_report` | once on each school day, to the school's own number | school, date, present, absent, on leave, not marked (counts), then the names of the absent and of those not marked |
 
 The words of a template live on Meta (WhatsApp Manager > Message templates); a change there needs Meta's review. The code sends only the values.
@@ -70,6 +70,36 @@ Meta and unused.
 - A shutdown waits up to 5 seconds for messages still going out; one that takes longer is lost.
 - Parents must have agreed to receive WhatsApp messages from the school (Meta's rule); the school's switch says so.
 - The parent app's **sign-in code** (`otp_verification`) is not under these switches: without it a parent could not sign in (docs/parent-app-login.md).
+
+## Sent with a button
+
+Every WhatsApp button (website and staff app) asks "Send on WhatsApp?" with the number, then sends through Meta at once; WhatsApp is never opened. Routes: `POST /fees/students/:id/remind` and
+`POST /accounts/papers/:kind/:id/whatsapp`. The person waits for Meta's answer and sees the number it went to, or why it did not go:
+
+| Code | Why |
+|---|---|
+| `WHATSAPP_NOT_ALLOWED`, `WHATSAPP_OFF` | no permission from the super admin; the school switched it off |
+| `WHATSAPP_NO_MOBILE` | no parent of the child has a number (the primary guardian's, else another's, is used) |
+| `WHATSAPP_JUST_SENT` | the same message was asked for less than a minute ago |
+| `WHATSAPP_NOT_READY` | Meta has not approved the template yet |
+| `WHATSAPP_NO_ACCOUNT` | the number is not on WhatsApp (when Meta says so at once) |
+| `WHATSAPP_NOT_SENT`, `WHATSAPP_UNAVAILABLE` | Meta refused it; the server has no WhatsApp settings |
+| `WHATSAPP_NO_ANSWER` | a time-out: the message may have gone, so the same one waits a minute |
+
+A cancelled receipt or voucher is not sent. Each press is one more paid message.
+
+`school_document_pdf`, Utility, English (`en`), header type **Document**, footer "Sent with EduCentrex", button "EduCentrex Parent App" (the Play Store
+page). Submitted on 2026-12-27; until Meta approves it these papers answer `WHATSAPP_NOT_READY`:
+
+```
+Dear Parent,
+*{{1}}* has sent you a document for *{{2}}*.
+
+📄 Document: *{{3}}*
+ℹ️ Details: *{{4}}*
+
+The document is attached above as a PDF.
+```
 
 ## Daily staff attendance report
 

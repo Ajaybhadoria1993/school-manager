@@ -7,7 +7,7 @@
  */
 import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSession } from '@/core/session/sessionStore';
 import { colors, tones } from '@/core/theme/theme';
 import { canOnSchool } from '@/core/utils/permissions';
@@ -20,7 +20,8 @@ import { Card, ListRow, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
-import { whatsappLink } from '../api';
+import { remindOnWhatsApp } from '../api';
+import { confirmWhatsApp } from '../confirmWhatsApp';
 import {
   askBus,
   askCancelRefund,
@@ -193,6 +194,7 @@ export function StudentFeesScreen({
   const [bill, setBill] = useState(false);
   const [total, setTotal] = useState(false);
   const [asking, setAsking] = useState<AskSpec | null>(null);
+  const [reminding, setReminding] = useState(false);
   const account = useFeeAccount(studentId, yearId);
   const a = account.data;
   const mobile = a ? parentMobile(a) : null;
@@ -208,7 +210,6 @@ export function StudentFeesScreen({
       ...(yearId && { yearId }),
     });
   const years = a?.years ?? [];
-  const parent = a?.student.guardians[0];
 
   return (
     <PageScreen
@@ -299,20 +300,13 @@ export function StudentFeesScreen({
                     icon="send"
                     ghost
                     accessibilityLabel="Remind the parent on WhatsApp"
+                    loading={reminding}
                     onPress={() =>
-                      void Linking.openURL(
-                        whatsappLink(
-                          mobile,
-                          `Dear ${
-                            parent?.name ?? 'Parent'
-                          }, school fee of ${rupees(
-                            a.totals.dueNow,
-                          )} is pending for ${a.student.name}${
-                            a.student.classLabel
-                              ? ` (${a.student.classLabel})`
-                              : ''
-                          }. Please pay it at the school.`,
-                        ),
+                      confirmWhatsApp(
+                        `A fee reminder for ${a.student.name}`,
+                        mobile,
+                        () => remindOnWhatsApp(studentId),
+                        setReminding,
                       )
                     }
                   />
@@ -343,7 +337,6 @@ export function StudentFeesScreen({
           )}
           <FeeAccountBlock
             studentId={studentId}
-            name={name}
             mobile={mobile}
             yearId={yearId}
           />
@@ -394,9 +387,6 @@ export function StudentFeesScreen({
                         id: r.id,
                         number: r.number,
                         mobile,
-                        message: `Money given back for ${name}, voucher ${
-                          r.number
-                        }: ${rupees(r.amount)}`,
                       }}
                     >
                       {manages && !r.cancelled ? (
@@ -447,9 +437,6 @@ export function StudentFeesScreen({
                   id: studentId,
                   sub: a.year.id,
                   mobile,
-                  message: `Fee bill of ${a.student.name}, ${
-                    a.year.name
-                  }: ${rupees(a.totals.dueNow)} to pay now`,
                 }}
               />
             </SheetWindow>
@@ -466,11 +453,6 @@ export function StudentFeesScreen({
                   id: studentId,
                   sub: a.year.id,
                   mobile,
-                  message: `Total receipt of ${a.student.name}, ${
-                    a.year.name
-                  }: ${rupees(a.totals.paid)} paid, ${rupees(
-                    a.totals.due,
-                  )} to pay`,
                 }}
               />
             </SheetWindow>
