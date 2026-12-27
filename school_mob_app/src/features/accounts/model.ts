@@ -86,9 +86,6 @@ export function checkMoney(
   return out;
 }
 
-export const receiptWords = (name: string, amount: number) =>
-  `Fee received for ${name}: ${rupees(amount)}`;
-
 // ---- a student's fee account (GET /fees/students/:id), as the phone uses it (docs/fees.md) ----------------------------------------------------
 
 export interface FeeLine {

@@ -1,7 +1,7 @@
-import { FeatureGate } from "../../features/FeatureGate";
+import { RemindButton } from "../../components/fees/RemindButton";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { AlarmClock, BadgePercent, Bus, CalendarRange, CircleCheck, FileDown, IndianRupee, ListChecks, ListPlus, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
+import { AlarmClock, BadgePercent, Bus, CalendarRange, CircleCheck, FileDown, IndianRupee, ListChecks, ListPlus, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { DocumentDialog } from "../../components/documents/DocumentDialog";
 import { BounceDialog, CancelDialog, ClearDialog, DiscountDialog, WaiveDialog, OptionalDialog, OwnFeesDialog, PaymentDialog, RefundDialog, SettleDialog } from "../../components/fees/AccountDialogs";
@@ -24,11 +24,10 @@ import { modeLabel, waitingIn } from "../../constants/fees";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetFeeAccountQuery, useResetOwnFeesMutation, useSetStudentTypeMutation } from "../../redux/api/feesApi";
-import { useAppSelector } from "../../redux/hooks";
 import type { AccountView, FeeAccount, FeePayment, FeeRefund, StudentType } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { concessionText, isAnytime, rupees, whatsappLink } from "../../utils/fees";
+import { concessionText, isAnytime, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
@@ -279,7 +278,6 @@ export default function StudentAccountPage() {
   const view: AccountView = useMemo(() => ({ studentId, ...(yearId ? { yearId } : {}) }), [studentId, yearId]);
   const can = useCan();
   const readOnly = useReadOnlyYear();
-  const schoolName = useAppSelector((state) => state.auth.tenant?.name);
   const res = useGetFeeAccountQuery(view);
   const [setType, typing] = useSetStudentTypeMutation();
   const [reset] = useResetOwnFeesMutation();
@@ -333,7 +331,7 @@ export default function StudentAccountPage() {
   const mayManage = can("fees.manage") && !readOnly;
   const mayEdit = mayManage && running;
   const parent = student.guardians[0];
-  const message = `Dear ${parent?.name ?? "Parent"}, school fee of ${rupees(totals.dueNow)} is pending for ${student.name}${student.classLabel ? ` (${student.classLabel})` : ""}. Please pay it at the school. - ${schoolName ?? account.school.name}`;
+  const remindTo = student.guardians.find((g) => g.mobile)?.mobile;
   const receipt = dialog?.kind === "receipt" ? account.payments.find((p) => p.id === dialog.id) : undefined;
   const given = dialog?.kind === "voucher" ? account.refunds.find((r) => r.id === dialog.id) : undefined;
 
@@ -382,13 +380,8 @@ export default function StudentAccountPage() {
             <Printer className="size-4" aria-hidden />
             Fee bill
           </Button>
-          {sends && totals.dueNow > 0 && parent?.mobile && (
-            <FeatureGate feature="whatsapp">
-            <a href={whatsappLink(parent.mobile, message)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold shadow-sm hover:bg-background">
-              <MessageCircle className="size-4 text-success" aria-hidden />
-              WhatsApp
-            </a>
-            </FeatureGate>
+          {sends && !readOnly && totals.dueNow > 0 && remindTo && (
+            <RemindButton studentId={student.id} name={student.name} mobile={remindTo} />
           )}
         </div>
       </header>
@@ -595,7 +588,6 @@ export default function StudentAccountPage() {
               id={given.id}
               fileName={`Refund-${given.number.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
               mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
-              message={`Money given back for ${account.student.name}, voucher ${given.number}: ${rupees(given.amount)}`}
             />
           </div>
         </AppModal>
@@ -631,7 +623,6 @@ export default function StudentAccountPage() {
               id={receipt.id}
               fileName={`Receipt-${receipt.number.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
               mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
-              message={`Fee receipt ${receipt.number} for ${account.student.name}: ${rupees(receipt.amount)}`}
               tellApp={receipt.status === "valid"}
             />
             )
@@ -653,7 +644,6 @@ export default function StudentAccountPage() {
                 sub={account.year.id}
                 fileName={`Total-receipt-${account.student.name.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
                 mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
-                message={`Total receipt of ${account.student.name}, ${account.year.name}: ${rupees(account.totals.paid)} paid, ${rupees(account.totals.due)} to pay`}
               />
             )
           }
@@ -674,7 +664,6 @@ export default function StudentAccountPage() {
               sub={account.year.id}
               fileName={`Fee-bill-${account.student.name.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
               mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
-              message={`Fee bill of ${account.student.name}, ${account.year.name}: ${rupees(account.totals.dueNow)} to pay now`}
             />
             )
           }

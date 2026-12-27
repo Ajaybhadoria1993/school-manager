@@ -7,6 +7,7 @@ import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import type { BusInput, BounceInput, DiscountInput, OwnLinesInput, PaymentInput, PlanInput, RefundInput, SettleInput, StudentListQuery, TypeInput, UploadInput } from "../schemas/fees.schemas";
 import { FeeUploadService } from "../services/feeUpload.service";
 import { FeePaymentsService } from "../services/payments.service";
+import { remindOnWhatsApp } from "../services/feeWhatsApp.service";
 import { StudentFeesService, studentOf } from "../services/studentFees.service";
 
 const school = (req: Request): string => {
@@ -44,6 +45,8 @@ export const listStudentFees = asyncHandler(async (req: Request, res: Response) 
 export const getAccount = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await StudentFeesService.view(school(req), params(req).studentId, (req.validatedQuery as { yearId?: string }).yearId))
 );
+/** Asks the parent for the fee due, on WhatsApp. */
+export const remindParent = asyncHandler(async (req: Request, res: Response) => sendOk(res, await remindOnWhatsApp(school(req), params(req).studentId), "Sent on WhatsApp"));
 export const setStudentType = asyncHandler(async (req: Request, res: Response) => {
   const { studentIds, type } = body<TypeInput>(req);
   return sendOk(res, await StudentFeesService.setType(school(req), studentIds, type), "Saved");

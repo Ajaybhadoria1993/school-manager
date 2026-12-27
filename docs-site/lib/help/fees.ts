@@ -40,7 +40,7 @@ export const fees: Article[] = [
       click("Save payment", "Save payment", "Check the amount once more, then click Save payment."),
       look("Receipt", "The payment is saved and a receipt opens. It shows what is paid, what is still due and the next date. You can Download or Print it, send it on WhatsApp, or Send to app. Then click Done.", { css: "[role=dialog]" }),
     ],
-    tips: ["Count the money before you save.", "If your school has WhatsApp messages on, the parent gets the receipt PDF on WhatsApp by itself. For a cheque, it goes when you mark the cheque cleared. The WhatsApp button in the receipt window is for sending a link yourself; Send to app only tells the parent in the app."],
+    tips: ["Count the money before you save.", "If your school has WhatsApp messages on, the parent gets the receipt PDF on WhatsApp by itself. For a cheque, it goes when you mark the cheque cleared. The WhatsApp button in the receipt window asks you once, then sends the PDF to the parent again; Send to app only tells the parent in the app."],
   },
   {
     slug: "fee-reminder",

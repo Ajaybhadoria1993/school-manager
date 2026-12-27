@@ -294,10 +294,3 @@ export function checkPay(
   else if (p.paidOn > today) found.paidOn = 'The day cannot be in the future';
   return found;
 }
-
-/** The WhatsApp words that go with the receipt's link. */
-export const eventReceiptWords = (
-  name: string,
-  title: string,
-  amount: number,
-) => `Receipt for ${name}: ${title}, ${rupees(amount)}`;

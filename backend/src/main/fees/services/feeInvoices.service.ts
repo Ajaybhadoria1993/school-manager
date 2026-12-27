@@ -5,9 +5,9 @@ import { letterhead, note, pairs, pdfBuffer, pdfDay, poweredBy, rs, rupeesInWord
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Audience } from "../../notifications/services/audience";
 import { NotificationService } from "../../notifications/services/notification.service";
-import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
+import { WhatsAppMessages, type ReceiptMessage } from "../../whatsapp/services/whatsappMessages";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
-import { SchoolLogo } from "../../tenants/models/SchoolLogo";
+import { logoForPdf } from "../../tenants/services/schoolLogo";
 import { Tenant } from "../../tenants/models/Tenant";
 import { sumOf } from "./accountCalc";
 import { accountDto, type AccountDto } from "./accountView";
@@ -34,15 +34,8 @@ const movedNotes = (doc: Parameters<typeof note>[0], dto: AccountDto) => {
 
 const schoolOf = (dto: AccountDto, logo?: Buffer) => ({ name: dto.school.name, address: [dto.school.address, dto.school.phone ? `Phone ${dto.school.phone}` : ""].filter(Boolean).join("  |  "), logo });
 
-/** The school's logo for a paper (another medium shows the school's one logo). A WebP cannot be drawn on a PDF, so it is left out. */
-async function logoOf(school: Types.ObjectId): Promise<Buffer | undefined> {
-  const tenant = await Tenant.findById(school).select("parentTenantId").lean();
-  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data storageKey contentType").lean();
-  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? fileBytes(logo.storageKey, logo.data) : undefined;
-}
-
 /** The account that holds a receipt, as the school sees it. */
-async function dtoOfReceipt(school: Types.ObjectId, paymentId: string) {
+export async function dtoOfReceipt(school: Types.ObjectId, paymentId: string) {
   const found = await FeeAccount.findOne({ tenantId: school, "payments._id": paymentId }).lean<IFeeAccount>();
   if (!found) throw ApiError.notFound("That receipt is not here", "FEE_RECEIPT_NOT_FOUND");
   const [student, year] = await Promise.all([studentOf(school, found.studentId.toString()), AcademicYear.findOne({ tenantId: school, _id: found.academicYearId }).select("name status startDate endDate").lean<FeeYear>()]);
@@ -55,7 +48,7 @@ export async function feeReceiptPdf(school: Types.ObjectId, paymentId: string): 
 }
 
 async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: string): Promise<PdfFile> {
-  const logo = await logoOf(school);
+  const logo = await logoForPdf(school);
   const payment = dto.payments.find((p) => p.id === paymentId)!;
   const parent = dto.student.guardians[0];
   const pdf = await pdfBuffer(`Fee receipt ${payment.number}`, (doc) => {
@@ -115,8 +108,8 @@ async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: s
   return { filename: fileName("Receipt", payment.number, dto.student), pdf };
 }
 
-/** Money given back to a family (caution money, an advance): its own numbered voucher, with a line for the receiver to sign. */
-export async function refundVoucherPdf(school: Types.ObjectId, refundId: string): Promise<PdfFile> {
+/** The account that holds money given back, and that return. */
+export async function dtoOfRefund(school: Types.ObjectId, refundId: string) {
   const found = await FeeAccount.findOne({ tenantId: school, "refunds._id": refundId }).lean<IFeeAccount>();
   const missing = () => ApiError.notFound("That return is not here", "FEE_REFUND_NOT_FOUND");
   if (!found) throw missing();
@@ -125,6 +118,12 @@ export async function refundVoucherPdf(school: Types.ObjectId, refundId: string)
   const back = dto.refunds.find((r) => r.id === refundId);
   // An advance moved into a later year left nobody's hands: there is nothing to sign for.
   if (!back || back.moved) throw missing();
+  return { dto, back };
+}
+
+/** Money given back to a family (caution money, an advance): its own numbered voucher, with a line for the receiver to sign. */
+export async function refundVoucherPdf(school: Types.ObjectId, refundId: string): Promise<PdfFile> {
+  const { dto, back } = await dtoOfRefund(school, refundId);
   const parent = dto.student.guardians[0];
   const pdf = await pdfBuffer(`Money given back ${back.number}`, (doc) => {
     letterhead(doc, schoolOf(dto), "Money given back", `Voucher no. ${back.number}`);
@@ -264,31 +263,34 @@ export async function feeTotalPdf(school: Types.ObjectId, studentId: string, yea
   return { filename: fileName("Total-receipt", "", dto.student, dto.year.name), pdf };
 }
 
+/** What the receipt message says, read when it is about to go. */
+export const receiptReader = (school: Types.ObjectId, paymentId: string) => async (): Promise<ReceiptMessage> => {
+  const dto = await dtoOfReceipt(school, paymentId);
+  const payment = dto.payments.find((p) => p.id === paymentId)!;
+  const { due, now, next, cheques } = dto.coming;
+  return {
+    amount: payment.amount,
+    number: payment.number,
+    paidOn: payment.paidOn,
+    paid: dto.totals.paid,
+    session: dto.year.status === "active" ? null : dto.year.name,
+    due,
+    dueNow: now,
+    next,
+    pending: sumOf(cheques),
+    pendingModes: cheques.map((c) => c.mode),
+    // A wrong receipt cancelled while this was waiting (a slow upload, Meta busy) must not reach the parent as money received.
+    stands: async () => !!(await FeeAccount.exists({ tenantId: school, payments: { $elemMatch: { _id: paymentId, cancelled: null } } })),
+    file: () => drawReceipt(school, dto, paymentId),
+  };
+};
+
 /**
  * The receipt on WhatsApp, sent the moment the school takes a payment or marks a cheque or draft cleared (docs/whatsapp.md). Returns at once; the
  * account is read and the PDF drawn behind the request, and only for a school that may send.
  */
 export function sendReceiptOnWhatsApp(school: Types.ObjectId, studentId: string, paymentId: string): void {
-  WhatsAppMessages.feeReceipt(school.toString(), studentId, async () => {
-    const dto = await dtoOfReceipt(school, paymentId);
-    const payment = dto.payments.find((p) => p.id === paymentId)!;
-    const { due, now, next, cheques } = dto.coming;
-    return {
-      amount: payment.amount,
-      number: payment.number,
-      paidOn: payment.paidOn,
-      paid: dto.totals.paid,
-      session: dto.year.status === "active" ? null : dto.year.name,
-      due,
-      dueNow: now,
-      next,
-      pending: sumOf(cheques),
-      pendingModes: cheques.map((c) => c.mode),
-      // A wrong receipt cancelled while this was waiting (a slow upload, Meta busy) must not reach the parent as money received.
-      stands: async () => !!(await FeeAccount.exists({ tenantId: school, payments: { $elemMatch: { _id: paymentId, cancelled: null } } })),
-      file: () => drawReceipt(school, dto, paymentId),
-    };
-  });
+  WhatsAppMessages.feeReceipt(school.toString(), studentId, receiptReader(school, paymentId));
 }
 
 /** Tells the parents of the student who paid, in their app: "Fee received for Asha: Rs. 5,000". Gives how many parents have a login to hear it. */

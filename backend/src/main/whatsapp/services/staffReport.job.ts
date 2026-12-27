@@ -9,6 +9,7 @@ import { Teacher } from "../../staff/models/Teacher";
 import { Tenant } from "../../tenants/models/Tenant";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { DEFAULT_REPORT_TIME, WHATSAPP_TEMPLATES } from "../constants";
+import { sendNewest, withBanner } from "./newestTemplate";
 import { longDay } from "./whatsappMessages";
 
 /** A server that comes up late still sends the day's report, but not at night. */
@@ -116,7 +117,7 @@ export class StaffReportJob {
     if (!day) return;
     const { present, absent, leave, notMarked } = day;
     if (present.length + absent.length + leave.length + notMarked.length === 0) return;
-    await sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.staffAttendance, [
+    const values = [
       school,
       longDay(date),
       String(present.length),
@@ -125,6 +126,10 @@ export class StaffReportJob {
       String(notMarked.length),
       namesLine(absent),
       namesLine(notMarked),
+    ];
+    await sendNewest(tenantId, [
+      withBanner(tenantId, "attendance", WHATSAPP_TEMPLATES.staffAttendanceBanner, mobile, values),
+      { template: WHATSAPP_TEMPLATES.staffAttendance, send: () => sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.staffAttendance, values) },
     ]);
   }
 }

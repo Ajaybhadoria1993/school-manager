@@ -15,6 +15,7 @@ import { rupees, sumOf, type LineView } from "./accountCalc";
 import { runningYear, syncAccounts } from "./accountSync";
 import { FIGURE_FIELDS, figureOf } from "./accountView";
 import { FeeReminderService } from "./feeReminder.service";
+import { dueFacts } from "./feeWhatsApp.service";
 
 /** Reminders go between 9 in the morning and 10 at night in India: a server that comes up late does not ring anyone at night. */
 const FIRST_MINUTE = 9 * 60;
@@ -119,7 +120,7 @@ export class FeeReminderJob {
       const id = student._id.toString();
       const asked = owed.length > 0 ? owed : soon;
       // WhatsApp goes by the guardian's mobile, so a parent who never opened the app is reached too.
-      WhatsAppMessages.feeDue(tenantId, { studentId: id, amount: sumOf(asked.map((l) => ({ amount: l.due }))), dueDate: asked.map((l) => l.dueDate).sort()[0], names: [...asked].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((l) => l.name) });
+      WhatsAppMessages.feeDue(tenantId, dueFacts(id, asked));
       const to = parents.get(id) ?? [];
       if (to.length === 0) continue;
       const name = fullName(student);

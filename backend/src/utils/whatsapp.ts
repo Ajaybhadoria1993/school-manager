@@ -20,6 +20,9 @@ export class WhatsAppRefused extends Error {
 const UNUSABLE = new Set([131052, 131053, 132000, 132001, 132005, 132007, 132012, 132015, 132016]);
 export const isUnusableTemplate = (err: unknown) => err instanceof WhatsAppRefused && err.code !== undefined && UNUSABLE.has(err.code);
 
+/** Meta did not take one of the values (a picture it no longer has, or a wrong number): it said no, so nothing was sent. */
+export const isRefusedValue = (err: unknown) => err instanceof WhatsAppRefused && (err.code === 100 || err.code === 131009);
+
 /** Too many at once, or Meta's service down for a moment: it said no, so the same message can be tried again without going twice. */
 const BUSY = new Set([4, 80007, 130429, 131016, 131056]);
 const isBusy = (err: unknown) => err instanceof WhatsAppRefused && (err.status === 429 || (err.code !== undefined && BUSY.has(err.code)));
@@ -75,8 +78,20 @@ export interface UploadedFile {
   filename: string;
 }
 
-/** Puts a PDF on Meta's side (kept there for 30 days). Tried twice: putting a file up again sends nothing to anyone. */
-export async function uploadWhatsAppFile(file: { filename: string; pdf: Buffer }): Promise<UploadedFile> {
+/** Puts a PDF on Meta's side (kept there for 30 days). */
+export const uploadWhatsAppFile = (file: { filename: string; pdf: Buffer }) => putUp({ filename: file.filename, bytes: file.pdf, type: "application/pdf" });
+
+/** The same for a JPEG picture; gives the id a message names it by. */
+export const uploadWhatsAppPicture = async (jpeg: Buffer) => (await putUp({ filename: "banner.jpg", bytes: jpeg, type: "image/jpeg" })).id;
+
+interface NewFile {
+  filename: string;
+  bytes: Buffer;
+  type: string;
+}
+
+/** Tried twice: putting a file up again sends nothing to anyone. */
+async function putUp(file: NewFile): Promise<UploadedFile> {
   try {
     return await upload(file);
   } catch {
@@ -85,11 +100,11 @@ export async function uploadWhatsAppFile(file: { filename: string; pdf: Buffer }
   }
 }
 
-async function upload(file: { filename: string; pdf: Buffer }): Promise<UploadedFile> {
+async function upload(file: NewFile): Promise<UploadedFile> {
   const { accessToken, phoneNumberId, apiVersion } = env.whatsapp;
   const form = new FormData();
   form.append("messaging_product", "whatsapp");
-  form.append("file", new Blob([new Uint8Array(file.pdf)], { type: "application/pdf" }), file.filename);
+  form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.filename);
   const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/media`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -122,6 +137,11 @@ export function sendWhatsAppTemplate(mobile: string, name: string, values: strin
 }
 
 const bodyOf = (values: string[]) => ({ type: "body", parameters: values.map((value) => ({ type: "text", text: oneLine(value) })) });
+
+/** A template with a picture at its head (header type "Image"), then its body values. */
+export function sendWhatsAppPicture(mobile: string, name: string, imageId: string, values: string[]): Promise<void> {
+  return whileBusy(() => post(mobile, name, [{ type: "header", parameters: [{ type: "image", image: { id: imageId } }] }, bodyOf(values)]));
+}
 
 /** A template with a PDF at its head (header type "Document"), then its body values. */
 export function sendWhatsAppDocument(mobile: string, name: string, file: UploadedFile, values: string[]): Promise<void> {

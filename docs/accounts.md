@@ -39,7 +39,9 @@ Every list of payments has a **Download** button (web and app). The app saves th
   token of type `paper` that names the school, valid **30 days**), `{ url, expiresAt, fileName, told }`. The paper must be the caller's school's (404 first).
   With `notify` on a fee receipt the parents who use the app are told ("Fee received for Asha: Rs. 5,000", `fees.receipt`) and `told` is how many.
   A salary slip's person is told when it is paid (`salary.slip`).
-- WhatsApp is only a link the school presses Send on (`wa.me/91<mobile>?text=`); nothing is sent by the server.
+- `POST /api/v1/accounts/papers/:kind/:id/whatsapp` `{ sub? }`: **sends the paper to the child's parent on WhatsApp at once**, as a PDF in the school's own
+  message (docs/whatsapp.md), and gives `{ mobile }`. For the fee receipt, fee bill, total receipt, money given back and event receipt; any other paper is
+  refused (`PAPER_NOT_SENT`). WhatsApp is never opened.
 
 ## Expenses (`/api/v1/expenses`)
 

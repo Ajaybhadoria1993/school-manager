@@ -68,6 +68,15 @@ export class WhatsAppAccessService {
     return school.name;
   }
 
+  /** The same for a message someone asked for with a button: says why it cannot go. */
+  static async mustSendAs(tenantId: string): Promise<string> {
+    const name = await WhatsAppAccessService.sendingAs(tenantId);
+    if (name) return name;
+    const { allowed, enabled } = await WhatsAppAccessService.get(tenantId);
+    if (allowed && !enabled) throw ApiError.forbidden("WhatsApp messages are switched off for your school. The school admin can turn them on in Settings > School details.", "WHATSAPP_OFF");
+    throw NOT_ALLOWED();
+  }
+
   /** The super admin gives or takes back the feature. The school's own choice is kept for when it is given again. */
   static async setAllowed(tenantId: string, allowed: boolean, actorId: string): Promise<WhatsAppAccess> {
     const current = await Tenant.findById(tenantId).select("parentTenantId approvalStatus").lean();

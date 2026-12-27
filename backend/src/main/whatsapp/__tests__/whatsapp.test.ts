@@ -17,7 +17,13 @@ import { StaffReportJob } from "../services/staffReport.job";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { TeacherAttendance } from "../../attendance/models/TeacherAttendance";
 import { Teacher } from "../../staff/models/Teacher";
+import { forgetRefusals } from "../services/newestTemplate";
+import { SchoolBanner } from "../services/schoolBanner";
 import { WhatsAppMessages } from "../services/whatsappMessages";
+import { pdfToJpeg } from "../../../utils/pdfToJpeg";
+
+// Ghostscript is on the server, not on every computer that runs the tests.
+vi.mock("../../../utils/pdfToJpeg", () => ({ pdfToJpeg: vi.fn() }));
 
 /**
  * WhatsApp messages to parents (docs/whatsapp.md): nothing is sent until the super admin gives a school the feature; the school may then
@@ -43,6 +49,9 @@ beforeEach(async () => {
   env.whatsapp.accessToken = "test-token";
   env.whatsapp.phoneNumberId = "1234567890";
   meta.mockReset();
+  SchoolBanner.forget();
+  forgetRefusals();
+  vi.mocked(pdfToJpeg).mockResolvedValue(Buffer.from("jpeg"));
   accepting();
   WHATSAPP_RETRY.waitsMs = [0, 0];
   vi.stubGlobal("fetch", meta);
@@ -73,12 +82,13 @@ async function sent() {
     .filter(([url]) => !(url as string).endsWith("/media"))
     .map(([, init]) => {
       const body = JSON.parse((init as { body: string }).body);
-      const parts = body.template.components as { type: string; parameters: { text: string; document?: { id: string; filename: string } }[] }[];
+      const parts = body.template.components as { type: string; parameters: { text: string; image?: { id: string }; document?: { id: string; filename: string } }[] }[];
       return {
         to: body.to as string,
         template: body.template.name as string,
         values: parts.find((c) => c.type === "body")!.parameters.map((p) => p.text),
         file: parts.find((c) => c.type === "header")?.parameters[0].document,
+        picture: parts.find((c) => c.type === "header")?.parameters[0].image,
       };
     });
 }
@@ -133,21 +143,21 @@ describe("what is sent", () => {
     await allow(s.tenantId, true);
     await FeeReminderJob.send(s.tenantId, day(25));
     const [message] = await sent();
-    expect(message).toMatchObject({ to: s.to, template: "fee_due_instalment" });
+    expect(message).toMatchObject({ to: s.to, template: "fee_due_instalment_banner", picture: { id: "media-1" } });
     expect(message.values.slice(0, 2)).toEqual(["Sunrise Public School", "Asha Verma"]);
     expect(message.values[2]).toContain("Instalment 3 of 4");
     expect(message.values[3]).toBe("5,600");
     expect(message.values[4]).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
   });
 
-  it("the older reminder while Meta does not know the new one", async () => {
+  it("the older reminders while Meta does not know the new ones", async () => {
     const s = await withStudent();
     await allow(s.tenantId, true);
-    accepting(["fee_due_instalment"]);
+    accepting(["fee_due_instalment_banner", "fee_due_instalment"]);
     await FeeReminderJob.send(s.tenantId, day(25));
     const messages = await sent();
-    expect(messages.map((m) => m.template)).toEqual(["fee_due_instalment", "fee_due_reminder"]);
-    expect(messages[1].values.slice(0, 3)).toEqual(["5,600", "Asha Verma", "Sunrise Public School"]);
+    expect(messages.map((m) => m.template)).toEqual(["fee_due_instalment_banner", "fee_due_instalment", "fee_due_reminder"]);
+    expect(messages[2].values.slice(0, 3)).toEqual(["5,600", "Asha Verma", "Sunrise Public School"]);
   });
 
   const receiptsOf = async (s: Awaited<ReturnType<typeof withStudent>>) => (await account(s.token, s.asha.id)).payments;
@@ -160,12 +170,12 @@ describe("what is sent", () => {
     const [receipt] = await receiptsOf(s);
     const [message, ...more] = await sent();
     expect(more).toEqual([]);
-    expect(message).toMatchObject({ to: s.to, template: "fee_receipt_pdf", file: { id: "media-1" } });
+    expect(message).toMatchObject({ to: s.to, template: "fee_receipt_pdf_new", file: { id: "media-1" } });
     expect(message.file!.filename).toMatch(/^Receipt-.*\.pdf$/);
     expect(message.values.slice(0, 4)).toEqual(["Sunrise Public School", "5,000", "Asha Verma", receipt.number]);
     expect(message.values[5]).toBe("5,000");
     expect(message.values[6]).toBe("22,600");
-    expect(message.values[7]).toContain("Rs ");
+    expect(message.values[7]).toContain("₹");
 
     // The same save sent again adds nothing and tells nobody again.
     await pay(s.token, s.asha.id, 5000, { key: "8b0f4c1e-1d2a-4c3b-9e8f-5a6b7c8d9e0f" });
@@ -181,17 +191,17 @@ describe("what is sent", () => {
     const cleared = await request(app).post(`/api/v1/fees/students/${s.asha.id}/payments/${paid.body.data.receiptId}/clear`).set(auth(s.token)).send({});
     expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
     const [message] = await sent();
-    expect(message).toMatchObject({ to: s.to, template: "fee_receipt_pdf" });
+    expect(message).toMatchObject({ to: s.to, template: "fee_receipt_pdf_new" });
   });
 
   it("the words alone while Meta does not know the PDF message", async () => {
     const s = await withStudent();
     await allow(s.tenantId, true);
-    accepting(["fee_receipt_pdf"]);
+    accepting(["fee_receipt_pdf_new", "fee_receipt_pdf"]);
     await pay(s.token, s.asha.id, 5000);
     const messages = await sent();
-    expect(messages.map((m) => m.template)).toEqual(["fee_receipt_pdf", "fee_receipt"]);
-    expect(messages[1].values).toHaveLength(5);
+    expect(messages.map((m) => m.template)).toEqual(["fee_receipt_pdf_new", "fee_receipt_pdf", "fee_receipt_banner"]);
+    expect(messages[2].values).toHaveLength(5);
   });
 
   it("no second message when the office also sends it to the app", async () => {
@@ -253,14 +263,14 @@ describe("when something goes wrong on the way", () => {
   ])("tries the same message again (%s), never the older one", async (_why, code, status) => {
     const s = await sending(() => no(code, status));
     await pay(s.token, s.asha.id, 5000);
-    expect(await templates()).toEqual(["fee_receipt_pdf", "fee_receipt_pdf"]);
+    expect(await templates()).toEqual(["fee_receipt_pdf_new", "fee_receipt_pdf_new"]);
   });
 
   it("gives up after three tries while Meta stays busy, without sending the older one", async () => {
     const busy = () => no(130429, 429);
     const s = await sending(busy, busy, busy);
     await pay(s.token, s.asha.id, 5000);
-    expect(await templates()).toEqual(["fee_receipt_pdf", "fee_receipt_pdf", "fee_receipt_pdf"]);
+    expect(await templates()).toEqual(["fee_receipt_pdf_new", "fee_receipt_pdf_new", "fee_receipt_pdf_new"]);
   });
 
   it.each([
@@ -270,7 +280,7 @@ describe("when something goes wrong on the way", () => {
   ])("says nothing twice for %s", async (_why, code) => {
     const s = await sending(() => no(code));
     await pay(s.token, s.asha.id, 5000);
-    expect(await templates()).toEqual(["fee_receipt_pdf"]);
+    expect(await templates()).toEqual(["fee_receipt_pdf_new"]);
   });
 
   it.each([
@@ -281,13 +291,13 @@ describe("when something goes wrong on the way", () => {
   ])("sends the older message when the new one cannot be used (%s)", async (_why, code) => {
     const s = await sending(() => no(code));
     await pay(s.token, s.asha.id, 5000);
-    expect(await templates()).toEqual(["fee_receipt_pdf", "fee_receipt"]);
+    expect(await templates()).toEqual(["fee_receipt_pdf_new", "fee_receipt_pdf"]);
   });
 
   it("does not send again after a time-out: the message may have gone", async () => {
     const s = await sending(timedOut);
     await pay(s.token, s.asha.id, 5000);
-    expect(await templates()).toEqual(["fee_receipt_pdf"]);
+    expect(await templates()).toEqual(["fee_receipt_pdf_new"]);
   });
 
   it.each([
@@ -315,7 +325,7 @@ describe("when something goes wrong on the way", () => {
     await pay(s.token, s.asha.id, 5000);
     const [message, ...more] = await sent();
     expect(more).toEqual([]);
-    expect(message).toMatchObject({ template: "fee_receipt_pdf", file: { id: "media-2" } });
+    expect(message).toMatchObject({ template: "fee_receipt_pdf_new", file: { id: "media-2" } });
   });
 
   it("sends the words alone when the PDF cannot be drawn", async () => {
@@ -334,7 +344,7 @@ describe("when something goes wrong on the way", () => {
     expect(await sent()).toEqual([]);
     const paid = await pay(s.token, s.asha.id, 5000);
     expect(paid.status, JSON.stringify(paid.body)).toBeLessThan(300);
-    expect(await templates()).toEqual(["fee_receipt_pdf"]);
+    expect(await templates()).toEqual(["fee_receipt_pdf_new"]);
   });
 
   it.each([
@@ -382,7 +392,7 @@ describe("when something goes wrong on the way", () => {
     await pay(s.token, s.asha.id, 5000, { mode: "cheque", reference: "000123" });
     await pay(s.token, s.asha.id, 1000);
     const [message] = await sent();
-    expect(message.values[7]).toContain("cheque of Rs 5,000 not cleared yet");
+    expect(message.values[7]).toContain("cheque of ₹5,000 not cleared yet");
   });
 });
 
@@ -425,7 +435,7 @@ describe("the staff attendance report", () => {
     await StaffReportJob.runDue();
     const messages = await sent();
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toMatchObject({ to: `91${NUMBER}`, template: "staff_attendance_report" });
+    expect(messages[0]).toMatchObject({ to: `91${NUMBER}`, template: "staff_attendance_banner", picture: { id: "media-1" } });
     const [name, date, present, absent, leave, notMarked, absentNames, waiting] = messages[0].values;
     expect([name, date, present, absent, leave]).toEqual(["Sunrise Public School", "14 Dec 2026", "0", "0", "0"]);
     expect(Number(notMarked)).toBe(3);

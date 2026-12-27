@@ -1,4 +1,3 @@
-import { Linking } from 'react-native';
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { saveFromLink } from '@/core/services/downloads';
 import type { FeeAccount } from './model';
@@ -21,9 +20,7 @@ export interface PaperRef {
   number?: string;
   /** The year of a fee bill. */
   sub?: string;
-  /** The words that go with the link on WhatsApp ("Fee receipt REC-1 for Asha: ₹5,000"). */
-  message?: string;
-  /** The parent's mobile, for WhatsApp (an Indian number). */
+  /** A parent's mobile: without one there is no WhatsApp button. */
   mobile?: string | null;
   /** Fee receipts: also put it in the parents' app. */
   tellApp?: boolean;
@@ -48,12 +45,6 @@ export async function sharePaper(
   return unwrap<SharedPaper>(res.data);
 }
 
-/** The link to WhatsApp, with the message written; the person only presses Send. */
-export const whatsappLink = (mobile: string, text: string) =>
-  `https://wa.me/91${mobile
-    .replace(/\D/g, '')
-    .slice(-10)}?text=${encodeURIComponent(text)}`;
-
 /** Saves the PDF into the phone's Downloads; gives true when the phone's own downloader took it. */
 export async function downloadPaper(paper: PaperRef): Promise<boolean> {
   const link = await sharePaper(paper);
@@ -70,15 +61,27 @@ export async function downloadDayBook(
   return saveFromLink(link.url, link.fileName);
 }
 
-/** WhatsApp, on the parent's number, with the link in the message. */
-export async function whatsappPaper(paper: PaperRef): Promise<void> {
-  const link = await sharePaper(paper);
-  await Linking.openURL(
-    whatsappLink(
-      paper.mobile ?? '',
-      `${paper.message ?? 'Paper from the school'}\n${link.url}`,
-    ),
+/** The server waits for WhatsApp, which may take a PDF slowly: longer than the app's usual wait. */
+const WHATSAPP_WAIT_MS = 90_000;
+
+/** Sends the paper to the child's parent on WhatsApp, at once; gives the number it went to. */
+export async function whatsappPaper(paper: PaperRef): Promise<string> {
+  const res = await authedApi.post(
+    `/accounts/papers/${paper.kind}/${paper.id}/whatsapp`,
+    { sub: paper.sub },
+    { timeout: WHATSAPP_WAIT_MS },
   );
+  return unwrap<{ mobile: string }>(res.data).mobile;
+}
+
+/** Asks the parent for the fee due, on WhatsApp, at once; gives the number it went to. */
+export async function remindOnWhatsApp(studentId: string): Promise<string> {
+  const res = await authedApi.post(
+    `/fees/students/${studentId}/remind`,
+    {},
+    { timeout: WHATSAPP_WAIT_MS },
+  );
+  return unwrap<{ mobile: string }>(res.data).mobile;
 }
 
 /** Tells the parents in their app; gives how many parents heard. */

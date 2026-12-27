@@ -18,6 +18,7 @@ import type {
   LeavingPreview,
   OwnLineBody,
   PaymentBody,
+  SentOnWhatsApp,
   StudentFeeList,
   StudentType,
   UploadRead,
@@ -109,6 +110,10 @@ export const feesApi = createApi({
     getLeaving: build.query<ApiResponse<LeavingPreview>, { studentId: string; upTo?: string }>({
       query: ({ studentId, upTo }) => ({ url: `/students/${studentId}/leaving`, params: upTo ? { upTo } : {} }),
       providesTags: ["Leaving"],
+    }),
+    /** Asks the parent for the fee due, on WhatsApp, at once; gives the number it went to. */
+    remindOnWhatsApp: build.mutation<ApiResponse<SentOnWhatsApp>, string>({
+      query: (studentId) => ({ url: `/fees/students/${studentId}/remind`, method: "POST", body: {} }),
     }),
     setStudentType: build.mutation<ApiResponse<{ changed: number }>, { studentIds: string[]; type: StudentType }>({
       query: (body) => ({ url: "/fees/students/type", method: "PUT", body }),
@@ -211,6 +216,7 @@ export const {
   useSaveFullPayMutation,
   useRemoveFullPayMutation,
   useCopyFeesMutation,
+  useRemindOnWhatsAppMutation,
   useGetStudentFeesQuery,
   useGetFeeAccountQuery,
   useGetLeavingQuery,

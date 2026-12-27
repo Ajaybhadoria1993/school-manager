@@ -88,16 +88,23 @@ describe("Fees > Student fees", () => {
     expect(sent("GET", "/fees/students")).toHaveLength(1);
   });
 
-  it("opens a class's students with their parents, a WhatsApp message for those who owe, and their account", async () => {
-    const { user, router } = open("/fees/students");
+  it("opens a class's students with their parents, a WhatsApp reminder for those who owe, and their account", async () => {
+    const { user, router } = open("/fees/students", { "POST /fees/students/s1/remind": () => ({ mobile: "9876543210" }) });
     await user.click(await screen.findByRole("button", { name: "Open Class 5" }));
     const table = within(await screen.findByRole("table", { name: "Students" }));
     expect(sent("GET", "/fees/students").at(-1)!.query).toBe("?classId=c5");
     expect(table.getByRole("row", { name: /Ravi Kumar/ })).toHaveTextContent(/Suresh Kumar.*9876543210.*₹15,000.*\+ ₹700 earlier.*₹10,000/);
-    const link = table.getByRole("link", { name: "WhatsApp Ravi Kumar's parent" });
-    expect(link.getAttribute("href")).toContain("https://wa.me/919876543210?text=");
-    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("fee of ₹10,700 is pending for Ravi Kumar (Class 5)");
-    expect(table.queryByRole("link", { name: "WhatsApp Sita Rao's parent" })).not.toBeInTheDocument();
+    await user.click(table.getByRole("button", { name: "Remind Ravi Kumar's parent on WhatsApp" }));
+    const ask = await screen.findByRole("dialog", { name: "Send on WhatsApp?" });
+    // A click on the window's words is not a click on the row under it.
+    await user.click(within(ask).getByText(/A fee reminder for Ravi Kumar will be sent/));
+    expect(router.state.location.pathname).toBe("/fees/students");
+    expect(sent("POST", "/fees/students/s1/remind")).toHaveLength(0);
+    await user.click(within(ask).getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Fee reminder for Ravi Kumar sent on WhatsApp to 9876543210")).toBeInTheDocument();
+    expect(sent("POST", "/fees/students/s1/remind")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(table.queryByRole("button", { name: "Remind Sita Rao's parent on WhatsApp" })).not.toBeInTheDocument();
     // 2026-12-07, owner: no Open button; the row opens the account (the name is its link, for the keyboard).
     expect(table.queryByRole("button", { name: "Open Ravi Kumar" })).not.toBeInTheDocument();
     expect(table.getByRole("link", { name: "Ravi Kumar" })).toHaveAttribute("href", "/fees/students/s1");
@@ -185,7 +192,7 @@ describe("a student's fee account", () => {
     expect(fees.getByRole("row", { name: /Instalment 1 of 2/ })).toHaveTextContent(/10 Apr 2026.*₹10,000.*Late/);
     expect(fees.getByRole("row", { name: /Admission fee/ })).toHaveTextContent("Paid");
     expect(within(screen.getByRole("table", { name: "Receipts" })).getByRole("row", { name: /0001/ })).toHaveTextContent(/2 Nov 2026.*Cash.*₹5,000.*Asha Verma/);
-    expect(screen.getByRole("link", { name: "WhatsApp" }).getAttribute("href")).toContain("wa.me/919876543210");
+    expect(screen.getByRole("button", { name: "Remind on WhatsApp" })).toBeInTheDocument();
   });
 
   describe("a part payment (2026-12-07, owner): kept on record, the rest asked again with the next instalment", () => {
