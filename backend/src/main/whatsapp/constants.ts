@@ -1,5 +1,12 @@
-/** The UTILITY templates approved on Meta for EduCentrex (docs/whatsapp.md). The words live there; only the values are sent. */
+/**
+ * The UTILITY templates approved on Meta for EduCentrex (docs/whatsapp.md). The words live there; only the values are sent. The `...Banner` ones
+ * (and `feeReceiptPdfNew`) are the newer, friendlier design, with the same values; the older ones go when Meta cannot use those.
+ */
 export const WHATSAPP_TEMPLATES = {
+  feeDueNamedBanner: "fee_due_instalment_banner",
+  feeReceiptPdfNew: "fee_receipt_pdf_new",
+  feeReceiptBanner: "fee_receipt_banner",
+  staffAttendanceBanner: "staff_attendance_banner",
   feeDue: "fee_due_reminder",
   /** With the receipt's PDF; `feeReceipt` (words only) goes when Meta refuses this one. */
   feeReceiptPdf: "fee_receipt_pdf",

@@ -26,7 +26,7 @@ const LOGO = 52;
 
 /** The PDF's own fonts write English letters only. A line with Hindi (Devanagari) in it is written in Noto Sans Devanagari, which has both. */
 const FONTS = path.resolve(__dirname, "../../../assets/fonts");
-const HINDI = /[\u0900-\u097F]/;
+export const HINDI = /[\u0900-\u097F]/;
 
 /** The font for these words, set on the paper. Every piece of text that a school typed goes through here, also when it is only measured. */
 function face(doc: Pdf, text: string, bold = false): Pdf {
@@ -34,13 +34,17 @@ function face(doc: Pdf, text: string, bold = false): Pdf {
   return doc.font(bold ? "Helvetica-Bold" : "Helvetica");
 }
 
+/** Only named here: a file is read and put into the paper when a line first needs it. */
+export function registerHindi(doc: Pdf) {
+  doc.registerFont("Hindi", path.join(FONTS, "NotoSansDevanagari-Regular.ttf"));
+  doc.registerFont("Hindi-Bold", path.join(FONTS, "NotoSansDevanagari-Bold.ttf"));
+}
+
 /** Runs `draw` on a fresh A4 page and gives the finished PDF. */
 export function pdfBuffer(title: string, draw: (doc: Pdf) => void): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: MARGIN, info: { Title: title, Producer: "EduCentrex" } });
-    // Only named here: a file is read and put into the paper when a line first needs it.
-    doc.registerFont("Hindi", path.join(FONTS, "NotoSansDevanagari-Regular.ttf"));
-    doc.registerFont("Hindi-Bold", path.join(FONTS, "NotoSansDevanagari-Bold.ttf"));
+    registerHindi(doc);
     const parts: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => parts.push(chunk));
     doc.on("end", () => resolve(Buffer.concat(parts)));
