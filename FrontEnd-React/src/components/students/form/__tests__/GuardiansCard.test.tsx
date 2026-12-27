@@ -60,11 +60,11 @@ describe("the parents card of Add student", () => {
     expect(input("mobile")).toHaveValue("");
   });
 
-  it("says the parent app sign-in under the primary contact's number only, and moves with it", async () => {
+  it("says what Primary means (the parent app's WhatsApp code) on the primary contact's card only, and moves with it", async () => {
     render(<Card />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Add another guardian" }));
-    const HINT = "You can sign in to the parent app with this number.";
+    const HINT = "Parent app login: the WhatsApp code comes to this number.";
     expect(screen.getAllByText(HINT)).toHaveLength(1);
     expect(screen.queryByText(/found by this number/)).not.toBeInTheDocument();
     const card = (i: number) => document.getElementById(`student-guardians-${i}-mobile`)!.closest(".rounded-2xl") as HTMLElement;

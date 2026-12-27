@@ -268,7 +268,7 @@ describe("admitting a student", () => {
       [
         { guardians: [{ name: "Ravi", relation: "Father", isPrimary: true, mobile: "9876543210", alternateMobile: "9876543210" }] },
         "guardians.0.alternateMobile",
-        "The alternate number must differ from the mobile number",
+        "The alternate number must diff from the mobile number",
       ],
       [{ guardians: [{ name: "Ravi", relation: "Father", isPrimary: true, mobile: "9876543210", email: "ravi@" }] }, "guardians.0.email", "Enter a valid email address"],
       [

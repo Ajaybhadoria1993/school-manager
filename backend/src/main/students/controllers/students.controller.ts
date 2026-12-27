@@ -200,8 +200,8 @@ export const listInactive = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const reactivateStudents = asyncHandler(async (req: Request, res: Response) => {
-  const { ids, placement, relations } = body<ReactivateStudentsInput>(req);
-  const result = await StudentStatusService.reactivate(tenantOf(req), actorOf(req), ids, placement, relations);
+  const { ids, placement, relations, rollNumbers } = body<ReactivateStudentsInput>(req);
+  const result = await StudentStatusService.reactivate(tenantOf(req), actorOf(req), ids, placement, relations, rollNumbers);
   return sendOk(res, result, result.reactivated === 1 ? "1 student is active again" : `${result.reactivated} students are active again`);
 });
 

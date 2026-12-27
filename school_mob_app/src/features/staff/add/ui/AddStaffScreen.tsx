@@ -34,6 +34,7 @@ import {
   LEADER_ROLES,
   toggleAccess,
   MAX_ROLE_OTHER,
+  NON_TEACHING_ROLES,
   STAFF_ROLES,
   staffModeOf,
   staffOwnAsked,
@@ -133,7 +134,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       setFormError(WRONG);
       return;
     }
-    if (bus.on && !bus.routeId) {
+    if (values.role !== 'driver' && bus.on && !bus.routeId) {
       setFormError('Choose the school bus route, or switch the bus off.');
       return;
     }
@@ -153,7 +154,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       const done = await staffAddApi.add(
         toInput(values, setup.named, setup.leaders, setup.settings),
       );
-      if (bus.on && bus.routeId) {
+      if (values.role !== 'driver' && bus.on && bus.routeId) {
         // The person is added already; a bus that did not save is said, and set from their row.
         await personBusApi
           .set('staff', done.id, bus.routeId)
@@ -301,7 +302,12 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           error={problem('role')}
           onChange={id =>
             set(
-              { role: id, ...(id === 'other' ? {} : { roleOther: '' }) },
+              {
+                role: id,
+                ...(id === 'other' ? {} : { roleOther: '' }),
+                // A post that does not teach cannot also be a teacher (2026-12-27, owner).
+                ...(NON_TEACHING_ROLES.includes(id) ? { alsoTeacher: false, subjectIds: [] } : {}),
+              },
               'role',
               'roleOther',
             )
@@ -312,11 +318,14 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
             autoCapitalize: 'words',
             maxLength: MAX_ROLE_OTHER,
           })}
-        <ToggleRow
-          label="Also a teacher"
-          value={values.alsoTeacher}
-          onChange={on => set({ alsoTeacher: on }, 'subjectIds')}
-        />
+        {/* Only for staff who can teach: not for a driver, guard, peon or housekeeping, as on the website. */}
+        {!NON_TEACHING_ROLES.includes(values.role) && (
+          <ToggleRow
+            label="Also a teacher"
+            value={values.alsoTeacher}
+            onChange={on => set({ alsoTeacher: on }, 'subjectIds')}
+          />
+        )}
         {values.alsoTeacher && setup.subjects.length > 0 && (
           <ChipsField
             label="Subjects they teach"
@@ -392,14 +401,17 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           </>
         )}
 
-        <PersonBusFields
-          on={bus.on}
-          routeId={bus.routeId}
-          onChange={next => {
-            setBus(next);
-            setFormError(null);
-          }}
-        />
+        {/* A driver drives the bus: no School bus for them, as on the website (2026-12-27, owner). */}
+        {values.role !== 'driver' && (
+          <PersonBusFields
+            on={bus.on}
+            routeId={bus.routeId}
+            onChange={next => {
+              setBus(next);
+              setFormError(null);
+            }}
+          />
+        )}
 
         {(shown('address') ||
           shown('city') ||

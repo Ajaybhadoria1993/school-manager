@@ -22,8 +22,8 @@ export function GuardiansCard({ form, mode, index = 0 }: { form: StudentForm; mo
       icon={UsersRound}
       title="Parents and guardians"
       tip="One parent is one record, however many children they have here: a brother or sister is linked to the same parent. The primary contact's mobile number will be their sign-in to the parent app later."
+      // On a student's page too (2026-12-27, owner): Save adds the new parent to the student.
       action={
-        mode === "admit" &&
         canAdd && (
           <WithTip tip={onlyParents ? "Add the father or the mother." : `Add a second parent or another guardian (up to ${MAX_GUARDIANS}).`}>
             <Button type="button" variant="outline" size="sm" onClick={form.addGuardian}>
@@ -41,7 +41,8 @@ export function GuardiansCard({ form, mode, index = 0 }: { form: StudentForm; mo
       )}
       <div className="space-y-4">
         {guardians.map((g, i) => (
-          <GuardianFields key={g.key} form={form} index={i} mode={mode} canRemove={mode === "admit" && guardians.length > 1} />
+          // On a student's page only a parent not saved yet can be taken away again (a saved one stays: they are on the record).
+          <GuardianFields key={g.key} form={form} index={i} mode={mode} canRemove={guardians.length > 1 && (mode === "admit" || !g.id)} />
         ))}
       </div>
     </FormSection>

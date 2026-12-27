@@ -104,7 +104,8 @@ describe("the ID card", () => {
     const back = screen.getByRole("article", { name: "Back" });
     expect(within(back).getByText("Ravi Verma · 9811111111")).toBeInTheDocument();
     expect(within(back).getByText(/12 MG Road, Bhopal, Madhya Pradesh, 462001 · 9876543210/)).toBeInTheDocument();
-    expect(within(back).getByText(/please return this card to the school/)).toBeInTheDocument();
+    // 2026-12-27, owner: no "If found, please return this card" line and no QR code on the back.
+    expect(within(back).queryByText(/please return this card/)).not.toBeInTheDocument();
   });
 
   it("shows the photo when there is one; leaves out the roll number and blood group that are not known", () => {

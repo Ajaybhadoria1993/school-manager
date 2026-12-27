@@ -330,21 +330,18 @@ function SectionForm({
         return <StudentFields form={form} mode="edit" extras={["bloodGroup"]} />;
       case "academic":
         return (
-          <div className="space-y-5">
-            <PlacementFields
-              form={form}
-              structure={structure}
-              capacity={capacity}
-              ownSectionId={student.place?.sectionId ?? null}
-              canAddStream={can("classes.manage")}
-              studentId={student.id}
-              rollKept={student.place?.rollNumber != null}
-              onPickFull={(s, load) => setAsk({ kind: "full-pick", section: s, load })}
-            />
-            <div className={FORM_GRID}>
-              <FieldBox form={form} rule="house" />
-            </div>
-          </div>
+          // The House sits in the line of the section and the roll number (2026-12-27, owner: the window was too tall).
+          <PlacementFields
+            form={form}
+            structure={structure}
+            capacity={capacity}
+            ownSectionId={student.place?.sectionId ?? null}
+            canAddStream={can("classes.manage")}
+            studentId={student.id}
+            rollKept={student.place?.rollNumber != null}
+            onPickFull={(s, load) => setAsk({ kind: "full-pick", section: s, load })}
+            beside={<FieldBox form={form} rule="house" />}
+          />
         );
       case "parents":
         return <GuardiansCard form={form} mode="edit" />;

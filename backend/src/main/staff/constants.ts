@@ -258,6 +258,12 @@ export const staffRoleLabel = (role: string, other?: string | null) => (role ===
  */
 export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["owner", "chairman", "director", "principal"];
 /**
+ * The posts that do not teach (2026-12-27, the owner: "har staff teacher nahi ban sakta"; a driver or a peon is not made a teacher): no
+ * *Also a teacher* switch for them, and the server refuses it. Every other post, Other included, may also teach.
+ */
+export const NON_TEACHING_ROLES: readonly string[] = ["driver", "security", "peon", "housekeeping", "transport"];
+export const NON_TEACHING_MESSAGE = (post: string) => `${post} cannot be a teacher: Also a teacher is only for staff who teach`;
+/**
  * The people who run the school, the highest first (2026-12-14, the owner): each may add and change only those below. The school's one main
  * admin is above all of them whatever their own post is (2026-12-20), so a Director admin adds other Directors. What one may do is chosen when
  * they are added (StaffMember.accessMode): "full" is the principal's own login; "chosen" is a staff login with that person's own list; null

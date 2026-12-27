@@ -42,6 +42,8 @@ export interface PlaceClass {
 
 export const GENDERS = ['Male', 'Female', 'Other'] as const;
 export const RELATIONS: Relation[] = ['Father', 'Mother', 'Guardian', 'Other'];
+/** What "Primary" means, in one line, on the primary parent's card (the website says the same). */
+export const PRIMARY_MEANS = 'Parent app login: the WhatsApp code comes to this number.';
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export const CATEGORIES = [
   'General',
@@ -886,7 +888,7 @@ export function check(
       } else if (g.alternateMobile === g.mobile) {
         put(
           at('alternateMobile'),
-          'The alternate number must differ from the mobile number',
+          'The alternate number must diff from the mobile number',
         );
       }
     }

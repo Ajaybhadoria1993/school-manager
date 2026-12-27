@@ -176,6 +176,20 @@ body {
   input[type="radio"]:not(:disabled) {
     cursor: pointer;
   }
+
+  /* The browser's own calendar icon of a date box is the one icon that opens the calendar (2026-12-27, owner: no second icon at the
+     left), so it looks like a button, the same tinted button as DateBox's. */
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    padding: 6px;
+    border-radius: 6px;
+    background-color: var(--primary-soft);
+    color: var(--primary);
+    transition: background-color 150ms;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
+  }
 }
 
 ::selection {

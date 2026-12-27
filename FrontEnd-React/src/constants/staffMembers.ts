@@ -44,6 +44,9 @@ export const staffRoleLabel = (role: string, other?: string | null) => (role ===
  */
 export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["owner", "chairman", "director", "principal"];
 
+/** The posts that do not teach (the server's NON_TEACHING_ROLES, 2026-12-27, owner): no *Also a teacher* switch for a driver, guard, peon, housekeeping or transport manager. */
+export const NON_TEACHING_ROLES: readonly string[] = ["driver", "security", "peon", "housekeeping", "transport"];
+
 /**
  * The people who run the school, the highest first (the server's LEADER_ROLES): who may add one, and what they may give, the server says
  * (`GET /staff/members/leader-options`); what the new person may do is ticked while they are added.

@@ -12,9 +12,10 @@ import React, {
 } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { colors } from '@/core/theme/theme';
+import { colors, tones } from '@/core/theme/theme';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { Icon } from '@/shared/ui/Icon';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Segments } from '@/shared/ui/filters';
 import {
@@ -55,6 +56,7 @@ import {
   numberTaken,
   placementsOf,
   RECORD_KEYS,
+  PRIMARY_MEANS,
   RELATIONS,
   RELIGIONS,
   NATIONALITIES,
@@ -895,7 +897,7 @@ function Form({
   const guardian = (g: Draft, i: number) => {
     const at_ = (f: string) => `guardians.${i}.${f}`;
     return (
-      <Card key={g.key} style={styles.group}>
+      <Card key={g.key} style={g.isPrimary ? { ...styles.group, ...styles.primaryCard } : styles.group}>
         <View style={styles.head}>
           <AppText size={14} weight={700} style={styles.flex}>
             {g.isPrimary ? 'Primary parent' : `Parent ${i + 1}`}
@@ -943,10 +945,14 @@ function Form({
             }
           }}
         />
+        {/* What Primary means, in one line, as on the website (2026-12-27, owner). */}
         {g.isPrimary && (
-          <AppText size={12} color={colors.muted}>
-            You can sign in to the parent app with this number.
-          </AppText>
+          <View style={styles.primaryNote}>
+            <Icon name="phone" size={15} color={tones.blue[0]} />
+            <AppText size={12} weight={700} color={tones.blue[0]} style={styles.flex}>
+              {PRIMARY_MEANS}
+            </AppText>
+          </View>
         )}
         {g.match ? (
           <View style={styles.found}>
@@ -1097,5 +1103,8 @@ const styles = StyleSheet.create({
   group: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   found: { gap: 6 },
+  /** The primary parent's card: a blue border, as on the website. */
+  primaryCard: { borderWidth: 2, borderColor: tones.blue[0] },
+  primaryNote: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#bcd0ff', backgroundColor: tones.blue[1], paddingHorizontal: 10, paddingVertical: 8 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 4, marginBottom: 12 },
 });

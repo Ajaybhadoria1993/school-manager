@@ -520,6 +520,30 @@ export interface ReactivateRelation {
   /** Who else is on the number was read. */
   seen?: boolean;
 }
+/** POST /students/reactivate: who, and the answers asked for before (a class, the relations, new roll numbers). */
+export interface ReactivateInput {
+  ids: string[];
+  placement?: ReactivatePlacement;
+  relations?: ReactivateRelation[];
+  rollNumbers?: ReactivateRollNumber[];
+}
+/** The new roll number a returning student comes back with, when their old one is another student's now (Make active). */
+export interface ReactivateRollNumber {
+  studentId: string;
+  rollNumber: number;
+}
+/** A returning student whose old roll number another student has now (409 ROLL_NUMBER_NEEDED). */
+export interface RollNumberNeed {
+  studentId: string;
+  name: string;
+  /** Their old number. */
+  rollNumber: number;
+  /** "Class 5", "Class 5A". */
+  place: string;
+  takenBy: string;
+  /** The next number in the way that section numbers its students; null past the last. */
+  nextRollNumber: number | null;
+}
 /** What the server says it needs that for (409 RELATION_NEEDED). */
 export interface RelationNeed {
   studentId: string;
@@ -611,6 +635,8 @@ export interface InactiveStudent {
   /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
   sectionCount: number;
   rollNumber: number | null;
+  /** The active student of the same class who has `rollNumber` now (given by hand while this one is away); null when it is free. */
+  rollNumberTakenBy?: string | null;
   parentName: string | null;
   parentMobile: string | null;
   reason: string | null;

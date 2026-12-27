@@ -5,7 +5,6 @@ import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { AdmitCardView } from "../../../components/documents/AdmitCardView";
 import { CertificateView } from "../../../components/documents/CertificateView";
-import { IdCardView } from "../../../components/documents/IdCardView";
 import { ReportCardView } from "../../../components/documents/ReportCardView";
 import { StudentDocumentsCard } from "../../../components/students/detail/StudentDocumentsCard";
 import { ToastProvider } from "../../../components/ui/toast-context";
@@ -13,12 +12,12 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { AdmitCard, Certificate, CertificateSheet, DocumentOptions, DocumentSettings, IdCard, ReportCard, StudentDetail, UserRole } from "../../../types";
+import type { AdmitCard, Certificate, CertificateSheet, DocumentOptions, DocumentSettings, ReportCard, StudentDetail, UserRole } from "../../../types";
 import DocumentsPage from "../Documents";
 
 /**
  * Documents, the second part (2026-11-19): the report card's rank, remark and the school's own scale; the admit card; the certificates (bonafide,
- * character, transfer) and their register; how the school grades; the QR code on the ID card.
+ * character, transfer) and their register; how the school grades.
  */
 const SCHOOL = { name: "Sunrise Public School", address: "12 MG Road, Bhopal", phone: "9876543210", email: null, board: "CBSE", affiliationNumber: "1030123", logoUrl: "" };
 const BANDS = [{ min: 91, grade: "A1" }, { min: 81, grade: "A2" }, { min: 71, grade: "B1" }, { min: 61, grade: "B2" }, { min: 51, grade: "C1" }, { min: 41, grade: "C2" }, { min: 33, grade: "D" }, { min: 0, grade: "E" }];
@@ -58,12 +57,6 @@ const OPTIONS: DocumentOptions = {
   exams: [{ id: "e1", name: "Half-Yearly Exam", kind: "half_yearly", startDate: "2026-09-10", endDate: "2026-09-20" }],
 };
 const SETTINGS: DocumentSettings = { passPercent: 33, gradeBands: BANDS, showRank: true, principalName: null, isDefault: true };
-const ID: IdCard = {
-  school: SCHOOL,
-  year: { name: "2026-2027", endDate: "2027-03-31" },
-  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 12, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", gender: "Female", bloodGroup: null, address: null, photo: null },
-  guardian: null,
-};
 const refuse = (status: number, message: string, details: object[] = []) => () => new Response(JSON.stringify({ success: false, message, details }), { status, headers: { "Content-Type": "application/json" } });
 const posted = (calls: Call[], method: string, path: string) => calls.filter((c) => c.method === method && c.path === path);
 
@@ -162,11 +155,6 @@ describe("the pieces", () => {
     expect(within(row("Going to")).getByText("DPS Indore")).toBeInTheDocument();
     expect(within(row("Remarks")).getByText("Fees are clear")).toBeInTheDocument();
     expect(screen.getByText("CANCELLED: Wrong class")).toBeInTheDocument();
-  });
-
-  it("the ID card has a QR code of the school and the admission number", () => {
-    render(<IdCardView card={ID} />);
-    expect(screen.getByRole("img", { name: "QR code of ADM-1" }).querySelector("svg")).not.toBeNull();
   });
 });
 

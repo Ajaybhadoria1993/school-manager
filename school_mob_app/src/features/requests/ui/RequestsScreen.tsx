@@ -18,6 +18,18 @@ import { showToast } from '@/shared/ui/toast';
 import { requestsApi } from '../api';
 import { KIND_WORD, ROLE_WORD, type ChangeRequest } from '../model';
 
+/** What a request can be about, as the top of the screen lists it (the website says the same, 2026-12-27, owner). */
+const WHAT_COMES = [
+  'Student documents',
+  'Teacher and staff documents',
+  'Resumes',
+  'Inquiry resumes',
+  'CW/HW photos',
+  'Exam marks',
+  'Targets',
+  'Exam chapters',
+];
+
 const STATUS: Record<
   ChangeRequest['status'],
   { text: string; tone: 'amber' | 'green' | 'red' | 'grey' }
@@ -119,6 +131,20 @@ export function RequestsScreen({ onBack }: { onBack: () => void }) {
   const data = query.data;
   return (
     <PageScreen title="Requests" onBack={onBack}>
+      {/* What this screen is for: what a request is, what Accept and Decline do, and what it can be about. */}
+      <Card style={styles.card}>
+        <AppText size={14} weight={700}>
+          Requests to change something already given
+        </AppText>
+        <AppText size={12.5} color={colors.muted}>
+          A teacher or staff member gives these once, then they are locked. To change one, they send a request with a reason. Accept lets them change it one time; Decline keeps it as it is.
+        </AppText>
+        <View style={styles.kinds}>
+          {WHAT_COMES.map(k => (
+            <Pill key={k} text={k} tone="grey" />
+          ))}
+        </View>
+      </Card>
       <Segments
         items={[
           {
@@ -159,5 +185,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   buttons: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   flex: { flex: 1 },
 });

@@ -178,7 +178,7 @@ export class GuardianService {
     const mobile = input.mobile ?? current.mobile;
     const alternate = input.alternateMobile !== undefined ? input.alternateMobile : current.alternateMobile;
     if (mobile && alternate && mobile === alternate) {
-      throw invalid("alternateMobile", "The alternate number must differ from the mobile number");
+      throw invalid("alternateMobile", "The alternate number must diff from the mobile number");
     }
 
     const set: Record<string, unknown> = {};

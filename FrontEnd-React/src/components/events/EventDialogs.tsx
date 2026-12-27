@@ -155,7 +155,7 @@ export function EventDialog({ event, onClose, onSaved }: { event?: SchoolEvent; 
           />
         </Field>
         <Field id="event-note" label="Details for parents" optional error={errors.note} className="sm:col-span-2">
-          <Textarea id="event-note" rows={2} value={form.note} onChange={(e) => set("note", e.target.value)} maxLength={500} placeholder="5 PM in the school ground, come in white dress" />
+          <Textarea id="event-note" rows={2} value={form.note} onChange={(e) => set("note", e.target.value)} maxLength={500} placeholder="5 PM in the school ground, Please come" />
         </Field>
       </div>
       <ModalError message={problem} />

@@ -22,12 +22,11 @@ import type {
   PendingResults,
   Promotion,
   PromotionChange,
-  ReactivatePlacement,
+  ReactivateInput,
   StudentCapacity,
   RollCheck,
   RollCheckQuery,
   AddGuardianInput,
-  ReactivateRelation,
   StudentDetail,
   StudentListQuery,
   StudentPage,
@@ -399,7 +398,7 @@ export const studentsApi = createApi({
         await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]);
       },
     }),
-    reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement; relations?: ReactivateRelation[] }>({
+    reactivateStudents: build.mutation<ApiResponse<StatusResult>, ReactivateInput>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
       onQueryStarted: async (_body, { dispatch, queryFulfilled }) => {

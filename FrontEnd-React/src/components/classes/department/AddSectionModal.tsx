@@ -8,6 +8,7 @@ import { getApiError } from "../../../utils/apiErrors";
 import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
+import { MAX_ROOM } from "../../../utils/mediumPlans";
 import { useToast } from "../../ui/toast-context";
 
 type Box = "name" | "seats" | "room";
@@ -145,14 +146,14 @@ export function AddSectionModal({
             label="Room"
             optional={!required}
             error={problems.room}
-            hint="Where it sits, for example Room 12."
+            hint={`Where it sits, for example 12 (up to ${MAX_ROOM} characters).`}
           >
             <Input
               id="new-section-room"
               icon={DoorOpen}
               value={values.room}
-              maxLength={30}
-              placeholder={required ? "For example Room 12" : "Not set"}
+              maxLength={MAX_ROOM}
+              placeholder={required ? "For example 12" : "Not set"}
               aria-invalid={!!problems.room}
               onChange={change("room")}
             />

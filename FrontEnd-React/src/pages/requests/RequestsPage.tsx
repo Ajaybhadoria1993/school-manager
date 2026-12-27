@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, X } from "lucide-react";
+import { BookOpen, Camera, Check, ClipboardCheck, FileText, FolderOpen, Inbox, ScrollText, Target, UserSearch, X, type LucideIcon } from "lucide-react";
 import { ROLE_LABELS } from "../../components/layout/nav-config";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
@@ -13,6 +13,7 @@ import { useDecideRequestMutation, useGetRequestsQuery } from "../../redux/api/r
 import type { ChangeKind, ChangeRequest, RequestStatus, UserRole } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { decidesRequests } from "../../utils/changeRequests";
+import { cn } from "../../utils/helpers";
 
 const KIND_WORD: Record<ChangeKind, string> = {
   student_document: "Student document",
@@ -24,6 +25,18 @@ const KIND_WORD: Record<ChangeKind, string> = {
   subject_target: "Targets",
   exam_chapters: "Exam chapters",
 };
+
+/** What a request can be about, as the top of the page lists it (2026-12-27, owner: "upar batao kis cheez ki request aati hai"). */
+const WHAT_COMES: { kind: ChangeKind; label: string; icon: LucideIcon }[] = [
+  { kind: "student_document", label: "Student documents", icon: FileText },
+  { kind: "person_document", label: "Teacher and staff documents", icon: FolderOpen },
+  { kind: "person_resume", label: "Resumes", icon: ScrollText },
+  { kind: "inquiry_resume", label: "Inquiry resumes", icon: UserSearch },
+  { kind: "diary_photo", label: "CW/HW photos", icon: Camera },
+  { kind: "marks", label: "Exam marks", icon: ClipboardCheck },
+  { kind: "subject_target", label: "Targets", icon: Target },
+  { kind: "exam_chapters", label: "Exam chapters", icon: BookOpen },
+];
 
 const STATUS_LOOK: Record<RequestStatus, { label: string; tone: "warning" | "success" | "danger" | "neutral" }> = {
   pending: { label: "Waiting", tone: "warning" },
@@ -54,6 +67,39 @@ export default function RequestsPage() {
   return (
     <div className="space-y-5">
       <StudentFormHeader title="Requests" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+      {/* What this page is for, at the top (2026-12-27, owner): what a request is, what Accept and Decline do, and what it can be about. */}
+      <Card aria-label="What comes here" className="space-y-3 p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-deep">
+            <Inbox className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="font-bold text-foreground">Requests to change something already given</p>
+            <p className="mt-0.5 text-sm text-foreground-muted">
+              A teacher or staff member gives these once, then they are locked. To change one, they send a request with a reason.{" "}
+              <span className="font-semibold text-foreground">Accept</span> lets them change it one time; <span className="font-semibold text-foreground">Decline</span> keeps it as it is.
+            </p>
+          </div>
+        </div>
+        <ul aria-label="What a request can be about" className="flex flex-wrap gap-2">
+          {WHAT_COMES.map(({ kind, label, icon: Icon }) => {
+            const waiting = status === "pending" ? (data?.items.filter((r) => r.kind === kind).length ?? 0) : 0;
+            return (
+              <li
+                key={kind}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
+                  waiting > 0 ? "border-warning-line bg-warning-soft text-warning" : "border-border bg-surface-muted/60 text-foreground"
+                )}
+              >
+                <Icon className="size-3.5" aria-hidden />
+                {label}
+                {waiting > 0 && <span className="rounded-full bg-warning px-1.5 text-[10px] font-bold text-white">{waiting}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
       <PageTabs
         label="Which requests"
         value={status}

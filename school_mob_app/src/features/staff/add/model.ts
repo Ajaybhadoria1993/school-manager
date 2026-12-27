@@ -80,6 +80,8 @@ export const STAFF_ROLES: { id: string; label: string }[] = [
 
 /** The people who run the school (the server's LEADER_ROLES): what one may do is chosen while they are added. */
 export const LEADER_ROLES: readonly string[] = ['owner', 'chairman', 'director', 'principal', 'vice_principal'];
+/** The posts that do not teach (the server's NON_TEACHING_ROLES, 2026-12-27, owner): no Also a teacher switch for them. */
+export const NON_TEACHING_ROLES: readonly string[] = ['driver', 'security', 'peon', 'housekeeping', 'transport'];
 
 /** GET /staff/members/leader-options: who the person signed in may add of them, and what they may give. */
 export interface LeaderOptions {

@@ -44,6 +44,10 @@ export class PersonRiderService {
     await PersonRiderService.assertPerson(school, kind, id);
     if (routeId === null) await PersonRider.deleteOne({ tenantId: school, kind, personId: id });
     else {
+      // A driver drives the bus: they are not given a seat on one (2026-12-27, owner). Taking one off stays possible.
+      if (kind === "staff" && (await StaffMember.exists({ _id: id, tenantId: school, role: "driver" }))) {
+        throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "routeId", message: "A driver drives the bus: a school bus is not given to them" }]);
+      }
       const { route } = await RiderService.boarding(school, routeId, null);
       const save = () => PersonRider.findOneAndUpdate({ tenantId: school, kind, personId: id }, { $set: { routeId: route._id } }, { upsert: true, new: true });
       // Two at once can both try to make the row: the unique index lets one win, the other just updates it.

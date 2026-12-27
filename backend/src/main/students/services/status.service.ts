@@ -10,9 +10,10 @@ import { Student, type IStudent } from "../models/Student";
 import { StudentStatusLog, type StatusAction } from "../models/StudentStatusLog";
 import type { ListInactiveQuery } from "../schemas/students.schemas";
 import { actorRecord, type Actor, type ActorRecord } from "./actor";
-import { day, escapeRegex, fullName, placesOf, STUDENT_NOT_FOUND, type StudentDetailDto } from "./shared";
+import { ApiError } from "../../../utils/ApiError";
+import { day, escapeRegex, fullName, placesOf, placeTitle, STUDENT_NOT_FOUND, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
-import { resolvePlacement, seatsFull, seatsTakenIn } from "./placement";
+import { nextRollNumberIn, resolvePlacement, seatsFull, seatsTakenIn } from "./placement";
 import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
 import { planRelations, type RelationAnswer } from "./relatives";
 
@@ -30,6 +31,8 @@ export interface InactiveStudentDto {
   sectionName: string | null;
   sectionCount: number;
   rollNumber: number | null;
+  /** An active student of the same class (and section) who has `rollNumber` now (given by hand while this one is away); null when it is free. */
+  rollNumberTakenBy: string | null;
   parentName: string | null;
   parentMobile: string | null;
   reason: string | null;
@@ -160,6 +163,43 @@ export class StudentStatusService {
     return StudentService.get(tenantId, id);
   }
 
+  /**
+   * Who has each inactive student's kept roll number now, by student id (an active student of the same place in the running year, given
+   * it by hand while they are away). Two reads for the whole page.
+   */
+  private static async rollHolders(
+    school: Types.ObjectId,
+    yearId: Types.ObjectId,
+    students: Pick<IStudent, "_id" | "inactive">[],
+    places: Places
+  ): Promise<Map<string, string>> {
+    const wanted = students.flatMap((s) => {
+      const place = places.get(s._id.toString());
+      const roll = s.inactive?.rollNumber;
+      if (!place || roll === null || roll === undefined) return [];
+      return [{ id: s._id.toString(), classId: place.classId, sectionId: place.sectionId, roll }];
+    });
+    if (wanted.length === 0) return new Map();
+    const holders = await Enrolment.find({
+      tenantId: school,
+      academicYearId: yearId,
+      status: "active",
+      $or: wanted.map((w) => ({ classId: new Types.ObjectId(w.classId), sectionId: w.sectionId ? new Types.ObjectId(w.sectionId) : null, rollNumber: w.roll })),
+    })
+      .select("studentId classId sectionId rollNumber")
+      .lean();
+    if (holders.length === 0) return new Map();
+    const names = new Map((await Student.find({ tenantId: school, _id: { $in: holders.map((h) => h.studentId) } }).select("firstName lastName").lean()).map((x) => [x._id.toString(), fullName(x)]));
+    const at = (classId: string, sectionId: string | null, roll: number) => `${classId}:${sectionId ?? ""}:${roll}`;
+    const byPlace = new Map(holders.map((h) => [at(h.classId.toString(), h.sectionId ? h.sectionId.toString() : null, h.rollNumber as number), names.get(h.studentId.toString()) ?? "Another student"]));
+    const out = new Map<string, string>();
+    for (const w of wanted) {
+      const who = byPlace.get(at(w.classId, w.sectionId, w.roll));
+      if (who) out.set(w.id, who);
+    }
+    return out;
+  }
+
   /** The inactive students, the most recently made inactive first. */
   static async list(tenantId: string, query: ListInactiveQuery): Promise<InactivePage> {
     const school = new Types.ObjectId(tenantId);
@@ -178,7 +218,8 @@ export class StudentStatusService {
         .limit(query.limit)
         .lean(),
     ]);
-    const { places } = await StudentStatusService.placesFor(school, students.map((s) => s._id));
+    const { yearId, places } = await StudentStatusService.placesFor(school, students.map((s) => s._id));
+    const takenBy = yearId ? await StudentStatusService.rollHolders(school, yearId, students, places) : new Map<string, string>();
     const primaryIds = students.flatMap((s) => s.guardians.filter((g) => g.isPrimary).map((g) => g.guardianId));
     const parents = new Map((await Guardian.find({ tenantId: school, _id: { $in: primaryIds } }).select("name mobile").lean()).map((g) => [g._id.toString(), g]));
     const photos = await PhotoService.manyOf(school, students.map((s) => s._id));
@@ -200,6 +241,7 @@ export class StudentStatusService {
           sectionName: place?.sectionName ?? null,
           sectionCount: place?.sectionCount ?? 0,
           rollNumber: s.inactive?.rollNumber ?? null,
+          rollNumberTakenBy: takenBy.get(s._id.toString()) ?? null,
           parentName: parent?.name ?? null,
           parentMobile: parent?.mobile ?? null,
           reason: s.inactive?.reason ?? null,
@@ -217,16 +259,78 @@ export class StudentStatusService {
   }
 
   /**
-   * Makes inactive students active again, where they were. The roll number comes back only when nobody took it while they were away. A
-   * student who has no place in the running year (they left in an earlier year) needs one: `placement` (a class and section of this
-   * year) puts them there; without it they are left as they are and counted in `needsPlacement`, for the screen to ask where.
+   * The roll number each returning student comes back with (by student id): the answer given in `answers`, else the number they kept. A
+   * kept number another student has now (given by hand while they were away), or that two returning students share, is asked: 409
+   * ROLL_NUMBER_NEEDED with, for each, who has it and the next number in the pattern of their section. An answer that is taken too is
+   * refused (409 ROLL_NUMBER_TAKEN). Reads only.
+   */
+  private static async planRollNumbers(
+    school: Types.ObjectId,
+    yearId: Types.ObjectId,
+    students: Pick<IStudent, "_id" | "firstName" | "lastName" | "inactive">[],
+    places: Places,
+    answers: { studentId: string; rollNumber: number }[]
+  ): Promise<Map<string, number>> {
+    const answered = new Map(answers.map((a) => [a.studentId, a.rollNumber]));
+    const chosen = new Map<string, number>();
+    const claimed = new Map<string, string>();
+    const needs: { studentId: string; name: string; rollNumber: number; place: string; takenBy: string; nextRollNumber: number | null }[] = [];
+    const comingBack = students.map((s) => s._id);
+    // Numbers already suggested to others of this request in the same place, so two are never offered the same one.
+    const offered = new Map<string, number[]>();
+
+    for (const s of students) {
+      const id = s._id.toString();
+      const place = places.get(id);
+      const answer = answered.get(id);
+      const want = answer ?? s.inactive?.rollNumber ?? null;
+      if (!place || want === null || want === undefined) continue;
+      const where = { classId: new Types.ObjectId(place.classId), sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null };
+      const title = placeTitle(place.className, place.sectionName, place.sectionCount);
+      const key = `${place.classId}:${place.sectionId ?? ""}`;
+      const holder = await Enrolment.findOne({ tenantId: school, academicYearId: yearId, ...where, rollNumber: want, status: "active", studentId: { $ne: s._id } })
+        .select("studentId")
+        .lean();
+      const twin = claimed.get(`${key}:${want}`);
+      if (!holder && !twin) {
+        claimed.set(`${key}:${want}`, id);
+        chosen.set(id, want);
+        continue;
+      }
+      if (answer !== undefined) {
+        throw ApiError.conflict(`Roll number ${want} is already used in ${title}.`, "ROLL_NUMBER_TAKEN", [
+          { path: "rollNumber", studentId: id, message: `Roll number ${want} is already used in ${title}` },
+        ]);
+      }
+      const other = holder ? await Student.findOne({ tenantId: school, _id: holder.studentId }).select("firstName lastName").lean() : null;
+      const twinStudent = twin ? students.find((x) => x._id.toString() === twin) : undefined;
+      const takenBy = other ? fullName(other) : twinStudent ? fullName(twinStudent) : "another student";
+      const extra = [...claimed.keys()].filter((k) => k.startsWith(`${key}:`)).map((k) => Number(k.slice(key.length + 1)));
+      const next = await nextRollNumberIn(school, yearId, where, comingBack, [...extra, ...(offered.get(key) ?? [])]);
+      if (next !== null) offered.set(key, [...(offered.get(key) ?? []), next]);
+      needs.push({ studentId: id, name: fullName(s), rollNumber: want, place: title, takenBy, nextRollNumber: next });
+    }
+    if (needs.length > 0) {
+      const first = needs[0];
+      throw ApiError.conflict(`Roll number ${first.rollNumber} of ${first.place} is now ${first.takenBy}'s: give ${first.name} a new roll number.`, "ROLL_NUMBER_NEEDED", needs);
+    }
+    return chosen;
+  }
+
+  /**
+   * Makes inactive students active again, where they were, with their roll number. While they were away their number was free, and the
+   * school may have given it to a new student by hand (2026-12-27, owner): then nobody is changed and the answer is 409 ROLL_NUMBER_NEEDED
+   * naming each such student, who has their number now, and the next number in their section's pattern; `rollNumbers` gives the new ones,
+   * and they come back with those. A student who has no place in the running year (they left in an earlier year) needs one: `placement`
+   * (a class and section of this year) puts them there; without it they are left as they are and counted in `needsPlacement`.
    */
   static async reactivate(
     tenantId: string,
     actor: StatusActor,
     ids: string[],
     placement?: { classId: string; sectionId?: string | null },
-    relations: RelationAnswer[] = []
+    relations: RelationAnswer[] = [],
+    rollNumbers: { studentId: string; rollNumber: number }[] = []
   ): Promise<{ reactivated: number; skipped: number; rollNumbersLost: number; needsPlacement?: number }> {
     const school = new Types.ObjectId(tenantId);
     const wanted = uniqueIds(ids);
@@ -253,6 +357,8 @@ export class StudentStatusService {
     for (const s of students) {
       await assertNotActiveElsewhere(school, { ...s, parentMobiles: await parentMobilesOf(school, s.guardians) }, fullName(s));
     }
+    // Their roll numbers, before anyone is changed (and before the relations, so the window asks the number first).
+    const rolls = yearId ? await StudentStatusService.planRollNumbers(school, yearId, students.filter((s) => has.has(s._id.toString())), places, rollNumbers) : new Map<string, number>();
     // And a parent's number two students share is shared only by relatives.
     const saveRelations = await planRelations(school, students, relations);
     const needsPlacement = seat ? 0 : homeless.length;
@@ -270,7 +376,7 @@ export class StudentStatusService {
           return;
         }
         await Enrolment.updateMany({ tenantId: school, studentId: s._id, status: "inactive" }, { $set: { status: "active" } });
-        const roll = s.inactive?.rollNumber ?? null;
+        const roll = rolls.get(s._id.toString()) ?? null;
         if (roll === null || !yearId) return;
         const own = await Enrolment.findOne({ tenantId: school, studentId: s._id, academicYearId: yearId }).select("_id").lean();
         if (!own) return;
@@ -278,6 +384,7 @@ export class StudentStatusService {
           // The unique index on roll numbers settles it when someone has the number (or takes it at this very moment).
           await Enrolment.updateOne({ tenantId: school, _id: own._id }, { $set: { rollNumber: roll } });
         } catch {
+          // Only when someone took the number in the very moment between the check and this.
           rollNumbersLost += 1;
         }
       })
