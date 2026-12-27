@@ -6,7 +6,7 @@ import { useGetCapacityQuery } from "../../../redux/api/studentsApi";
 import type { SectionItem } from "../../../types";
 import { plural, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
@@ -59,9 +59,7 @@ export function RemoveSectionDialog({ className, section, others, onClose }: { c
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="danger" isPending={busy} isDisabled={students === null} onPress={confirm}>
             {move ? "Move students and delete" : "Delete section"}
           </Button>

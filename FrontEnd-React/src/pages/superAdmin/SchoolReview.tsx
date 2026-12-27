@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
-import { ArrowLeft, Building2, Globe, MapPin, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
+import { useParams } from "react-router";
+import { Building2, Globe, MapPin, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { Alert, Avatar, Button, Chip } from "@heroui/react";
 import { useNow } from "../../hooks/useNow";
 import { useDecideTenantMutation, useGetSchoolReviewQuery } from "../../redux/api/tenantApi";
@@ -17,6 +17,7 @@ import { ReviewChecklist } from "../../components/review/ReviewChecklist";
 import { ReviewHero } from "../../components/review/ReviewHero";
 import { ReviewStats } from "../../components/review/ReviewStats";
 import { ReviewTimeline } from "../../components/review/ReviewTimeline";
+import { PageBackNav } from "../../components/ui/PageBackNav";
 import { ActionLink } from "../../components/review/RowActions";
 import { WhatsAppPermissionCard } from "../../components/review/WhatsAppPermissionCard";
 import { SchoolFeaturesCard } from "../../components/review/SchoolFeaturesCard";
@@ -111,12 +112,7 @@ export default function SchoolReviewPage() {
     }
   }
 
-  const back = (
-    <Link to="/super-admin/schools" className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-muted transition-colors hover:text-foreground">
-      <ArrowLeft className="size-4" aria-hidden />
-      All schools
-    </Link>
-  );
+  const back = <PageBackNav crumbs={[{ label: "Schools", to: "/super-admin/schools" }, { label: data?.tenant.name ?? "School" }]} />;
 
   if (error) {
     return (

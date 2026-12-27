@@ -19,6 +19,8 @@ export interface IStudentPickup {
   pickupDate: string;
   pickedUpByName: string;
   relation: string;
+  /** The child's parent or guardian who came, chosen from the child's own (2026-12-27); null for someone else (a relative, a driver). */
+  guardianId: Types.ObjectId | null;
   mobile: string | null;
   note: string | null;
   photo: Buffer | null;
@@ -48,6 +50,7 @@ const studentPickupSchema = new Schema<IStudentPickup>(
     pickupDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     pickedUpByName: { type: String, required: true, trim: true, maxlength: 80 },
     relation: { type: String, required: true, trim: true, maxlength: 40 },
+    guardianId: { type: Schema.Types.ObjectId, ref: "Guardian", default: null, immutable: true },
     mobile: { type: String, default: null, match: /^[6-9]\d{9}$/ },
     note: { type: String, default: null, trim: true, maxlength: 200 },
     photo: { type: Buffer, default: null, select: false },
@@ -66,5 +69,7 @@ studentPickupSchema.index({ tenantId: 1, academicYearId: 1, studentId: 1, pickup
 studentPickupSchema.index({ tenantId: 1, academicYearId: 1, pickupDate: 1, releasedAt: -1 });
 studentPickupSchema.index({ tenantId: 1, academicYearId: 1, pickupDate: 1, classId: 1, sectionId: 1 });
 studentPickupSchema.index({ tenantId: 1, pickupDate: 1, releasedAt: -1 });
+// A child's own pickups, newest first (the parent app's Pickup page).
+studentPickupSchema.index({ tenantId: 1, studentId: 1, releasedAt: -1 });
 
 export const StudentPickup = model<IStudentPickup>("StudentPickup", studentPickupSchema);

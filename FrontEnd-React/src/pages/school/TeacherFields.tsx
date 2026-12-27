@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useBlocker, useLocation } from "react-router";
+import { useState } from "react";
+import { useLocation } from "react-router";
 import { CircleCheck, RotateCcw, Save } from "lucide-react";
 import { TEACHER_WORDS } from "../../constants/teachers";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
@@ -8,7 +8,6 @@ import { teacherFieldNamed } from "../../utils/teacherImport";
 import { addTeacherCustom, defaultTeacherDraft, editTeacherCustom, removeTeacherCustom } from "../../utils/teacherLayout";
 import { cn } from "../../utils/helpers";
 import type { CustomFieldDef } from "../../constants/studentFields";
-import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
 import { AskDialog } from "../../components/students/form/AskDialog";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
@@ -19,6 +18,7 @@ import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** Where "Manage fields" was opened from (the state the link carries): Add teacher or Bulk upload; nothing from the Export page. */
 export type TeacherFieldsFrom = "add" | "import";
@@ -45,13 +45,6 @@ export default function TeacherFieldsPage() {
   const before = from ? CAME_FROM[from] : undefined;
   const crumbs = [{ label, to: base }, ...(before ? [{ label: before.label, to: `${base}/${before.path}` }] : [])];
 
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   async function save() {
     const result = await saveDraft();
@@ -140,11 +133,7 @@ export default function TeacherFieldsPage() {
           </p>
         </AskDialog>
       )}
-      {blocker.state === "blocked" && (
-        <ConfirmModal title="Leave without saving?" confirmLabel="Leave without saving" onClose={() => blocker.reset()} onConfirm={async () => blocker.proceed()}>
-          <p>You have changed your teacher fields and not saved them. If you leave now, the changes are lost.</p>
-        </ConfirmModal>
-      )}
+      <LeaveGuard when={dirty} />
     </>
   );
 }

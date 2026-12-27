@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BadgeCheck, CalendarRange, Check, CheckCircle2, CreditCard, GraduationCap, Repeat, Sparkles, UserPlus, X, XCircle } from "lucide-react";
-import { AppModal, ModalError } from "../../components/ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -814,9 +814,7 @@ function PayDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button type="button" onClick={pay} loading={busy}>
             {taken ? "Check my payment" : `Pay ${rupees(order.amount)}`}
           </Button>

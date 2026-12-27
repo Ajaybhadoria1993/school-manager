@@ -12,7 +12,7 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
   accountant: ["dashboard.view", "students.view", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"],
   // Her desk (the server's DEFAULT_PERMISSIONS.receptionist, 2026-12-06).
-  receptionist: ["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "staff.add", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "events.view", "events.collect", "documents.view", "letters.view", "letters.manage", "timetable.edit", "calendar.view", "history.view"],
+  receptionist: ["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "staff.add", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "attendance.markPeople", "transport.view", "fees.view", "fees.collect", "events.view", "events.collect", "documents.view", "letters.view", "letters.manage", "timetable.edit", "calendar.view", "history.view"],
   management: ["calendar.view", "fees.view"],
   staff: ["calendar.view"],
 };
@@ -60,7 +60,8 @@ export function canOnSchool(user: AuthUser | null | undefined, ...keys: string[]
  */
 export function canStudentPickup(user: AuthUser | null | undefined, ...keys: string[]): boolean {
   if (!user) return false;
-  if (FULL_ACCESS_ROLES.includes(user.role)) return keys.includes("pickup.register");
+  // The school admin and the principal record pickups too (2026-12-27), and give the permissions to whoever stands at the gate.
+  if (FULL_ACCESS_ROLES.includes(user.role)) return true;
   const list = user.schoolPermissions ?? [];
   return keys.some((key) => list.includes(key));
 }
@@ -72,6 +73,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "students.status": "students.view",
   "students.export": "students.view",
   "attendance.mark": "attendance.view",
+  "attendance.markPeople": "attendance.teachers",
   "leaves.decide": "leaves.view",
   "progress.manage": "progress.view",
   "classwork.manage": "classwork.view",
@@ -134,7 +136,7 @@ export const isDriver = (user: AuthUser | null | undefined): boolean => user?.ro
 
 export const maySubscribe = (user: AuthUser | null | undefined): boolean => user?.role === "school_admin" || !!user?.permissions?.includes("subscription.manage");
 
-/** Writing an inquiry: the desk only (2026-12-06). The school admin and the principal read them and never write one, whatever the list says. */
+/** Writing an inquiry: whoever has `inquiries.manage`, the school admin and the principal too (2026-12-26; till then they only read). */
 export function canWriteInquiries(user: AuthUser | null | undefined): boolean {
-  return !!user && !FULL_ACCESS_ROLES.includes(user.role) && can(user, "inquiries.manage");
+  return can(user, "inquiries.manage");
 }

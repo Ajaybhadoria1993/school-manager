@@ -24,6 +24,7 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 const GRID = "grid gap-x-5 gap-y-4 sm:grid-cols-2";
 
@@ -130,6 +131,7 @@ function PersonalForm({ profile }: { profile: MyProfile }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
+      <LeaveGuard when={!!changes} params={["tab"]} />
       <ModalError message={formError} />
       <div className={GRID}>
         <Field id="me-name" label="Name" error={errors.name}>

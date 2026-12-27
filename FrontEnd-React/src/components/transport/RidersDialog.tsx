@@ -63,6 +63,7 @@ export function RidersDialog({ route, onClose }: { route: TransportRoute; onClos
       icon={UsersRound}
       size="lg"
       busy={busy}
+      asks={false}
       onClose={onClose}
       footer={
         <Button variant="primary" onClick={onClose} disabled={busy}>

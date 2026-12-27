@@ -7,7 +7,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { copyChapters } from "../../utils/teachingProgress";
 import type { ApiError, ChapterDraft, DiaryDay } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -137,9 +137,7 @@ export function ChaptersDialog({
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} onPress={send}>
             Save
           </HeroButton>

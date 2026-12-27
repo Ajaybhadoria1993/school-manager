@@ -10,7 +10,7 @@ import { classSeatsProblem, plural } from "../../utils/academics";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { closestStream, newStreamProblem, streamClassName, streamDepartment, streamSeats, streamTitle, streamsOf } from "../../utils/streams";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -126,9 +126,7 @@ export function AddStreamsDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button type="submit" form={FORM_ID} loading={busy} disabled={busy || chosen === 0}>
             {!busy && <Plus className="size-4" aria-hidden />}
             {toAdd === 0 ? "Use it" : toAdd === 1 ? "Add stream" : `Add ${toAdd} streams`}

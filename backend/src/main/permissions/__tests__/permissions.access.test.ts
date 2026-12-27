@@ -133,7 +133,7 @@ describe("attendance", () => {
     expect((await sheet(reception)).body.data.students.map((s: { status: string }) => s.status)).not.toContain("absent");
   });
 
-  it("the school-wide sheets are for attendance.view, and teachers' attendance for attendance.teachers", async () => {
+  it("the school-wide sheets are for attendance.view, teachers' attendance for attendance.teachers, and marking a teacher's day for attendance.markPeople", async () => {
     expect(await status("get", "/attendance/students", reception)).toBe(403);
     expect(await status("get", `/attendance/students/day?date=${day}`, reception)).toBe(403);
     await tell(school.token, "management", ["attendance.view"]);
@@ -144,7 +144,11 @@ describe("attendance", () => {
     expect(await status("get", "/attendance/teachers", reception)).toBe(403);
     await tell(school.token, "management", ["attendance.teachers"]);
     expect(await status("get", "/attendance/teachers", reception)).not.toBe(403);
+    // Seeing is not marking (2026-12-26): marking a day is attendance.markPeople.
+    expect(await status("put", `/attendance/teachers/${ANY_ID}/day`, reception, {})).toBe(403);
+    await tell(school.token, "management", ["attendance.markPeople"]);
     expect(await status("put", `/attendance/teachers/${ANY_ID}/day`, reception, {})).not.toBe(403);
+    expect(await status("get", "/attendance/teachers", reception)).not.toBe(403);
   });
 
   it("a teacher keeps their own classes, and loses the page when the school takes the permission away", async () => {

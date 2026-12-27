@@ -14,7 +14,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { resumeForm } from "../../utils/resume";
 import { isIndianMobile } from "../../utils/validators";
 import { ResumePicker } from "../profile/ResumePicker";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
@@ -109,9 +109,7 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={save} loading={busy}>
             Save
           </Button>

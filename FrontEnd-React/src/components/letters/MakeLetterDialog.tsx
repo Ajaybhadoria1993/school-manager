@@ -6,7 +6,7 @@ import type { Letter, LetterKind, LetterPerson, LetterWording } from "../../type
 import { getApiError } from "../../utils/apiErrors";
 import { fillLetter, letterWords } from "../../utils/letters";
 import { todayInIndia } from "../../utils/students";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -110,9 +110,7 @@ export function MakeLetterDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={making.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={making.isLoading} />
           <Button onClick={() => void submit()} loading={making.isLoading}>
             <Send className="size-4" aria-hidden />
             {action}

@@ -13,6 +13,7 @@ export type FileKind =
   | "exam-chapter"
   | "inquiry-resume"
   | "marksheet-logo"
+  | "parent-photo"
   | "person-document"
   | "person-photo"
   | "pickup-photo"

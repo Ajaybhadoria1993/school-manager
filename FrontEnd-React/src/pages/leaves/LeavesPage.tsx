@@ -10,9 +10,10 @@ import type { Leave } from "../../types";
 import { LeaveStatusBadge } from "../../components/leaves/LeaveBits";
 import { answerLine, leaveDays } from "../../utils/leaves";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
+import { useTrailTab } from "../../components/layout/trailContext";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
-import { AppModal } from "../../components/ui/AppModal";
+import { AppModal, CancelButton } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Field } from "../../components/ui/Field";
@@ -32,6 +33,7 @@ const TABS = [
  */
 export default function LeavesPage() {
   const [tab, setTab] = useState<"pending" | "all">("pending");
+  useTrailTab(TABS.find((t) => t.value === tab)?.label);
   const res = useGetLeavesQuery(tab);
   const [decide, { isLoading: deciding }] = useDecideLeaveMutation();
   // A year that is over is only looked at: a leave is not answered from there (the server refuses it too).
@@ -124,9 +126,7 @@ export default function LeavesPage() {
           onClose={() => setDeclining(null)}
           footer={
             <>
-              <HeroButton variant="secondary" onPress={() => setDeclining(null)} isDisabled={deciding}>
-                Cancel
-              </HeroButton>
+              <CancelButton look="secondary" onClose={() => setDeclining(null)} disabled={deciding} />
               <HeroButton variant="danger" isPending={deciding} onPress={() => void answer(declining, "declined", note)}>
                 Decline
               </HeroButton>

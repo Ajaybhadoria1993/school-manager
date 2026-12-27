@@ -88,7 +88,7 @@ describe("Teacher > Export", () => {
     openPage();
     expect(await screen.findByRole("heading", { name: "Export teachers", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("2 teachers in the school")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Teacher" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teachers" })).toBeInTheDocument();
     const table = await screen.findByRole("table");
     expect(headings()).toEqual(expect.arrayContaining(["Name", "Mobile", "Gender", "Date of Birth", "Designation", "Status"]));
     expect(within(table).getByText("Asha Rao")).toBeInTheDocument();
@@ -158,22 +158,22 @@ describe("Teacher > Export", () => {
     await screen.findByText("Asha Rao");
     await user.click(screen.getByRole("button", { name: "Show the columns" }));
     await user.click(within(screen.getByRole("region", { name: "Excel columns" })).getByRole("switch", { name: "Email in the Excel" }));
-    await user.click(screen.getByRole("button", { name: "Teacher" }));
-    const ask = await screen.findByRole("dialog", { name: "Leave without saving?" });
-    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Teachers" }));
+    const ask = await screen.findByRole("dialog", { name: "Discard changes?" });
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
     expect(router.state.location.pathname).toBe("/teachers/export");
   });
 
   it("goes back to the list it came from: Manage Teacher from Manage Teacher, the Left list from the Left tab", async () => {
     const first = openPage("/school/teachers/export");
     await screen.findByText("Asha Rao");
-    await first.user.click(screen.getByRole("button", { name: "Manage Teacher" }));
+    await first.user.click(screen.getByRole("button", { name: "Teachers" }));
     await waitFor(() => expect(first.router.state.location.pathname).toBe("/school/teachers"));
     cleanup();
 
     const second = openPage("/teachers/export?status=inactive");
     await screen.findByText("Asha Rao");
-    await second.user.click(screen.getByRole("button", { name: "Teacher" }));
+    await second.user.click(screen.getByRole("button", { name: "Teachers" }));
     // The Left list is the Inactive tab of the Teachers page now (no page of its own).
     await waitFor(() => expect(second.router.state.location.pathname).toBe("/teachers"));
     expect(second.router.state.location.search).toBe("?status=inactive");

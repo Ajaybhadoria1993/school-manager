@@ -175,7 +175,8 @@ describe("a reminder about an earlier session", () => {
     // A week after this session's fee fell due.
     await FeeReminderJob.send(s.tenantId, day(237));
     const [reminder] = await Notification.find({ tenantId: s.tenantId, kind: "fees.pending" }).lean();
-    expect(reminder.body).toContain("Exam fee (2026-2027)");
+    // The earlier session's unpaid fees moved into this one (2026-12-27, owner): one fee that names its session.
+    expect(reminder.body).toContain("Previous year's due (2026-2027)");
     // This session's own fee stands without one.
     expect(reminder.body).toMatch(/Exam fee ₹/);
   });

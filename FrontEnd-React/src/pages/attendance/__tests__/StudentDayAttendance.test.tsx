@@ -110,8 +110,23 @@ afterEach(() => {
 
 const DAY = "/attendance/students/day";
 const reads = (calls: Call[], path: string) => calls.filter((c) => c.method === "GET" && c.path === path);
-const lastQuery = (calls: Call[]) => new URLSearchParams(reads(calls, DAY).at(-1)?.query ?? "");
+/**
+ * The list's questions of the day (2026-12-26): when a class or a search is asked, the page also asks the day of every class (only `date`)
+ * right after it, for the colours of the class cards; that one is left out here.
+ */
+const listReads = (calls: Call[]) => {
+  const all = reads(calls, DAY);
+  const q = (c: Call) => new URLSearchParams(c.query);
+  return all.filter((c, i) => {
+    const mine = q(c);
+    const before = i > 0 ? q(all[i - 1]) : null;
+    return !([...mine.keys()].join() === "date" && before && before.get("date") === mine.get("date") && [...before.keys()].length > 1);
+  });
+};
+const lastQuery = (calls: Call[]) => new URLSearchParams(listReads(calls).at(-1)?.query ?? "");
 const classCard = (label: string) => within(screen.getByRole("region", { name: label }));
+/** The row of class cards under the line (2026-12-26: it was a dropdown). */
+const classCards = () => within(screen.getByRole("group", { name: "Class" }));
 const shownClasses = () => screen.queryAllByRole("region", { name: /^Class / }).map((r) => r.getAttribute("aria-label"));
 const row = (label: string, name: string) => within(classCard(label).getByRole("list", { name: `Attendance of ${label}` })).getByRole("listitem", { name });
 const summary = () => within(screen.getByRole("region", { name: "Summary of the day" }));
@@ -251,32 +266,30 @@ describe("the Class and Section filter", () => {
   // A Tuesday, whatever day the tests run on: a Sunday nobody took says there is no school instead of the classes (Class 5 and 6 did not take it).
   const TUESDAY = "2026-11-10";
 
-  it("starts on All classes; a class picked is asked of the server and is the only one shown; All classes brings every class back", async () => {
+  it("starts on All classes; a class card picked is asked of the server and is the only one shown; All classes brings every class back", async () => {
     const { calls, router, user } = open(`/attendance/students?date=${TUESDAY}`);
     await loaded();
-    expect(screen.getByLabelText("Class")).toHaveTextContent("All classes");
-    await user.click(screen.getByLabelText("Class"));
-    await user.click(await screen.findByRole("option", { name: "Class 6" }));
+    expect(classCards().getByRole("button", { name: "All classes" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(classCards().getByRole("button", { name: "Class 6" }));
     await waitFor(() => expect(shownClasses()).toEqual(["Class 6"]));
     expect(Object.fromEntries(lastQuery(calls))).toEqual({ date: TUESDAY, classId: "c6" });
     expect(router.state.location.search).toBe(`?date=${TUESDAY}&class=c6`);
-    // Class 6 has one section: no Section box.
-    expect(screen.queryByLabelText("Section")).not.toBeInTheDocument();
-    await user.click(screen.getByLabelText("Class"));
-    await user.click(await screen.findByRole("option", { name: "All classes" }));
+    expect(classCards().getByRole("button", { name: "Class 6" })).toHaveAttribute("aria-pressed", "true");
+    // Class 6 has one section: no Section cards.
+    expect(screen.queryByRole("group", { name: "Section" })).not.toBeInTheDocument();
+    await user.click(classCards().getByRole("button", { name: "All classes" }));
     await waitFor(() => expect(shownClasses()).toEqual(["Class 1", "Class 5A", "Class 5B", "Class 6"]));
-    expect(Object.fromEntries(lastQuery(calls))).toEqual({ date: TUESDAY });
+    expect(Object.fromEntries(new URLSearchParams(reads(calls, DAY).at(-1)?.query))).toEqual({ date: TUESDAY });
   });
 
-  it("a class of two sections shows both (All sections) and gets a Section box to see one", async () => {
+  it("a class of two sections shows both (All sections) and gets a row of Section cards to see one", async () => {
     const { calls, router, user } = open(`/attendance/students?date=${TUESDAY}`);
     await loaded();
-    await user.click(screen.getByLabelText("Class"));
-    await user.click(await screen.findByRole("option", { name: "Class 5" }));
+    await user.click(classCards().getByRole("button", { name: "Class 5" }));
     await waitFor(() => expect(shownClasses()).toEqual(["Class 5A", "Class 5B"]));
-    expect(screen.getByLabelText("Section")).toHaveTextContent("All sections");
-    await user.click(screen.getByLabelText("Section"));
-    await user.click(await screen.findByRole("option", { name: "B" }));
+    const sections = within(screen.getByRole("group", { name: "Section" }));
+    expect(sections.getByRole("button", { name: "All sections" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(sections.getByRole("button", { name: "B" }));
     await waitFor(() => expect(shownClasses()).toEqual(["Class 5B"]));
     expect(Object.fromEntries(lastQuery(calls))).toEqual({ date: TUESDAY, classId: "c5", sectionId: "c5-B" });
     expect(router.state.location.search).toContain("section=c5-B");
@@ -309,7 +322,7 @@ describe("the Class and Section filter", () => {
 /** The search (asked for: "search sab backend se, debouncing"; "amit search karun to har class ke Amit aa jayen"). */
 describe("the search: the server finds children of every class, each under their class", () => {
   const box = () => screen.getByRole("textbox", { name: "Search the children" });
-  const searchesAsked = (calls: Call[]) => reads(calls, DAY).map((c) => new URLSearchParams(c.query).get("search"));
+  const searchesAsked = (calls: Call[]) => listReads(calls).map((c) => new URLSearchParams(c.query).get("search"));
 
   it("is in the same line as the day and the class; three keys are ONE request, once the typing stops; the class of the child found is on top of them", async () => {
     const { calls, user } = open();
@@ -368,7 +381,7 @@ describe("the search: the server finds children of every class, each under their
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     await waitFor(() => expect(shownClasses()).toHaveLength(4));
     expect(box()).toHaveValue("");
-    expect(searchesAsked(calls).at(-1)).toBeNull();
+    expect(new URLSearchParams(reads(calls, DAY).at(-1)?.query).get("search")).toBeNull();
   });
 
   it("the words stay in the address, and a link with them asks the server with them at once", async () => {
@@ -385,67 +398,77 @@ describe("the search: the server finds children of every class, each under their
     await loaded();
     await user.type(box(), "a");
     await waitFor(() => expect(lastQuery(calls).get("search")).toBe("a"));
-    await user.click(screen.getByRole("button", { name: "Next day" }));
+    await user.click(screen.getByRole("button", { name: "Next period" }));
     await waitFor(() => expect(lastQuery(calls).get("date")).toBe("2026-11-11"));
     expect(lastQuery(calls).get("search")).toBe("a");
-    await user.click(screen.getByLabelText("Class"));
-    await user.click(await screen.findByRole("option", { name: "Class 6" }));
+    await user.click(classCards().getByRole("button", { name: "Class 6" }));
     await waitFor(() => expect(lastQuery(calls).get("classId")).toBe("c6"));
     expect(lastQuery(calls).get("search")).toBe("a");
     expect(box()).toHaveValue("a");
   });
 });
 
-describe("the day, with a left and a right arrow", () => {
+// Since 2026-12-26 the days are the Teacher page's line (Today, This Week, This Month, This Year, Custom), with its arrows ("period").
+describe("the days, like the Teacher page", () => {
   it("moves one day at a time; each step is another day asked of the server and stays in the address", async () => {
     const { calls, router, user } = open("/attendance/students?date=2026-11-10");
     await loaded();
-    await user.click(screen.getByRole("button", { name: "Next day" }));
+    await user.click(screen.getByRole("button", { name: "Next period" }));
     await waitFor(() => expect(lastQuery(calls).get("date")).toBe("2026-11-11"));
-    expect(router.state.location.search).toBe("?date=2026-11-11");
-    await user.click(screen.getByRole("button", { name: "Previous day" }));
-    await user.click(screen.getByRole("button", { name: "Previous day" }));
+    expect(router.state.location.search).toBe("?from=2026-11-11&to=2026-11-11");
+    await user.click(screen.getByRole("button", { name: "Previous period" }));
+    await user.click(screen.getByRole("button", { name: "Previous period" }));
     await waitFor(() => expect(lastQuery(calls).get("date")).toBe("2026-11-09"));
   });
 
   it("an arrow crosses a month's end like the calendar does", async () => {
     const { calls, user } = open("/attendance/students?date=2026-11-01");
     await loaded();
-    await user.click(screen.getByRole("button", { name: "Previous day" }));
+    await user.click(screen.getByRole("button", { name: "Previous period" }));
     await waitFor(() => expect(lastQuery(calls).get("date")).toBe("2026-10-31"));
   });
 
   it("the right arrow stops at today (nothing is taken ahead); the left one is free", async () => {
     open();
     await loaded();
-    expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Previous day" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next period" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous period" })).toBeEnabled();
   });
 
-  it("a Today button comes when another day is open, and is not there on today; Yesterday has no button (one left arrow)", async () => {
-    const { calls, user } = open("/attendance/students?date=2026-11-10");
+  it("This Week is the register of the class picked: with All classes it asks for a class and reads no day", async () => {
+    const { calls, user } = open();
     await loaded();
-    await user.click(screen.getByRole("button", { name: "Today" }));
-    await waitFor(() => expect(lastQuery(calls).get("date")).toBe(today));
-    expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Yesterday" })).not.toBeInTheDocument();
+    const days = reads(calls, DAY).length;
+    await user.click(screen.getByRole("button", { name: "This Week" }));
+    expect(await screen.findByText("Pick a class")).toBeInTheDocument();
+    expect(reads(calls, DAY)).toHaveLength(days);
+    // No search on the register of more days.
+    expect(screen.queryByRole("textbox", { name: "Search the children" })).not.toBeInTheDocument();
+    await user.click(classCards().getByRole("button", { name: "Class 6" }));
+    await waitFor(() => expect(reads(calls, "/attendance/students")).toHaveLength(1));
+    const asked = new URLSearchParams(reads(calls, "/attendance/students")[0].query);
+    expect(asked.get("classId")).toBe("c6");
+    expect(asked.get("sectionId")).toBe("all");
+    expect(asked.get("from")).not.toBe(asked.get("to"));
   });
 
-  it("the day, the class, the search and the Register link are ONE line (one search group)", async () => {
-    const { router, user } = open();
+  it("the days and the search are ONE line (one search group), with no Register button (2026-12-26)", async () => {
+    open();
     await loaded();
     const bar = within(screen.getByRole("search", { name: "Choose the day and the class" }));
-    expect(bar.getByRole("button", { name: "Previous day" })).toBeInTheDocument();
-    expect(bar.getByRole("button", { name: "Next day" })).toBeInTheDocument();
-    expect(bar.getByLabelText("Class")).toBeInTheDocument();
+    expect(bar.getByRole("button", { name: "Previous period" })).toBeInTheDocument();
+    expect(bar.getByRole("button", { name: "Next period" })).toBeInTheDocument();
+    expect(bar.getByRole("button", { name: "This Week" })).toBeInTheDocument();
     expect(bar.getByRole("textbox", { name: "Search the children" })).toBeInTheDocument();
-    await user.click(bar.getByRole("link", { name: "Register" }));
-    expect(router.state.location.pathname).toBe("/attendance/students/register");
+    // The class is no dropdown in the line any more (2026-12-26): it is a row of cards under it.
+    expect(bar.queryByLabelText("Class")).not.toBeInTheDocument();
+    expect(classCards().getByRole("button", { name: "All classes" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("link", { name: "Register" })).not.toBeInTheDocument();
   });
 
-  it("while a year that is over is open the arrows stay inside it and there is no Today; the classes not taken today are not asked", async () => {
+  it("while a year that is over is open it opens on that year's last day and the right arrow stays there; the classes not taken today are not asked", async () => {
     store.dispatch(yearViewChanged("y26"));
-    const { calls } = open("/attendance/students", {
+    const { calls, user } = open("/attendance/students", {
       "GET /academics/academic-years": () => [
         { id: "y27", name: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31", status: "active", activatedAt: null },
         { id: "y26", name: "2025-2026", startDate: "2025-04-01", endDate: "2026-03-31", status: "closed", activatedAt: null },
@@ -454,19 +477,23 @@ describe("the day, with a left and a right arrow", () => {
     // It opens on the last day of that year.
     await waitFor(() => expect(lastQuery(calls).get("date")).toBe("2026-03-31"));
     await loaded();
-    expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next period" }));
+    expect(lastQuery(calls).get("date")).toBe("2026-03-31");
+    expect(reads(calls, DAY).some((c) => new URLSearchParams(c.query).get("date") === "2026-04-01")).toBe(false);
     expect(reads(calls, "/attendance/students/today")).toHaveLength(0);
   });
 });
 
-describe("the classes that have not taken today's attendance", () => {
-  it("are in one strip above the line, and a click opens that class for today", async () => {
-    const PENDING = { date: today, working: true, holiday: null, pending: [{ classId: "c5", sectionId: "c5-B", label: "Class 5B" }] };
-    const { calls, user } = open("/attendance/students?date=2026-11-10", { "GET /attendance/students/today": () => PENDING });
-    const strip = await screen.findByRole("region", { name: "Attendance not taken today" });
-    await user.click(within(strip).getByRole("button", { name: "Class 5B" }));
-    await waitFor(() => expect(Object.fromEntries(lastQuery(calls))).toMatchObject({ classId: "c5", sectionId: "c5-B", date: today }));
+// 2026-12-26 (the owner): no "Not taken today" strip above the line any more; the class cards are light green (taken) or light red (not).
+describe("the classes that have or have not taken the day's attendance", () => {
+  it("are told by the class cards, not by a strip: Class 1 took it, Class 5 and Class 6 did not", async () => {
+    const { calls } = open("/attendance/students?date=2026-11-10");
+    await loaded();
+    expect(screen.queryByRole("region", { name: "Attendance not taken today" })).not.toBeInTheDocument();
+    expect(reads(calls, "/attendance/students/today")).toHaveLength(0);
+    await waitFor(() => expect(classCards().getByRole("button", { name: "Class 1" })).toHaveAccessibleDescription("Attendance taken"));
+    expect(classCards().getByRole("button", { name: "Class 5" })).toHaveAccessibleDescription("Attendance not taken");
+    expect(classCards().getByRole("button", { name: "Class 6" })).toHaveAccessibleDescription("Attendance not taken");
   });
 });
 

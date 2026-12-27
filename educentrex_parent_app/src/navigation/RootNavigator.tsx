@@ -26,6 +26,8 @@ import {
   ReportCardScreen,
 } from '@/features/profile/Documents';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
+import { DocumentsScreen } from '@/features/documents/DocumentsScreen';
+import { PickupScreen } from '@/features/pickup/PickupScreen';
 import { TimetableScreen } from '@/features/timetable/TimetableScreen';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -120,6 +122,8 @@ export function RootNavigator() {
             />
             <Stack.Screen name="Profile" component={ProfileScreen} />
             <Stack.Screen name="IdCard" component={IdCardScreen} />
+            <Stack.Screen name="ChildDocuments" component={DocumentsScreen} />
+            <Stack.Screen name="Pickup" component={PickupScreen} />
             <Stack.Screen name="AdmitCard" component={AdmitCardScreen} />
             <Stack.Screen name="ReportCard" component={ReportCardScreen} />
           </>

@@ -3,7 +3,7 @@ import { Clock4 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useTakeMyHalfDayMutation, useTakeStaffHalfDayMutation } from "../../redux/api/attendanceApi";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 
@@ -42,9 +42,7 @@ export function HalfDayDialog({ who, onClose, onSaved }: { who: "teacher" | "sta
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} onPress={() => void send()}>
             Submit
           </HeroButton>

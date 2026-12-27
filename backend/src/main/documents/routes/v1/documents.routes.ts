@@ -6,8 +6,8 @@ import { requireSchoolPermission } from "../../../../middleware/permission";
 import { logoFile } from "../../../../middleware/uploadLogo";
 import { photoFile } from "../../../../middleware/uploadPhoto";
 import { validate } from "../../../../middleware/validate";
-import { cancelCertificate, getAdmitCard, getCertificate, getClassAdmitCards, getClassIdCards, getClassReportCards, getIdCard, getOptions, getPhoto, getReportCard, getSettings, getStaffDocumentStatus, getStudentsDocumentStatus, getTeachersDocumentStatus, issueCertificate, listCertificates, removePhoto, resetSettings, searchStudents, saveRemark, savePhoto, saveSettings } from "../../controllers/documents.controller";
-import { cancelCertificateSchema, certificatesQuerySchema, classCardsQuerySchema, classReportQuerySchema, documentStatusQuerySchema, idParamSchema, issueCertificateSchema, remarkSchema, reportQuerySchema, settingsSchema, studentSearchQuerySchema } from "../../schemas/documents.schemas";
+import { cancelCertificate, getAdmitCard, getCertificate, getClassAdmitCards, getClassIdCards, getClassReportCards, getIdCard, getOptions, getParentPhotos, getPhoto, getReportCard, getSettings, getStaffDocumentStatus, getStudentsDocumentStatus, getTeachersDocumentStatus, issueCertificate, listCertificates, removeParentPhoto, removePhoto, resetSettings, searchStudents, saveParentPhoto, saveRemark, savePhoto, saveSettings } from "../../controllers/documents.controller";
+import { cancelCertificateSchema, certificatesQuerySchema, classCardsQuerySchema, classReportQuerySchema, documentStatusQuerySchema, idParamSchema, issueCertificateSchema, parentPhotoParamSchema, remarkSchema, reportQuerySchema, settingsSchema, studentSearchQuerySchema } from "../../schemas/documents.schemas";
 
 /**
  * `/api/v1/documents`: what the school prints for a student: the ID card and the exam report card (one student, or a whole class or section), and the
@@ -32,6 +32,10 @@ router.get("/classes/:id/report-cards", see, validate(idParamSchema, "params"), 
 router.get("/students/:id/photo", requireSchoolPermission("documents.view", "students.view"), validate(idParamSchema, "params"), getPhoto);
 router.put("/students/:id/photo", editPhoto, validate(idParamSchema, "params"), photoFile, savePhoto);
 router.delete("/students/:id/photo", editPhoto, validate(idParamSchema, "params"), removePhoto);
+// The photos of the student's parents, the same way (a parent with none is drawn by the page: a man for a father, a woman for a mother).
+router.get("/students/:id/parent-photos", requireSchoolPermission("documents.view", "students.view"), validate(idParamSchema, "params"), getParentPhotos);
+router.put("/students/:id/parents/:guardianId/photo", editPhoto, validate(parentPhotoParamSchema, "params"), photoFile, saveParentPhoto);
+router.delete("/students/:id/parents/:guardianId/photo", editPhoto, validate(parentPhotoParamSchema, "params"), removeParentPhoto);
 
 // The admit card, the class teacher's remark on a report card, how the school grades, and the certificates it issues (2026-11-19).
 router.get("/students/:id/admit-card", see, validate(idParamSchema, "params"), validate(reportQuerySchema, "query"), getAdmitCard);

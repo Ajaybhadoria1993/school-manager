@@ -4,7 +4,7 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
 import type { GridQuery, PublishBody } from "../schemas/timetable.schemas";
-import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, LessonTeacherInput, SaveGridInput, OneDayInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput, WeekResetQuery, FreeTeacherInput, GridResetInput } from "../schemas/timetable.schemas";
+import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, LessonTeacherInput, SaveGridInput, OneDayInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherPeriodsManyInput, TeacherPeriodsRemoveInput, TeacherTimingInput, UnitBody, UpdateScheduleInput, WeekResetQuery, FreeTeacherInput, GridResetInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
 import { MyClassTimetableService } from "../services/myClassTimetable.service";
@@ -94,6 +94,16 @@ export const placeTeacherPeriods = asyncHandler(async (req: Request, res: Respon
   return sendOk(res, await inTurn(req, () => TeacherPeriodsService.assign(tenantOf(req), req.user!.userId, body<TeacherPeriodsInput>(req))), "Teacher saved");
 });
 
+/** A teacher's periods of a subject in a class taken out, the periods left empty (2026-12-26). */
+export const removeTeacherPeriods = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await inTurn(req, () => TeacherPeriodsService.remove(tenantOf(req), req.user!.userId, req.params.id as string, body<TeacherPeriodsRemoveInput>(req))), "Periods taken out");
+});
+
+/** The teacher's Assign class window (2026-12-26): several classes' subjects and periods at once. */
+export const placeTeacherPeriodsMany = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await inTurn(req, () => TeacherPeriodsService.assignMany(tenantOf(req), req.user!.userId, req.params.id as string, body<TeacherPeriodsManyInput>(req))), "Periods saved");
+});
+
 export const publishGrid = asyncHandler(async (req: Request, res: Response) => {
   const { classId, sectionId, week } = body<PublishBody>(req);
   return sendOk(res, await GridService.publish(tenantOf(req), req.user!.userId, classId, sectionId, week), "Timetable published");
@@ -137,7 +147,8 @@ export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getTeacherWeek = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await TeacherTimetableService.get(tenantOf(req), seesDrafts(req), idOf(req)));
+  const { week } = (req.validatedQuery ?? {}) as { week?: number };
+  return sendOk(res, await TeacherTimetableService.get(tenantOf(req), seesDrafts(req), idOf(req), week));
 });
 
 export const replaceTeacher = asyncHandler(async (req: Request, res: Response) => {

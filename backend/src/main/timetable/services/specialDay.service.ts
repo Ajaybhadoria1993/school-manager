@@ -94,6 +94,14 @@ const over = () => ApiError.conflict("These days are over: their timing stays as
 /** The special days that have a day between `from` and `to` (both included). */
 const overlapping = (from: string, to: string) => ({ date: { $lte: to }, $or: [{ endDate: { $gte: from } }, { endDate: { $exists: false }, date: { $gte: from } }] });
 
+/**
+ * The special day a class follows on a day, of those on it (2026-12-25, owner: any number of special days on a day): one made for the class wins
+ * over one for the whole school; none, undefined. Two for the same class with different timings cannot be saved (`check`).
+ */
+export function specialFor<T extends { classIds: readonly { toString(): string }[] }>(specials: readonly T[], classId: string | null | undefined): T | undefined {
+  return (classId ? specials.find((s) => s.classIds.some((c) => c.toString() === classId)) : undefined) ?? specials.find((s) => s.classIds.length === 0);
+}
+
 export class SpecialDayService {
   static async exists(tenantId: string, id: string): Promise<boolean> {
     return (await SpecialDay.countDocuments({ _id: new Types.ObjectId(id), tenantId: school(tenantId) })) > 0;
@@ -214,14 +222,18 @@ export class SpecialDayService {
       if (problems.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", problems);
     }
     const others = await SpecialDay.find({ tenantId: school(tenantId), ...overlapping(date, endDate), ...(selfId ? { _id: { $ne: new Types.ObjectId(selfId) } } : {}) })
-      .select("title date endDate classIds")
+      .select("title date endDate classIds slots")
       .lean();
+    // Any number of special days on a day (2026-12-25, owner); a class's own wins over the whole school's (`specialFor`). Refused only when two
+    // would give the same classes (both the whole school, or a class named in both) different timings that day: which would it follow?
+    const rowsKey = (slots: readonly { kind: string; start: number; end: number }[]) => slots.map((s) => `${s.kind}|${s.start}|${s.end}`).join();
     for (const other of others) {
+      if (rowsKey(other.slots) === rowsKey(input.slots)) continue;
       const theirs = other.classIds.map((c) => c.toString());
       const when = whenWords(other.date, lastDay(other));
-      if (theirs.length === 0 || input.classIds.length === 0) throw ApiError.conflict(`There is already a special timing ${when}: ${other.title}.`, "SPECIAL_DAY_CLASH");
+      if (theirs.length === 0 && input.classIds.length === 0) throw ApiError.conflict(`The whole school already has a timing ${when}: ${other.title}.`, "SPECIAL_DAY_CLASH");
       const shared = input.classIds.find((c) => theirs.includes(c));
-      if (shared) throw ApiError.conflict(`${names.get(shared) ?? "A class"} already has a special timing ${when}: ${other.title}.`, "SPECIAL_DAY_CLASH");
+      if (shared) throw ApiError.conflict(`${names.get(shared) ?? "A class"} already has a timing ${when}: ${other.title}.`, "SPECIAL_DAY_CLASH");
     }
     return names;
   }

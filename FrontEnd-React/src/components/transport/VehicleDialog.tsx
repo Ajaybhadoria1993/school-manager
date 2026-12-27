@@ -3,7 +3,7 @@ import { Bus } from "lucide-react";
 import { useCreateVehicleMutation, useGetCrewQuery, useUpdateVehicleMutation } from "../../redux/api/transportApi";
 import type { Vehicle, VehicleBody, VehicleType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -89,9 +89,7 @@ export function VehicleDialog({ vehicle, onClose }: { vehicle?: Vehicle; onClose
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             {vehicle ? "Save" : "Add vehicle"}
           </Button>

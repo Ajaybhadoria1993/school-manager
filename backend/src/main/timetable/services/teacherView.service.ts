@@ -6,6 +6,7 @@ import { ClassTeacherService } from "../../staff/services/classTeacher.service";
 import { TeacherService } from "../../staff/services/teacher.service";
 import { Allotment } from "../../subjects/models/Allotment";
 import { openYearIds } from "../../subjects/services/subject.service";
+import { Substitution } from "../models/Substitution";
 import { Timetable } from "../models/Timetable";
 import type { ReplaceTeacherBody } from "../schemas/timetable.schemas";
 import { weekOfDate, minutesToClock } from "../time";
@@ -33,19 +34,34 @@ export interface TeacherWeek {
   teaches: { classId: string; sectionId: string | null; label: string; subjectId: string; subjectName: string; periodsPerWeek: number }[];
   perDay: Record<string, number>;
   week: number;
+  /** The rows of the teacher's timetable (2026-12-26): every period of the classes they teach, by its time (classes on one timing share a
+   * row), and the days those classes come. */
+  times: { start: string; end: string; periods: number[] }[];
+  days: number[];
+  /** The week of the month shown (1 to 4), and the one today is in (null in a year that is over). */
+  shownWeek: number;
+  currentWeek: number | null;
+  /**
+   * The periods given to them for a date only, today and the days to come (2026-12-26, the owner: "chuni hui dates grid par us week ke box par
+   * dikhein"): the page puts each on its box in the week tab of its date.
+   */
+  oneDays: { id: string; date: string; day: number; period: number; start: string; end: string; classId: string; sectionId: string | null; label: string; subjectName: string; absentName: string }[];
 }
 
 export class TeacherTimetableService {
   /** A teacher's week across every class. A teacher sees only what is published; the people who make the timetables (`drafts`) see drafts too. */
-  static async get(tenantId: string, drafts: boolean, teacherId: string): Promise<TeacherWeek> {
+  static async get(tenantId: string, drafts: boolean, teacherId: string, week?: number): Promise<TeacherWeek> {
     const teacher = await Teacher.findOne({ _id: teacherId, tenantId }).lean();
     if (!teacher) throw ApiError.notFound("Teacher not found", "TEACHER_NOT_FOUND");
     const year = await AcademicYearService.shownYear(tenantId);
     const dto: TeacherWeek["teacher"] = { id: teacherId, name: teacher.name, isActive: teacher.isActive, offDays: [...(teacher.offDays ?? [])].sort((a, b) => a - b), maxPerDay: teacher.maxPeriodsPerDay ?? null, maxPerWeek: teacher.maxPeriodsPerWeek ?? null };
-    if (!year) return { teacher: dto, lessons: [], teaches: [], perDay: {}, week: 0 };
+    if (!year) return { teacher: dto, lessons: [], teaches: [], perDay: {}, week: 0, times: [], days: [], shownWeek: week ?? 1, currentWeek: null, oneDays: [] };
 
     // The page says "this week" (2026-12-19): the timetables of the week today is in. A year that is over is shown as its Week 1.
-    const world = await loadWorld(tenantId, year._id, { week: year.status === "active" ? weekOfDate(indiaNow().date) : 1 });
+    // 2026-12-26: Week 1 to 4 can be asked for (the tabs above the teacher's timetable).
+    const currentWeek = year.status === "active" ? weekOfDate(indiaNow().date) : null;
+    const shownWeek = week ?? currentWeek ?? 1;
+    const world = await loadWorld(tenantId, year._id, { week: shownWeek });
     const lessons: TeacherWeek["lessons"] = [];
     for (const [key, timetable] of world.timetables) {
       if (!drafts && timetable.status !== "published") continue;
@@ -85,9 +101,50 @@ export class TeacherTimetableService {
     }
     teaches.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }));
 
+    const oneDays: TeacherWeek["oneDays"] = [];
+    const given = await Substitution.find({ tenantId: new Types.ObjectId(tenantId), academicYearId: year._id, planned: true, substituteTeacherId: new Types.ObjectId(teacherId), date: { $gte: indiaNow().date } }).sort({ date: 1, period: 1 }).lean();
+    for (const g of given) {
+      const classId = g.classId.toString();
+      const sectionId = g.sectionId?.toString() ?? null;
+      const day = new Date(`${g.date}T00:00:00Z`).getUTCDay() || 7;
+      const span = unitDays(world, classId).find((d) => d.day === day)?.periods.find((x) => x.period === g.period);
+      if (!span) continue;
+      oneDays.push({
+        id: g._id.toString(),
+        date: g.date,
+        day,
+        period: g.period,
+        start: minutesToClock(span.start),
+        end: minutesToClock(span.end),
+        classId,
+        sectionId,
+        label: labelOf(world, classId, sectionId),
+        subjectName: world.subjects.get(g.subjectId.toString())?.name ?? "A subject",
+        absentName: world.teachers.get(g.absentTeacherId.toString())?.name ?? "the teacher",
+      });
+    }
+
     const perDay: Record<string, number> = {};
     for (const l of lessons) perDay[String(l.day)] = (perDay[String(l.day)] ?? 0) + 1;
-    return { teacher: dto, lessons, teaches, perDay, week: lessons.length };
+
+    // The rows: the periods of each class they teach or have a lesson in, one row for each time.
+    const rows = new Map<string, { start: number; end: number; periods: Set<number> }>();
+    const days = new Set<number>(lessons.map((l) => l.day));
+    for (const classId of new Set([...teaches.map((t) => t.classId), ...lessons.map((l) => l.classId), ...oneDays.map((o) => o.classId)])) {
+      for (const d of unitDays(world, classId)) {
+        days.add(d.day);
+        for (const p of d.periods) {
+          const key = `${p.start}-${p.end}`;
+          const row = rows.get(key) ?? { start: p.start, end: p.end, periods: new Set<number>() };
+          row.periods.add(p.period);
+          rows.set(key, row);
+        }
+      }
+    }
+    const times = [...rows.values()]
+      .sort((a, b) => a.start - b.start || a.end - b.end)
+      .map((r) => ({ start: minutesToClock(r.start), end: minutesToClock(r.end), periods: [...r.periods].sort((a, b) => a - b) }));
+    return { teacher: dto, lessons, teaches, perDay, week: lessons.length, times, days: [...days].sort((a, b) => a - b), shownWeek, currentWeek, oneDays };
   }
 
   /**

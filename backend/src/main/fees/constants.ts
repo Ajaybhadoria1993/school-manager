@@ -30,8 +30,12 @@ export const DEFAULT_SECTIONS: readonly FeeSection[] = [
 export const MAX_SECTIONS = 12;
 export const MAX_SECTION_NAME = 40;
 
-/** How a school says the yearly fee is paid. It names the choice; the instalments themselves (dates and amounts) are what is kept. */
-export const PLAN_TYPES = ["monthly", "quarterly", "half_yearly", "once", "custom"] as const;
+/**
+ * How a school says the yearly fee is paid. It names the choice; the instalments themselves (dates and amounts) are what is kept. "anytime"
+ * (2026-12-27, owner: "koi fix date nahi, parent jab aaye jitna de, session ke andar"): one instalment of the whole yearly fee on the
+ * session's last day, which the server writes itself; nothing of it is due or late before then.
+ */
+export const PLAN_TYPES = ["monthly", "quarterly", "half_yearly", "once", "custom", "anytime"] as const;
 export type PlanType = (typeof PLAN_TYPES)[number];
 
 /** The most fees one class may have. */
@@ -47,9 +51,12 @@ export const MAX_REMINDER_DAYS = 30;
 export const DEFAULT_REMINDER = { beforeDays: 5, everyDays: 7 } as const;
 
 /** Student fees (docs/fees.md). "own" is a fee the school wrote for one student. */
-/** "fine": a late fine on a fee; "bus": a month of the bus fee (2026-12-07, owner). The software writes both; Change fees leaves them alone. */
-export const LINE_KINDS = [...FEE_GROUPS, "own", "fine", "bus"] as const;
-export const SYSTEM_KINDS: readonly string[] = ["fine", "bus"];
+/**
+ * "fine": a late fine on a fee; "bus": a month of the bus fee (2026-12-07, owner); "previous": what an earlier session left unpaid, moved into
+ * this one (2026-12-27, owner). The software writes all three; Change fees leaves them alone.
+ */
+export const LINE_KINDS = [...FEE_GROUPS, "own", "fine", "bus", "previous"] as const;
+export const SYSTEM_KINDS: readonly string[] = ["fine", "bus", "previous"];
 /** A class's fee has an amount for a new student and one for an old one (0: that student does not pay it). */
 export const STUDENT_TYPES = ["new", "old"] as const;
 export type StudentType = (typeof STUDENT_TYPES)[number];

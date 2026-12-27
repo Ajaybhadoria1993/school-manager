@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, MailPlus } from "lucide-react";
 import { useInviteSchoolMutation } from "../../redux/api/tenantApi";
 import { getApiError } from "../../utils/apiErrors";
 import { isEmail } from "../../utils/validators";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Input, Label } from "../ui/Input";
-import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/toast-context";
 import type { InviteResult } from "../../types";
 
@@ -70,8 +70,9 @@ export function InviteSchoolModal({ open, onClose }: { open: boolean; onClose: (
     }
   }
 
+  if (!open) return null;
   return (
-    <Modal open={open} onClose={close} title={result ? "Invitation created" : "Invite a school"}>
+    <AppModal title={result ? "Invitation created" : "Invite a school"} icon={MailPlus} busy={submitting} onClose={close}>
       {result?.devInviteLink ? (
         <div className="space-y-4 text-sm">
           <p className="text-foreground-muted">
@@ -128,15 +129,13 @@ export function InviteSchoolModal({ open, onClose }: { open: boolean; onClose: (
           )}
 
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" onClick={close} disabled={submitting}>
-              Cancel
-            </Button>
+            <CancelButton onClose={close} disabled={submitting} />
             <Button type="submit" loading={submitting}>
               Send invitation
             </Button>
           </div>
         </form>
       )}
-    </Modal>
+    </AppModal>
   );
 }

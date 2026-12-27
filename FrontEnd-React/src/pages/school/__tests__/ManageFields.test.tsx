@@ -328,19 +328,19 @@ describe("Manage fields: the form and the Excel, on a page of their own", () => 
     expect(direct.router.state.location.pathname).toBe("/school/students");
   });
 
-  it("leaving with changes not saved asks first: Cancel stays with the changes, Leave drops them (nothing is sent)", async () => {
+  it("leaving with changes not saved asks first: Stay keeps the changes, Discard changes drops them (nothing is sent)", async () => {
     const calls = server();
     const { router, user } = open("admit");
     await ready();
     await user.click(within(formRow("More details", "religion")).getByRole("switch", { name: "Religion asked" }));
     await user.click(screen.getByRole("button", { name: "Back to Add student" }));
-    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("dialog", { name: "Discard changes?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stay" }));
     expect(router.state.location.pathname).toBe("/school/students/fields");
     expect(within(formRow("More details", "religion")).getByRole("switch", { name: "Religion asked" })).toBeChecked();
 
     await user.click(screen.getByRole("button", { name: "Back to Add student" }));
-    await user.click(await screen.findByRole("button", { name: "Leave" }));
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
     expect(router.state.location.pathname).toBe("/school/students/new");
     expect(puts(calls)).toHaveLength(0);
   });
@@ -493,7 +493,7 @@ describe("Manage fields: the form's steps, the steps a school adds, and the prev
     expect(inForm("Personal info")).toEqual(["firstName", "lastName", "gender", "dateOfBirth", "category", "addressLine1", "addressArea", "addressCity", "addressState", "addressPincode", "bloodGroup"]);
     expect(inForm("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "formNumber", "house", "aadhaarNumber", "srNumber", "pen"]);
     expect(inForm("Parents")).toEqual(["guardianName", "guardianRelation", "guardianMobile", "guardianAlternate", "guardianOccupation", "guardianEmail", "secondParent", "emergencyMobile", "rteSeat", "bpl"]);
-    expect(inForm("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
+    expect(inForm("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"]);
   });
 
   it("the Preview is a button at the top of the form card, not a section of the page: it opens the page as Add student draws it", async () => {

@@ -101,6 +101,8 @@ The number is read from the parent's own record, never from the request. A schoo
 | `GET /parent/children/:id/bus` | route, stop, driver, live position |
 | `GET /parent/children/:id/fees` | fees and receipts |
 | `GET /parent/children/:id/id-card`, `/admit-card?examId=`, `/report-card?examId=` | documents |
+| `GET /parent/children/:id/documents`, `GET .../documents/:key?side=`, `PUT .../documents/:key?side=` (file in `document`) | the admission papers, who gave each and when; a missing one given by the parent (docs/students.md > Documents) |
+| `GET /parent/children/:id/pickups?page=`, `GET .../pickups/:pickupId/photo` | who took the child home and when, with the photo (docs/student-pickup.md); no permission needed |
 | `GET /classroom/calendar?from=&to=` | holidays and events |
 | `GET /notifications` | the parent's notifications (`docs/notifications.md`); use `childId` and `kind` to open a screen, `link` is a web address |
 

@@ -7,7 +7,7 @@ import { personOf } from "../../users/services/personOf";
 import type { PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import { leavingFee, monthName, monthsOfLeaving, rupees, settleLines, sumOf, type Line } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, syncAccounts, toDate } from "./accountSync";
+import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, syncAccounts, toDate } from "./accountSync";
 import { purseOfAccount, settleAdvance } from "./advance";
 import { figureOf, refundedOf, STUDENT_FIELDS, type StudentLean } from "./accountView";
 import { accountOf, changeAccount, merged, problem, studentOf } from "./studentFees.service";
@@ -40,6 +40,14 @@ export type LeftDues = Map<string, { amount: number; reason: string }>;
 const GIVEN_BACK = "Money given back earlier";
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const dueOf = (accounts: IFeeAccount[], student: StudentLean) => sumOf(accounts.map((a) => ({ amount: figureOf(a, student).totals.due })));
+/**
+ * An earlier session's due moved into this one (2026-12-27, owner): asked apart from this session's final fee, in full, as an earlier year's
+ * due was before it moved. What is still due on it, and what was paid on it.
+ */
+const previousOf = (lines: { kind: string; due: number; paid: number }[]) => {
+  const rows = lines.filter((l) => l.kind === "previous");
+  return { due: sumOf(rows.map((l) => ({ amount: l.due }))), paid: sumOf(rows.map((l) => ({ amount: l.paid }))) };
+};
 
 export class FeeLeavingService {
   /** What the leaving window shows: the months that can be charged, the sum for the one chosen, and what is paid and still owed. */
@@ -60,6 +68,7 @@ export class FeeLeavingService {
     const now = todayInIndia().slice(0, 7);
     const month = upTo ?? (now < months[0] ? months[0] : now > months[months.length - 1] ? months[months.length - 1] : now);
     const { lines, totals } = figureOf(current, student);
+    const previous = previousOf(lines);
     const fee = leavingFee(lines, session, joined, month);
     return {
       hasFees: true as const,
@@ -71,10 +80,10 @@ export class FeeLeavingService {
       parts: fee.parts,
       suggested: fee.total,
       // With the advance, money given back from it left out of both: the page works out what is due and what is over the same way.
-      paid: sumOf([{ amount: totals.paid }, { amount: purseOfAccount(current).advance }]),
+      paid: sumOf([{ amount: totals.paid }, { amount: -previous.paid }, { amount: purseOfAccount(current).advance }]),
       refunded: sumOf([{ amount: refundedOf(current) }, { amount: -purseOfAccount(current).fromAdvance }]),
-      currentDue: totals.due,
-      earlierDue,
+      currentDue: sumOf([{ amount: totals.due }, { amount: -previous.due }]),
+      earlierDue: sumOf([{ amount: earlierDue }, { amount: previous.due }]),
     };
   }
 
@@ -98,17 +107,19 @@ export class FeeLeavingService {
     for (const student of students) {
       const own = accounts.filter((a) => a.studentId.equals(student._id));
       const current = year ? own.find((a) => a.academicYearId.equals(year._id)) : undefined;
-      let now = current ? figureOf(current, student).totals.due : 0;
-      if (finalFee !== undefined && current) {
+      const figured = current ? figureOf(current, student) : null;
+      const previous = figured ? previousOf(figured.lines) : { due: 0, paid: 0 };
+      let now = figured ? sumOf([{ amount: figured.totals.due }, { amount: -previous.due }]) : 0;
+      if (finalFee !== undefined && current && figured) {
         // The money held for fees: on fees, and the advance (services/advance.ts); money given back from the advance is no longer held.
         const purse = purseOfAccount(current);
-        const paid = sumOf([{ amount: figureOf(current, student).totals.paid }, { amount: purse.advance }]);
+        const paid = sumOf([{ amount: figured.totals.paid }, { amount: -previous.paid }, { amount: purse.advance }]);
         now = Math.max(0, sumOf([{ amount: finalFee }, { amount: -paid }]));
         const extra = sumOf([{ amount: paid }, { amount: -purse.refunded }, { amount: purse.fromAdvance }, { amount: -finalFee }]);
         if (refund && extra <= 0) throw problem("refund", "No more than the final fee has been paid, so there is nothing to give back");
         settling = { studentId: student._id.toString(), finalFee, giveBack: refund ? extra : 0 };
       }
-      const due = sumOf([{ amount: now }, { amount: dueOf(own.filter((a) => a !== current), student) }]);
+      const due = sumOf([{ amount: now }, { amount: previous.due }, { amount: dueOf(own.filter((a) => a !== current), student) }]);
       if (due > 0) owing.push({ studentId: student._id.toString(), name: fullName(student), due });
     }
 
@@ -131,7 +142,7 @@ export class FeeLeavingService {
           () => accountOf(school, studentId),
           (held) => {
             const account = held.doc.toObject<IFeeAccount>();
-            held.doc.set("lines", settleLines(account.lines.map(lineOf), moneyFor(account.payments), total, today, newId).map(storedLine));
+            held.doc.set("lines", settleLines(account.lines.map(lineOf), moneyOfAccount(account), total, today, newId).map(storedLine));
             held.doc.custom = true;
             held.doc.set("discount", null);
             held.doc.set("settlement", { total, note, by, at: new Date() });
@@ -172,7 +183,7 @@ export class FeeLeavingService {
         async (held) => {
           const account = held.doc.toObject<IFeeAccount>();
           if (!account.settlement) return;
-          const money = moneyFor(account.payments);
+          const money = moneyOfAccount(account);
           const paid = account.lines.map(lineOf).filter((l) => {
             const on = money.get(l.id);
             return !!on && on.paid + on.off > 0;

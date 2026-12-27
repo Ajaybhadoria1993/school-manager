@@ -7,6 +7,8 @@
 export type FieldMode = "required" | "optional" | "hidden";
 
 export const RELIGIONS = ["Hindu", "Muslim", "Christian", "Sikh", "Buddhist", "Jain", "Parsi", "Other", "Prefer not to say"] as const;
+/** The nationality dropdown (2026-12-27, owner: India at the top and the default; a few more). A value typed before stays as it is. */
+export const NATIONALITIES = ["India", "Nepal", "Bhutan", "Bangladesh", "Sri Lanka", "Myanmar", "Afghanistan", "Tibet (refugee)", "Other"] as const;
 export const DISABILITIES = [
   "None",
   "Blindness",
@@ -65,9 +67,8 @@ export const STUDENT_FORM_FIELDS = [
   { key: "medicalNotes", label: "Medical conditions / allergy", group: "More", default: "hidden", message: "Enter the medical conditions (or None)" },
   { key: "rteSeat", label: "RTE seat", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
   { key: "bpl", label: "BPL family", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
-  { key: "feeConcession", label: "Fee concession", group: "Fees and transport", default: "hidden", message: "Enter the fee concession" },
-  { key: "transportRoute", label: "Transport route", group: "Fees and transport", default: "hidden", message: "Enter the transport route" },
-  { key: "transportStop", label: "Transport stop", group: "Fees and transport", default: "hidden", message: "Enter the transport stop" },
+  { key: "transportRoute", label: "Student pickup (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus picks the student up" },
+  { key: "transportStop", label: "Student drop (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus drops the student" },
 ] as const satisfies readonly { key: string; label: string; group: FieldGroup; default: FieldMode; message: string; yesNo?: boolean }[];
 
 export type FormFieldKey = (typeof STUDENT_FORM_FIELDS)[number]["key"];
@@ -124,7 +125,6 @@ export const EXPORT_COLUMNS = [
   { key: "medicalNotes", heading: "Medical / Allergy", group: "More" },
   { key: "rteSeat", heading: "RTE Seat", group: "Fees and transport" },
   { key: "bpl", heading: "BPL", group: "Fees and transport" },
-  { key: "feeConcession", heading: "Fee Concession", group: "Fees and transport" },
   { key: "transportRoute", heading: "Transport Route", group: "Fees and transport" },
   { key: "transportStop", heading: "Transport Stop", group: "Fees and transport" },
   { key: "previousSchool", heading: "Previous School", group: "Previous school", locked: true },
@@ -233,7 +233,6 @@ export const MOVABLE_FIELDS = [
   { key: "nationality", step: "more" },
   { key: "disability", step: "more" },
   { key: "medicalNotes", step: "more" },
-  { key: "feeConcession", step: "more" },
   { key: "transportRoute", step: "more" },
   { key: "transportStop", step: "more" },
 ] as const satisfies readonly { key: FormFieldKey; step: AdmitStepKey }[];

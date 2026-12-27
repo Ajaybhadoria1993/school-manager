@@ -5,7 +5,7 @@ import { useApprovePromotionMutation, useRejectPromotionMutation } from "../../.
 import type { Promotion } from "../../../types";
 import { formatDay } from "../../../utils/academicYear";
 import { useSave } from "../../classes/useSave";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { useToast } from "../../ui/toast-context";
@@ -35,9 +35,7 @@ export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Pro
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           {error?.code === "SECTION_FULL" && (
             <Button variant="secondary" isPending={busy} onPress={() => void send(true)}>
               {word} anyway
@@ -77,9 +75,7 @@ export function RejectDialog({ promotion, onClose }: { promotion: Promotion; onC
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button
             variant="primary"
             isPending={busy}

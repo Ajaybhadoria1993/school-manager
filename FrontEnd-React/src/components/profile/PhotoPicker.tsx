@@ -5,6 +5,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn, initials } from "../../utils/helpers";
 import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
 import { Button } from "../ui/Button";
+import { ZoomPhoto } from "../ui/ZoomPhoto";
 
 /**
  * A person's photo as a round picture (their initials until there is one), with Add / Change / Remove. A chosen picture is made small in
@@ -75,7 +76,7 @@ export function PhotoPicker({
       )}
       <div className="flex flex-wrap items-center gap-3">
         <span className={cn("flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary-soft text-lg font-bold text-primary-deep")}>
-          {photo ? <img src={photo} alt={`Photo of ${name || "this person"}`} className="size-full object-cover" /> : <span aria-hidden>{initials(name)}</span>}
+          {photo ? <ZoomPhoto src={photo} alt={`Photo of ${name || "this person"}`} title={name || "Photo"} /> : <span aria-hidden>{initials(name)}</span>}
         </span>
         {(onPick || locked) && (
           <div className="flex flex-wrap items-center gap-2">

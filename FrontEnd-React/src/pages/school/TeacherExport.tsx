@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { CircleCheck, Download, ListChecks, LogOut, RotateCcw, Save, Users, X } from "lucide-react";
+import { CircleCheck, Download, ListChecks, RotateCcw, Save, Users, X } from "lucide-react";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
@@ -21,6 +21,7 @@ import { Button } from "../../components/ui/Button";
 import { WithTip } from "../../components/ui/Hint";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const TEACHER_PREVIEW_WORDS: PreviewWords = {
   one: "teacher",
@@ -68,7 +69,7 @@ export default function TeacherExportPage() {
   const classes = useGetStructureQuery().data?.data.classes ?? [];
   const { exportTeachers, exporting } = useTeacherExport();
   const { settings, draft, layout, problems, dirty, isDefaultColumns, saving, error, change, saveDraft } = useTeacherFieldsEditor();
-  const [ask, setAsk] = useState<"leave" | "default" | null>(null);
+  const [asking, setAsking] = useState(false);
   // The columns start closed: the page opens on the preview; they open to be changed.
   const [fieldsOpen, setFieldsOpen] = useState(false);
 
@@ -110,7 +111,6 @@ export default function TeacherExportPage() {
   // The teachers who left are the Inactive tab of the Teachers page: back goes there from the Left list's export.
   const backSearch = query.status === "inactive" && base === "/teachers" ? "?status=inactive" : "";
   const back = () => navigate({ pathname: base, search: backSearch });
-  const leave = () => (dirty ? setAsk("leave") : back());
 
   return (
     <>
@@ -123,9 +123,9 @@ export default function TeacherExportPage() {
               {howMany}
             </span>
           }
-          crumbs={[{ label: base === "/teachers" ? "Teacher" : "Manage Teacher", onClick: leave }]}
+          crumbs={[{ label: "Teachers", onClick: back }]}
           current="Export"
-          onBack={leave}
+          onBack={back}
           actions={
             <>
               {canChange && (
@@ -148,7 +148,7 @@ export default function TeacherExportPage() {
               )}
               {canChange && !isDefaultColumns && (
                 <WithTip tip="The columns, headings and order a new school's Excel starts with. What Add teacher asks is not changed. Nothing is saved until you press Save.">
-                  <Button variant="outline" onClick={() => setAsk("default")}>
+                  <Button variant="outline" onClick={() => setAsking(true)}>
                     <RotateCcw className="size-4" aria-hidden />
                     Back to the default
                   </Button>
@@ -198,13 +198,11 @@ export default function TeacherExportPage() {
         </FormActionBar>
       </div>
 
-      {ask === "leave" && (
-        <AskDialog title="Leave without saving?" icon={LogOut} confirmLabel="Leave" onClose={() => setAsk(null)} onConfirm={back}>
-          <p>The changes are not saved. Add teacher and the next export stay as they were.</p>
-        </AskDialog>
-      )}
-      {ask === "default" && (
-        <AskDialog title="Back to the default?" icon={RotateCcw} confirmLabel="Use the default" onClose={() => setAsk(null)} onConfirm={() => change(defaultTeacherColumnsDraft(draft))}>
+      <LeaveGuard when={dirty}>
+        <p>The changes are not saved. Add teacher and the next export stay as they were.</p>
+      </LeaveGuard>
+      {asking && (
+        <AskDialog title="Back to the default?" icon={RotateCcw} confirmLabel="Use the default" onClose={() => setAsking(false)} onConfirm={() => change(defaultTeacherColumnsDraft(draft))}>
           <p>
             The Excel's columns, their headings and their order go back to how a new school starts (the columns of mandatory details stay). What Add teacher asks is not changed. Nothing is saved until you press Save.
           </p>

@@ -172,6 +172,8 @@ export const emptyStudentForm = (rules?: FieldRules): StudentFormValues => ({
   category: "",
   previousSchool: { name: "", lastClass: "", tcNumber: "", tcDate: "" },
   ...emptyRecords(),
+  // India to start with, where the school asks the nationality (2026-12-27, owner); a file of students brings its own.
+  ...(rules && rules.nationality !== "hidden" ? { nationality: "India" } : {}),
   rteSeat: false,
   bpl: false,
   staffWard: { on: false, person: "", relation: "child" },

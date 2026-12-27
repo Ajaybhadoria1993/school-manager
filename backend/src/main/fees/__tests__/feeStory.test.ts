@@ -53,12 +53,13 @@ describe("a student's year of fees, to the paisa", () => {
     expect(a.totals).toMatchObject({ total: NEW_TOTAL - 1650, paid: 10500.5, due: 17099.5 - 1650 });
     expect(a.lines.filter((l) => l.kind === "yearly" && l.paid === 0 && l.discount > 0)).toHaveLength(3);
 
-    // 4. The family pays the rest of the yearly fee in two parts: owed and paid do not change.
-    const plan = await put(s.token, `/students/${asha.id}/plan`, { type: "custom", instalments: [{ dueDate: day(40), amount: 7500 }, { dueDate: day(100), amount: 7500 }] });
+    // 4. The family pays the rest of the yearly fee (₹16,499.50, the part of instalment 1 not paid too: 2026-12-27) in two parts: owed and
+    // paid do not change.
+    const plan = await put(s.token, `/students/${asha.id}/plan`, { type: "custom", instalments: [{ dueDate: day(40), amount: 8249.75 }, { dueDate: day(100), amount: 8249.75 }] });
     expect(plan.status, JSON.stringify(plan.body)).toBe(200);
     a = books(plan.body.data);
     expect(a.totals).toMatchObject({ total: NEW_TOTAL - 1650, paid: 10500.5, due: 17099.5 - 1650, discount: 1650 });
-    expect(a.lines.filter((l) => l.kind === "yearly").map((l) => l.name)).toEqual(["Instalment 1 of 4", "Instalment 2 of 3", "Instalment 3 of 3"]);
+    expect(a.lines.filter((l) => l.kind === "yearly").map((l) => [l.name, l.amount])).toEqual([["Instalment 1 of 3", 3500.5], ["Instalment 2 of 3", 8249.75], ["Instalment 3 of 3", 8249.75]]);
 
     // 5. The ₹1,500.50 receipt was wrong: cancelled, its money due again, the discount the same.
     a = books((await post(s.token, `/students/${asha.id}/payments/${second.body.data.receiptId}/cancel`, { reason: "Bounced" })).body.data);

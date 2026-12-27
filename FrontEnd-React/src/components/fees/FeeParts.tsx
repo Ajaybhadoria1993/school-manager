@@ -71,7 +71,7 @@ export function FeeRows({ label, items, who, dated, mayChange, act, totalled }: 
   const total = items.filter((i) => !i.optional).reduce((sum, i) => sum + amountFor(i, who), 0);
   const otherWord = who === "new" ? "Old" : "New";
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table aria-label={label} className="w-full border-collapse text-sm">
         <thead>
           <tr className="bg-background">
@@ -166,8 +166,12 @@ export function PaidPart({ klass, who, mayChange, act }: { klass: ClassFees; who
       )}
       {!plan && <Empty>Not chosen yet</Empty>}
 
-      {plan && (
-        <div className="overflow-x-auto">
+      {plan?.type === "anytime" && (
+        <p className="mx-4 rounded-xl bg-primary-soft px-3 py-2 text-sm font-semibold text-primary-deep">{`${money(who === "old" ? (plan.instalments[0]?.oldAmount ?? 0) : yearly > 0 ? (plan.instalments[0]?.amount ?? 0) : 0)}, paid any time till ${formatDay(plan.instalments[0]?.dueDate ?? "")}`}</p>
+      )}
+
+      {plan && plan.type !== "anytime" && (
+        <div className="relative overflow-x-auto">
           <table aria-label={`Instalments of ${klass.name}`} className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-y border-border bg-background">

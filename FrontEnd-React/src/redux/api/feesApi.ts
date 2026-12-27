@@ -124,7 +124,7 @@ export const feesApi = createApi({
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    saveDiscount: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: { mode: "percent" | "amount"; value: number; on: DiscountOn; reason: string } }>({
+    saveDiscount: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: { mode: "percent" | "amount"; value: number; on: DiscountOn; reason: string; parts?: { key: string; value?: number }[] } }>({
       query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/discount`, method: "PUT", body }),
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),

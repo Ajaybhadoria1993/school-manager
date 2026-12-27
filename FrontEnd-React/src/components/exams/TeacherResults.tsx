@@ -23,6 +23,7 @@ import { LineBox } from "./LineBox";
 import { NotListedNote } from "./NotListedNote";
 import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
 import { StudentSearch } from "./StudentSearch";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 /** What the teacher has typed in one marksheet and not saved yet. */
 type Draft = { outOf?: string; rows: Record<string, Entry> };
@@ -169,6 +170,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
 
   return (
     <div className="space-y-4">
+      {/* Another marksheet keeps what was typed in this one; another exam or tab does not. */}
+      <LeaveGuard when={(editable && dirty) || Object.keys(drafts).some((k) => k !== key)} params={["exam", "tab"]} />
       <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2">
         {examPicker}
         <Field id="result-sheet" label="Marksheet" quiet className="w-full sm:w-80">

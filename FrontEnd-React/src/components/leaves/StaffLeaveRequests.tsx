@@ -11,7 +11,7 @@ import { answerLine, leaveDays } from "../../utils/leaves";
 import type { StaffLeave, StaffLeaveWho } from "../../types";
 import { StudentAvatar } from "../students/StudentAvatar";
 import { StudentsNotice } from "../students/StudentsNotice";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
@@ -157,9 +157,7 @@ export function StaffLeaveRequests() {
           onClose={() => setDeclining(null)}
           footer={
             <>
-              <HeroButton variant="secondary" onPress={() => setDeclining(null)} isDisabled={deciding}>
-                Cancel
-              </HeroButton>
+              <CancelButton look="secondary" onClose={() => setDeclining(null)} disabled={deciding} />
               <HeroButton variant="danger" isPending={deciding} onPress={() => void answer(declining, "declined", note)}>
                 Decline
               </HeroButton>

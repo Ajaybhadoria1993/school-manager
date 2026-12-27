@@ -67,7 +67,7 @@ const WRITE = ["PUT", "POST", "PATCH", "DELETE"];
 const under = (prefix: string): RegExp => new RegExp(`^${prefix}(/|$)`, "i");
 
 const RULES: Rule[] = [
-  { features: ["photoUpload"], methods: WRITE, path: /^\/(documents\/students\/[^/]+\/photo|staff\/(teachers|members)\/[^/]+\/photo|profile\/photo|onboarding\/logo)\/?$/i },
+  { features: ["photoUpload"], methods: WRITE, path: /^\/(documents\/students\/[^/]+\/(parents\/[^/]+\/)?photo|staff\/(teachers|members)\/[^/]+\/photo|profile\/photo|onboarding\/logo)\/?$/i },
   { features: ["photoUpload"], methods: ["POST"], path: /^\/phone-uploads\/?$/i },
   {
     features: ["documentUpload"],

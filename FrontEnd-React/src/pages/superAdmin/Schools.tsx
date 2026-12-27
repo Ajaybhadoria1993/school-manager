@@ -6,6 +6,7 @@ import { useGetTenantsQuery, useResendInviteMutation } from "../../redux/api/ten
 import { getApiError } from "../../utils/apiErrors";
 import { STATUS_META, STATUS_ORDER, timeAgo } from "../../utils/status";
 import { cn, formatDate } from "../../utils/helpers";
+import { useTrailTab } from "../../components/layout/trailContext";
 import { InviteSchoolModal } from "../../components/tenants/InviteSchoolModal";
 import { QrRequestsCard } from "../../components/tenants/QrRequestsCard";
 import { StatusBadge } from "../../components/tenants/StatusBadge";
@@ -56,6 +57,7 @@ export default function Schools() {
   const [params] = useSearchParams();
   const fromUrl = params.get("status");
   const tab: Tab = isTab(fromUrl) ? fromUrl : "all";
+  useTrailTab(TABS.find((t) => t.key === tab)?.label);
 
   // The list is asked again on every visit, and whenever a school is invited or decided (see redux/api/tenantApi.ts).
   const { data: res, error, isFetching, refetch } = useGetTenantsQuery();

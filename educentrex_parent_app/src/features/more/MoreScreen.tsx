@@ -23,7 +23,9 @@ type Page =
   | 'Leave'
   | 'Calendar'
   | 'Notifications'
-  | 'IdCard';
+  | 'IdCard'
+  | 'ChildDocuments'
+  | 'Pickup';
 
 /** "School bus" only for a child who rides it. */
 function BusRow({ childId }: { childId: string }) {
@@ -75,6 +77,7 @@ export function MoreScreen() {
         <SwitchSchoolSheet onClose={() => setSwitching(false)} />
       ) : null}
       {row('Profile', 'My child', 'user', 'brand')}
+      {row('Pickup', 'Pickup', 'usercheck', 'green')}
       {row(
         'Timetable',
         'Time table',
@@ -103,6 +106,13 @@ export function MoreScreen() {
       )}
       {row('Notifications', 'Notifications', 'bell', 'amber')}
       {row('IdCard', 'ID card', 'card', 'brand', may(user, 'child.documents'))}
+      {row(
+        'ChildDocuments',
+        'Documents',
+        'folder',
+        'sky',
+        may(user, 'child.documents'),
+      )}
       <ListRow
         lead={<IconTile icon="file" tone="grey" />}
         title="Privacy Policy"

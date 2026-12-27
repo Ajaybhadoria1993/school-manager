@@ -5,7 +5,7 @@ import type { LoginAction, LoginInvite } from "../../types";
 import { EMAIL_LOCKED_HINT } from "../../utils/loginAccess";
 import { isEmail } from "../../utils/validators";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { InviteSentCard } from "./InviteSentCard";
@@ -72,9 +72,7 @@ export function GiveLoginDialog({
           </Button>
         ) : (
           <>
-            <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <Button variant="primary" isPending={busy} onPress={save}>
               {restart ? "Reset login" : action === "reset" ? "Send link" : "Send invitation"}
             </Button>

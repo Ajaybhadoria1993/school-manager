@@ -100,7 +100,7 @@ describe("teacher timings", () => {
     await setClock(dialog.getByLabelText("Leaves at"), "11:00");
     expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
     await user.click(dialog.getByRole("button", { name: "Save" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Meena Singh has Nursery on Monday till 12:20 PM: set the leaving time after 12:20 PM, or take that period out of the timetable");
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Meena Singh has Nursery till 12:20 PM on Monday: set the leaving time after 12:20 PM, or take that period out of the timetable");
     expect(writes(calls)).toHaveLength(0);
     // The same words are not repeated as a warning.
     expect(dialog.queryByRole("status")).not.toBeInTheDocument();

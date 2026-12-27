@@ -78,6 +78,20 @@ function ExpensesTab({ mayWrite }: { mayWrite: boolean }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
+        {/* The search first, the days and the filters on its right (2026-12-26, the owner). */}
+        <div className="relative min-w-56 max-w-sm flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" aria-hidden />
+          <Input
+            aria-label="Search expenses"
+            placeholder="Details, vendor, bill or number"
+            className="pl-9"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              reset();
+            }}
+          />
+        </div>
         <DateRangeControl
           range={range}
           onChange={(r) => {
@@ -110,19 +124,6 @@ function ExpensesTab({ mayWrite }: { mayWrite: boolean }) {
             { value: "all", label: "With cancelled" },
           ]}
         />
-        <div className="relative min-w-56 max-w-sm flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" aria-hidden />
-          <Input
-            aria-label="Search expenses"
-            placeholder="Details, vendor, bill or number"
-            className="pl-9"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              reset();
-            }}
-          />
-        </div>
         {mayWrite && (
           <Button className="ml-auto" onClick={() => setWriting(true)}>
             <Plus className="size-4" aria-hidden />

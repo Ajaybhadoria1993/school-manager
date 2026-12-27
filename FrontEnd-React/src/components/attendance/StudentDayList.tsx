@@ -11,7 +11,7 @@ import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { AttendanceDonut } from "./AttendanceDonut";
 import { GiveAttendance } from "./GiveAttendance";
-import { MARKS, SUMMARY_LINES, isLit, isSunday } from "./marks";
+import { MARKS, SUMMARY_LINES, isLit, isSunday, markTip } from "./marks";
 
 /** One child of a class: roll number, photo, name and admission number, the four marks (fixed; lit only when the class took the day) and the note. */
 function ChildLine({ child: s, taken }: { child: StudentsDayLine; taken: boolean }) {
@@ -43,7 +43,7 @@ function ChildLine({ child: s, taken }: { child: StudentsDayLine; taken: boolean
         {MARKS.map((m) => (
           <label
             key={m.value}
-            title={m.label}
+            title={markTip(m)}
             className={cn("inline-flex h-9 min-w-9 cursor-default items-center justify-center rounded-lg border px-2 text-xs font-bold", isLit(status, m.value) ? m.on : "border-border bg-surface text-foreground-muted")}
           >
             <input type="radio" className="sr-only" name={`mark-${s.id}`} disabled checked={status === m.value} readOnly />

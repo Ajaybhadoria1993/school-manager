@@ -22,6 +22,7 @@ import { studentPickupApi } from "../redux/api/studentPickupApi";
 import { studentsApi } from "../redux/api/studentsApi";
 import { subscriptionApi } from "../redux/api/subscriptionApi";
 import { tenantApi } from "../redux/api/tenantApi";
+import { monitoringApi } from "../redux/api/monitoringApi";
 import { timetableApi } from "../redux/api/timetableApi";
 import { transportApi } from "../redux/api/transportApi";
 import { whatsappApi } from "../redux/api/whatsappApi";
@@ -64,9 +65,12 @@ const choices = every(studentsApi, "Choices");
 // The main admin's own role: asked at the school, answered by the platform team.
 const roleChange = every(roleChangeApi, "RoleChange");
 const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
+const studentProfile = every(studentsApi, "StudentProfile");
 const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList");
 const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscription");
 const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review", "QrRequests");
+// The super admin's School health (its errors and logs): a log taken away shows on every open health screen.
+const monitoring = every(monitoringApi, "Health", "Logs");
 const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings", "SubjectChoices");
 const transport = every(transportApi, "Transport");
 const whatsapp = every(whatsappApi, "WhatsApp");
@@ -83,7 +87,8 @@ const BY_AREA: Record<string, Stale[]> = {
   attendance: [attendance, timetable, classroom, pickup, dashboard],
   exams: [exams, classroom, documents, requests],
   documents: [documents, students],
-  parent: [classroom, attendance, dashboard],
+  // A parent gives a paper of their child from the app (2026-12-27): the student's page reads its documents again.
+  parent: [classroom, attendance, dashboard, studentProfile],
   transport: [transport, choices],
   fees: [fees, dashboard, office, accounts],
   expenses: [expenses, accounts, office],
@@ -101,6 +106,7 @@ const BY_AREA: Record<string, Stale[]> = {
   letters: [letters],
   // The super admin acting on a school: approving it, its features and WhatsApp, or answering its admin's role change.
   tenants: [tenants, subscription, whatsapp, roleChange, profile, onboarding],
+  monitoring: [monitoring],
   "role-change": [roleChange, profile],
   whatsapp: [whatsapp, tenants],
   onboarding: [onboarding, tenants, academics],

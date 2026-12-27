@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarCheck } from "lucide-react";
 import type { TimetableExam } from "../../../types";
-import { AppModal } from "../../ui/AppModal";
+import { AppModal, CancelButton } from "../../ui/AppModal";
 import { Button } from "../../ui/Button";
 import { Switch } from "../../ui/Switch";
 
@@ -26,9 +26,7 @@ export function FillFromTimetable({ exams, onFill, onClose }: { exams: Timetable
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} />
           <Button disabled={chosen.size === 0} onClick={() => onFill(exams.filter((e) => chosen.has(e.name)).map((e) => e.name))}>
             Fill
           </Button>

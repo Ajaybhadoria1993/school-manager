@@ -5,7 +5,7 @@ import { useDivideForm } from "../../../hooks/useDivideForm";
 import { useDivideClassMutation } from "../../../redux/api/academicsApi";
 import { getApiError } from "../../../utils/apiErrors";
 import { plural } from "../../../utils/academics";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { useToast } from "../../ui/toast-context";
 import { DivideFields } from "../DivideFields";
 
@@ -59,9 +59,7 @@ export function DivideClassDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={isLoading}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={isLoading} />
           <Button variant="primary" isPending={isLoading} onPress={() => void submit()}>
             Make sections
           </Button>

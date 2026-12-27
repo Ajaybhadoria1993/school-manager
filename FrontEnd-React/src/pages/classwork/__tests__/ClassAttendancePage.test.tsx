@@ -378,8 +378,8 @@ describe("half day, and late (2026-12-18)", () => {
     await sheetList();
     await user.click(line("Aarav Mishra").getByRole("radio", { name: "Late" }));
     const lit = (name: string) => line("Aarav Mishra").getByTitle(name).className;
-    expect(lit("Late")).toContain("bg-warning");
-    expect(lit("Present")).toContain("bg-success");
+    expect(lit("L = Late")).toContain("bg-warning");
+    expect(lit("P = Present")).toContain("bg-success");
     expect(line("Aarav Mishra").getByRole("radio", { name: "Late" })).toBeChecked();
   });
 

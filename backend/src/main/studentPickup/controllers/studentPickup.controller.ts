@@ -13,6 +13,13 @@ function caller(req: Request) {
 
 export const getPickupClasses = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentPickupService.classes(caller(req).tenantId)));
 export const getPickupStudents = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentPickupService.students(caller(req).tenantId, req.validatedQuery as PickupStudentsQuery)));
+/** The chosen child with their parents' photos (2026-12-27): only for one who records pickups. */
+export const getPickupFamily = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId } = caller(req);
+  const { id } = req.validatedParams as { id: string };
+  if (!(await StudentPickupService.studentExists(tenantId, id))) throw ApiError.notFound("This active student is not in the current academic year.", "PICKUP_STUDENT_NOT_FOUND");
+  return sendOk(res, await StudentPickupService.family(tenantId, id));
+});
 export const getPickupRegister = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentPickupService.register(caller(req).tenantId, req.validatedQuery as PickupRegisterQuery)));
 
 /** 404 before 400: first confirm this is an active student of the current year, then read the submitted details. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ArrowRight, CalendarX2, CopyCheck, Eraser, ListChecks, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarX2, CopyCheck, Eraser, Trash2, UserPlus } from "lucide-react";
 import { useStudentForm } from "../../hooks/useStudentForm";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useAdmitStudentMutation, useGetCapacityQuery, useGetStudentSettingsQuery, useLookupGuardianMutation } from "../../redux/api/studentsApi";
@@ -33,8 +33,10 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { Steps } from "../../components/ui/Steps";
 import { useToast } from "../../components/ui/toast-context";
 import { useMarkInquiryAdmittedMutation } from "../../redux/api/inquiriesApi";
+import { AdmissionPhotosContext, useAdmissionPhotos } from "../../hooks/useAdmissionPhotos";
 import type { Inquiry } from "../../types/inquiries";
 import { sectionedName } from "../../utils/academics";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** "Admit a brother or sister" on a student's page sends the family along: the parents' numbers (looked up here) and the address. */
 export interface SiblingOf {
@@ -46,7 +48,6 @@ export interface SiblingOf {
 /** A question the page asks before sending the admission again. */
 type Ask =
   | { kind: "clear" }
-  | { kind: "fields" }
   // `next`: asked when Next was pressed on the Academic step, so the form goes on to the next step once it is answered.
   | { kind: "seats"; unit: SeatsUnit; admitting: boolean; next?: boolean }
   | { kind: "duplicate"; message: string; student: { id: string; name: string; admissionNumber: string; className: string | null; sectionName: string | null; sectionCount: number; inactive?: boolean } };
@@ -214,6 +215,8 @@ function AdmitForm({
   const [lookupGuardian] = useLookupGuardianMutation();
   const [admit, { isLoading: sending }] = useAdmitStudentMutation();
   const [closeInquiry] = useMarkInquiryAdmittedMutation();
+  // The student's photo (Personal info) and the parents' (Parents step): saved once the child is admitted.
+  const photos = useAdmissionPhotos();
 
   const classHasSections = useCallback((id: string) => !!structure.classes.find((c) => c.id === id)?.sections.length, [structure]);
   const lookup = useCallback(async (mobile: string): Promise<GuardianMatch | null> => (await lookupGuardian({ mobile }).unwrap()).data.guardian, [lookupGuardian]);
@@ -326,6 +329,9 @@ function AdmitForm({
       push("success", res.message ?? `${res.data.name} admitted`);
       if (flags.raiseSeatsTo) push("info", `The seats of ${placeName(put?.sectionId ?? form.values.sectionId)} are now ${flags.raiseSeatsTo}.`);
       // The family inquired first: the inquiry is closed as Admitted. The student is made either way, so a failure here is only said.
+      // The photos: the child is admitted either way, so a photo that is not saved is only said.
+      const lostPhotos = await photos.saveFor(res.data, form.values.guardians);
+      if (lostPhotos > 0) push("info", lostPhotos === 1 ? "A photo was not saved. Add it on the student's page." : `${lostPhotos} photos were not saved. Add them on the student's page.`);
       if (inquiry) await closeInquiry({ id: inquiry.id, studentId: res.data.id }).unwrap().catch(() => push("info", "The student is admitted. Mark the inquiry as admitted on its page."));
       const arrived: Arrived = { admitted: true };
       navigate(`/school/students/${res.data.id}`, { state: arrived });
@@ -393,6 +399,7 @@ function AdmitForm({
   /** Clear all: every box goes back to empty (the parents of a brother or sister too), and what was asked or refused is forgotten. */
   function clearAll() {
     form.reset(emptyStudentForm(rules));
+    photos.clear();
     setRaise(null);
     setFormError(null);
     setPosition(0);
@@ -402,7 +409,11 @@ function AdmitForm({
 
   return (
     <>
+      <LeaveGuard when={form.dirty}>
+        <p>The student is not admitted yet. If you leave now, everything you typed is lost.</p>
+      </LeaveGuard>
       <BoxedControls>
+      <AdmissionPhotosContext.Provider value={photos.value}>
       <form id={ADMIT_FORM_ID} onSubmit={submit} noValidate className="space-y-4 lg:-mx-4 lg:-mt-3">
         <StudentFormHeader
           title="Add student"
@@ -412,12 +423,6 @@ function AdmitForm({
             can("students.settings") && (
             <ManageFieldsLink
               from="admit"
-              // What is typed would be cleared by leaving: ask first (nothing typed: go straight there).
-              guard={() => {
-                if (!form.dirty) return true;
-                setAsk({ kind: "fields" });
-                return false;
-              }}
             />
             )
           }
@@ -489,6 +494,7 @@ function AdmitForm({
           </div>
         </FormActionBar>
       </form>
+      </AdmissionPhotosContext.Provider>
       </BoxedControls>
 
       {/* Outside the form: a dialog's buttons must not submit it. */}
@@ -505,18 +511,6 @@ function AdmitForm({
       {ask?.kind === "clear" && (
         <AskDialog title="Clear the whole form?" icon={Eraser} confirmLabel="Clear all" onClose={() => setAsk(null)} onConfirm={clearAll}>
           <p>Everything you typed is removed and the boxes are empty again. Nothing has been saved yet, so nothing is deleted from your school.</p>
-        </AskDialog>
-      )}
-      {ask?.kind === "fields" && (
-        <AskDialog
-          title="Leave this form?"
-          icon={ListChecks}
-          confirmLabel="Go to Manage fields"
-          onClose={() => setAsk(null)}
-          onConfirm={() => navigate("/school/students/fields", { state: { from: "admit" } })}
-        >
-          <p>Everything you typed is cleared, because the form starts again when you come back. Nothing has been saved yet.</p>
-          <p>Choose the fields first, then come back and fill the form.</p>
         </AskDialog>
       )}
       {ask?.kind === "seats" && (

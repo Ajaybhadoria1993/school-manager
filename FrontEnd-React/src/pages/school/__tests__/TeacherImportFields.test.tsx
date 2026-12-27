@@ -261,7 +261,7 @@ describe("Bulk upload of teachers: the school's own fields", () => {
     const user = openPage();
     await openFile(user);
     await user.click(screen.getByRole("link", { name: "Manage fields" }));
-    expect(await screen.findByRole("dialog", { name: "Leave without uploading?" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Discard changes?" })).toBeInTheDocument();
     cleanup();
     openPage("receptionist");
     await screen.findByText("Drag and drop your teachers file here");

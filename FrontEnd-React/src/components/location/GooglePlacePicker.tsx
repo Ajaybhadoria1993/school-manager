@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AdvancedMarker, APIProvider, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { AdvancedMarker, APIProvider, Map as GoogleMap, RenderingType, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { Search } from "lucide-react";
 import { GOOGLE_MAP_ID, GOOGLE_MAPS_KEY } from "../transport/mapConfig";
 import type { GeoPoint, GooglePart, PickerProps, PlaceSuggestion } from "../../types/location";
@@ -230,6 +230,8 @@ function Picker({ id, point, gps, onPoint, onChosen, onFound, onFail, locateButt
       <div className="h-64 overflow-hidden rounded-xl border border-border sm:h-80 @3xl:h-auto @3xl:min-h-80 @3xl:flex-1" role="region" aria-label="Map to set your school's location">
         <GoogleMap
           mapId={GOOGLE_MAP_ID}
+          // Pictures, not vector: vector drew no place or road names at all (docs/maps.md).
+          renderingType={RenderingType.RASTER}
           defaultCenter={point ?? INDIA}
           defaultZoom={point ? PIN_ZOOM : 4}
           // A long form: one finger (or the wheel) scrolls the page; two fingers (or Ctrl) move the map.

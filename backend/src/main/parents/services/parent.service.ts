@@ -12,6 +12,8 @@ import { Tenant } from "../../tenants/models/Tenant";
 import { GridService } from "../../timetable/services/grid.service";
 import { weekOfDate } from "../../timetable/time";
 import { indiaNow } from "../../../utils/clock";
+import { PhotoService } from "../../documents/services/photo.service";
+import { ParentPhotoService } from "../../documents/services/parentPhoto.service";
 
 /** A child's class this year as the parent reads it ("Class 5 - A", roll 12). */
 export interface ChildPlaceDto {
@@ -41,7 +43,10 @@ export interface ChildDetailDto extends ChildSummaryDto {
   address: StudentDetailDto["address"];
   previousSchool: StudentDetailDto["previousSchool"];
   records: Record<string, unknown>;
-  guardians: { name: string; relation: string; isPrimary: boolean; mobile: string | null; alternateMobile: string | null; email: string | null; occupation: string | null }[];
+  /** `photo`: the parent's photo the school saved for this child's page (2026-12-27), or null. */
+  guardians: { name: string; relation: string; isPrimary: boolean; mobile: string | null; alternateMobile: string | null; email: string | null; occupation: string | null; photo: string | null }[];
+  /** The child's photo the school saved (2026-12-27), as `data:image/...`; null when there is none. */
+  photo: string | null;
 }
 
 /** The week of the child's class as the school published it: days and times, and each period's subject, teacher and room. */
@@ -104,8 +109,12 @@ export class ParentService {
 
   static async child(tenantId: string, userId: string, studentId: string): Promise<ChildDetailDto> {
     await ParentService.childOf(tenantId, userId, studentId);
-    const s = await StudentService.get(tenantId, studentId);
-    const yearId = await AcademicYearService.activeYearId(new Types.ObjectId(tenantId));
+    const [s, yearId, { photo }, { photos: parentPhotos }] = await Promise.all([
+      StudentService.get(tenantId, studentId),
+      AcademicYearService.activeYearId(new Types.ObjectId(tenantId)),
+      PhotoService.get(tenantId, studentId),
+      ParentPhotoService.list(tenantId, studentId),
+    ]);
     let classTeacher: { name: string } | null = null;
     if (s.place && yearId) {
       const row = await ClassTeacher.findOne({
@@ -133,7 +142,8 @@ export class ParentService {
       address: s.address,
       previousSchool: s.previousSchool,
       records: Object.fromEntries([...RECORD_FIELDS.map((k) => [k, s[k] ?? null]), ["rteSeat", s.rteSeat], ["bpl", s.bpl]]),
-      guardians: s.guardians.map((g) => ({ name: g.name, relation: g.relation, isPrimary: g.isPrimary, mobile: g.mobile, alternateMobile: g.alternateMobile, email: g.email, occupation: g.occupation })),
+      guardians: s.guardians.map((g) => ({ name: g.name, relation: g.relation, isPrimary: g.isPrimary, mobile: g.mobile, alternateMobile: g.alternateMobile, email: g.email, occupation: g.occupation, photo: parentPhotos[g.id] ?? null })),
+      photo,
     };
   }
 

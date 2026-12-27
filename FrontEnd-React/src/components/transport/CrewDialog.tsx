@@ -3,7 +3,7 @@ import { UserRoundCog } from "lucide-react";
 import { useCreateCrewMutation, useUpdateCrewMutation } from "../../redux/api/transportApi";
 import type { CrewBody, CrewMember, CrewRole } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -78,9 +78,7 @@ export function CrewDialog({ person, role = "driver", onClose, onAdded }: { pers
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             {person ? "Save" : "Add"}
           </Button>

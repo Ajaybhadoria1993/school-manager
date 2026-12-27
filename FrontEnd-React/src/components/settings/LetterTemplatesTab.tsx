@@ -13,7 +13,7 @@ import type { LetterKind, LetterTemplate } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { ConfirmModal } from "../classes/ConfirmModal";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -194,9 +194,7 @@ function TemplateDialog({ kind, template, words, onClose }: { kind: LetterKind; 
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void submit()} loading={busy}>
             Save
           </Button>

@@ -123,7 +123,6 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "medicalNotes", header: "Medical / Allergy", kind: "optional", width: 24, note: "Medical conditions or allergies the school should know." },
   { key: "rteSeat", header: "RTE Seat", kind: "optional", width: 10, note: "Yes when the student has a free seat under the Right to Education Act." },
   { key: "bpl", header: "BPL", kind: "optional", width: 8, note: "Yes when the family is below the poverty line." },
-  { key: "feeConcession", header: "Fee Concession", kind: "optional", width: 18, note: "For example 50% tuition, staff ward." },
   { key: "transportRoute", header: "Transport Route", kind: "optional", width: 16, note: "The school bus route." },
   { key: "transportStop", header: "Transport Stop", kind: "optional", width: 16, note: "Where the student gets on." },
 ] as const satisfies readonly { key: string; header: string; kind: SheetColumnKind; width: number; note: string }[];
@@ -197,9 +196,8 @@ export const STUDENT_FORM_FIELDS = [
   { key: "medicalNotes", label: "Medical conditions / allergy", group: "More", default: "hidden", message: "Enter the medical conditions (or None)" },
   { key: "rteSeat", label: "RTE seat", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
   { key: "bpl", label: "BPL family", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
-  { key: "feeConcession", label: "Fee concession", group: "Fees and transport", default: "hidden", message: "Enter the fee concession" },
-  { key: "transportRoute", label: "Transport route", group: "Fees and transport", default: "hidden", message: "Enter the transport route" },
-  { key: "transportStop", label: "Transport stop", group: "Fees and transport", default: "hidden", message: "Enter the transport stop" },
+  { key: "transportRoute", label: "Student pickup (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus picks the student up" },
+  { key: "transportStop", label: "Student drop (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus drops the student" },
 ] as const satisfies readonly { key: string; label: string; group: string; default: FieldMode; message: string; yesNo?: boolean }[];
 
 export type FormFieldKey = (typeof STUDENT_FORM_FIELDS)[number]["key"];
@@ -291,7 +289,6 @@ export const EXPORT_COLUMNS = [
   { key: "medicalNotes", heading: "Medical / Allergy" },
   { key: "rteSeat", heading: "RTE Seat" },
   { key: "bpl", heading: "BPL" },
-  { key: "feeConcession", heading: "Fee Concession" },
   { key: "transportRoute", heading: "Transport Route" },
   { key: "transportStop", heading: "Transport Stop" },
   { key: "previousSchool", heading: "Previous School", locked: true },
@@ -338,7 +335,6 @@ export const RULE_OF_COLUMN: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   medicalNotes: "medicalNotes",
   rteSeat: "rteSeat",
   bpl: "bpl",
-  feeConcession: "feeConcession",
   transportRoute: "transportRoute",
   transportStop: "transportStop",
 };
@@ -443,7 +439,6 @@ export const MOVABLE_FIELDS = [
   { key: "nationality", step: "more" },
   { key: "disability", step: "more" },
   { key: "medicalNotes", step: "more" },
-  { key: "feeConcession", step: "more" },
   { key: "transportRoute", step: "more" },
   { key: "transportStop", step: "more" },
 ] as const satisfies readonly { key: FormFieldKey; step: AdmitStep }[];

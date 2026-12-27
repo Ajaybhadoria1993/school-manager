@@ -4,7 +4,7 @@ import { useCopyFeesMutation } from "../../redux/api/feesApi";
 import type { ClassFees } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { countWords, fieldErrorsOf } from "../../utils/fees";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
@@ -49,9 +49,7 @@ export function CopyFeesDialog({ classes, fromId, toIds = [], onClose }: { class
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={copying.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={copying.isLoading} />
           <Button onClick={() => void submit()} loading={copying.isLoading}>
             Copy
           </Button>

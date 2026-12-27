@@ -28,6 +28,10 @@ parent's own: 404 otherwise).
 * **The photo** (`StudentPhoto`, one per student, in MongoDB, year-free): PNG, JPG or WebP checked by its first bytes (not its name), at most **300 KB** (the app shrinks it to 480 px as a JPEG before
   sending). A child's face has **no address of its own**: it travels inside the answers (`data:image/...;base64`) of people who may see the student, never at a public URL (the school's logo is public;
   a child's photo is not).
+* **The parents' photos** (2026-12-27, `ParentPhoto`, year-free): `GET /students/:id/parent-photos` (`{ photos: { [guardianId]: dataUrl } }`, only the parents who have one) ·
+  `PUT|DELETE /students/:id/parents/:guardianId/photo` (same rules as the student's photo; 404 `GUARDIAN_NOT_FOUND` for a parent not linked to that student). A parent is one record for all their
+  children, so their photo is one too (`studentId` null). A child whose link holds a parent of **another name** on the same number (a brother's child, `Student.guardians[].name`) has that
+  parent's photo apart, under the child's id. With no photo the student's page draws a man for the father, a woman for the mother, a plain grown-up otherwise (`AdultAvatar`).
 * A student who left the school (inactive) has no card; a class asks for the running session.
 
 ## Who may (docs/permissions.md)
@@ -39,7 +43,13 @@ reaches the school pages. The school admin and the principal always.
 
 * **Documents** (menu, Manage school; `/documents?kind=id-cards|report-cards&classId=&sectionId=&examId=`): choose the class (and section, and the exam for report cards), see every card, **Print**.
   Report cards print one to a page; ID cards print in rows.
-* **A student's page**: a card with their photo (Add / Change / Remove) and the **ID card** and **Report card** buttons, each opening the document in a window with Print.
+* **A student's page**: a card with their photo (Add / Change / Remove) and the **ID card** and **Report card** buttons, each opening the document in a window with Print. In **Parents and
+  guardians** every parent has a round photo with a pencil (Add / Change) and Remove under a saved one (`components/documents/ParentPhotoField.tsx`); same switch (`photoUpload`) and permission.
+* **Add student**: the Student card (Personal info) has the student's round photo at the top (the drawn boy or girl by the gender chosen until a picture is chosen), and each
+  parent's card on the Parents step the same with the drawn man or woman (`FacePhotoPicker`). The chosen pictures are kept in the page (`hooks/useAdmissionPhotos.ts`, the
+  student under `STUDENT_PHOTO_KEY`, a parent by the card's key) and saved after the admission answers (`PUT /students/:id/photo`, and each parent matched to the saved parents by
+  the found parent's id, then the number, then the relation). A photo that fails never undoes the admission: a toast says to add it on the student's page. Clear all forgets them.
+  The Edit student form and the Manage fields preview have no picker.
 * **The child's page (parent)**: a Documents section with the same two buttons.
 * Printing (`components/documents/PrintPortal.tsx`, `documents.css`): when Print is pressed, a copy of the documents is placed straight under `<body>`, the stylesheet hides everything else, the
   browser's print window opens, and the copy is removed when it closes. So the screen never shows a document twice, and nothing else of the app is printed.

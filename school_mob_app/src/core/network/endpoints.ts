@@ -97,6 +97,9 @@ export const ApiEndpoints = {
   inactiveStudents: '/students/inactive',
   student: (id: string) => `/students/${id}`,
   studentProfile: (id: string) => `/students/${id}/profile`,
+  /** The student's photo and their parents' (2026-12-27): `{ photo }` and `{ photos: { [guardianId]: dataUrl } }`. */
+  studentPhoto: (id: string) => `/documents/students/${id}/photo`,
+  studentParentPhotos: (id: string) => `/documents/students/${id}/parent-photos`,
   /** The school's open routes with their bus and stops, for the School bus box of a student. */
   studentBusChoices: '/students/bus-choices',
   /** The school's open routes, for the School bus box of a teacher or a staff member. */

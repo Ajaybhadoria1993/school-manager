@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { ArrowLeft, ArrowRight, CircleCheck, ListChecks, UserPlus } from "lucide-react";
+import { Link } from "react-router";
+import { ArrowLeft, ArrowRight, CircleCheck, UserPlus } from "lucide-react";
 import { DEFAULT_TEACHER_RULES } from "../../constants/teacherFields";
 import { useCan } from "../../hooks/useCan";
 import { useTeacherForm } from "../../hooks/useTeacherForm";
@@ -21,7 +21,6 @@ import { useChosenSides } from "../../hooks/useChosenSides";
 import { NotAddedNote } from "../../components/people/NotAddedNote";
 import { JobFields, PersonalFields, TeachingFields } from "../../components/teachers/TeacherFields";
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
-import { AskDialog } from "../../components/students/form/AskDialog";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
 import { PersonBusCard } from "../../components/transport/PersonBusCard";
 import { usePersonBus } from "../../hooks/usePersonBus";
@@ -31,6 +30,7 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { useToast } from "../../components/ui/toast-context";
 import { Steps } from "../../components/ui/Steps";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** A teacher added here needs the details of Add teacher, and the email when login access is ticked. (Stable, so the form does not check itself again each time.) */
 const WITH_LOGIN = { login: true } as const;
@@ -78,10 +78,8 @@ export default function TeacherAddPage() {
   const [busShown, setBusShown] = useState(false);
   const chosen = useChosenSides(sides, form.values.giveLogin);
 
-  // "Manage fields" at the top: leaving clears what was typed or chosen, so it is asked first.
   const can = useCan();
-  const navigate = useNavigate();
-  const [askFields, setAskFields] = useState(false);
+  // Leaving clears what was typed or chosen, so it is asked first.
   const typed = form.changed || Object.values(ownValues).some((v) => v !== "") || !!photo.preview || !!resume.file;
 
   const step = steps[Math.min(position, steps.length - 1)];
@@ -241,11 +239,6 @@ export default function TeacherAddPage() {
               from="add"
               to={`${base}/fields`}
               tip="Choose what Add teacher asks and the columns of the Excel. A mandatory detail is in both."
-              guard={() => {
-                if (!typed) return true;
-                setAskFields(true);
-                return false;
-              }}
             />
           )
         }
@@ -322,12 +315,9 @@ export default function TeacherAddPage() {
         </div>
       </FormActionBar>
     </form>
-    {/* Outside the form: a dialog's buttons must not submit it. */}
-    {askFields && (
-      <AskDialog title="Leave this form?" icon={ListChecks} confirmLabel="Go to Manage fields" onClose={() => setAskFields(false)} onConfirm={() => navigate(`${base}/fields`, { state: { from: "add" } })}>
-        <p>Everything you typed is cleared, because the form starts again when you come back. Nothing has been saved yet.</p>
-      </AskDialog>
-    )}
+    <LeaveGuard when={typed}>
+      <p>The teacher is not added yet. If you leave now, everything you typed is lost.</p>
+    </LeaveGuard>
     </>
   );
 }

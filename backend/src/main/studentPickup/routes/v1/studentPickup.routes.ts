@@ -6,6 +6,7 @@ import { validate } from "../../../../middleware/validate";
 import { pickupPhoto } from "../../middleware/pickupPhoto";
 import {
   getPickupClasses,
+  getPickupFamily,
   getPickupPhoto,
   getPickupRegister,
   getPickupStudents,
@@ -29,8 +30,11 @@ const registerReaders = requirePickupPermission("pickup.register");
 
 router.get("/classes", readers, getPickupClasses);
 router.get("/students", readers, validate(pickupStudentsQuerySchema, "query"), getPickupStudents);
+// The child chosen at the gate: their photo and their parents' photos, to see who may take them (2026-12-27).
+router.get("/students/:id/family", releasers, validate(studentPickupIdParamSchema, "params"), getPickupFamily);
 router.get("/register", registerReaders, validate(pickupRegisterQuerySchema, "query"), getPickupRegister);
-router.get("/register/:id/photo", registerReaders, validate(studentPickupIdParamSchema, "params"), getPickupPhoto);
+// The photo: for the register's readers and for those who record pickups (the list's Preview, 2026-12-27).
+router.get("/register/:id/photo", requirePickupPermission("pickup.register", "pickup.release"), validate(studentPickupIdParamSchema, "params"), getPickupPhoto);
 router.post("/students/:id/release", releasers, validate(studentPickupIdParamSchema, "params"), pickupStudentExists, pickupPhoto, refuseFilesWhenOff, validate(releaseStudentSchema), releaseStudent);
 
 export default router;

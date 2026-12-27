@@ -35,7 +35,13 @@ export const releaseStudentSchema = z.object({
   relation: z.string().trim().min(2, "Enter how this person is related to the student.").max(40, "Keep the relation under 40 characters.").regex(...NO_ANGLE_BRACKETS),
   mobile: z.preprocess((value) => (value === "" ? null : value), z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.").nullable().optional()),
   note: z.preprocess((value) => (value === "" ? null : value), z.string().trim().max(200, "Keep the note under 200 characters.").regex(...NO_ANGLE_BRACKETS).nullable().optional()),
+  /** One of the child's own parents came (2026-12-27): their saved name and relation are kept, whatever was typed. */
+  guardianId: z.preprocess((value) => (value === "" ? null : value), z.string().regex(OBJECT_ID, "Choose one of the child's parents.").nullable().optional()),
 });
+
+/** A parent's list of their child's pickups, a page at a time. */
+export const childPickupsQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
+export const childPickupParamsSchema = z.object({ id: objectId, pickupId: objectId });
 
 export type PickupStudentsQuery = z.infer<typeof pickupStudentsQuerySchema>;
 export type PickupRegisterQuery = z.infer<typeof pickupRegisterQuerySchema>;

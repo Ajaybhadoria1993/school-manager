@@ -4,7 +4,7 @@ import { Button } from "@heroui/react";
 import { useAssignDepartmentMutation } from "../../redux/api/academicsApi";
 import { departmentChoices, departmentIcon, departmentTone, keyOf, OTHER, plural, usualClassIds } from "../../utils/academics";
 import type { ClassItem, DepartmentItem } from "../../types";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { quietButtonClass } from "../ui/Button";
 import { ChipPicker, type Chip } from "../ui/ChipPicker";
 import { Field } from "../ui/Field";
@@ -144,9 +144,7 @@ export function AddDepartmentModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button type="submit" form={FORM_ID} variant="primary" isPending={busy} isDisabled={nothingToDo}>
             {label}
           </Button>

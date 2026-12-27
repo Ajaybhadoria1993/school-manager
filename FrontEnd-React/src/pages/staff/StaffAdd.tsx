@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { CircleCheck, ListChecks, UserPlus } from "lucide-react";
+import { Link } from "react-router";
+import { CircleCheck, UserPlus } from "lucide-react";
 import { DEFAULT_STAFF_RULES } from "../../constants/staffFields";
 import { useCan } from "../../hooks/useCan";
 import { askedFields, ownAnswersOf, ownFieldId, ownProblems, refusedOwn, type OwnValues } from "../../utils/teacherOwn";
 import { OwnFieldsCard } from "../../components/teachers/OwnFieldsCard";
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
-import { AskDialog } from "../../components/students/form/AskDialog";
 import { useNewPhoto } from "../../hooks/useNewPhoto";
 import { useCreateStaffMemberMutation, useGetLeaderOptionsQuery, useGetStaffSettingsQuery } from "../../redux/api/staffApi";
 import { PhotoPicker } from "../../components/profile/PhotoPicker";
@@ -28,6 +27,7 @@ import { Card } from "../../components/ui/Card";
 import { useToast } from "../../components/ui/toast-context";
 import { RoleAboveModal } from "../../components/staff/RoleAboveModal";
 import { useRoleAbove } from "../../hooks/useRoleAbove";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -65,10 +65,8 @@ export default function StaffAddPage() {
   const [ownShown, setOwnShown] = useState(false);
   const [ownServer, setOwnServer] = useState<Record<string, string>>({});
   const ownErrors = { ...(ownShown ? ownProblems(own, ownValues) : {}), ...ownServer };
-  // "Manage fields" at the top: leaving clears what was typed or chosen, so it is asked first.
   const can = useCan();
-  const navigate = useNavigate();
-  const [askFields, setAskFields] = useState(false);
+  // Leaving clears what was typed or chosen, so it is asked first.
   const typed = JSON.stringify(values) !== JSON.stringify(freshForm()) || Object.values(ownValues).some((v) => v !== "") || !!photo.preview;
 
   const problems = staffProblems(values, { rules });
@@ -184,11 +182,6 @@ export default function StaffAddPage() {
               from="add"
               to="/staff/fields"
               tip="Choose what Add staff asks, and add fields of your own."
-              guard={() => {
-                if (!typed) return true;
-                setAskFields(true);
-                return false;
-              }}
             />
           )
         }
@@ -229,12 +222,9 @@ export default function StaffAddPage() {
         <RoleAboveModal adminPost={roleAbove.adminPost} role={roleAbove.above.label} waiting={roleAbove.waiting} onAdd={(reason) => void send(reason)} onClose={() => roleAbove.setOpen(false)} />
       )}
     </form>
-    {/* Outside the form: a dialog's buttons must not submit it. */}
-    {askFields && (
-      <AskDialog title="Leave this form?" icon={ListChecks} confirmLabel="Go to Manage fields" onClose={() => setAskFields(false)} onConfirm={() => navigate("/staff/fields", { state: { from: "add" } })}>
-        <p>Everything you typed is cleared, because the form starts again when you come back. Nothing has been saved yet.</p>
-      </AskDialog>
-    )}
+    <LeaveGuard when={typed}>
+      <p>The staff member is not added yet. If you leave now, everything you typed is lost.</p>
+    </LeaveGuard>
     </>
   );
 }

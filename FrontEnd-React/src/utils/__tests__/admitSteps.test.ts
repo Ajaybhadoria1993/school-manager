@@ -19,7 +19,7 @@ describe("the steps of Add student", () => {
   it("are Personal info, Academic and Parents; More details only when the school asks for anything there", () => {
     expect(stepsFor(DEFAULT_FIELD_RULES, []).map((s) => s.label)).toEqual(["Personal info", "Academic", "Parents"]);
     // Health, fees, the bus, the religion, a nationality: any one of them brings the step.
-    for (const key of ["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"] as const) {
+    for (const key of ["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"] as const) {
       expect(stepsFor({ ...DEFAULT_FIELD_RULES, [key]: "optional" }, []).map((s) => s.label), key).toEqual(["Personal info", "Academic", "Parents", "More details"]);
     }
     // The emergency number, the RTE seat and the BPL are with the parents, the PEN and SR number with the class: no step of their own.
@@ -63,7 +63,7 @@ describe("which step a box belongs to", () => {
   });
 
   it("the religion, the Samagra and APAAR IDs, health, fees, the bus and the school's own fields: More details", () => {
-    for (const path of ["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop", "custom.c_house1"]) {
+    for (const path of ["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop", "custom.c_house1"]) {
       expect(stepKeyOfPath(path), path).toBe("more");
     }
   });

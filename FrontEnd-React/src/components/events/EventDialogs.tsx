@@ -9,7 +9,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { rupees } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
 import { PaperActions } from "../accounts/PaperActions";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
@@ -100,9 +100,7 @@ export function EventDialog({ event, onClose, onSaved }: { event?: SchoolEvent; 
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             Save event
           </Button>
@@ -212,9 +210,7 @@ export function CollectDialog({ event, student, onClose }: { event: SchoolEvent;
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={state.isLoading} />
           <Button onClick={() => void save()} loading={state.isLoading}>
             Take {form.amount && Number(form.amount) > 0 ? rupees(Number(form.amount)) : "money"}
           </Button>

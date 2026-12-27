@@ -11,7 +11,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { teacherLessonProblems, teacherTimingWarnings, usualClassHours } from "../../utils/teacherTiming";
 import { dayRange } from "../../utils/timetable";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -126,9 +126,7 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton
             variant="primary"
             isPending={busy}

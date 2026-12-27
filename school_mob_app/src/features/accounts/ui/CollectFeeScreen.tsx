@@ -39,6 +39,7 @@ import {
   perDayRate,
   shortLast,
   shortWords,
+  advanceWords,
   whereMoneyGoes,
   withLateFee,
   daysLate,
@@ -276,7 +277,7 @@ function PaymentForm({
   const submit = () => {
     const found = checkMoney({ amount, day: paidOn, mode, reference }, today);
     if (!found.amount && plan.over > 0 && !keepAdvance) {
-      found.amount = plan.tooMuch;
+      found.amount = `Tick to keep ${rupees(plan.over)} as advance`;
     }
     if (lateOn && lateLine && !(Number(lateAmount) > 0)) {
       found.lateFee = 'Enter an amount above 0';
@@ -359,13 +360,6 @@ function PaymentForm({
           }}
           error={problems.amount}
         />
-        {plan.over > 0 && (
-          <ToggleRow
-            label={`Keep ${rupees(plan.over)} as advance`}
-            value={keepAdvance}
-            onChange={setKeepAdvance}
-          />
-        )}
         {choices.length > 0 && (
           <ToggleRow
             label="Add late fee"
@@ -481,7 +475,7 @@ function PaymentForm({
             {plan.over > 0 && (
               <View style={styles.afterRow}>
                 <AppText size={12.5} style={styles.afterName}>
-                  Advance for next year
+                  Kept as advance
                 </AppText>
                 <AppText size={12.5} weight={700}>
                   {rupees(plan.over)}
@@ -494,6 +488,19 @@ function PaymentForm({
               )}`}
             </AppText>
           </View>
+        )}
+        {plan.over > 0 && (
+          <>
+            <Note
+              text={advanceWords(plan.tooMuch, plan.over, account.year)}
+              tone="amber"
+            />
+            <ToggleRow
+              label={`Keep ${rupees(plan.over)} as advance`}
+              value={keepAdvance}
+              onChange={setKeepAdvance}
+            />
+          </>
         )}
         {shortLeft > 0 && (
           <>

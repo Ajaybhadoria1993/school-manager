@@ -120,18 +120,14 @@ export function requireAdminOrGranted(...keys: string[]) {
 }
 
 /**
- * Dismissal is deliberately different from the other school pages: school admins and principals audit the
- * pickup register, but must not release a child. The staff member assigned pickup permission records the
- * handover. This check is also used by the API, so a release URL cannot be called directly by an admin.
+ * Student pickup: the school admin and the principal see the register and record pickups themselves (2026-12-27, the owner: "admin side
+ * bhi rakho"; before, they only read the register), and give the pickup permissions to whoever should record them at the gate.
  */
 export function requirePickupPermission(...keys: string[]) {
   return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
     const user = req.user;
     if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
-    if (FULL_ACCESS_ROLES.includes(user.role)) {
-      if (keys.includes("pickup.register")) return next();
-      throw FORBIDDEN();
-    }
+    if (FULL_ACCESS_ROLES.includes(user.role)) return next();
     const { schoolPermissions } = await loadAccess(user);
     if (!keys.some((key) => schoolPermissions.includes(key))) throw FORBIDDEN();
     next();

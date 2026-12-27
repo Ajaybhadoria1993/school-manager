@@ -280,7 +280,8 @@ async function dayFor(tenantId: string, date: string, yearId: Types.ObjectId, me
   // A special day of the whole school has its own rows, which stand as they are.
   const mine = day.holiday || special ? null : hours(weekday);
   // The lessons of a class that keeps its own times today (a special day for some classes).
-  const moved = new Set(special ? [] : lessons.filter((l) => specials.some((s) => s.classIds.some((c) => c.toString() === l.classId))));
+  // Also on a whole-school special day: a class's own special day wins over it (2026-12-25).
+  const moved = new Set(lessons.filter((l) => specials.some((s) => s.classIds.some((c) => c.toString() === l.classId))));
   const shape: MyWeek["today"] = {
     date,
     day: weekday,

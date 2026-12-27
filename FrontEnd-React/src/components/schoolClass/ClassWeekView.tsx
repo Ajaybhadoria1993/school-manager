@@ -171,7 +171,7 @@ function ExamCell({ exam, rows }: { exam: ExamDay; rows: number }) {
     <td rowSpan={rows} aria-label={exam.exams.map((e) => e.name).join(", ")} className="h-px px-1.5 py-1.5 align-top">
       <div className="flex h-full min-h-14 flex-col gap-1.5 rounded-lg border border-primary/30 bg-primary-soft px-2 py-2 text-primary-deep">
         <p className="text-xs font-bold">{exam.exams.map((e) => e.name).join(", ")}</p>
-        <p className="text-[11px] font-medium opacity-80">No regular lessons</p>
+        <p className="text-[11px] font-medium opacity-80">No regular periods</p>
         {exam.schoolHours && (
           <p className="text-[11px] font-semibold">
             School {clock12(exam.schoolHours.start)} to {clock12(exam.schoolHours.end)}

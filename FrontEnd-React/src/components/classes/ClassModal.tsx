@@ -5,7 +5,7 @@ import { MAX_CLASS_CAPACITY, MAX_NEW_SECTIONS, STANDARD_CLASSES } from "../../co
 import { useCreateClassMutation } from "../../redux/api/academicsApi";
 import { classSeatsProblem, departmentIcon, describeSections, keyOf, NO_DEPARTMENT, OTHER, plural, toneOf } from "../../utils/academics";
 import type { AcademicStructure } from "../../types";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { ChipPicker, type Chip } from "../ui/ChipPicker";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -110,9 +110,7 @@ export function ClassModal({ structure, onClose }: { structure: AcademicStructur
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button type="submit" form={FORM_ID} variant="primary" isPending={busy}>
             Add class
           </Button>

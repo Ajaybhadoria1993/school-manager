@@ -152,3 +152,8 @@ export interface DocumentOptions {
   classes: { id: string; name: string; sections: { id: string; name: string }[] }[];
   exams: { id: string; name: string; kind: string; startDate: string; endDate: string }[];
 }
+
+/** The photos of a student's parents, by the parent's id: only the parents who have one (the page draws the others: a man for a father, a woman for a mother). */
+export interface ParentPhotos {
+  photos: Record<string, string>;
+}

@@ -8,7 +8,7 @@ import { cn } from "../../utils/helpers";
 import type { CopyAnswer, GridCell, GridView, Lesson, UnitRef } from "../../types";
 import type { GridModel } from "../../utils/timetable";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
@@ -56,9 +56,7 @@ export function LessonDialog({
           <Button variant="danger-soft" onPress={onTakeOut}>
             Take it out of this period
           </Button>
-          <Button variant="secondary" onPress={onClose}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} />
           <Button variant="primary" onPress={() => onDone(lessons.map((l) => ({ ...l, room: l.room?.trim() ? l.room.trim() : null })))}>
             Done
           </Button>
@@ -116,9 +114,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
           </Button>
         ) : (
           <>
-            <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <Button
               variant="primary"
               isPending={busy}
@@ -139,7 +135,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
         <ul className="space-y-3" aria-label="What was copied">
           {answer.results.some((r) => r.left.some((l) => l.reason.includes("is teaching"))) && (
             <li className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
-              A teacher cannot be in two sections at the same time, so those lessons were left out. Open the section and put them in at other times.
+              A teacher cannot be in two sections at the same time, so those periods were left out. Open the section and put them in at other times.
             </li>
           )}
           {answer.results.map((r) => (
@@ -162,7 +158,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
       ) : (
         <>
           <p className="text-sm text-foreground-muted">
-            The same periods are given to the sections you choose, each with the subjects and the teachers it has. A lesson that would put a teacher in two places is left out, and you are told. The timetable you are looking at must be saved.
+            The same periods are given to the sections you choose, each with the subjects and the teachers it has. A period that would put a teacher in two places is left out, and you are told. The timetable you are looking at must be saved.
           </p>
           <div role="group" aria-label="Sections to copy to" className="flex flex-wrap gap-2">
             {siblings.map((s) => {
@@ -182,7 +178,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
           </div>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
             <input type="checkbox" className="size-4 accent-primary" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-            Replace the lessons a section already has
+            Replace the periods a section already has
           </label>
           {message}
           <ModalError message={error?.message ?? null} />

@@ -52,16 +52,17 @@ const refused = (status: number, message: string, code: string, details: object[
   new Response(JSON.stringify({ success: false, message, code, details }), { status, headers: { "Content-Type": "application/json" } });
 
 describe("the school admin", () => {
-  it("sees the inquiries and their talks, with no New inquiry, Edit, follow-up form or Admit", async () => {
+  // 2026-12-26 (the owner): the admin side writes inquiries too, like the desk.
+  it("sees the inquiries and their talks, with New inquiry, Edit, the follow-up form and Admit", async () => {
     openPage({}, { role: "school_admin" });
     expect(await screen.findByText("Aarav Sharma")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /new inquiry/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /new inquiry/i })).toBeInTheDocument();
     cleanup();
     openPage({}, { role: "principal" }, "/inquiries/i1");
     await screen.findAllByText(/Aarav Sharma/);
-    expect(screen.queryByRole("button", { name: /^edit/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /admit/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /add follow-up/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /^edit/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /admit/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save follow-up" })).toBeInTheDocument();
   });
 });
 
@@ -170,11 +171,11 @@ describe("teachers, staff and others who came", () => {
     await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["POST /inquiries/people", "PUT /inquiries/people/p2/resume"]));
   });
 
-  it("the school admin reads them but has no New inquiry and no Change", async () => {
+  it("the school admin reads them, and has New inquiry and Change too (2026-12-26)", async () => {
     openPage({ "GET /inquiries/people": () => people() }, { role: "school_admin" }, "/inquiries?tab=teacher");
     expect(await screen.findByText("Kavita Rao")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New inquiry" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Change Kavita Rao" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New inquiry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change Kavita Rao" })).toBeInTheDocument();
   });
 });
 

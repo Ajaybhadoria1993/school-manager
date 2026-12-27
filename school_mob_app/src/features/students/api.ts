@@ -36,6 +36,14 @@ export const studentsApi = {
     ),
   detail: (id: string) => get<StudentDetail>(ApiEndpoints.student(id)),
   profile: (id: string) => get<StudentProfile>(ApiEndpoints.studentProfile(id)),
+  /** The student's photo and their parents' photos by the parent's id (2026-12-27); a photo the person may not see is simply none. */
+  photos: async (id: string) => {
+    const [own, parents] = await Promise.all([
+      get<{ photo: string | null }>(ApiEndpoints.studentPhoto(id)).catch(() => ({ photo: null })),
+      get<{ photos: Record<string, string> }>(ApiEndpoints.studentParentPhotos(id)).catch(() => ({ photos: {} as Record<string, string> })),
+    ]);
+    return { photo: own.photo, parents: parents.photos };
+  },
   busChoices: async () =>
     (await get<{ items?: BusChoice[] }>(ApiEndpoints.studentBusChoices))
       ?.items ?? [],

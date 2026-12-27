@@ -5,8 +5,9 @@ import { useSaveFeePlanMutation } from "../../redux/api/feesApi";
 import type { ClassFees, FeeStructure, PlanType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { equalSplit, fieldErrorsOf, ordinal, planDates, rupees } from "../../utils/fees";
+import { formatDay } from "../../utils/academicYear";
 import { cn } from "../../utils/helpers";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
@@ -100,9 +101,7 @@ export function PlanDialog({ klass, year, way, onClose }: { klass: ClassFees; ye
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading} />
           <Button onClick={() => void submit()} loading={saving.isLoading}>
             Save instalments
           </Button>
@@ -111,61 +110,67 @@ export function PlanDialog({ klass, year, way, onClose }: { klass: ClassFees; ye
     >
       <div className="space-y-4">
         <ChipPicker label="How it is paid" value={type} onChange={(v) => pick(v as PlanType)} options={PLAN_TYPES} />
-        <ol className="space-y-3">
-          {rows.map((r, i) => (
-            <li key={r.key} className="grid grid-cols-[3rem_minmax(0,1fr)_minmax(0,9rem)_2.5rem] items-start gap-2">
-              <span className="pt-2.5 text-sm font-semibold text-foreground-muted">{ordinal(i + 1)}</span>
-              <Field id={`instalment-day-${r.key}`} label={`Due date of instalment ${i + 1}`} hideLabel quiet error={errors[`instalments.${i}.dueDate`]}>
-                <DateBox id={`instalment-day-${r.key}`} label={`Due date of instalment ${i + 1}`} value={r.dueDate} onChange={(day) => set(r.key, { dueDate: day })} min={year.startDate} max={year.endDate} invalid={!!errors[`instalments.${i}.dueDate`]} clearable={false} />
-              </Field>
-              <div>
-                <Input type="number" inputMode="decimal" min={0} prefix="₹" aria-label={`Amount of instalment ${i + 1}`} value={r.amount} aria-invalid={!!errors[`instalments.${i}.amount`]} onChange={(e) => set(r.key, { amount: e.target.value })} />
-                {errors[`instalments.${i}.amount`] && (
-                  <p role="alert" className="mt-1.5 text-xs font-medium text-danger">
-                    {errors[`instalments.${i}.amount`]}
-                  </p>
-                )}
-              </div>
-              {rows.length > 1 && (
+        {type === "anytime" ? (
+          <p className="rounded-xl bg-primary-soft px-3 py-2 text-sm font-semibold text-primary-deep">{`${rupees(total)}, paid any time till ${formatDay(year.endDate)}`}</p>
+        ) : (
+          <>
+            <ol className="space-y-3">
+              {rows.map((r, i) => (
+                <li key={r.key} className="grid grid-cols-[3rem_minmax(0,1fr)_minmax(0,9rem)_2.5rem] items-start gap-2">
+                  <span className="pt-2.5 text-sm font-semibold text-foreground-muted">{ordinal(i + 1)}</span>
+                  <Field id={`instalment-day-${r.key}`} label={`Due date of instalment ${i + 1}`} hideLabel quiet error={errors[`instalments.${i}.dueDate`]}>
+                    <DateBox id={`instalment-day-${r.key}`} label={`Due date of instalment ${i + 1}`} value={r.dueDate} onChange={(day) => set(r.key, { dueDate: day })} min={year.startDate} max={year.endDate} invalid={!!errors[`instalments.${i}.dueDate`]} clearable={false} />
+                  </Field>
+                  <div>
+                    <Input type="number" inputMode="decimal" min={0} prefix="₹" aria-label={`Amount of instalment ${i + 1}`} value={r.amount} aria-invalid={!!errors[`instalments.${i}.amount`]} onChange={(e) => set(r.key, { amount: e.target.value })} />
+                    {errors[`instalments.${i}.amount`] && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-danger">
+                        {errors[`instalments.${i}.amount`]}
+                      </p>
+                    )}
+                  </div>
+                  {rows.length > 1 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="mt-0.5"
+                      aria-label={`Remove instalment ${i + 1}`}
+                      onClick={() => {
+                        setType("custom");
+                        setErrors({});
+                        setRows((all) => all.filter((x) => x.key !== r.key));
+                      }}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-2">
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
-                  className="mt-0.5"
-                  aria-label={`Remove instalment ${i + 1}`}
+                  disabled={rows.length >= MAX_INSTALMENTS}
                   onClick={() => {
                     setType("custom");
-                    setErrors({});
-                    setRows((all) => all.filter((x) => x.key !== r.key));
+                    setRows((all) => [...all, row("", "")]);
                   }}
                 >
-                  <Trash2 className="size-4" aria-hidden />
+                  <Plus className="size-4" aria-hidden />
+                  Add instalment
                 </Button>
-              )}
-            </li>
-          ))}
-        </ol>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={rows.length >= MAX_INSTALMENTS}
-              onClick={() => {
-                setType("custom");
-                setRows((all) => [...all, row("", "")]);
-              }}
-            >
-              <Plus className="size-4" aria-hidden />
-              Add instalment
-            </Button>
-            <Button variant="outline" size="sm" onClick={splitEqually}>
-              Split equally
-            </Button>
-          </div>
-          <p aria-live="polite" className={cn("rounded-lg px-3 py-1.5 text-sm font-semibold tabular-nums", left === 0 ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
-            {left === 0 ? `${rupees(planned)} of ${rupees(total)}` : left > 0 ? `${rupees(left)} still to place` : `${rupees(-left)} too much`}
-          </p>
-        </div>
+                <Button variant="outline" size="sm" onClick={splitEqually}>
+                  Split equally
+                </Button>
+              </div>
+              <p aria-live="polite" className={cn("rounded-lg px-3 py-1.5 text-sm font-semibold tabular-nums", left === 0 ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
+                {left === 0 ? `${rupees(planned)} of ${rupees(total)}` : left > 0 ? `${rupees(left)} still to place` : `${rupees(-left)} too much`}
+              </p>
+            </div>
+          </>
+        )}
         {errors.instalments && (
           <p role="alert" className="text-xs font-medium text-danger">
             {errors.instalments}

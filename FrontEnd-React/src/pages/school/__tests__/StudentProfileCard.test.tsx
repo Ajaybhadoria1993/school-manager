@@ -40,7 +40,7 @@ const ASHA = {
 const PROFILE: StudentProfile = {
   photo: false,
   documents: [
-    { key: "birthCertificate", label: "Birth certificate", file: { name: "Birth certificate ADM-2026-0001.pdf", size: 100, contentType: "application/pdf", uploadedAt: "2026-11-30T05:00:00.000Z" } },
+    { key: "birthCertificate", label: "Birth certificate", file: { name: "Birth certificate ADM-2026-0001.pdf", size: 100, contentType: "application/pdf", uploadedAt: "2026-11-30T05:00:00.000Z", uploadedBy: "school" } },
     { key: "aadhaarCard", label: "Student's Aadhaar card", file: null },
   ],
   details: [
@@ -48,7 +48,7 @@ const PROFILE: StudentProfile = {
     { key: "category", label: "Category", done: false },
   ],
 };
-const RECEIVED: StudentProfile = { ...PROFILE, documents: PROFILE.documents.map((d) => ({ ...d, file: d.file ?? { name: "a.pdf", size: 10, contentType: "application/pdf", uploadedAt: "2026-11-30T06:00:00.000Z" } })) };
+const RECEIVED: StudentProfile = { ...PROFILE, documents: PROFILE.documents.map((d) => ({ ...d, file: d.file ?? { name: "a.pdf", size: 10, contentType: "application/pdf", uploadedAt: "2026-11-30T06:00:00.000Z", uploadedBy: "school" as const } })) };
 
 function openPage(extra: Record<string, Handler> = {}, who: { role?: UserRole; permissions?: string[] } = {}) {
   signInAs(who.role ?? "school_admin", who.permissions);
@@ -90,8 +90,8 @@ describe("a student's profile card", () => {
     expect(profile).toHaveTextContent(/Details\s*1 of 2/);
     const documents = within(profile).getByRole("list", { name: "Documents" });
     expect(within(row(documents, "Birth certificate")).getByLabelText("Done")).toBeInTheDocument();
-    expect(row(documents, "Birth certificate")).toHaveTextContent("Received 30 Nov 2026");
-    expect(within(row(documents, "Birth certificate")).getByRole("button", { name: "Download Birth certificate" })).toBeInTheDocument();
+    expect(row(documents, "Birth certificate")).toHaveTextContent("By school staff · 30 Nov 2026, 10:30 AM");
+    expect(within(row(documents, "Birth certificate")).getByRole("button", { name: "Preview Birth certificate" })).toBeInTheDocument();
     expect(within(row(documents, "Student's Aadhaar card")).getByLabelText("Pending")).toBeInTheDocument();
     expect(within(documents).getByRole("button", { name: "Upload Student's Aadhaar card" })).toBeInTheDocument();
     expect(within(documents).getByRole("button", { name: "Upload Student photo" })).toBeInTheDocument();
@@ -201,6 +201,6 @@ describe("a student's profile card", () => {
     openPage({}, { role: "receptionist", permissions: ["students.view"] });
     const profile = await card();
     expect(within(profile).queryByRole("button", { name: /Upload|Add|Documents list/ })).not.toBeInTheDocument();
-    expect(within(profile).getByRole("button", { name: "Download Birth certificate" })).toBeInTheDocument();
+    expect(within(profile).getByRole("button", { name: "Preview Birth certificate" })).toBeInTheDocument();
   });
 });

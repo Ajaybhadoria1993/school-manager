@@ -12,7 +12,7 @@ import { todayInIndia } from "../../utils/students";
 import { answerLine, leaveDays } from "../../utils/leaves";
 import type { StaffLeave } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { DateBox } from "../ui/DateBox";
@@ -55,9 +55,7 @@ function ApplyDialog({ onClose, onSent }: { onClose: () => void; onSent: () => v
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} onPress={send}>
             Send
           </HeroButton>

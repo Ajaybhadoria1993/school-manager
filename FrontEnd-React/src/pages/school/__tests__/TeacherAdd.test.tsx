@@ -112,9 +112,9 @@ describe("Add teacher: Manage fields", () => {
     const { user, router } = openPage();
     await user.type(screen.getByLabelText(/^Name/), "Meena");
     await user.click(screen.getByRole("link", { name: "Manage fields" }));
-    const dialog = await screen.findByRole("dialog", { name: "Leave this form?" });
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
     expect(router.state.location.pathname).toBe("/school/teachers/new");
-    await user.click(within(dialog).getByRole("button", { name: "Go to Manage fields" }));
+    await user.click(within(dialog).getByRole("button", { name: "Discard changes" }));
     expect(await screen.findByText("Teacher fields")).toBeInTheDocument();
     expect(router.state.location.state).toEqual({ from: "add" });
   });
@@ -536,14 +536,14 @@ describe("Add teacher: after it is added", () => {
     expect(router.state.location.pathname).toBe("/school/teachers/new");
   });
 
-  it("stays under Manage Teacher when opened there, and under Teacher when opened from the Teacher list", async () => {
+  it("stays at the address it was opened from, under Teachers", async () => {
     openPage();
-    expect(await screen.findByRole("link", { name: "Manage Teacher" })).toHaveAttribute("href", "/school/teachers");
+    expect(await screen.findByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/school/teachers");
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
 
     const { user } = openPage({}, "/teachers/new");
-    expect(await screen.findByRole("link", { name: "Teacher" })).toHaveAttribute("href", "/teachers");
+    expect(await screen.findByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/teachers");
     await addIt(user);
     expect(await screen.findByRole("link", { name: "View teacher" })).toHaveAttribute("href", "/teachers/new-teacher");
   });

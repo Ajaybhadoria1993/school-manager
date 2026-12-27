@@ -33,6 +33,7 @@ import {
 import { GiveAttendance } from '@/features/attendance/ui/GiveAttendance';
 import { RegisterView } from '@/features/attendance/ui/RegisterView';
 import { Avatar } from '@/features/students/ui/Avatar';
+import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { DayStepper } from '@/shared/ui/DayStepper';
@@ -86,6 +87,7 @@ function Students({
     admissionNumber: string;
     place: { rollNumber: number | null } | null;
     primaryGuardian: { name: string; mobile: string | null } | null;
+    photo?: string | null;
   }[];
   label: string;
   teacher: string | null;
@@ -110,7 +112,13 @@ function Students({
         return (
           <ListRow
             key={s.id}
-            lead={<Avatar text={initialsOf(s.name)} />}
+            lead={
+              <FacePhoto
+                photo={s.photo}
+                name={s.name}
+                fallback={<Avatar text={initialsOf(s.name)} />}
+              />
+            }
             title={s.name}
             sub={[
               s.place?.rollNumber ? `Roll ${s.place.rollNumber}` : null,

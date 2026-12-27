@@ -6,7 +6,10 @@ import { applyLeaveSchema, childAttendanceQuerySchema, childDiaryFileParamsSchem
 import { reportQuerySchema } from "../../../documents/schemas/documents.schemas";
 import { childExamsQuerySchema } from "../../../exams/schemas/exams.schemas";
 import { accountQuerySchema } from "../../../fees/schemas/fees.schemas";
-import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, listChildLeaves, listChildren, listSchools } from "../../controllers/parents.controller";
+import { documentKeyParamSchema, fileSideQuerySchema } from "../../../students/schemas/students.schemas";
+import { documentFile } from "../../../../middleware/uploadDocument";
+import { childPickupParamsSchema, childPickupsQuerySchema } from "../../../studentPickup/schemas/studentPickup.schemas";
+import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, getChildDocument, getChildPickupPhoto, listChildPickups, listChildDocuments, listChildLeaves, mayGiveDocument, saveChildDocument, listChildren, listSchools } from "../../controllers/parents.controller";
 
 /**
  * `/api/v1/parent`: what a signed-in parent reads and sends (their children, one child's record, its published timetable, its leave).
@@ -44,5 +47,13 @@ router.get("/children/:id/fees", requirePermission("child.fees"), validate(accou
 router.get("/children/:id/id-card", requirePermission("child.documents"), getChildIdCard);
 router.get("/children/:id/admit-card", requirePermission("child.documents"), validate(reportQuerySchema, "query"), getChildAdmitCard);
 router.get("/children/:id/report-card", requirePermission("child.documents"), validate(reportQuerySchema, "query"), getChildReportCard);
+// The child's admission papers (2026-12-27): the list with who gave each and when, one file, and a paper still missing given by the parent.
+router.get("/children/:id/documents", requirePermission("child.documents"), listChildDocuments);
+router.get("/children/:id/documents/:key", requirePermission("child.documents"), validate(documentKeyParamSchema, "params"), validate(fileSideQuerySchema, "query"), getChildDocument);
+router.put("/children/:id/documents/:key", requirePermission("child.documents"), validate(documentKeyParamSchema, "params"), validate(fileSideQuerySchema, "query"), mayGiveDocument, documentFile, saveChildDocument);
+
+// Who took the child home, and when (2026-12-27). Not behind a parent permission: a parent always sees who collected their own child.
+router.get("/children/:id/pickups", validate(childPickupsQuerySchema, "query"), listChildPickups);
+router.get("/children/:id/pickups/:pickupId/photo", validate(childPickupParamsSchema, "params"), getChildPickupPhoto);
 
 export default router;

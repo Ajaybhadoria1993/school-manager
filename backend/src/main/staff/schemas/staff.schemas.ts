@@ -253,6 +253,8 @@ export const listTeachersQuerySchema = z.object({
   login: z.enum(["with", "without", "pending", "closed"]).optional(),
   classId: objectId.optional(),
   classTeacher: z.enum(["yes", "no"]).optional(),
+  /** "1": each teacher with their photo (the All Teachers page, 2026-12-27); other pages that read the list leave it out. */
+  photos: z.enum(["1"]).optional(),
 });
 export type ListTeachersQuery = z.infer<typeof listTeachersQuerySchema>;
 
@@ -461,5 +463,7 @@ export const listStaffMembersQuerySchema = z.object({
   status: z.enum(["active", "invited", "inactive", "all"]).default("all"),
   role: staffRole.optional(),
   search: optionalText(40),
+  /** "1": each person with their photo (the Staff page, 2026-12-27). */
+  photos: z.enum(["1"]).optional(),
 });
 export type ListStaffMembersQuery = z.infer<typeof listStaffMembersQuerySchema>;

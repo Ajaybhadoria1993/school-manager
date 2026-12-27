@@ -104,27 +104,29 @@ const teacherCounts = () => screen.getByRole("region", { name: "About the teache
 describe("Attendance > Teacher: the search and the Class", () => {
   const TABLE = "Attendance of the teachers on the day";
 
-  it("has the days, the search and the Class (All classes) in ONE line", async () => {
+  // 2026-12-26 (the owner): the class is a row of cards under the line, like the Student page; one day says no "1 working day" and no date.
+  it("has the days and the search in ONE line, and the classes as cards under it (All classes)", async () => {
     open("/attendance/teachers");
     await screen.findByRole("table", { name: TABLE });
     const bar = within(screen.getByRole("search", { name: "Find teachers" }));
     expect(bar.getByRole("group", { name: "Dates" })).toBeInTheDocument();
     expect(bar.getByRole("textbox", { name: "Search the teachers" })).toBeInTheDocument();
-    expect(bar.getByLabelText("Class")).toHaveTextContent("All classes");
+    expect(bar.queryByLabelText("Class")).not.toBeInTheDocument();
+    expect(bar.queryByText(/working day/)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Class" })).getByRole("button", { name: "All classes" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("a class picked is asked of the server and only its teachers are shown, with its counts; All classes brings everyone back", async () => {
     const { calls, router, user } = open("/attendance/teachers");
     await screen.findByRole("table", { name: TABLE });
     expect(namesIn(TABLE)).toEqual(["Dev Patel", "Kiran Rao", "Meena Singh"]);
-    await user.click(screen.getByLabelText("Class"));
-    await user.click(await screen.findByRole("option", { name: "Class 5" }));
+    const cards = () => within(screen.getByRole("group", { name: "Class" }));
+    await user.click(cards().getByRole("button", { name: "Class 5" }));
     await waitFor(() => expect(namesIn(TABLE)).toEqual(["Dev Patel", "Meena Singh"]));
     expect(Object.fromEntries(lastQuery(calls, "/attendance/teachers"))).toEqual({ from: today, to: today, classId: "c5" });
     expect(router.state.location.search).toContain("class=c5");
     await waitFor(() => expect(teacherCounts()).toHaveTextContent(/Teachers\s*2/));
-    await user.click(screen.getByLabelText("Class"));
-    await user.click(await screen.findByRole("option", { name: "All classes" }));
+    await user.click(cards().getByRole("button", { name: "All classes" }));
     await waitFor(() => expect(namesIn(TABLE)).toHaveLength(3));
     expect(lastQuery(calls, "/attendance/teachers").get("classId")).toBeNull();
   });
@@ -155,15 +157,20 @@ describe("Attendance > Teacher: the search and the Class", () => {
 describe("Attendance > Staff: the department, the search, and Present / Absent / Leave", () => {
   const TABLE = "Attendance of the staff on the day";
 
-  it("has the days, the search and the Department in ONE line; the departments are the ones the school has, with how many", async () => {
-    const { user } = open("/attendance/staff");
+  // 2026-12-26 (the owner): the department is a row of cards under the line, like the Student and Teacher pages; one day says no "1 working day".
+  it("has the days and the search in ONE line, and under it the departments the school has as cards, with how many", async () => {
+    open("/attendance/staff");
     await screen.findByRole("table", { name: TABLE });
     const bar = within(screen.getByRole("search", { name: "Find staff" }));
     expect(bar.getByRole("group", { name: "Dates" })).toBeInTheDocument();
     expect(bar.getByRole("textbox", { name: "Search the staff" })).toBeInTheDocument();
-    expect(bar.getByLabelText("Department")).toHaveTextContent("All departments");
-    await user.click(screen.getByLabelText("Department"));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["All departments", "Accountant (1)", "Receptionist (1)", "Peon / attendant (1)"]);
+    expect(bar.queryByLabelText("Department")).not.toBeInTheDocument();
+    expect(bar.queryByText(/working day/)).not.toBeInTheDocument();
+    const cards = within(screen.getByRole("group", { name: "Department" })).getAllByRole("button");
+    // For one day each card has a tag: Taken when everyone has a mark (present, absent, leave: all three here), Not taken, or "3/6 taken" (2026-12-26).
+    expect(cards.map((c) => c.textContent)).toEqual(["All departmentsTaken", "AccountantTaken", "ReceptionistTaken", "Peon / attendantTaken"]);
+    expect(cards[0]).toHaveAttribute("aria-pressed", "true");
+    expect(cards[0]).toHaveAccessibleDescription("3 of 3 marked");
   });
 
   it("every staff member with their department under the name, their status, and five counts: Staff, Present, Late, Absent, On leave", async () => {
@@ -183,8 +190,7 @@ describe("Attendance > Staff: the department, the search, and Present / Absent /
   it("a department picked is asked of the server (and kept in the address); only its staff, with its counts", async () => {
     const { calls, router, user } = open("/attendance/staff");
     await screen.findByRole("table", { name: TABLE });
-    await user.click(screen.getByLabelText("Department"));
-    await user.click(await screen.findByRole("option", { name: "Receptionist (1)" }));
+    await user.click(within(screen.getByRole("group", { name: "Department" })).getByRole("button", { name: /^Receptionist/ }));
     await waitFor(() => expect(namesIn(TABLE)).toEqual(["Asha Rao"]));
     expect(Object.fromEntries(lastQuery(calls, "/attendance/staff"))).toEqual({ from: today, to: today, role: "receptionist" });
     expect(router.state.location.search).toContain("department=receptionist");

@@ -70,8 +70,8 @@ describe("the details placed in a step of Add student", () => {
     // The emergency number, the RTE seat and the BPL are with the parents by default: brought here.
     const placements = ["emergencyMobile", "rteSeat", "bpl"].reduce((p, k) => placeIn(p, k, "more"), effectivePlacements(null, []));
     render(<Step step="more" rules={asking("nationality", "emergencyMobile", "disability", "rteSeat", "bpl")} placements={placements} />);
-    await user.type(screen.getByLabelText(/^Nationality/), "Indian");
-    expect(screen.getByLabelText(/^Nationality/)).toHaveValue("Indian");
+    // 2026-12-27 (owner): the nationality is a list (India first), not typed.
+    expect(screen.getByRole("button", { name: /Nationality/ })).toBeInTheDocument();
     // Digits only.
     await user.type(screen.getByLabelText(/^Emergency/), "98a76-543210");
     expect(screen.getByLabelText(/^Emergency/)).toHaveValue("9876543210");
@@ -147,11 +147,12 @@ describe("the details placed in a step of Add student", () => {
 
   it("the ticks come after the boxes, in one row, whatever their place among them", () => {
     const placements = placeIn(effectivePlacements(null, []), "rteSeat", "more", "nationality");
-    render(<Step step="more" rules={asking("nationality", "rteSeat", "transportRoute")} placements={placements} />);
+    // The bus pickup and drop are under the school bus now (2026-12-27): the medical notes are the box after the nationality here.
+    render(<Step step="more" rules={asking("nationality", "rteSeat", "medicalNotes")} placements={placements} />);
     const ids = idsInOrder();
-    expect(ids.indexOf("student-nationality")).toBeLessThan(ids.indexOf("student-transportRoute"));
+    expect(ids.indexOf("student-nationality")).toBeLessThan(ids.indexOf("student-medicalNotes"));
     const tick = screen.getByRole("switch", { name: /RTE seat/ });
-    expect(screen.getByLabelText(/^Transport route/).compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText(/^Medical/).compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("the Aadhaar box takes digits only and never more than 12 (a number pasted with its spaces keeps every digit)", async () => {

@@ -4,6 +4,9 @@ import { storedFileFields } from "../../storage/storedFiles";
 
 export const FILE_SIDES = ["front", "back"] as const;
 export type FileSide = (typeof FILE_SIDES)[number];
+/** Who gave a file: the school's staff, or the parent from the parent app (2026-12-27). */
+export const FILE_UPLOADERS = ["school", "parent"] as const;
+export type FileUploader = (typeof FILE_UPLOADERS)[number];
 /** The filter of one side: a file given before sides has none and is the front. */
 export const sideFilter = (side: FileSide) => (side === "back" ? "back" : { $ne: "back" as const });
 
@@ -26,6 +29,8 @@ export interface IStudentFile {
   data: Buffer | null;
   storageKey: string | null;
   uploadedBy: Types.ObjectId | null;
+  /** Who gave it (2026-12-27): the school's staff, or the child's parent from the parent app. A file from before has none: the school's. */
+  uploader?: FileUploader;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +45,7 @@ const studentFileSchema = new Schema<IStudentFile>(
     size: { type: Number, required: true },
     ...storedFileFields,
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    uploader: { type: String, enum: FILE_UPLOADERS, default: "school" },
   },
   { timestamps: true }
 );

@@ -25,4 +25,5 @@ export const queryKeys = {
   yearSummary: (kind: string, id: string) =>
     ['attendance', 'year', kind, id] as const,
   studentProfile: (id: string) => ['students', 'profile', id] as const,
+  studentPhotos: (id: string) => ['students', 'photos', id] as const,
 };
