@@ -112,6 +112,7 @@ export function DateRangeModal({
       icon={CalendarDays}
       size="lg"
       wide
+      asks={false}
       onClose={onClose}
       footer={
         <>

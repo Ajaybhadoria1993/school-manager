@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { CircleCheck, Download, LogOut, RotateCcw, Save, Users, X } from "lucide-react";
+import { CircleCheck, Download, RotateCcw, Save, Users, X } from "lucide-react";
 import { useFieldsEditor } from "../../hooks/useFieldsEditor";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useDownloadSheetMutation, useGetExportPreviewQuery } from "../../redux/api/studentsApi";
@@ -18,6 +18,7 @@ import { Button } from "../../components/ui/Button";
 import { WithTip } from "../../components/ui/Hint";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /**
  * Students > Export (`/school/students/export`, with the list's `?q=&class=&section=`): the Excel's columns. A column
@@ -43,7 +44,7 @@ export default function StudentExportPage() {
   const [download, { isLoading: downloading }] = useDownloadSheetMutation();
   // The school's fields: what is saved, the changes not saved yet, and the one save (shared with the dialog on Add student).
   const { settings, draft, layout, problems, dirty, isDefaultColumns, saving, error, setError, change, saveDraft } = useFieldsEditor();
-  const [ask, setAsk] = useState<"leave" | "default" | null>(null);
+  const [asking, setAsking] = useState(false);
   // The fields start closed: the page opens on the preview; they open to be changed.
   const [fieldsOpen, setFieldsOpen] = useState(false);
 
@@ -97,7 +98,6 @@ export default function StudentExportPage() {
   }
 
   const back = () => navigate({ pathname: "/school/students", search: params.toString() });
-  const leave = () => (dirty ? setAsk("leave") : back());
 
   return (
     <>
@@ -110,9 +110,9 @@ export default function StudentExportPage() {
               {howMany}
             </span>
           }
-          crumbs={[{ label: "Students", onClick: leave }]}
+          crumbs={[{ label: "Students", onClick: back }]}
           current="Export"
-          onBack={leave}
+          onBack={back}
           actions={
             <>
               <ManageFieldsLink from="students" />
@@ -130,7 +130,7 @@ export default function StudentExportPage() {
               )}
               {!isDefaultColumns && (
                 <WithTip tip="The columns, headings and order a new school's Excel starts with. What Add student asks is not changed. Nothing is saved until you press Save.">
-                  <Button variant="outline" onClick={() => setAsk("default")}>
+                  <Button variant="outline" onClick={() => setAsking(true)}>
                     <RotateCcw className="size-4" aria-hidden />
                     Back to the default
                   </Button>
@@ -170,13 +170,11 @@ export default function StudentExportPage() {
         </FormActionBar>
       </div>
 
-      {ask === "leave" && (
-        <AskDialog title="Leave without saving?" icon={LogOut} confirmLabel="Leave" onClose={() => setAsk(null)} onConfirm={back}>
-          <p>The changes are not saved. Add student and the next export stay as they were.</p>
-        </AskDialog>
-      )}
-      {ask === "default" && (
-        <AskDialog title="Back to the default?" icon={RotateCcw} confirmLabel="Use the default" onClose={() => setAsk(null)} onConfirm={() => change(defaultColumnsDraft(draft))}>
+      <LeaveGuard when={dirty}>
+        <p>The changes are not saved. Add student and the next export stay as they were.</p>
+      </LeaveGuard>
+      {asking && (
+        <AskDialog title="Back to the default?" icon={RotateCcw} confirmLabel="Use the default" onClose={() => setAsking(false)} onConfirm={() => change(defaultColumnsDraft(draft))}>
           <p>
             The Excel's columns, their headings and their order go back to how a new school starts (the columns of mandatory details stay, and your own fields are taken out of the file). What Add
             student asks is not changed. Nothing is saved until you press Save.

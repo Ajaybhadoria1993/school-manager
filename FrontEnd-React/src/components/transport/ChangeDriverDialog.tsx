@@ -3,7 +3,7 @@ import { UserRoundCog } from "lucide-react";
 import { useGetCrewQuery, useSetDriverTodayMutation, useUpdateVehicleMutation } from "../../redux/api/transportApi";
 import type { TransportRoute } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -67,9 +67,7 @@ export function ChangeDriverDialog({ route, onClose }: { route: TransportRoute; 
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             Change driver
           </Button>

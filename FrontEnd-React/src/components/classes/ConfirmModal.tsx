@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@heroui/react";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { useGuardedSave } from "../../hooks/useGuardedSave";
 import { useSave } from "./useSave";
 
@@ -45,9 +45,7 @@ export function ConfirmModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy} isDisabled={tick !== undefined && !ticked} onPress={guard(() => void run(onConfirm))}>
             {confirmLabel}
           </Button>
@@ -57,7 +55,7 @@ export function ConfirmModal({
       <div className="space-y-2 text-sm text-foreground-muted">{children}</div>
       {tick !== undefined && (
         <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-foreground">
-          <input type="checkbox" className="size-4 accent-primary" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+          <input type="checkbox" data-not-typed className="size-4 accent-primary" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
           {tick}
         </label>
       )}

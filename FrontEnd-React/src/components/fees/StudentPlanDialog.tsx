@@ -7,7 +7,7 @@ import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { equalSplit, fieldErrorsOf, ordinal, rupees, studentPlan } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -98,9 +98,7 @@ export function StudentPlanDialog({ account, view, onClose, onUseClassFees }: { 
               Use class fees
             </Button>
           )}
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading} />
           <Button onClick={() => void submit()} loading={saving.isLoading}>
             Save instalments
           </Button>

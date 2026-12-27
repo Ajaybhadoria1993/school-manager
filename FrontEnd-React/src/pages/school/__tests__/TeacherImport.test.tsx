@@ -93,11 +93,11 @@ afterEach(() => {
 });
 
 describe("Bulk upload of teachers: step 1", () => {
-  it("is a page of its own under Manage Teacher, with the three steps and the sample file", async () => {
+  it("is a page of its own under Teachers, with the three steps and the sample file", async () => {
     fakeApi();
     openPage();
     expect(await screen.findByRole("heading", { name: "Bulk upload teachers", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Manage Teacher" })).toHaveAttribute("href", "/school/teachers");
+    expect(screen.getByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/school/teachers");
     const steps = screen.getByRole("list", { name: "Steps of the bulk upload" });
     expect(within(steps).getAllByRole("listitem").map((li) => li.textContent?.replace(/\s*\((now|done)\)/, ""))).toEqual(["1Upload file", "2Preview & fix", "3Done"]);
     expect(screen.getByText("Drag and drop your teachers file here")).toBeInTheDocument();
@@ -107,8 +107,7 @@ describe("Bulk upload of teachers: step 1", () => {
   it("opened from Teacher, it goes back to Teacher", async () => {
     fakeApi();
     openPage("/teachers/import");
-    expect(await screen.findByRole("link", { name: "Teacher" })).toHaveAttribute("href", "/teachers");
-    expect(screen.queryByRole("link", { name: "Manage Teacher" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/teachers");
   });
 
   it("offers the sample Excel: one request when pressed, saved under the server's name", async () => {
@@ -150,7 +149,7 @@ describe("Bulk upload of teachers: Preview & fix gives the room to the table", (
     expect(screen.getByRole("heading", { name: "Bulk upload teachers", level: 1 }).closest("header")).toContainElement(button);
     // The file is named in one line.
     expect(screen.getByText("staff.xlsx")).toBeInTheDocument();
-    expect(screen.getByText(/Teachers$/)).toBeInTheDocument();
+    expect(screen.getByText(/^· Teachers$/)).toBeInTheDocument();
   });
 
   it("puts Upload at the very end of the page, under the table: not stuck to the bottom of the screen, not in the layout's bottom strip, in no card", async () => {
@@ -546,13 +545,13 @@ describe("Bulk upload of teachers: leaving", () => {
     fakeApi();
     const { router, user } = openPage();
     await openFile(user);
-    await user.click(screen.getByRole("link", { name: "Manage Teacher" }));
-    const ask = await screen.findByRole("dialog", { name: "Leave without uploading?" });
-    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("link", { name: "Teachers" }));
+    const ask = await screen.findByRole("dialog", { name: "Discard changes?" });
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
     expect(router.state.location.pathname).toBe("/school/teachers/import");
     expect(screen.getByRole("table", { name: "Your file" })).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Manage Teacher" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Leave without uploading?" })).getByRole("button", { name: "Leave without uploading" }));
+    await user.click(screen.getByRole("link", { name: "Teachers" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/teachers"));
   });
 
@@ -564,7 +563,7 @@ describe("Bulk upload of teachers: leaving", () => {
     await user.click(uploadButton());
     await user.click(await screen.findByRole("button", { name: "Upload and add" }));
     await screen.findByRole("heading", { name: "1 teacher added" });
-    await user.click(screen.getByRole("link", { name: "Manage Teacher" }));
+    await user.click(screen.getByRole("link", { name: "Teachers" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/teachers"));
   });
 
@@ -572,7 +571,7 @@ describe("Bulk upload of teachers: leaving", () => {
     fakeApi();
     const { router, user } = openPage();
     await screen.findByText("Drag and drop your teachers file here");
-    await user.click(screen.getByRole("link", { name: "Manage Teacher" }));
+    await user.click(screen.getByRole("link", { name: "Teachers" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/teachers"));
   });
 });

@@ -33,6 +33,12 @@ import { cn } from "../../utils/helpers";
 const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
 const NUM = "whitespace-nowrap px-4 py-2.5 text-right tabular-nums";
 
+/** On a phone each row of these tables is a block of its own (nothing to slide sideways): the headings go, and a cell says its own name (`data-label`). */
+const PHONE_HEAD = "max-sm:hidden";
+const PHONE_ROW = "max-sm:grid max-sm:grid-cols-6 max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-4 max-sm:py-3.5";
+const PHONE_CELL = "max-sm:p-0";
+const PHONE_LABEL = "max-sm:p-0 max-sm:text-left max-sm:before:mb-0.5 max-sm:before:block max-sm:before:text-xs max-sm:before:font-medium max-sm:before:text-foreground-muted max-sm:before:no-underline max-sm:before:content-[attr(data-label)]";
+
 type Dialog =
   | { kind: "sibling" | "staffWard" }
   | { kind: "pay" | "discount" | "own" | "plan" | "optional" | "settle" | "refund" | "reset" | "bill" | "total" | "bus" }
@@ -73,11 +79,13 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
     owedNow += Math.round(l.due * 100);
     upTo.set(l.id, owedNow / 100);
   }
+  // Amount, Paid and Due side by side on a phone; with a Discount too, two and two.
+  const money = cn(NUM, PHONE_LABEL, discount ? "max-sm:col-span-3" : "max-sm:col-span-2");
   if (account.lines.length === 0) return <p className="border-t border-border px-4 py-5 text-sm text-foreground-muted">No fees yet. Set the class fees in Fee structure.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table aria-label="Fees" className="w-full min-w-[40rem] border-collapse text-sm">
-        <thead>
+    <div className="relative overflow-x-auto">
+      <table aria-label="Fees" className="w-full border-collapse max-sm:block sm:min-w-[40rem] text-sm">
+        <thead className={PHONE_HEAD}>
           <tr className="border-y border-border bg-background">
             <th scope="col" className={TH}>Fee</th>
             <th scope="col" className={TH}>Due date</th>
@@ -89,29 +97,38 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
             {actions && <th scope="col" className="w-36"><span className="sr-only">Collect</span></th>}
           </tr>
         </thead>
-        <tbody className="divide-y divide-surface-muted">
+        <tbody className="divide-y divide-surface-muted max-sm:block max-sm:border-t max-sm:border-border max-sm:divide-border">
           {account.lines.map((l) => (
-            <tr key={l.id} className={cn(l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", (l.status === "paid" || l.status === "moved") && "text-foreground-muted")}>
-              <th scope="row" className="px-4 py-2.5 text-left font-semibold">
+            <tr key={l.id} className={cn(PHONE_ROW, l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", (l.status === "paid" || l.status === "moved") && "text-foreground-muted")}>
+              <th scope="row" className={cn("px-4 py-2.5 text-left font-semibold max-sm:col-span-4", PHONE_CELL)}>
                 {l.name}
                 {l.addedBy && <span className="block text-xs font-normal text-foreground-muted">{`Added by ${l.addedBy}`}</span>}
               </th>
-              <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{isAnytime(l, account.year) ? `Any time till ${formatDay(l.dueDate)}` : formatDay(l.dueDate)}</td>
-              <td className={NUM}>{rupees(l.amount)}</td>
-              {discount && <td className={NUM}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
-              <td className={cn(NUM, l.paid > 0 && "text-success")}>
+              <td className={cn("whitespace-nowrap px-4 py-2.5 text-foreground-muted max-sm:order-1 max-sm:col-span-6 max-sm:-mt-1.5 max-sm:text-xs", PHONE_CELL)}>
+                {isAnytime(l, account.year) ? (
+                  `Any time till ${formatDay(l.dueDate)}`
+                ) : (
+                  <>
+                    <span className="sm:hidden">Due date </span>
+                    {formatDay(l.dueDate)}
+                  </>
+                )}
+              </td>
+              <td data-label="Amount" className={cn(money, "max-sm:order-2")}>{rupees(l.amount)}</td>
+              {discount && <td data-label="Concession" className={cn(money, "max-sm:order-2")}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
+              <td data-label="Paid" className={cn(money, "max-sm:order-2", l.paid > 0 && "text-success")}>
                 {l.paid > 0 ? rupees(l.paid) : "-"}
                 {(l.fromAdvance ?? 0) > 0 && <span className="block text-xs font-normal text-foreground-muted">{`${rupees(l.fromAdvance ?? 0)} from advance`}</span>}
               </td>
-              <td className={cn(NUM, "font-bold")}>{l.due > 0 ? rupees(l.due) : "-"}</td>
-              <td className="px-4 py-2.5">
-                <span className="inline-flex flex-wrap gap-1.5">
+              <td data-label="Due" className={cn(money, "font-bold max-sm:order-2")}>{l.due > 0 ? rupees(l.due) : "-"}</td>
+              <td className={cn("px-4 py-2.5 max-sm:col-span-2 max-sm:text-right", PHONE_CELL)}>
+                <span className="inline-flex flex-wrap gap-1.5 max-sm:justify-end">
                   <LineStatusBadge status={l.status} />
                   {l.paid > 0 && l.due > 0 && <Badge tone="info">Part paid</Badge>}
                 </span>
               </td>
               {actions && (
-                <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                <td className={cn("whitespace-nowrap px-3 py-1.5 text-right max-sm:order-3 max-sm:col-span-6 max-sm:flex max-sm:gap-2 max-sm:empty:hidden max-sm:[&>button]:flex-1", PHONE_CELL)}>
                   {waive && l.kind === "fine" && l.due > 0 && (
                     <Button size="sm" variant="ghost" aria-label={`Let go: ${l.name}`} onClick={() => waive(l)}>
                       Let go
@@ -128,15 +145,15 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          <tr className="border-t border-border bg-primary-soft/50 font-bold">
-            <th scope="row" colSpan={2} className="px-4 py-2.5 text-left">Total</th>
-            <td className={NUM}>{rupees(account.totals.total + account.totals.discount)}</td>
-            {discount && <td className={NUM}>{rupees(account.totals.discount)}</td>}
-            <td className={NUM}>{rupees(account.totals.paid)}</td>
-            <td className={NUM}>{rupees(account.totals.due)}</td>
-            <td />
-            {collect && <td />}
+        <tfoot className="max-sm:block">
+          <tr className={cn("border-t border-border bg-primary-soft/50 font-bold", PHONE_ROW)}>
+            <th scope="row" colSpan={2} className={cn("px-4 py-2.5 text-left max-sm:col-span-6", PHONE_CELL)}>Total</th>
+            <td data-label="Amount" className={money}>{rupees(account.totals.total + account.totals.discount)}</td>
+            {discount && <td data-label="Concession" className={money}>{rupees(account.totals.discount)}</td>}
+            <td data-label="Paid" className={money}>{rupees(account.totals.paid)}</td>
+            <td data-label="Due" className={money}>{rupees(account.totals.due)}</td>
+            <td className="max-sm:hidden" />
+            {collect && <td className="max-sm:hidden" />}
           </tr>
         </tfoot>
       </table>
@@ -152,9 +169,9 @@ const paidHint = (t: FeeAccount["totals"]) =>
 function Receipts({ account, mayManage, sends, open }: { account: FeeAccount; mayManage: boolean; sends: boolean; open: (d: Dialog) => void }) {
   if (account.payments.length === 0) return <p className="border-t border-border px-4 py-5 text-sm text-foreground-muted">Nothing paid yet</p>;
   return (
-    <div className="overflow-x-auto">
-      <table aria-label="Receipts" className="w-full min-w-[40rem] border-collapse text-sm">
-        <thead>
+    <div className="relative overflow-x-auto">
+      <table aria-label="Receipts" className="w-full border-collapse max-sm:block sm:min-w-[40rem] text-sm">
+        <thead className={PHONE_HEAD}>
           <tr className="border-y border-border bg-background">
             <th scope="col" className={TH}>Receipt no.</th>
             <th scope="col" className={TH}>Date</th>
@@ -164,10 +181,10 @@ function Receipts({ account, mayManage, sends, open }: { account: FeeAccount; ma
             <th scope="col" className="w-44"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-surface-muted">
+        <tbody className="divide-y divide-surface-muted max-sm:block max-sm:border-t max-sm:border-border max-sm:divide-border">
           {account.payments.map((p) => (
-            <tr key={p.id}>
-              <th scope="row" className="px-4 py-2.5 text-left font-semibold">
+            <tr key={p.id} className={PHONE_ROW}>
+              <th scope="row" className={cn("px-4 py-2.5 text-left font-semibold max-sm:col-span-4", PHONE_CELL)}>
                 {p.number}
                 {p.status === "pending" && (
                   <span className="block text-xs font-normal">
@@ -182,18 +199,18 @@ function Receipts({ account, mayManage, sends, open }: { account: FeeAccount; ma
                 )}
                 {p.clearance?.status === "cleared" && p.clearance.on && <span className="block text-xs font-normal text-foreground-muted">{`Cleared on ${formatDay(p.clearance.on)}`}</span>}
               </th>
-              <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{formatDay(p.paidOn)}</td>
-              <td className="px-4 py-2.5">
+              <td data-label="Date" className={cn("whitespace-nowrap px-4 py-2.5 text-foreground-muted max-sm:order-1 max-sm:col-span-2", PHONE_LABEL)}>{formatDay(p.paidOn)}</td>
+              <td data-label="Paid by" className={cn("px-4 py-2.5 max-sm:order-1 max-sm:col-span-2", PHONE_LABEL)}>
                 {modeLabel(p.mode)}
                 {p.reference && <span className="block text-xs text-foreground-muted">{p.reference}</span>}
               </td>
-              <td className={cn(NUM, "font-bold", (p.cancelled || p.status === "pending") && "text-foreground-muted", p.cancelled && "line-through")}>
+              <td className={cn(NUM, "font-bold max-sm:col-span-2", PHONE_CELL, (p.cancelled || p.status === "pending") && "text-foreground-muted", p.cancelled && "line-through")}>
                 {rupees(p.amount)}
                 {p.advance > 0 && <span className="block text-xs font-normal text-foreground-muted">{`${rupees(p.advance)} advance`}</span>}
               </td>
-              <td className="px-4 py-2.5 text-foreground-muted">{p.receivedBy}</td>
-              <td className="px-3 py-1.5 text-right">
-                <span className="inline-flex gap-1.5">
+              <td data-label="Received by" className={cn("px-4 py-2.5 text-foreground-muted max-sm:order-1 max-sm:col-span-2 max-sm:min-w-0 max-sm:break-words", PHONE_LABEL)}>{p.receivedBy}</td>
+              <td className={cn("px-3 py-1.5 text-right max-sm:order-2 max-sm:col-span-6 max-sm:text-left", PHONE_CELL)}>
+                <span className="inline-flex gap-1.5 max-sm:flex-wrap">
                   <Button variant="outline" size="sm" aria-label={`Receipt ${p.number}`} onClick={() => open({ kind: "receipt", id: p.id })}>
                     <ReceiptText className="size-4" aria-hidden />
                     Receipt
@@ -226,9 +243,9 @@ function Receipts({ account, mayManage, sends, open }: { account: FeeAccount; ma
 
 function Refunds({ account, mayManage, sends, open }: { account: FeeAccount; mayManage: boolean; sends: boolean; open: (d: Dialog) => void }) {
   return (
-    <div className="overflow-x-auto">
-      <table aria-label="Money given back" className="w-full min-w-[36rem] border-collapse text-sm">
-        <thead>
+    <div className="relative overflow-x-auto">
+      <table aria-label="Money given back" className="w-full border-collapse max-sm:block sm:min-w-[36rem] text-sm">
+        <thead className={PHONE_HEAD}>
           <tr className="border-y border-border bg-background">
             <th scope="col" className={TH}>Date</th>
             <th scope="col" className={TH}>What</th>
@@ -237,18 +254,18 @@ function Refunds({ account, mayManage, sends, open }: { account: FeeAccount; may
             <th scope="col" className="w-28"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-surface-muted">
+        <tbody className="divide-y divide-surface-muted max-sm:block max-sm:border-t max-sm:border-border max-sm:divide-border">
           {account.refunds.map((r) => (
-            <tr key={r.id}>
-              <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{formatDay(r.paidOn)}</td>
-              <th scope="row" className="px-4 py-2.5 text-left font-semibold">
+            <tr key={r.id} className={PHONE_ROW}>
+              <td data-label="Date" className={cn("whitespace-nowrap px-4 py-2.5 text-foreground-muted max-sm:order-1 max-sm:col-span-3", PHONE_LABEL)}>{formatDay(r.paidOn)}</td>
+              <th scope="row" className={cn("px-4 py-2.5 text-left font-semibold max-sm:col-span-4", PHONE_CELL)}>
                 {r.note}
                 {r.cancelled && <span className="block text-xs font-normal text-danger">{`Cancelled: ${r.cancelled.reason}`}</span>}
               </th>
-              <td className="px-4 py-2.5">{modeLabel(r.mode)}</td>
-              <td className={cn(NUM, "font-bold", r.cancelled && "text-foreground-muted line-through")}>{rupees(r.amount)}</td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-right">
-                <span className="inline-flex gap-1.5">
+              <td data-label="Paid by" className={cn("px-4 py-2.5 max-sm:order-1 max-sm:col-span-3", PHONE_LABEL)}>{modeLabel(r.mode)}</td>
+              <td className={cn(NUM, "font-bold max-sm:col-span-2", PHONE_CELL, r.cancelled && "text-foreground-muted line-through")}>{rupees(r.amount)}</td>
+              <td className={cn("whitespace-nowrap px-3 py-1.5 text-right max-sm:order-2 max-sm:col-span-6 max-sm:text-left", PHONE_CELL)}>
+                <span className="inline-flex gap-1.5 max-sm:flex-wrap">
                   {/* An advance moved into a later year left nobody's hands: no voucher. */}
                   {sends && !r.moved && <DownloadPaper kind="refund-voucher" id={r.id} number={r.number} />}
                   {mayManage && !r.cancelled && !r.moved && (

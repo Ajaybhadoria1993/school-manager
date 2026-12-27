@@ -22,6 +22,7 @@ import { SearchSelect } from "../ui/SearchSelect";
 import { useToast } from "../ui/toast-context";
 import { DateSheet, scheduleTable } from "./DateSheet";
 import { InstructionsEdit } from "./InstructionsEdit";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 /** What the page above the sheet can ask of it. */
 export interface ClassExamHandle {
@@ -51,6 +52,8 @@ interface Row {
   at: string;
   paperId: string | null;
   draft: Draft;
+  /** The draft as it was opened: a row nobody wrote in is nothing to lose. */
+  was: string;
 }
 
 /** The longest topic the server keeps. */
@@ -174,16 +177,14 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   function openNew(date: string, times?: { startTime: string; endTime: string }, later = false) {
     setOpened(true);
     setFailed(null);
-    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft: { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", parts: [], topic: "", teacherId: "" } }]);
+    const draft: Draft = { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", parts: [], topic: "", teacherId: "" };
+    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft, was: JSON.stringify(draft) }]);
   }
   function openPaper(p: ExamPaper) {
     setOpened(true);
     setFailed(null);
-    setRows((now) =>
-      now.some((r) => r.paperId === p.id)
-        ? now
-        : [...now, { key: p.id, at: p.date, paperId: p.id, draft: { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), parts: draftPartsOf(p.parts), topic: p.topic ?? "", teacherId: p.teacher?.id ?? "" } }]
-    );
+    const draft: Draft = { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), parts: draftPartsOf(p.parts), topic: p.topic ?? "", teacherId: p.teacher?.id ?? "" };
+    setRows((now) => (now.some((r) => r.paperId === p.id) ? now : [...now, { key: p.id, at: p.date, paperId: p.id, draft, was: JSON.stringify(draft) }]));
   }
   const discard = (key: string) => setRows((now) => now.filter((r) => r.key !== key));
   const cancelAll = () => {
@@ -469,6 +470,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
 
   return (
     <>
+      <LeaveGuard when={rows.some((r) => JSON.stringify(r.draft) !== r.was)} params={["exam", "tab", "class"]} />
       <DateSheet
         plain
         title={`${exam.name} · ${examDays(exam.startDate, exam.endDate)}`}

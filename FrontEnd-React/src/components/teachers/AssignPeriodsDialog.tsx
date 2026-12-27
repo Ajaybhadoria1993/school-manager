@@ -13,7 +13,7 @@ import { ALL_WEEKS, answeredEntry, byKey, daysText, entryOf, alwaysNoteOf, every
 import { nextDates, oneDayDate } from "../../utils/teacherChange";
 import { todayInIndia } from "../../utils/students";
 import { TeacherChangeDialog, type TeacherScope } from "../timetable/TeacherChangeDialog";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { SearchSelect } from "../ui/SearchSelect";
 import { Select } from "../ui/Select";
@@ -211,9 +211,7 @@ export function AssignPeriodsDialog({ teacher, start, onClose }: { teacher: Teac
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={isLoading} />
           <Button onClick={save} loading={isLoading}>
             Save
           </Button>

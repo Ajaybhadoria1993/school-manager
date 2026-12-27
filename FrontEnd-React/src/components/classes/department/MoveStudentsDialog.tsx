@@ -7,7 +7,7 @@ import type { SectionInput, SectionItem } from "../../../types";
 import { plural, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
@@ -91,9 +91,7 @@ export function MoveStudentsDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" isPending={busy} isDisabled={!list} onPress={confirm}>
             {chosen.length > 0 ? `Move ${plural(chosen.length, "student")} and save` : "Move and save"}
           </Button>

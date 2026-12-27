@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, CreditCard, MessageSquareOff, ServerCrash, Trash2, UserX } from "lucide-react";
-import { AppModal, ModalError } from "../../components/ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -407,9 +407,7 @@ function DeleteManyDialog({ filter, schools, onClose, onDone }: { filter: LogFil
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={removing.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={removing.isLoading} />
           <Button type="button" variant="danger" onClick={go} loading={removing.isLoading} disabled={!n}>
             {n === undefined ? "Delete" : `Delete ${n} ${n === 1 ? "log" : "logs"}`}
           </Button>
@@ -442,9 +440,7 @@ function DeleteOneDialog({ log, onClose }: { log: SchoolLogRow; onClose: () => v
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={removing.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={removing.isLoading} />
           <Button type="button" variant="danger" onClick={go} loading={removing.isLoading}>
             Delete
           </Button>

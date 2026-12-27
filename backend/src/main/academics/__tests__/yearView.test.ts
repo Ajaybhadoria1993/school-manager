@@ -237,7 +237,7 @@ describe("the timetable, the teachers and the subjects of a past year", () => {
   it("a teacher's page shows the classes they had in the year being looked at; the running year has none for them", async () => {
     const s = await twoYears();
     const path = `/staff/teachers/${s.meena}/classes`;
-    expect((await get(s.token, path)).body.data).toEqual({ classTeacherOf: [], subjects: [] });
+    expect((await get(s.token, path)).body.data).toEqual({ classTeacherOf: [], subjects: [], periodsOnly: [] });
     const then = (await get(s.token, path, s.old)).body.data;
     expect(then.subjects).toHaveLength(1);
     expect(then.subjects[0]).toMatchObject({ subjectName: "Mathematics", sectionId: s.oldA6, academicYear: { name: "2026-2027" } });

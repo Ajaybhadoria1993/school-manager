@@ -9,7 +9,7 @@ import { dayProblem } from "../../utils/schoolWeek";
 import { describeDay, generateDay, setupFromSlots, withoutArrival, type DaySetup } from "../../utils/timings";
 import type { ClassItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { LostPeriodsNote } from "./LostPeriods";
 import { lostPeriodsOf, takeOutLabel } from "../../utils/lostPeriods";
 import { useToast } from "../ui/toast-context";
@@ -113,9 +113,7 @@ export function ClassOwnTimingDialog({
                 Use the school's timing
               </Button>
             )}
-            <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <Button variant="primary" isPending={busy} isDisabled={!canSave} onPress={() => (problem ? show("class-own-problem") : void send(false))}>
               Save
             </Button>

@@ -6,7 +6,7 @@ import { MAX_PERIODS } from "../../constants/timetable";
 import { useGetSchedulesQuery, useSaveClassDayMutation } from "../../redux/api/timetableApi";
 import { classHours, classTimingBody, classWeek, daySummaryOf, outsideSchoolProblem, periodCount, referenceDay, rowsBetween, rowsForPeriods } from "../../utils/classWeek";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { LostPeriodsNote } from "./LostPeriods";
 import { lostPeriodsOf, takeOutLabel } from "../../utils/lostPeriods";
 import { Field } from "../ui/Field";
@@ -115,9 +115,7 @@ export function ClassTimingDialog({
           </>
         ) : (
           <>
-            <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <Button variant="primary" isPending={busy} isDisabled={!schedules || !dirty} onPress={() => (sent.problem ? show("class-timing-problem") : void save(false))}>
               Save
             </Button>

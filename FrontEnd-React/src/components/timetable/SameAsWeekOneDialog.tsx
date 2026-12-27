@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Undo2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { DAY_NAMES } from "../../constants/timetable";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 
 /** A period where Week 1's lesson would put a teacher in two places in this week, and why. */
 export interface WeekClash {
@@ -55,9 +55,7 @@ export function SameAsWeekOneDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="secondary" isDisabled={busy} onPress={() => void keep(onKeep)}>
             Keep {clashes.length === 1 ? "this period" : "these periods"} as {clashes.length === 1 ? "it is" : "they are"}
           </Button>

@@ -13,6 +13,7 @@ import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { Switch } from "../ui/Switch";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 interface Draft {
   passPercent: string;
@@ -73,6 +74,7 @@ function Form({ saved, mayChange }: { saved: DocumentSettings; mayChange: boolea
 
   return (
     <Card className="max-w-2xl space-y-5 p-5">
+      <LeaveGuard when={mayChange && dirty} params={["kind"]} />
       <p className="text-sm text-foreground-secondary">
         How teachers, marksheets and report cards grade, and when a child passes. {saved.isDefault ? "The school has not set its own: the usual scale is in use." : "This is the school's own scale."}
       </p>

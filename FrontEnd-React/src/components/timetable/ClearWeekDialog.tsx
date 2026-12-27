@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Eraser } from "lucide-react";
 import { Button } from "@heroui/react";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 
 /**
  * Reset timetable (2026-12-25; the owner named the button, the owner: "click krke uss week ka uss class ka time table blank ho jaye; pehle are you sure puche; tick kro to sirf teacher
@@ -38,9 +38,7 @@ export function ClearWeekDialog({ label, week, weeks, teachersToo, onClear, onCl
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="danger" isPending={busy} onPress={() => void clear()}>
             {teachersOnly ? "Remove the teachers" : "Reset timetable"}
           </Button>

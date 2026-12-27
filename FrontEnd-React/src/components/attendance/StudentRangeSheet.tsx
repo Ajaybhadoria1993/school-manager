@@ -89,7 +89,7 @@ export function StudentRangeSheet({ classId, sectionId, range }: { classId: stri
           ) : (
             // One card: the register, and its pages at the foot of it (the reference's).
             <section aria-label="Attendance register" className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table aria-label={`Attendance of ${data.label}`} className="w-full border-separate border-spacing-0 text-sm">
                   <thead>
                     <tr>

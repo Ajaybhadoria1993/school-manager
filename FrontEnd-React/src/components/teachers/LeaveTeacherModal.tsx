@@ -6,7 +6,7 @@ import { useCan } from "../../hooks/useCan";
 import { useGetTeachersQuery, useReplaceTeacherMutation, useUpdateTeacherMutation } from "../../redux/api/timetableApi";
 import type { Teacher } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
@@ -76,9 +76,7 @@ export function LeaveTeacherModal({ teacher, onClose }: { teacher: Teacher; onCl
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" isPending={busy} onPress={() => void run(leave)}>
             Yes, they have left
           </Button>

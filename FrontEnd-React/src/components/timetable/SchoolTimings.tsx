@@ -16,7 +16,7 @@ import { showProblem } from "../../utils/showFirstProblem";
 import type { ClassItem, DepartmentItem, LostPeriods, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
 import { lostPeriodsOf } from "../../utils/lostPeriods";
 import { StudentFormHeader } from "../students/StudentFormHeader";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button, quietButtonClass } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { PageTabs } from "../ui/PageTabs";
@@ -215,9 +215,7 @@ function TakeLessonsOutModal({ lessons, busy, onYes, onClose }: { lessons: NonNu
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="danger" isPending={busy} onPress={onYes}>
             Take {n === 1 ? "this period" : `these ${n} periods`} out and save
           </HeroButton>

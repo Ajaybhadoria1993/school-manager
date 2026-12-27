@@ -85,7 +85,7 @@ describe("A teacher's week", () => {
 
   it("says when the teacher has left", async () => {
     openPage({ ...WEEK, teacher: { ...WEEK.teacher, isActive: false } });
-    expect(await screen.findByText("Meena Singh has left. These are the lessons that were theirs.")).toBeInTheDocument();
+    expect(await screen.findByText("Meena Singh has left. These are the periods that were theirs.")).toBeInTheDocument();
   });
 
   it("says why it could not load, and tries again", async () => {

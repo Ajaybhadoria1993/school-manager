@@ -14,6 +14,7 @@ import { dayAndMonth, nextDates, oneDayDate } from "../../utils/teacherChange";
 import { todayInIndia } from "../../utils/students";
 import { TeacherChangeDialog, type TeacherScope } from "../timetable/TeacherChangeDialog";
 import { PeriodPicker } from "../timetable/PeriodPicker";
+import { CancelButton } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
@@ -280,9 +281,7 @@ export function TeacherPeriodWindow({ teacher, day, period, start, end, week, on
       }
       actions={
         <>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving} />
           <Button onClick={save} loading={saving}>
             Save
           </Button>

@@ -93,21 +93,20 @@ const shift = (clock: string, by: number) => {
 };
 
 describe("School timings: a school that has none yet", () => {
-  it("opens with the usual numbers, Monday to Saturday as usual days and Sunday a holiday, and the day drawn period by period", async () => {
+  it("opens with the usual numbers, Monday to Saturday as usual days and Sunday a holiday", async () => {
     openPage([]);
     // The title is drawn again when the loaded page replaces the loading one, so it is asked for after the numbers are there.
     expect(clockOf(await screen.findByLabelText("Usual day: school starts"))).toBe("8:30 AM");
     expect(screen.getByRole("heading", { name: "School timings", level: 1 })).toBeInTheDocument();
-    expect(box("Usual day: minutes in a period")).toHaveValue(40);
+    // No one length for every period (2026-12-25): each has its own box.
+    expect(screen.queryByLabelText("Usual day: minutes in a period")).not.toBeInTheDocument();
+    expect(box("Usual day: minutes in period 1")).toHaveValue(40);
     expect(box("Usual day: number of periods")).toHaveValue(8);
     expect(clockOf(box("Usual day: lunch from"))).toBe("10:30 AM");
     expect(pill("Monday")).toHaveAttribute("aria-pressed", "true");
     expect(pill("Saturday")).toHaveAttribute("aria-pressed", "true");
     expect(pill("Sunday")).toHaveAttribute("aria-pressed", "false");
     expect(ownDay("Saturday")).not.toBeInTheDocument();
-    const preview = screen.getByRole("list", { name: "Usual day, period by period" });
-    expect(within(preview).getAllByRole("listitem")).toHaveLength(9);
-    expect(within(preview).getByText("Lunch")).toBeInTheDocument();
     // The day's figures (2026-11-22): the school's hours and the classes' hours, worked out from the numbers.
     expect(screen.getByText("School time").parentElement).toHaveTextContent("8:30 AM–2:20 PM5 hr 50 min");
     expect(screen.getByText("Class time").parentElement).toHaveTextContent("8:30 AM–2:20 PMFrom when school starts");
@@ -161,37 +160,36 @@ describe("School timings: the days of the week", () => {
   it("changes every usual day at once, and can throw the change away", async () => {
     const { user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
-    // 30-minute periods (four of them end as lunch starts: nothing runs into it).
-    await user.clear(box("Usual day: minutes in a period"));
-    await user.type(box("Usual day: minutes in a period"), "30");
+    await user.clear(box("Usual day: minutes in period 1"));
+    await user.type(box("Usual day: minutes in period 1"), "30");
     expect(saveButton()).toBeEnabled();
     // Every usual day ends at another time now (the week is one usual day), and the bar says what waits to be saved.
     expect(screen.getByText("School time").parentElement).not.toHaveTextContent("14:20");
     expect(screen.getByText("You have unsaved changes")).toBeInTheDocument();
-    expect(screen.getByText(/^Period length was updated · applies to 1 class$/)).toBeInTheDocument();
+    expect(screen.getByText(/updated · applies to 1 class$/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Discard" }));
-    expect(box("Usual day: minutes in a period")).toHaveValue(40);
+    expect(box("Usual day: minutes in period 1")).toHaveValue(40);
     expect(saveButton()).toBeDisabled();
     expect(screen.queryByText("You have unsaved changes")).not.toBeInTheDocument();
   });
 
-  it("the − and + beside the number of periods step it by one; beside the minutes of a period by five (2026-11-22)", async () => {
+  it("the − and + beside the number of periods step it by one; beside a period's minutes by five (2026-11-22)", async () => {
     const { user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
     await user.click(screen.getByRole("button", { name: "Usual day: number of periods: more" }));
     expect(box("Usual day: number of periods")).toHaveValue(9);
-    await user.click(screen.getByRole("button", { name: "Usual day: minutes in a period: less" }));
-    expect(box("Usual day: minutes in a period")).toHaveValue(35);
-    await user.click(screen.getByRole("button", { name: "Usual day: minutes in a period: more" }));
-    await user.click(screen.getByRole("button", { name: "Usual day: minutes in a period: more" }));
-    expect(box("Usual day: minutes in a period")).toHaveValue(45);
+    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 1: less" }));
+    expect(box("Usual day: minutes in period 1")).toHaveValue(35);
+    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 1: more" }));
+    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 1: more" }));
+    expect(box("Usual day: minutes in period 1")).toHaveValue(45);
     // A number typed between two fives goes to the next five up (or down).
-    await user.clear(box("Usual day: minutes in a period"));
-    await user.type(box("Usual day: minutes in a period"), "42");
-    await user.click(screen.getByRole("button", { name: "Usual day: minutes in a period: more" }));
-    expect(box("Usual day: minutes in a period")).toHaveValue(45);
-    await user.click(screen.getByRole("button", { name: "Usual day: minutes in a period: less" }));
-    expect(box("Usual day: minutes in a period")).toHaveValue(40);
+    await user.clear(box("Usual day: minutes in period 1"));
+    await user.type(box("Usual day: minutes in period 1"), "42");
+    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 1: more" }));
+    expect(box("Usual day: minutes in period 1")).toHaveValue(45);
+    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 1: less" }));
+    expect(box("Usual day: minutes in period 1")).toHaveValue(40);
   });
 
   it("the assembly's − and + step by five too", async () => {
@@ -331,14 +329,10 @@ describe("School timings: the usual day's numbers, in minutes, with the breaks a
     { kind: "period", label: "", start: "11:00", end: "11:40" },
   ];
 
-  it("says in words how long a period, the assembly and the breaks are: 60 minutes is 1 hr (and 60 is the most: 90 stays 60, 2026-12-24)", async () => {
+  it("says in words how long the assembly and the breaks are: 60 minutes is 1 hr (and 60 is the most: 90 stays 60, 2026-12-24)", async () => {
     const { user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
-    // 40 minutes needs no words; the unit is in the box.
     expect(screen.queryByText(/^= /)).not.toBeInTheDocument();
-    await user.clear(box("Usual day: minutes in a period"));
-    await user.type(box("Usual day: minutes in a period"), "60");
-    expect(screen.getByText("= 1 hr")).toBeInTheDocument();
     // The assembly is a row a switch turns on (before the first period, 15 minutes to start with).
     expect(screen.queryByLabelText("Usual day: assembly minutes")).not.toBeInTheDocument();
     expect(screen.getByText("No assembly")).toBeInTheDocument();
@@ -348,7 +342,7 @@ describe("School timings: the usual day's numbers, in minutes, with the breaks a
     await user.type(box("Usual day: assembly minutes"), "90");
     // 90 minutes is more than an assembly may last: the box keeps 60.
     expect(box("Usual day: assembly minutes")).toHaveValue(60);
-    expect(screen.getAllByText("= 1 hr")).toHaveLength(2);
+    expect(screen.getAllByText("= 1 hr")).toHaveLength(1);
     // The lunch says how long it is, from its two times (and the figures on top say it too), and after which period it falls.
     expect(screen.getAllByText("30 min").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/^After Period \d$/)).toBeInTheDocument();
@@ -371,16 +365,13 @@ describe("School timings: the usual day's numbers, in minutes, with the breaks a
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("draws the short break in the day and sends it as a row at its time", async () => {
+  it("sends the short break as a row at its time", async () => {
     const { calls, user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
     await user.click(box("Usual day: short break"));
     // After lunch, at the end of Period 5: nothing is cut short.
     await setClock(box("Usual day: short break from"), "12:20");
     await setClock(box("Usual day: short break to"), "12:35");
-    const preview = screen.getByRole("list", { name: "Usual day, period by period" });
-    expect(within(preview).getByText("Short break")).toBeInTheDocument();
-    expect(within(preview).getByText("12:20 PM–12:35 PM")).toBeInTheDocument();
     await user.click(saveButton());
     await waitFor(() => expect(sent(calls)).toHaveLength(1));
     const rows = sent(calls)[0].days[0].slots;
@@ -414,7 +405,6 @@ describe("School timings: the usual day's numbers, in minutes, with the breaks a
     await screen.findByLabelText("Usual day: short break from");
     await user.click(box("Usual day: short break"));
     expect(screen.queryByLabelText("Usual day: short break from")).not.toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "Usual day, period by period" })).queryByText("Short break")).not.toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
   });
 
@@ -476,9 +466,7 @@ describe("School timings: school time and class time", () => {
     expect(clockOf(box("Usual day: lunch from"))).toBe("10:50 AM");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByText("School time").parentElement).toHaveTextContent("8:30 AM–2:40 PM");
-    expect(screen.getByText("Class time").parentElement).toHaveTextContent("8:50 AM–2:40 PMArrival 8:30 AM–8:50 AM");
-    // The time to come in is not a box of the day at a glance (2026-11-22, user: "arrival wala section hatao"): the figures say it.
-    expect(within(screen.getByRole("list", { name: "Usual day, period by period" })).queryByText("Arrival")).not.toBeInTheDocument();
+    expect(screen.getByText("Class time").parentElement).toHaveTextContent("8:50 AM–2:40 PMArrival 8:30–8:50 AM");
     expect(screen.getByText(/^Classes start and Lunch time were updated · /)).toBeInTheDocument();
     await user.click(saveButton());
     await waitFor(() => expect(sent(calls)).toHaveLength(1));
@@ -494,7 +482,7 @@ describe("School timings: school time and class time", () => {
     await user.click(box("Usual day: assembly"));
     expect(clockOf(box("Usual day: classes start"))).toBe("8:50 AM");
     expect(screen.getByText("8:35 AM–8:50 AM", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText("Class time").parentElement).toHaveTextContent("8:50 AM–2:40 PMArrival 8:30 AM–8:35 AM · Assembly 8:35 AM–8:50 AM");
+    expect(screen.getByText("Class time").parentElement).toHaveTextContent("8:50 AM–2:40 PMArrival 8:30–8:35 AM · Assembly 8:35–8:50 AM");
   });
 
   it("a saved Arrival row is read back: the school's start and the classes' start each in its box", async () => {
@@ -518,12 +506,12 @@ describe("School timings: school time and class time", () => {
   it("2026-12-23 (owner, real world): a period cannot be typed past an hour, a lunch longer than 40 minutes is said and not sent", async () => {
     const { calls, user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
-    await user.clear(box("Usual day: minutes in a period"));
-    await user.type(box("Usual day: minutes in a period"), "90");
-    expect(box("Usual day: minutes in a period")).toHaveValue(60);
-    expect(screen.getByRole("button", { name: "Usual day: minutes in a period: more" })).toBeDisabled();
-    // Two periods of an hour end as the lunch starts (10:30), so nothing is cut. The lunch is 10:30 to 11:00 now; to 11:15 is 45 minutes.
-    await setClock(box("Usual day: lunch to"), "11:15");
+    await user.clear(box("Usual day: minutes in period 1"));
+    await user.type(box("Usual day: minutes in period 1"), "90");
+    expect(box("Usual day: minutes in period 1")).toHaveValue(60);
+    expect(screen.getByRole("button", { name: "Usual day: minutes in period 1: more" })).toBeDisabled();
+    // The lunch moves with the longer period, to 10:50 to 11:20; to 11:35 is 45 minutes.
+    await setClock(box("Usual day: lunch to"), "11:35");
     expect(await screen.findByRole("alert")).toHaveTextContent("The lunch lasts up to 40 minutes");
     expect(screen.getByText(/45 min · max 40 min/)).toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
@@ -595,25 +583,21 @@ describe("School timings: a period cut short by the lunch is said, not refused",
     expect(within(box("Usual day: lunch from")).getByRole("button", { name: /hour/ })).toHaveFocus();
   });
 
-  it("a longer period that runs into the lunch says so too; a short break inside a period the same way", async () => {
+  it("a short break inside a period is said, with a button that moves it", async () => {
     const { user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
-    await user.clear(box("Usual day: minutes in a period"));
-    await user.type(box("Usual day: minutes in a period"), "45");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Period 3 is 30 min because lunch starts at 10:30 AM.");
-    await user.click(screen.getByRole("button", { name: "Move lunch to 10:45 AM" }));
     await user.click(box("Usual day: short break"));
     await setClock(box("Usual day: short break from"), "09:00");
     await setClock(box("Usual day: short break to"), "09:10");
     expect(await screen.findByRole("alert")).toHaveTextContent("Period 1 is 30 min because the short break starts at 9:00 AM.");
-    await user.click(screen.getByRole("button", { name: "Move the short break to 9:15 AM" }));
-    expect(clockOf(box("Usual day: short break from"))).toBe("9:15 AM");
-    expect(clockOf(box("Usual day: short break to"))).toBe("9:25 AM");
+    await user.click(screen.getByRole("button", { name: "Move the short break to 9:10 AM" }));
+    expect(clockOf(box("Usual day: short break from"))).toBe("9:10 AM");
+    expect(clockOf(box("Usual day: short break to"))).toBe("9:20 AM");
   });
 });
 
 describe("School timings: each period can have its own time", () => {
-  it("first period 35 minutes: the lunch stays after Period 3, the day is saved that way, and one button puts it back", async () => {
+  it("first period 35 minutes: the lunch stays after Period 3, and the day is saved that way", async () => {
     const { calls, user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
     await user.clear(box("Usual day: minutes in period 1"));
@@ -628,16 +612,6 @@ describe("School timings: each period can have its own time", () => {
     expect(slots.find((s) => s.kind === "lunch")).toMatchObject({ start: "10:25", end: "10:55" });
   });
 
-  it("All 40 min takes the periods' own times away and moves the lunch back", async () => {
-    const { user } = openPage([REGULAR]);
-    await screen.findByLabelText("Usual day: school starts");
-    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 2: less" }));
-    expect(box("Usual day: minutes in period 2")).toHaveValue(35);
-    await user.click(screen.getByRole("button", { name: "All 40 min" }));
-    expect(box("Usual day: minutes in period 2")).toHaveValue(40);
-    expect(clockOf(box("Usual day: lunch from"))).toBe("10:30 AM");
-    expect(screen.queryByRole("button", { name: "All 40 min" })).not.toBeInTheDocument();
-  });
 });
 
 describe("School timings: changes that are not saved are asked about before leaving them", () => {
@@ -757,7 +731,8 @@ describe("School timings: special days", () => {
     // Nothing is sent before the day and what it is, but Save is not switched off (2026-12-24): it says what is missing.
     expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
     await user.click(dialog.getByRole("button", { name: "Save" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Choose the date");
+    expect(await dialog.findByText("Choose the date")).toBeInTheDocument();
+    expect(dialog.getByText("Choose what the day is")).toBeInTheDocument();
     expect(posted(calls)).toHaveLength(0);
     await user.click(dialog.getByRole("button", { name: "Tomorrow" }));
     await chooseKind(user, dialog, "Annual day");
@@ -860,39 +835,21 @@ describe("School timings: special days", () => {
 });
 
 /**
- * Assembly, Lunch and Short break in one line (2026-11-23, user: "assembly lunch aur short break ko ek hi line mein rakho"): the three rows are one group
- * that is a grid of three columns when its box is wide (a container query), and one under the other when it is narrow. Each row keeps its switch and boxes.
+ * Assembly, short break and lunch are one group of thin rows, each with its switch and boxes (2026-12-25, owner).
  */
 describe("School timings: assembly, lunch and short break side by side", () => {
-  it("the three rows are one group laid out in three columns in a wide box, and each row is across (switch and name on top, boxes under)", async () => {
+  it("the three rows are one group ; in a wide box the assembly and the short break stand side by side, the lunch under them (2026-12-25)", async () => {
     openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
     const group = screen.getByRole("group", { name: "Usual day: assembly, lunch and short break" });
-    expect(group).toHaveClass("grid", "@4xl:grid-cols-3");
+    expect(group).toHaveClass("grid", "@7xl:grid-cols-[auto_minmax(0,1fr)]");
     for (const name of ["Usual day: assembly", "Usual day: lunch break", "Usual day: short break"]) {
       const row = box(name).closest("div.rounded-xl");
       expect(row).not.toBeNull();
       expect(group).toContainElement(row as HTMLElement);
-      expect(row).toHaveClass("@4xl:flex-col");
     }
-    // Same order as before: assembly, lunch, short break.
     const switches = within(group).getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"));
-    expect(switches).toEqual(["Usual day: assembly", "Usual day: lunch break", "Usual day: short break"]);
-  });
-
-  // 2026-11-23, user: "20 min right end par dikhao, nahi to section ki height badhti hai".
-  it("the length of the lunch and of the short break sits at the row's top right in a wide box (not after the boxes, where it made the row taller)", async () => {
-    openPage([REGULAR]);
-    await screen.findByLabelText("Usual day: school starts");
-    fireEvent.click(box("Usual day: short break"));
-    const group = screen.getByRole("group", { name: "Usual day: assembly, lunch and short break" });
-    const lunch = within(group).getByText("30 min");
-    expect(lunch).toHaveClass("@4xl:absolute", "@4xl:right-4");
-    // The row it is in is the one the badge is placed against.
-    expect(lunch.closest("div.rounded-xl")).toHaveClass("relative");
-    const rest = within(group).getByText("10 min");
-    expect(rest).toHaveClass("@4xl:absolute", "@4xl:right-4");
-    expect(rest.closest("div.rounded-xl")).not.toBe(lunch.closest("div.rounded-xl"));
+    expect(switches).toEqual(["Usual day: assembly", "Usual day: short break", "Usual day: lunch break"]);
   });
 
   it("each row still works from inside the group: the assembly switch and the lunch boxes", async () => {

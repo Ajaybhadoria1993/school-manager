@@ -3,7 +3,7 @@ import { Check, GraduationCap, Plus, X } from "lucide-react";
 import { MAX_SENIOR_STREAMS, MAX_STREAM_NAME, SENIOR_STREAMS, STREAM_SUBJECTS } from "../../constants/schoolOptions";
 import { cleanStreamName, streamProblem } from "../../utils/mediumPlans";
 import { cn } from "../../utils/helpers";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 
@@ -101,9 +101,7 @@ export function StreamsModal({ medium, selected, onDone, onClose }: { medium: st
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} />
           <Button type="button" onClick={done}>
             <Check className="size-4" aria-hidden />
             Done

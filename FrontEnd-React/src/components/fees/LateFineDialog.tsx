@@ -5,7 +5,7 @@ import { useSaveLateFineMutation } from "../../redux/api/feesApi";
 import type { LateFine } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { fieldErrorsOf, fitsRupees, rupees } from "../../utils/fees";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
 import { Field } from "../ui/Field";
@@ -79,9 +79,7 @@ export function LateFineDialog({ lateFine, onClose }: { lateFine: LateFine | nul
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading} />
           <Button onClick={() => void submit()} loading={saving.isLoading}>
             Save
           </Button>

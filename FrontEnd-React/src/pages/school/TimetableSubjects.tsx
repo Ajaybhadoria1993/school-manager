@@ -13,7 +13,7 @@ import { useShowProblem } from "../../hooks/useShowProblem";
 import { StudentPager } from "../../components/students/StudentPager";
 import { FilterSelect } from "../../components/ui/FilterBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
-import { AppModal, ModalError } from "../../components/ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -57,9 +57,7 @@ function SubjectDialog({ subject, onClose }: { subject: Subject; onClose: () => 
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton
             variant="primary"
             isPending={busy}
@@ -471,7 +469,7 @@ export default function TimetableSubjectsPage() {
                 </div>
               ) : (
                 <>
-                  <div className="overflow-x-auto">
+                  <div className="relative overflow-x-auto">
                     <table className="w-full min-w-[40rem] text-left text-sm">
                       <thead className="bg-primary-soft/60">
                         <tr className="text-xs font-bold uppercase tracking-wider text-foreground-muted">

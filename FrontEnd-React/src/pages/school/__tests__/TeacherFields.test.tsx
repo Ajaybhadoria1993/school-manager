@@ -132,14 +132,14 @@ describe("Teacher > Manage fields", () => {
     fakeApi();
     openPage({ pathname: "/teachers/fields", state: { from } });
     await screen.findByRole("region", { name: "Excel columns" });
-    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(`Teacher${label}Manage fields`);
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(`Teachers${label}Manage fields`);
   });
 
   it("has two cards, the Add teacher form and the Excel columns, and nothing to save until something changes", async () => {
     fakeApi();
     openPage();
     expect(await screen.findByRole("heading", { name: "Manage fields", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Manage Teacher" })).toHaveAttribute("href", "/school/teachers");
+    expect(screen.getByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/school/teachers");
     const form = await formCard();
     // The usual details (the mobile number and the gender too, since 2026-12-22) are asked and optional; only the name is always asked.
     expect(form.getByText("15 asked · 0 mandatory")).toBeInTheDocument();
@@ -154,7 +154,7 @@ describe("Teacher > Manage fields", () => {
   it("opened from Teacher, goes back to Teacher", async () => {
     fakeApi();
     openPage("/teachers/fields");
-    expect(await screen.findByRole("link", { name: "Teacher" })).toHaveAttribute("href", "/teachers");
+    expect(await screen.findByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/teachers");
   });
 
   it("makes a detail mandatory for the form and the Excel at once: its column cannot leave the file, and one request carries only that", async () => {
@@ -315,13 +315,13 @@ describe("Teacher > Manage fields", () => {
     const { router, user } = openPage();
     const form = await formCard();
     await user.click(form.getByRole("switch", { name: "Email mandatory" }));
-    await user.click(screen.getByRole("link", { name: "Manage Teacher" }));
-    const ask = await screen.findByRole("dialog", { name: "Leave without saving?" });
-    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("link", { name: "Teachers" }));
+    const ask = await screen.findByRole("dialog", { name: "Discard changes?" });
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
     expect(router.state.location.pathname).toBe("/school/teachers/fields");
     expect(form.getByRole("switch", { name: "Email mandatory" })).toBeChecked();
-    await user.click(screen.getByRole("link", { name: "Manage Teacher" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave without saving" }));
+    await user.click(screen.getByRole("link", { name: "Teachers" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/teachers"));
   });
 });

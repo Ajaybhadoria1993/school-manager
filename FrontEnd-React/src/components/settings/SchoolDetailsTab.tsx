@@ -18,6 +18,10 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
+
+/** The open section of Settings, and its Edit, are in the address. */
+const SETTINGS_PARAMS = ["tab", "edit"];
 
 /** The school's own details and its first branch's address. With more than one branch, the first branch's name too. */
 function SchoolForm({ steps, many }: { steps: SchoolSteps; many: boolean }) {
@@ -36,6 +40,7 @@ function SchoolForm({ steps, many }: { steps: SchoolSteps; many: boolean }) {
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      <LeaveGuard when={changed} params={SETTINGS_PARAMS} />
       <ModalError message={error} />
       <SchoolProfileFields draft={draft} setDraft={setTyped} branchTitle={many} />
       <div className="flex justify-end">
@@ -86,6 +91,7 @@ function BranchForm({ branch }: { branch: BranchDetails }) {
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      <LeaveGuard when={changed} params={SETTINGS_PARAMS} />
       <ModalError message={error} />
       <AddressContactFields draft={draft} setDraft={setTyped} idPrefix={`branch-${branch.key}`} withBranchName withUdise errors={boxErrors} />
       <div className="flex justify-end">

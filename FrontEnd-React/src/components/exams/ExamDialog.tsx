@@ -9,7 +9,7 @@ import { DAY_PASSED, dayPassed, addDays } from "../../utils/calendar";
 import { EXAM_TYPE_CHIPS, defaultExamName, isOfferedName, reportChoices } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -107,9 +107,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" isPending={busy} onPress={save}>
             Save
           </Button>

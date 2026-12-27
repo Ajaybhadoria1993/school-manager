@@ -29,6 +29,7 @@ import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const OUTCOMES: { value: PromotionOutcome; label: "Promote" | "Stay" | "Pending" | "Leave" }[] = [
   { value: "promote", label: "Promote" },
@@ -460,6 +461,7 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
         </section>
       ))}
 
+      <LeaveGuard when={changed > 0} />
       {dialog === "approve" && <ApproveDialog promotion={promotion} startsOn={startsOn} onClose={() => setDialog(null)} />}
       {dialog === "reject" && <RejectDialog promotion={promotion} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && (

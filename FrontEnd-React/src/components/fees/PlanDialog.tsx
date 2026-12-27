@@ -7,7 +7,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { equalSplit, fieldErrorsOf, ordinal, planDates, rupees } from "../../utils/fees";
 import { formatDay } from "../../utils/academicYear";
 import { cn } from "../../utils/helpers";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
@@ -101,9 +101,7 @@ export function PlanDialog({ klass, year, way, onClose }: { klass: ClassFees; ye
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading} />
           <Button onClick={() => void submit()} loading={saving.isLoading}>
             Save instalments
           </Button>

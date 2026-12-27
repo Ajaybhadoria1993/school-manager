@@ -115,7 +115,7 @@ describe("adding a post above the admin's own", () => {
     const ask = await screen.findByRole("dialog", { name: "Director is above your role" });
     await user.click(within(ask).getByRole("button", { name: "Add and change my role" }));
     const send = within(ask).getByRole("button", { name: "Add and send request" });
-    // Never dimmed: pressed without a reason it says what is missing and sends nothing.
+    // Never dimmed: pressed without a reason it says what is missing, and sends nothing.
     await user.click(send);
     expect(await within(ask).findByText("Write the reason (at least 3 letters)")).toBeInTheDocument();
     expect(posts(calls)).toEqual([]);

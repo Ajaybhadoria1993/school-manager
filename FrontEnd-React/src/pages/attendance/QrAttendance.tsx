@@ -13,6 +13,7 @@ import { useGetAttendanceQrQuery, useMakeAttendanceQrMutation, useSetAttendanceR
 import type { AttendanceMethod, AttendanceQr } from "../../types/attendance";
 import { getApiError } from "../../utils/apiErrors";
 import { cn, formatDate } from "../../utils/helpers";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const WAYS: { key: AttendanceMethod; label: string; line: string; icon: typeof QrCode }[] = [
   { key: "button", label: "I am present button", line: "They press the button in the app or on the website.", icon: MousePointerClick },
@@ -45,6 +46,7 @@ function AttendanceWayCard({ qr }: { qr: AttendanceQr }) {
 
   return (
     <Card className="mx-auto max-w-md space-y-4 p-5">
+      <LeaveGuard when={changed} />
       <h2 className="text-section-heading">How teachers and staff mark attendance</h2>
       <div role="radiogroup" aria-label="How teachers and staff mark attendance" className="grid gap-2">
         {WAYS.map((way) => (

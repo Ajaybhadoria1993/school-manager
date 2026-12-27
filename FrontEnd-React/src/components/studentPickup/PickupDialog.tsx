@@ -8,7 +8,7 @@ import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
 import { sectionedName } from "../../utils/academics";
 import { cn } from "../../utils/helpers";
 import { useToast } from "../ui/toast-context";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
@@ -302,9 +302,7 @@ export function PickupDialog({ student, onClose }: { student?: PickupStudent | n
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
-            {done ? "Close" : "Cancel"}
-          </Button>
+          <CancelButton onClose={onClose}>{done ? "Close" : "Cancel"}</CancelButton>
           {chosen && family.data && !done && (
             <Button type="submit" form="pickup-record-form" loading={isLoading}>
               <Check className="size-4" aria-hidden /> Save pickup

@@ -11,7 +11,7 @@ import { cn } from "../../../utils/helpers";
 import { todayInIndia } from "../../../utils/students";
 import type { StudentDetail } from "../../../types";
 import { useSave } from "../../classes/useSave";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
@@ -135,9 +135,7 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={sending}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={sending} />
           {full && (
             <Button variant="secondary" isPending={busy} onPress={() => void send(true)}>
               Transfer anyway

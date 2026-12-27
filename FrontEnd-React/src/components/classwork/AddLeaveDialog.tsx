@@ -3,7 +3,7 @@ import { CalendarPlus } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useRecordLeaveMutation } from "../../redux/api/classroomApi";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
 import { SearchSelect } from "../ui/SearchSelect";
@@ -61,9 +61,7 @@ export function AddLeaveDialog({
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} onPress={send}>
             Save leave
           </HeroButton>

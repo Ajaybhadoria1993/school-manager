@@ -71,7 +71,7 @@ export function FeeRows({ label, items, who, dated, mayChange, act, totalled }: 
   const total = items.filter((i) => !i.optional).reduce((sum, i) => sum + amountFor(i, who), 0);
   const otherWord = who === "new" ? "Old" : "New";
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table aria-label={label} className="w-full border-collapse text-sm">
         <thead>
           <tr className="bg-background">
@@ -171,7 +171,7 @@ export function PaidPart({ klass, who, mayChange, act }: { klass: ClassFees; who
       )}
 
       {plan && plan.type !== "anytime" && (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table aria-label={`Instalments of ${klass.name}`} className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-y border-border bg-background">

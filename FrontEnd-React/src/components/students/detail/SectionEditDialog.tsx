@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, DoorOpen, Pencil, Save, Users } from "lucide-react";
+import { Armchair, Pencil, Save, Users } from "lucide-react";
 import { FamilyRelationSelect } from "../FamilyRelationSelect";
 import { fieldId, useStudentForm } from "../../../hooks/useStudentForm";
 import { useCan } from "../../../hooks/useCan";
@@ -42,6 +42,7 @@ import { SchoolBusCard } from "../form/SchoolBusCard";
 import { StaffWardCard } from "../form/StaffWardCard";
 import { StudentFields } from "../form/StudentFields";
 import { ConcessionBlock } from "./FeeConcession";
+import { DiscardDialog, LeaveGuard } from "../../ui/LeaveGuard";
 
 const PROFILE_PATHS = [
   "firstName", "lastName", "gender", "dateOfBirth", "admissionDate", "address", "bloodGroup", "category", "previousSchool", "house", "religion",
@@ -375,6 +376,7 @@ function SectionForm({
         size="lg"
         wide
         busy={saving}
+        asks={false}
         onClose={close}
         footer={
           <>
@@ -406,11 +408,9 @@ function SectionForm({
         </form>
       </AppModal>
 
-      {ask?.kind === "leave" && (
-        <AskDialog title="Close without saving?" icon={DoorOpen} confirmLabel="Close" onClose={() => setAsk(null)} onConfirm={onClose}>
-          <p>You typed changes that are not saved. If you close now they are thrown away.</p>
-        </AskDialog>
-      )}
+      {/* The cross, Cancel, Escape and a click outside ask through `close`; the browser's Back is asked here. */}
+      <LeaveGuard when={form.dirty} />
+      {ask?.kind === "leave" && <DiscardDialog onStay={() => setAsk(null)} onDiscard={onClose} />}
       {ask?.kind === "sibling" && (
         <AskDialog
           title="Are the children related?"

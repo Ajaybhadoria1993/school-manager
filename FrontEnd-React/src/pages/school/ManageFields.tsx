@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { CircleCheck, LogOut, RotateCcw, Save } from "lucide-react";
+import { CircleCheck, RotateCcw, Save } from "lucide-react";
 import { useFieldsEditor } from "../../hooks/useFieldsEditor";
 import { defaultDraft } from "../../utils/exportLayout";
 import { cn } from "../../utils/helpers";
@@ -14,6 +14,7 @@ import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** Where "Manage fields" was opened from (the state the link carries): the page before it is where Back goes. */
 export type FieldsFrom = "admit" | "students" | "import";
@@ -33,14 +34,12 @@ export default function ManageFieldsPage() {
   const location = useLocation();
   const { push } = useToast();
   const { draft, problems, dirty, isDefault, saving, error, change, saveDraft } = useFieldsEditor();
-  // Leaving with changes not saved asks first; `to` is where to go after (nothing: back to where the person came from).
-  const [asking, setAsking] = useState<{ to?: string } | "default" | null>(null);
+  const [asking, setAsking] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
 
   const from = (location.state as { from?: FieldsFrom } | null)?.from;
   const cameFromHistory = location.key !== "default";
-  const go = (to?: string) => (to ? navigate(to) : cameFromHistory ? navigate(-1) : navigate("/school/students"));
-  const leave = (to?: string) => (dirty ? setAsking({ to }) : go(to));
+  const leave = (to?: string) => (to ? navigate(to) : cameFromHistory ? navigate(-1) : navigate("/school/students"));
 
   async function save() {
     const result = await saveDraft();
@@ -96,7 +95,7 @@ export default function ManageFieldsPage() {
           <div className="flex items-center gap-2">
             {draft && !isDefault && (
               // On a phone only the icon and a short word fit; the button is named in full for a screen reader.
-              <Button variant="ghost" aria-label="Back to the default" className="whitespace-nowrap px-3 sm:px-4" disabled={saving} onClick={() => setAsking("default")}>
+              <Button variant="ghost" aria-label="Back to the default" className="whitespace-nowrap px-3 sm:px-4" disabled={saving} onClick={() => setAsking(true)}>
                 <RotateCcw className="size-4" aria-hidden />
                 <span className="sm:hidden">Default</span>
                 <span className="hidden sm:inline">Back to the default</span>
@@ -110,13 +109,9 @@ export default function ManageFieldsPage() {
         </FormActionBar>
       </div>
 
-      {asking && asking !== "default" && (
-        <AskDialog title="Leave without saving?" icon={LogOut} confirmLabel="Leave" onClose={() => setAsking(null)} onConfirm={() => go(asking.to)}>
-          <p>The changes are not saved. Add student and the Excel stay as they were.</p>
-        </AskDialog>
-      )}
-      {asking === "default" && draft && (
-        <AskDialog title="Back to the default?" icon={RotateCcw} confirmLabel="Use the default" onClose={() => setAsking(null)} onConfirm={() => change(defaultDraft(draft.custom))}>
+      <LeaveGuard when={dirty} />
+      {asking && draft && (
+        <AskDialog title="Back to the default?" icon={RotateCcw} confirmLabel="Use the default" onClose={() => setAsking(false)} onConfirm={() => change(defaultDraft(draft.custom))}>
           <p>
             The fields, their headings and their order go back to how a new school starts, and every detail goes back to its usual step; your own fields stay, switched off. Nothing is
             saved until you press Save.

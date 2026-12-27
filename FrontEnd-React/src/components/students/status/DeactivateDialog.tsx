@@ -5,7 +5,7 @@ import { useLeavingFees } from "../../../hooks/useLeavingFees";
 import { useCan } from "../../../hooks/useCan";
 import { useDeactivateStudentsMutation } from "../../../redux/api/studentsApi";
 import { namesPreview } from "../../../utils/students";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
@@ -84,9 +84,7 @@ export function DeactivateDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={flow.busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={flow.busy} />
           <Button onClick={submit} loading={flow.busy} disabled={fees.loading}>
             Make inactive
           </Button>

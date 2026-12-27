@@ -271,7 +271,7 @@ export default function StudentPickupPage() {
               <CardContent className="py-12 text-center"><p className="font-semibold">No students found</p><p className="mt-1 text-sm text-foreground-muted">Try another name, admission number, class or section.</p></CardContent>
             ) : (
               <>
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full min-w-[720px] text-left">
                     <thead className="bg-background text-xs font-semibold text-foreground-muted"><tr><th className="px-5 py-3">Student</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Pickup status</th><th className="px-5 py-3 text-right">Action</th></tr></thead>
                     <tbody>
@@ -314,7 +314,7 @@ export default function StudentPickupPage() {
               <CardContent className="py-12 text-center"><p className="font-semibold">No pickups recorded for this date</p><p className="mt-1 text-sm text-foreground-muted">Choose another date or clear the filters.</p></CardContent>
             ) : (
               <>
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full min-w-[900px] text-left">
                     <thead className="bg-background text-xs font-semibold text-foreground-muted"><tr><th className="px-5 py-3">Student</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Collected by</th><th className="px-5 py-3">Released / recorded by</th><th className="px-5 py-3 text-right">Photo</th></tr></thead>
                     <tbody>{register.items.map((row) => <PickupRegisterRow key={row.id} row={row} onPreview={setPreview} />)}</tbody>

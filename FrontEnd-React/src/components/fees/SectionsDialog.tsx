@@ -5,7 +5,7 @@ import { useSaveFeeSectionsMutation } from "../../redux/api/feesApi";
 import type { FeeSection } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { fieldErrorsOf } from "../../utils/fees";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
@@ -74,9 +74,7 @@ export function SectionsDialog({ sections, onClose }: { sections: FeeSection[]; 
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading} />
           <Button onClick={() => void submit()} loading={saving.isLoading}>
             Save sections
           </Button>

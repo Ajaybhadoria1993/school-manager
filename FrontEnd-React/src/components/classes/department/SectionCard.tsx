@@ -6,6 +6,7 @@ import { cn } from "../../../utils/helpers";
 import type { SectionItem } from "../../../types";
 import { InfoTip, TipButton } from "../../ui/Hint";
 import { Input } from "../../ui/Input";
+import { MAX_ROOM } from "../../../utils/mediumPlans";
 import { FIELD_TITLE } from "./fieldStyles";
 
 /**
@@ -122,7 +123,7 @@ export function SectionCard({
             aria-invalid={problems.room ? true : undefined}
             icon={DoorOpen}
             value={values.room}
-            maxLength={30}
+            maxLength={MAX_ROOM}
             placeholder={required ? "Required" : "Not set"}
             onChange={(e) => onChange("room", e.target.value)}
           />

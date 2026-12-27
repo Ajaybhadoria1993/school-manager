@@ -3,6 +3,7 @@ import type { DivideForm } from "../../hooks/useDivideForm";
 import { plural } from "../../utils/academics";
 import { cn } from "../../utils/helpers";
 import { Input } from "../ui/Input";
+import { MAX_ROOM } from "../../utils/mediumPlans";
 
 /** Sections to choose from when dividing a class: 2 to 6 are the usual; more can be added on the class's own page. */
 const COUNTS = [2, 3, 4, 5, 6].filter((n) => n <= MAX_NEW_SECTIONS);
@@ -75,8 +76,8 @@ export function DivideFields({
               <Input
                 id={`divide-room-${letter}`}
                 aria-label={`Room of section ${letter}`}
-                maxLength={30}
-                placeholder="For example Room 12"
+                maxLength={MAX_ROOM}
+                placeholder="For example 12"
                 value={form.rooms[i] ?? ""}
                 onChange={(e) => form.setRoom(i, e.target.value)}
               />

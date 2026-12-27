@@ -23,7 +23,7 @@ import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { concessionPlan, daysLate, feeNameChoices, fitsRupees, fieldErrorsOf, lateFeeFor, newPaymentKey, payNowRows, perDayRate, rupees, whereMoneyGoes } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -81,9 +81,7 @@ function Shell({ title, icon, busy, tone, size, wide, onClose, save, saveLabel, 
       footer={
         <>
           {extra}
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button variant={tone === "danger" ? "danger" : "primary"} onClick={save} loading={busy} disabled={saveDisabled}>
             {saveLabel}
           </Button>

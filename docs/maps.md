@@ -7,6 +7,10 @@ and the parent app's other screens keep working), so set the key and Map ID befo
 Where the bus is comes from the driver's phone GPS, not from the map. The map only draws it. (The backend already refuses a position that
 jumps impossibly far and stores each fix's `accuracy`: `tracking.service.ts`.)
 
+**Drawn as raster (2026-12-27).** Both website maps and the two apps' bus maps ask for `renderingType` RASTER, whatever the type of the Map ID: with the vector one (WebGL)
+the map came white with roads and no place or road names, also with "DEMO_MAP_ID", so it was not the style. The website's two have the Map / Satellite
+buttons; Satellite shows the real view with the names on it.
+
 ## The school's location
 
 Onboarding (School Details, one per branch), Settings > School details and Add a branch show a map beside the address boxes: search with

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AdvancedMarker, APIProvider, InfoWindow, Map as GoogleMap, useMap } from "@vis.gl/react-google-maps";
+import { AdvancedMarker, APIProvider, InfoWindow, Map as GoogleMap, RenderingType, useMap } from "@vis.gl/react-google-maps";
 import "./liveMap.css";
 import { agoLabel, standing, tooFast } from "../../utils/tracking";
 import { GLIDE_MS, GOOGLE_MAP_ID, glide, type LatLng } from "./mapConfig";
@@ -148,11 +148,13 @@ export function GoogleLiveMap({ apiKey, onFail, vehicles, liveWithinSeconds, now
       <APIProvider apiKey={apiKey} region="IN" language="en" onError={onFail}>
         <GoogleMap
           mapId={GOOGLE_MAP_ID}
+          // Pictures, not vector: vector drew no place or road names at all (docs/maps.md).
+          renderingType={RenderingType.RASTER}
           defaultCenter={INDIA}
           defaultZoom={5}
           gestureHandling="greedy"
           streetViewControl={false}
-          mapTypeControl={false}
+          mapTypeControl
           fullscreenControl={false}
           style={{ width: "100%", height: "100%" }}
         >

@@ -11,7 +11,7 @@ import {
   type CustomFieldType,
 } from "../../../constants/studentFields";
 import { cn } from "../../../utils/helpers";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Input, Textarea } from "../../ui/Input";
@@ -138,9 +138,7 @@ export function CustomFieldDialog({
                 Delete
               </Button>
             )}
-            <Button variant="outline" disabled={busy} onClick={onClose}>
-              Cancel
-            </Button>
+            <CancelButton onClose={onClose} disabled={busy} />
             <Button loading={busy} onClick={save}>
               {editing ? "Keep the change" : "Add the field"}
             </Button>

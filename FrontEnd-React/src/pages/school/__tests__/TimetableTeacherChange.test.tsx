@@ -89,7 +89,7 @@ describe("a saved lesson given to another teacher", () => {
     const { user, calls } = openPage();
     const dialog = await giveToDev(user);
     expect(dialog).toHaveTextContent("Main teacher of English: Meena Singh");
-    expect(within(dialog).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["From now on, every English period", "Only Tuesday, Period 1, every week", "Only Tuesday, Period 1, in Week 1", "Only on 8 Dec"]);
+    expect(within(dialog).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["From now on, all English periods of Class 5 - A", "Only on the dates I choose"]);
     expect(within(dialog).getByRole("button", { name: "OK" })).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(slot("Tuesday")).toHaveTextContent("Meena Singh");
@@ -102,29 +102,10 @@ describe("a saved lesson given to another teacher", () => {
     expect(await giveToDev(user)).toHaveTextContent("Main teacher of English: Meena Singh");
   });
 
-  it("this period every week: only that lesson changes, and Save says whether they write the exam topics", async () => {
-    const { user, calls } = openPage();
-    const dialog = await giveToDev(user);
-    await user.click(within(dialog).getByRole("radio", { name: "Only Tuesday, Period 1, every week" }));
-    await user.click(within(dialog).getByRole("checkbox", { name: "Dev Patel can also write the exam topics" }));
-    await user.click(within(dialog).getByRole("button", { name: "OK" }));
-    expect(slot("Tuesday")).toHaveTextContent("Dev Patel");
-    expect(slot("Wednesday")).toHaveTextContent("Meena Singh");
-    await user.click(screen.getByRole("button", { name: "Save the timetable" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].body).toMatchObject({
-      cells: [
-        { day: 2, period: 1, lessons: [{ subjectId: "english", teacherId: "dev" }] },
-        { day: 3, period: 1, lessons: [{ subjectId: "english", teacherId: null }] },
-      ],
-      changes: [{ subjectId: "english", teacherId: "dev", previousTeacherId: "meena", scope: "period", topics: true }],
-    });
-  });
-
   it("from now on: every period of the subject changes", async () => {
     const { user, calls } = openPage();
     const dialog = await giveToDev(user);
-    await user.click(within(dialog).getByRole("radio", { name: "From now on, every English period" }));
+    await user.click(within(dialog).getByRole("radio", { name: "From now on, all English periods of Class 5 - A" }));
     await user.click(within(dialog).getByRole("button", { name: "OK" }));
     expect(slot("Wednesday")).toHaveTextContent("Dev Patel");
     await user.click(screen.getByRole("button", { name: "Save the timetable" }));
@@ -132,13 +113,14 @@ describe("a saved lesson given to another teacher", () => {
     expect((writes(calls)[0].body as { changes: unknown[] }).changes).toEqual([{ subjectId: "english", teacherId: "dev", previousTeacherId: "meena", scope: "always", topics: false }]);
   });
 
-  it("one day: kept at once for the next such date, and the week stays", async () => {
+  it("only on chosen dates: the next such date is chosen to begin with, it is kept at once, and the week stays", async () => {
     const { user, calls } = openPage();
     const dialog = await giveToDev(user);
-    await user.click(within(dialog).getByRole("radio", { name: "Only on 8 Dec" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Only on the dates I choose" }));
+    expect(within(dialog).getByRole("button", { name: "Tue, 8 Dec" })).toHaveAttribute("aria-pressed", "true");
     await user.click(within(dialog).getByRole("button", { name: "OK" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PUT", path: "/timetable/one-day", body: { classId: "c5", sectionId: "c5-A", date: "2026-12-08", period: 1, subjectId: "english", teacherId: "dev" } });
+    expect(writes(calls)[0]).toMatchObject({ method: "PUT", path: "/timetable/one-day", body: { classId: "c5", sectionId: "c5-A", dates: ["2026-12-08"], period: 1, subjectId: "english", teacherId: "dev" } });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "How long will Dev Patel teach?" })).not.toBeInTheDocument());
     expect(slot("Tuesday")).toHaveTextContent("Meena Singh");
     expect(screen.queryByText("Not saved")).not.toBeInTheDocument();

@@ -237,11 +237,12 @@ describe("School timings: every department can have its own timing", () => {
     expect(weeks(calls)).toHaveLength(0);
   });
 
-  it("Cancel sends nothing and leaves the department following the school", async () => {
+  it("Cancel (then Discard changes) sends nothing and leaves the department following the school", async () => {
     const { calls, user } = openPage();
     const dialog = await openWindow(user, "Primary");
     await setClock(within(dialog).getByLabelText("Primary: school starts"), "09:00");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await region("Primary timing")).toHaveTextContent("Same as school");
     expect(weeks(calls)).toHaveLength(0);
@@ -343,20 +344,6 @@ describe("School timings: every department can have its own timing", () => {
 });
 
 describe("School timings: the day drawn as a timeline, and the Save bar", () => {
-  it("draws the usual day at a glance: one bar of its periods (P1...) and lunch, each slot with its times", async () => {
-    openPage();
-    const line = await screen.findByRole("list", { name: "Usual day, period by period" });
-    const items = within(line).getAllByRole("listitem");
-    expect(items).toHaveLength(9);
-    expect(items[0]).toHaveTextContent("P1");
-    expect(items[0]).toHaveTextContent("8:30 AM–9:10 AM");
-    expect(items[0]).toHaveAttribute("title", "Period 1 · 8:30 AM–9:10 AM");
-    expect(within(line).getByText("Lunch")).toBeInTheDocument();
-    // Every box holds its own times, for everyone to see (2026-11-22: boxes of one size, the time inside, not a line of times under the bar).
-    expect(within(items[0]).getByText("8:30 AM–9:10 AM")).not.toHaveClass("sr-only");
-    expect(within(line).getByText("10:30 AM–11:00 AM")).not.toHaveClass("sr-only");
-  });
-
   it("has one Save changes, off until something changes, and the top says Saved", async () => {
     openPage();
     await screen.findByLabelText("Usual day: school starts");
@@ -461,7 +448,7 @@ describe("School timings: the day drawn as a timeline, and the Save bar", () => 
     await user.click(within(within(dialog).getByRole("listitem", { name: "Class 1" })).getByRole("radio", { name: "Use Primary's timing" }));
     await user.click(windowSave(dialog));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Class 1 has lessons in periods 5 and 6 on Monday.");
-    await user.click(within(dialog).getByRole("button", { name: "Take those lessons out and save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Take those periods out and save" }));
     await waitFor(() => expect(classDays(calls)).toHaveLength(2));
     expect(classDays(calls)[1]).toMatchObject({ classId: "c2", removeLessons: true });
   });
@@ -628,7 +615,7 @@ describe("School timings: a class can have its own timing", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText(message)).toBeInTheDocument();
     expect(classDays(calls)[0].removeLessons).toBe(false);
-    await user.click(within(dialog).getByRole("button", { name: "Take those lessons out and save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Take those periods out and save" }));
     await waitFor(() => expect(classDays(calls)).toHaveLength(2));
     expect(classDays(calls)[1].removeLessons).toBe(true);
   });
@@ -695,10 +682,10 @@ describe("School timings: back to the school's timing asks first (2026-11-17)", 
     await user.click(back(await item()));
     const sure = await screen.findByRole("dialog", { name: "Are you sure?" });
     await user.click(within(sure).getByRole("button", { name: "Yes, use the school's timing" }));
-    const again = await screen.findByRole("dialog", { name: "Take those lessons out?" });
+    const again = await screen.findByRole("dialog", { name: "Take those periods out?" });
     expect(again).toHaveTextContent(message);
     expect(classDays(calls)[0].removeLessons).toBe(false);
-    await user.click(within(again).getByRole("button", { name: "Take those lessons out and use the school's timing" }));
+    await user.click(within(again).getByRole("button", { name: "Take those periods out and use the school's timing" }));
     await waitFor(() => expect(classDays(calls)).toHaveLength(2));
     expect(classDays(calls)[1]).toMatchObject({ days: [], removeLessons: true });
   });
@@ -707,7 +694,7 @@ describe("School timings: back to the school's timing asks first (2026-11-17)", 
     const { calls, user } = openPage([SIX, CLASS_OWN], { "PUT /timetable/class-day": refused(409, "Class 1 has lessons in periods 5 to 8.", "LESSONS_IN_REMOVED_PERIODS") });
     await user.click(back(await item()));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Yes, use the school's timing" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Take those lessons out?" })).getByRole("button", { name: "Go back" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Take those periods out?" })).getByRole("button", { name: "Go back" }));
     expect(await screen.findByRole("dialog", { name: "Are you sure?" })).toBeInTheDocument();
     expect(classDays(calls)).toHaveLength(1);
   });
@@ -735,14 +722,6 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     expect(clockOf(box("lunch from"))).toBe("11:30 AM");
     await setClock(start, "08:45");
     expect(clockOf(box("lunch from"))).toBe("10:45 AM");
-  });
-
-  it("changing the length of a period moves nothing else", async () => {
-    openPage();
-    await startBox();
-    fireEvent.change(box("minutes in a period"), { target: { value: "45" } });
-    expect(clockOf(box("school starts"))).toBe("8:30 AM");
-    expect(clockOf(box("lunch from"))).toBe("10:30 AM");
   });
 
   it("an older Saturday of its own is sent with the usual day's rows, moved too (one timing for every day since 2026-12-24)", async () => {
@@ -782,7 +761,7 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(await tick("Primary")).not.toBeChecked();
     expect(await tick("Class 1")).not.toBeChecked();
-    // What each would become is said beside its hours, ticked or not: its own number of periods, at the school's times.
+    // What each would become is said beside its hours, ticked or not: its own number of periods, never more than the school's, at the school's times (2026-12-25).
     expect(list).toHaveTextContent("Primary4 periods8:30 AM–11:10 AM → 9:30 AM–12:40 PM");
     expect(list).toHaveTextContent("Class 14 periods8:30 AM–11:10 AM → 9:30 AM–12:40 PM");
     await user.click(saveButton());
@@ -889,16 +868,15 @@ describe("School timings: Pre-Primary is set by hours, not by periods", () => {
     expect(r).not.toHaveTextContent(/period/);
   });
 
-  it("Change timing asks when school starts and ends, how long a period is (the school's to start with, 2026-11-22) and the lunch: no count of periods", async () => {
+  it("Change timing asks when school starts and ends and the lunch: no count of periods, no length for all of them (2026-12-25)", async () => {
     const { user } = openPage();
     const dialog = await pre(user);
     expect(clockOf(within(dialog).getByLabelText("Pre-Primary: school starts"))).toBe("8:30 AM");
     expect(clockOf(within(dialog).getByLabelText("Pre-Primary: school ends"))).toBe("2:20 PM");
-    expect(within(dialog).getByLabelText("Pre-Primary: minutes in a period")).toHaveValue(40);
     expect(within(dialog).getByLabelText("Pre-Primary: lunch break")).toBeChecked();
     expect(clockOf(within(dialog).getByLabelText("Pre-Primary: lunch from"))).toBe("10:30 AM");
     expect(clockOf(within(dialog).getByLabelText("Pre-Primary: lunch to"))).toBe("11:00 AM");
-    for (const gone of ["Pre-Primary: number of periods", "Pre-Primary: assembly minutes", "Pre-Primary: short break"]) {
+    for (const gone of ["Pre-Primary: number of periods", "Pre-Primary: assembly minutes", "Pre-Primary: short break", "Pre-Primary: minutes in a period"]) {
       expect(screen.queryByLabelText(gone)).not.toBeInTheDocument();
     }
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -946,7 +924,7 @@ describe("School timings: Pre-Primary is set by hours, not by periods", () => {
     // The day may not go past the school's end (2026-12-24): the last period is cut short, which the window says.
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Period 8 is 20 min because school ends at 2:20 PM.");
     expect(figure("School time")).toHaveTextContent("8:30 AM–2:20 PM");
-    expect(figure("Class time")).toHaveTextContent("8:50 AM–2:20 PMArrival 8:30 AM–8:50 AM");
+    expect(figure("Class time")).toHaveTextContent("8:50 AM–2:20 PMArrival 8:30–8:50 AM");
     await user.click(windowSave(dialog));
     await waitFor(() => expect(weeks(calls)).toHaveLength(1));
     const rows = weeks(calls)[0].days[0].slots;
@@ -962,19 +940,6 @@ describe("School timings: Pre-Primary is set by hours, not by periods", () => {
     expect(windowSave(dialog)).toBeEnabled();
     await user.click(windowSave(dialog));
     expect(weeks(calls)).toHaveLength(0);
-  });
-
-  it("a department's own length of a period (30 min) makes its periods", async () => {
-    const { calls, user } = openPage();
-    const dialog = await pre(user);
-    await user.click(within(dialog).getByRole("button", { name: "Pre-Primary: minutes in a period: less" }));
-    await user.click(within(dialog).getByRole("button", { name: "Pre-Primary: minutes in a period: less" }));
-    expect(within(dialog).getByLabelText("Pre-Primary: minutes in a period")).toHaveValue(30);
-    await setClock(within(dialog).getByLabelText("Pre-Primary: school ends"), "12:30");
-    await user.click(windowSave(dialog));
-    await waitFor(() => expect(weeks(calls)).toHaveLength(1));
-    const periods = weeks(calls)[0].days[0].slots.filter((s) => s.kind === "period");
-    expect(periods.map((s) => `${s.start}-${s.end}`)).toEqual(["08:30-09:00", "09:00-09:30", "09:30-10:00", "10:00-10:30", "11:00-11:30", "11:30-12:00", "12:00-12:30"]);
   });
 
   it("a lunch inside a period (the picture: 9:00 AM to 12:30 PM, lunch 10:30): the short period is said, with a button for each way to move; Save stays open", async () => {

@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Textarea } from "../ui/Input";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 /**
  * The class teacher's remark on one child's report card, written in her own Preview (2026-12-17, the owner: "class teacher apne login se remark likh sake"). It is the
@@ -29,6 +30,7 @@ export function ClassRemarkBox({ place, studentId, saved }: { place: { examId: s
 
   return (
     <div className="print:hidden mx-auto mt-3 max-w-2xl space-y-2 px-5 pb-4">
+      <LeaveGuard when={changed} params={["exam", "tab"]} />
       <Field id={`remark-${studentId}`} label="Class teacher's remark" error={problem ?? undefined}>
         <Textarea id={`remark-${studentId}`} value={text} maxLength={300} rows={2} onChange={(e) => setText(e.target.value)} />
       </Field>

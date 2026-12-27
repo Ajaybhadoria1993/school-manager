@@ -58,7 +58,7 @@ export function CertificatesPanel() {
       ) : items.length === 0 ? (
         <StudentsNotice icon={FileBadge} tone="primary" title="No certificate issued yet" />
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
+        <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">Certificates issued</caption>
             <thead className="border-b border-border bg-background text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted">

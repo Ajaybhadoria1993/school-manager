@@ -600,8 +600,9 @@ describe("sections", () => {
     expect(plain.status).toBe(201);
     expect(plain.body.data).toMatchObject({ name: "Science", capacity: null, room: null, classId: klass.id });
 
-    const full = await post(token, `/classes/${klass.id}/sections`, { name: "Commerce", capacity: 40, room: "  Room 12 " });
-    expect(full.body.data).toMatchObject({ name: "Commerce", capacity: 40, room: "Room 12" });
+    // A room is up to 6 characters (2026-12-28, owner).
+    const full = await post(token, `/classes/${klass.id}/sections`, { name: "Commerce", capacity: 40, room: "  12A " });
+    expect(full.body.data).toMatchObject({ name: "Commerce", capacity: 40, room: "12A" });
   });
 
   it("cannot repeat a name in the same class, but another class may use it", async () => {

@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { useBlocker } from "react-router";
+import { useRef, useState } from "react";
 import { Plus, UserMinus, UserRoundCheck, UsersRound, X } from "lucide-react";
 import { MAX_BACKUP_TEACHERS, MAX_PERIODS_PER_WEEK } from "../../constants/timetable";
 import { useAssignTeacherMutation, useGetAllotmentsQuery, useGetSubjectsQuery, useGetTeachersQuery, useSaveUnitTeachersMutation } from "../../redux/api/timetableApi";
@@ -15,6 +14,7 @@ import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { MultiSelect, Select, type SelectOption } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 /** "Nobody" in a teacher dropdown (a dropdown cannot show an empty value as picked). */
 const NONE = "none";
@@ -130,14 +130,6 @@ export function UnitTeachers({ classId, sectionId, label, classTeacher }: { clas
     }
   }
 
-  // Leaving with changes not saved: another page or another section of this one asks first; closing the tab asks too.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   // ---- The teachers to pick from -------------------------------------------------------------------------------------------------
   /** The school's teachers (the ones who can teach `subjectId` first); `known` stay in the list before it comes, or if they were made inactive. */
@@ -342,11 +334,10 @@ export function UnitTeachers({ classId, sectionId, label, classTeacher }: { clas
           </p>
         </ConfirmModal>
       )}
-      {blocker.state === "blocked" && (
-        <ConfirmModal title="Leave without saving?" confirmLabel="Leave without saving" onClose={() => blocker.reset()} onConfirm={async () => blocker.proceed()}>
-          <p>{`You have changed the teachers of ${label} and not saved them. If you leave now, the changes are lost.`}</p>
-        </ConfirmModal>
-      )}
+      {/* Another page, or another section of this one. */}
+      <LeaveGuard when={dirty} params={["section"]}>
+        <p>{`You have changed the teachers of ${label} and not saved them. If you leave now, the changes are lost.`}</p>
+      </LeaveGuard>
     </Card>
   );
 }

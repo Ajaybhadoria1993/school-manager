@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ChevronDown, ChevronsLeft, ChevronsRight, X } from "lucide-react";
 import { cn } from "../../utils/helpers";
@@ -6,8 +6,11 @@ import { isPathOff, useFeaturesOff } from "../../features/featureFlags";
 import { useAuth } from "../../hooks/useAuth";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
 import { useHasBus } from "../../hooks/useHasBus";
+import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { BrandMark } from "../brand/BrandMark";
 import { NAV_ITEMS, SUBMENUS, activeNavItem, groupLabel, navVisible, pathForMenu, type NavItem } from "./nav-config";
+import { MenuSearch } from "./MenuSearch";
+import { searchablePages } from "./search-pages";
 import { usePending } from "../../hooks/usePending";
 import { useThemeScope } from "../../theme/themeScopeContext";
 
@@ -15,13 +18,17 @@ import { useThemeScope } from "../../theme/themeScopeContext";
  * The light menu. On a laptop it can fold down to icons (remembered on this device); on a phone it slides in as a drawer.
  * Items are grouped under small headings (`NavItem.group`), and planned modules carry a "Soon" tag. Pages with a `submenu` are nested
  * under a row of their own (Timetable, Attendance...) that opens them when clicked, and is already open on one of its pages.
+ * Under the logo stands a search of every page the person may open (MenuSearch); a folded menu shows its glass and unfolds for it.
  */
 export function Sidebar({
   mobileOpen,
-  onClose,
+  onClose: closeDrawer,
+  onReach = () => undefined,
 }: {
   mobileOpen: boolean;
   onClose: () => void;
+  /** Brings the menu in on a narrow screen (its search was asked for by the keyboard). */
+  onReach?: () => void;
 }) {
   const location = useLocation();
   const { user, tenant } = useAuth();
@@ -34,6 +41,15 @@ export function Sidebar({
   const featuresOff = useFeaturesOff();
   const items = user ? NAV_ITEMS.filter((item) => !item.inAccountMenu && navVisible(item, user, { hasBus })) : [];
   const current = activeNavItem(pathForMenu(location), items);
+  const readOnly = useReadOnlyYear();
+  const pages = useMemo(() => (user ? searchablePages(user, { hasBus, readOnly }) : []), [user, hasBus, readOnly]);
+  const [searching, setSearching] = useState(false);
+  const onClose = () => {
+    setSearching(false);
+    closeDrawer();
+  };
+  // The search needs the menu's full width; closed, the menu folds back to how the person keeps it.
+  const narrow = folded && !searching;
 
   // What the person opened or closed by hand; until then a submenu row is open exactly when one of its pages is showing.
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
@@ -206,7 +222,7 @@ export function Sidebar({
     <div className="flex h-full flex-col">
       <div
         className={cn(
-          "flex items-center gap-1 pb-4 pt-5",
+          "flex items-center gap-1 pb-3 pt-5",
           compact ? "justify-between px-1" : "justify-between px-4",
         )}
       >
@@ -229,31 +245,37 @@ export function Sidebar({
         </button>
         <button
           type="button"
-          onClick={() => setFolded(!folded)}
-          aria-label={folded ? "Expand menu" : "Fold menu"}
-          title={folded ? "Expand menu" : "Fold menu"}
+          // Else the open search closes at the press, and the click finds a folded menu to expand.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setSearching(false);
+            setFolded(!narrow);
+          }}
+          aria-label={narrow ? "Expand menu" : "Fold menu"}
+          title={narrow ? "Expand menu" : "Fold menu"}
           className="hidden size-8 shrink-0 items-center justify-center rounded-lg text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground lg:inline-flex"
         >
-          {folded ? <ChevronsRight className="size-4" aria-hidden /> : <ChevronsLeft className="size-4" aria-hidden />}
+          {narrow ? <ChevronsRight className="size-4" aria-hidden /> : <ChevronsLeft className="size-4" aria-hidden />}
         </button>
       </div>
 
-      <nav
-        aria-label="Main"
-        className="sidebar-scroll flex-1 overflow-y-auto px-3 pb-4"
-      >
-        {groups.map((group, gi) => (
-          <div key={group.name} className={cn(gi > 0 && "mt-4")}>
-            {compact ? (
-              gi > 0 && <div aria-hidden className="mx-3 mb-2 h-px bg-border" />
-            ) : (
-              <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground-muted">{group.name}</p>
-            )}
-            <ul className="space-y-0.5">{entriesOf(group.items).map((entry) => ("link" in entry ? renderLink(entry.link, compact) : renderSub(entry.sub, entry.items, compact)))}</ul>
-          </div>
-        ))}
-      </nav>
-
+      <MenuSearch pages={pages} setOpen={setSearching} compact={compact} folds={folded && searching} deepMenu={deepMenu} onChoose={onClose} onReach={onReach}>
+        <nav
+          aria-label="Main"
+          className="sidebar-scroll h-full overflow-y-auto px-3 pb-4"
+        >
+          {groups.map((group, gi) => (
+            <div key={group.name} className={cn(gi > 0 && "mt-4")}>
+              {compact ? (
+                gi > 0 && <div aria-hidden className="mx-3 mb-2 h-px bg-border" />
+              ) : (
+                <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground-muted">{group.name}</p>
+              )}
+              <ul className="space-y-0.5">{entriesOf(group.items).map((entry) => ("link" in entry ? renderLink(entry.link, compact) : renderSub(entry.sub, entry.items, compact)))}</ul>
+            </div>
+          ))}
+        </nav>
+      </MenuSearch>
     </div>
   );
 
@@ -262,10 +284,10 @@ export function Sidebar({
       <aside
         className={cn(
           "app-sidebar hidden h-full shrink-0 border-r border-border bg-surface transition-[width] duration-300 ease-out lg:sticky lg:top-0 lg:block",
-          folded ? "w-[76px]" : "w-[260px]",
+          narrow ? "w-[76px]" : "w-[260px]",
         )}
       >
-        {render(folded)}
+        {render(narrow)}
       </aside>
 
       {mobileOpen && (

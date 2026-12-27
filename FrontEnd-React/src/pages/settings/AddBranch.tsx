@@ -21,6 +21,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { MAX_BRANCHES, SHARED_WITH_FIRST, defaultBranchName, emptyBranch, placeErrors } from "../../utils/branches";
 import { boardToApi, planErrors } from "../../utils/mediumPlans";
 import { showFirstProblem } from "../../utils/showFirstProblem";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 type Errors = Record<string, string>;
 
@@ -62,6 +63,7 @@ export default function AddBranch() {
   // What was typed. The rest starts as the first branch has it (the same school, usually the same city), as in onboarding.
   const [typed, setTyped] = useState<Partial<BranchDetails>>({});
   const [boards, setBoards] = useState<BoardDraft[]>(() => [emptyBoard()]);
+  const [firstBoards] = useState(() => JSON.stringify(boards));
   const [errors, setErrors] = useState<Errors>({});
 
   const back = <PageBackNav crumbs={[{ label: "Settings", to: "/settings?tab=school&edit=1" }, { label: "Add a branch" }]} />;
@@ -125,6 +127,9 @@ export default function AddBranch() {
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
+      <LeaveGuard when={mainName.trim() !== "" || Object.keys(typed).length > 0 || JSON.stringify(boards) !== firstBoards}>
+        <p>The branch is not added yet. If you leave now, everything you typed is lost.</p>
+      </LeaveGuard>
       {back}
       {needsMainName && (
         <OnboardSection icon={Building2} title="The branch you have now">

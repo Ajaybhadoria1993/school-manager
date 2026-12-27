@@ -12,6 +12,7 @@ import { TimeBox } from "../ui/TimeBox";
 import { useGuardedSave } from "../../hooks/useGuardedSave";
 import { useShowProblem } from "../../hooks/useShowProblem";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 const MOBILE = /^[6-9]\d{9}$/;
 
@@ -57,6 +58,7 @@ function StaffReportForm({ saved }: { saved: WhatsAppSettings["staffReport"] }) 
       noValidate
       className="space-y-3 border-t border-border pt-4"
     >
+      <LeaveGuard when={changed} params={["tab", "edit"]} />
       <div>
         <h3 className="text-sm font-semibold text-foreground">Daily staff attendance report</h3>
         <p className="text-xs text-foreground-muted">Who came, who is absent and who has not marked yet. Once on each school day, not on holidays.</p>

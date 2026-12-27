@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "../../utils/helpers";
+import { useTrailTab } from "../layout/trailContext";
 
 export interface PageTab<T extends string = string> {
   id: T;
@@ -42,6 +43,9 @@ export function PageTabs<T extends string>({
   className?: string;
 }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const row = useRef<HTMLDivElement>(null);
+  // The open tab is the last step of the trail under the top bar.
+  useTrailTab(tabs.find((tab) => tab.id === value)?.label, row);
 
   function move(from: number, step: number) {
     const next = (from + step + tabs.length) % tabs.length;
@@ -58,6 +62,7 @@ export function PageTabs<T extends string>({
 
   return (
     <div
+      ref={row}
       role="tablist"
       aria-label={label}
       className={cn(

@@ -8,7 +8,7 @@ import type { AttendanceGiven } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
 import { todayInIndia } from "../../utils/students";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -108,9 +108,7 @@ function GiveWindow({ classId, sectionId, date, onClose }: { classId: string; se
               Remove access
             </HeroButton>
           )}
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={saving}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={saving} />
           <HeroButton variant="primary" isPending={saving} isDisabled={!data} onPress={() => void send(false)}>
             Save
           </HeroButton>

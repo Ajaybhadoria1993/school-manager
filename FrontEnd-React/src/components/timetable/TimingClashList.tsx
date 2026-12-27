@@ -7,7 +7,7 @@ import type { ClashLesson, TimingClash } from "../../types";
 import { clock12 } from "../../utils/clock";
 import { cn } from "../../utils/helpers";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/toast-context";
 
@@ -68,9 +68,7 @@ function TeacherPicker({ clash, lesson, onClose, onDone }: Picked & { onClose: (
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} isDisabled={!teacherId} onPress={() => void save()}>
             Save
           </HeroButton>

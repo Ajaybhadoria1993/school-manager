@@ -7,6 +7,7 @@ import { GradingPanel } from "../../components/documents/GradingPanel";
 import { IdCardView } from "../../components/documents/IdCardView";
 import { PrintPortal } from "../../components/documents/PrintPortal";
 import { ReportCardView } from "../../components/documents/ReportCardView";
+import { useTrailTab } from "../../components/layout/trailContext";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Button } from "../../components/ui/Button";
@@ -40,6 +41,7 @@ export default function DocumentsPage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get("kind");
   const kind: Kind = KINDS.some((k) => k.value === asked) ? (asked as Kind) : "id-cards";
+  useTrailTab(KINDS.find((k) => k.value === kind)?.label);
   const forClass = CLASS_KINDS.includes(kind);
   const needsExam = kind === "report-cards" || kind === "admit-cards";
   const classId = params.get("classId") ?? "";

@@ -7,7 +7,7 @@ import { clock12 } from "../../utils/exams";
 import { reminderTimes } from "../../utils/teachingProgress";
 import type { ClassworkReminder } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
@@ -40,9 +40,7 @@ export function ReminderDialog({ onClose, onSaved }: { onClose: () => void; onSa
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} isDisabled={!value} onPress={send}>
             Save
           </HeroButton>

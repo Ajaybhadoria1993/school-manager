@@ -23,6 +23,7 @@ import { Input } from "../ui/Input";
 import { MultiSelect, Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 /** The highest roll number a school gives (the server's MAX_ROLL_NUMBER). */
 const MAX_ROLL = MAX_ROLL_NUMBER;
@@ -108,7 +109,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
   const toast = useToast();
   const res = useGetExamRoomsQuery(exam.id);
   const data = res.currentData?.data;
-  const [editing, setEditing] = useState<{ room: ExamRoom | null } | null>(null);
+  const [editing, setEditing] = useState<{ room: ExamRoom | null; was: string } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -135,8 +136,9 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
   function open(room: ExamRoom | null) {
     const classId = room?.classId ?? data?.left[0]?.classId ?? classes[0]?.id ?? "";
     const sectionId = room ? (room.sectionId ?? "") : (data?.left[0]?.classId === classId ? (data.left[0].sectionId ?? "") : "");
-    setEditing({ room });
-    setDraft(room ? { room: room.room, classId, sectionId, fromRoll: String(room.fromRoll), toRoll: String(room.toRoll) } : { room: "", classId, sectionId, ...nextRun(classId, sectionId) });
+    const start: Draft = room ? { room: room.room, classId, sectionId, fromRoll: String(room.fromRoll), toRoll: String(room.toRoll) } : { room: "", classId, sectionId, ...nextRun(classId, sectionId) };
+    setEditing({ room, was: JSON.stringify(start) });
+    setDraft(start);
     setTried(false);
     setFailed(null);
     setDutyDraft([]);
@@ -344,6 +346,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
 
   return (
     <div className="space-y-4">
+      <LeaveGuard when={!!editing && (dutyTouched || JSON.stringify(draft) !== editing.was)} params={["exam", "tab"]} />
       {/* The exam, how many rooms and Add room on one line (2026-12-04). */}
       <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2">
         {examPicker}
@@ -366,7 +369,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
         {data.items.length === 0 && !editing ? (
           <p className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">No rooms yet</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table aria-label="Rooms" className="w-full min-w-[64rem] text-left text-sm">
               <colgroup>
                 <col className="w-48" />

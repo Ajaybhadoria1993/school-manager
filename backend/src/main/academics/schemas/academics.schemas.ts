@@ -36,11 +36,12 @@ const classCapacity = z
   .min(1, "Seats must be at least 1")
   .max(MAX_CLASS_CAPACITY, `Seats cannot be more than ${MAX_CLASS_CAPACITY}`);
 
-/** An empty room means "clear it". */
+/** An empty room means "clear it". Up to 6 characters (2026-12-28, owner: "room number 6 digit tak hi"), as onboarding's MAX_ROOM. */
+export const MAX_ROOM_LENGTH = 6;
 const room = z
   .string()
   .trim()
-  .max(30, "Keep the room under 30 characters")
+  .max(MAX_ROOM_LENGTH, `The room is up to ${MAX_ROOM_LENGTH} characters`)
   .regex(/^[^<>]*$/, "The room cannot contain < or >")
   .transform((value) => value || null);
 

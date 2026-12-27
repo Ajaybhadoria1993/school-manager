@@ -4,7 +4,7 @@ import { Button } from "@heroui/react";
 import { DAY_SHORT } from "../../constants/timetable";
 import { dayAndMonth } from "../../utils/teacherChange";
 import { cn } from "../../utils/helpers";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 
 export type TeacherScope = "always" | "period" | "week" | "all" | "day";
 
@@ -99,9 +99,7 @@ export function TeacherChangeDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" onPress={() => scope && onChoose(scope, freeing ? busyWeeks.map((w) => w.week) : [], [...chosen].sort())} isDisabled={!scope || busy || noDate}>
             OK
           </Button>

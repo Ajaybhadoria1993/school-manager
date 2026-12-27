@@ -3,7 +3,7 @@ import { CalendarX2 } from "lucide-react";
 import { shortDay } from "../../utils/calendar";
 import type { TeacherSheetRow } from "../../types";
 import { ABSENT_REASONS, HALF_DAY_REASONS, LEAVE_REASONS, ReasonPicker } from "../classwork/ReasonPicker";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 
@@ -51,9 +51,7 @@ export function PersonMarkDialog({ row, mark, date, busy, onSave, onClose }: { r
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={save} disabled={busy}>
             Save
           </Button>

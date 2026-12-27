@@ -5,7 +5,7 @@ import { useAddFeeItemMutation, useUpdateFeeItemMutation } from "../../redux/api
 import type { FeeGroup, FeeItem, FeeSection, FeeStructure, StudentType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { amountFor, fieldErrorsOf, otherType, rupees } from "../../utils/fees";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -103,9 +103,7 @@ export function FeeItemDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             {item ? "Save" : "Add fee"}
           </Button>

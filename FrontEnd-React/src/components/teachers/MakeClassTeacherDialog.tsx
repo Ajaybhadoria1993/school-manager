@@ -6,7 +6,7 @@ import type { Teacher } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { unitOf, unitValue } from "../../utils/teacherPeriods";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
@@ -58,9 +58,7 @@ export function MakeClassTeacherDialog({ teacher, onClose }: { teacher: Teacher;
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={isLoading} />
           <Button onClick={save} loading={isLoading}>
             Save
           </Button>

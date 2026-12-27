@@ -8,7 +8,7 @@ import { departmentRowsBody, rowsSummary, usualDays, type WeekPlan } from "../..
 import { generateDay } from "../../utils/timings";
 import type { ClassItem, DepartmentItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { LostPeriodsNote } from "./LostPeriods";
 import { lostPeriodsOf, takeOutLabel } from "../../utils/lostPeriods";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -127,9 +127,7 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
     </>
   ) : (
     <>
-      <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-        Cancel
-      </Button>
+      <CancelButton look="secondary" onClose={onClose} disabled={busy} />
       <Button variant="primary" isPending={busy} isDisabled={!changed} onPress={() => (problem !== undefined ? show("department-timing-problem") : ownHere.length > 0 ? setChoosing(true) : void save())}>
         Save
       </Button>
