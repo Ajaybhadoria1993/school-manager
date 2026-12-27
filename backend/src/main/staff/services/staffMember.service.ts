@@ -5,7 +5,7 @@ import { isDuplicateKey } from "../../academics/services/shared";
 import { TokenService } from "../../auth/services/token.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { User } from "../../users/models/User";
-import { LEADER_ROLES, loginRoleOf, MAX_STAFF_MEMBERS, staffRoleLabel, type StaffMemberRole, type StaffMemberStatus } from "../constants";
+import { LEADER_ROLES, loginRoleOf, MAX_STAFF_MEMBERS, NON_TEACHING_MESSAGE, NON_TEACHING_ROLES, staffRoleLabel, type StaffMemberRole, type StaffMemberStatus } from "../constants";
 import { PersonDocument } from "../models/PersonDocument";
 import { StaffMember, type IStaffMember } from "../models/StaffMember";
 import { PersonPhoto } from "../../profile/models/PersonPhoto";
@@ -69,6 +69,12 @@ async function assertMobileFree(tenantId: string, mobile: string | null, except?
     throw ApiError.conflict(`${message}.`, "STAFF_MOBILE_EXISTS", [{ path: "mobile", message }]);
   }
 }
+/** A driver, guard, peon or housekeeping is never made a teacher (NON_TEACHING_ROLES): 400 on the switch. */
+function assertMayTeach(role: string) {
+  if (!NON_TEACHING_ROLES.includes(role)) return;
+  throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "alsoTeacher", message: NON_TEACHING_MESSAGE(staffRoleLabel(role)) }]);
+}
+
 const CODE_IN_USE = () => ApiError.conflict("Another staff member already has this employee code.", "STAFF_CODE_EXISTS", [{ path: "employeeCode", message: "Another staff member already has this employee code" }]);
 const HAS_LOGIN = (name: string) => ApiError.conflict(`${name} already has a login.`, "STAFF_HAS_LOGIN");
 
@@ -204,6 +210,7 @@ export class StaffMemberService {
     await assertOneSchool(tenantId, { mobile: input.mobile, email, active: true });
     if (giveLogin) await TeacherLogin.assertFree(email, null, tenantId);
     const alsoTeacher = input.alsoTeacher === true;
+    if (alsoTeacher) assertMayTeach(input.role);
     const subjectIds = alsoTeacher ? (input.subjectIds ?? []) : [];
     if (alsoTeacher) await StaffTeacher.assertCan(tenantId, { mobile: input.mobile ?? null, employeeCode: input.employeeCode ?? null, subjectIds }, null);
 
@@ -352,6 +359,9 @@ export class StaffMemberService {
     const starting = input.alsoTeacher === true && !current.alsoTeacher && !current.teacherId;
     if (stopping || starting) await assertMaySwitch(actor, current, "staff.teaching");
     const alsoTeacher = input.alsoTeacher ?? current.alsoTeacher;
+    // A post that does not teach is never made a teacher, nor is a teacher moved to such a post; a record from before is not refused
+    // for saving another detail.
+    if (alsoTeacher && (starting || (input.role !== undefined && input.role !== current.role))) assertMayTeach(role);
     const subjectIds = alsoTeacher ? (input.subjectIds ?? current.subjectIds.map(String)) : [];
     const mobile = input.mobile !== undefined ? input.mobile : (current.mobile ?? null);
     const employeeCode = input.employeeCode !== undefined ? input.employeeCode : (current.employeeCode ?? null);

@@ -191,14 +191,25 @@ describe("making them active again", () => {
     expect(log.map((l) => l.action)).toEqual(["deactivated", "reactivated"]);
   });
 
-  it("gives the roll number back only when nobody has taken it meanwhile", async () => {
+  it("her number may be given to a new student by hand; then she comes back only with a new one (2026-12-27)", async () => {
     const s = await ready();
     const asha = await admit(s, "Asha", { rollNumber: 7 });
     await post(s.token, "/deactivate", { ids: [asha.id] });
     await admit(s, "Kabir", { rollNumber: 7 }, "9111111111");
-    const res = await post(s.token, "/reactivate", { ids: [asha.id] });
-    expect(res.body.data).toEqual({ reactivated: 1, skipped: 0, rollNumbersLost: 1 });
-    expect((await get(s.token, `/${asha.id}`)).body.data.place.rollNumber).toBeNull();
+
+    const asked = await post(s.token, "/reactivate", { ids: [asha.id] });
+    expect(asked.status).toBe(409);
+    expect(asked.body.code).toBe("ROLL_NUMBER_NEEDED");
+    expect(asked.body.details).toEqual([{ studentId: asha.id, name: "Asha Verma", rollNumber: 7, place: "Class 5", takenBy: "Kabir Verma", nextRollNumber: 8 }]);
+    expect((await get(s.token, `/${asha.id}`)).body.data.status).toBe("inactive");
+
+    const taken = await post(s.token, "/reactivate", { ids: [asha.id], rollNumbers: [{ studentId: asha.id, rollNumber: 7 }] });
+    expect(taken.status).toBe(409);
+    expect(taken.body.code).toBe("ROLL_NUMBER_TAKEN");
+
+    const back = await post(s.token, "/reactivate", { ids: [asha.id], rollNumbers: [{ studentId: asha.id, rollNumber: 8 }] });
+    expect(back.body.data).toEqual({ reactivated: 1, skipped: 0, rollNumbersLost: 0 });
+    expect((await get(s.token, `/${asha.id}`)).body.data.place.rollNumber).toBe(8);
   });
 
   it("only touches inactive students, and is for the people who admit", async () => {

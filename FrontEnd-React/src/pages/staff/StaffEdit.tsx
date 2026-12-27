@@ -101,7 +101,8 @@ function EditForm({ member }: { member: StaffMember }) {
 
   const problems = staffProblems(values, { editing: true, rules });
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
-  const bus = usePersonBus("staff", member.id);
+  // A driver drives the bus: no School bus for them, and one they had goes on Save (2026-12-27, owner).
+  const bus = usePersonBus("staff", member.id, values.role !== "driver");
   const [busShown, setBusShown] = useState(false);
   // Teaching on or off: the main admin and whoever was given the box (2026-12-20).
   const { user } = useAuth();
@@ -216,7 +217,7 @@ function EditForm({ member }: { member: StaffMember }) {
         lockedEmail={emailLocked(member.login) && !!member.email}
         photo={<PersonPhotoField kind="staff" id={member.id} name={member.name} canChange label="Photo" />}
       />
-      <PersonBusCard bus={bus} index={6} showError={busShown} />
+      {bus.allowed && <PersonBusCard bus={bus} index={6} showError={busShown} />}
       <FormActionBar>
         <span />
         <Button type="submit" size="lg" loading={saving} disabled={!changed}>

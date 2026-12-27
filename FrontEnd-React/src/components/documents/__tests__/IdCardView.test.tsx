@@ -13,13 +13,13 @@ const CARD = {
 afterEach(cleanup);
 
 describe("the back of an ID card", () => {
-  // 2026-12-17: the code was laid over the text, and hid the end of the school's address.
-  it("puts the QR code among the text, ahead of it, so the lines wrap beside it", () => {
+  // 2026-12-27, owner: no QR code and no "If found, please return this card" line; the school's address and phone are there in full.
+  it("has no QR code and no 'if found' line, and shows the school's address and phone", () => {
     render(<IdCardView card={CARD} />);
     const back = screen.getByRole("article", { name: "Back" });
-    const code = within(back).getByRole("img", { name: "QR code of ADM-1" });
-    const address = within(back).getByText(/45 Vijay Nagar/);
-    expect(code.parentElement).toBe(address.parentElement);
-    expect(code.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(back).queryByRole("img")).not.toBeInTheDocument();
+    expect(back.querySelector("svg")).toBeNull();
+    expect(back).not.toHaveTextContent(/if found/i);
+    expect(within(back).getByText("45 Vijay Nagar, Indore 452010 · 8602911113")).toBeInTheDocument();
   });
 });

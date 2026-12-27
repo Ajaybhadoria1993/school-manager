@@ -12,14 +12,18 @@ export interface PersonBusValue {
  * the school), what the person at the form has chosen, whether it differs, and `save`, which sends the one request after the person is saved.
  * Not saved on its own: the form's own Save does it, like every other box of the form.
  */
-export function usePersonBus(kind: PersonBusKind, id?: string) {
+export function usePersonBus(kind: PersonBusKind, id?: string, allowed = true) {
   const saved = useGetPersonBusQuery({ kind, id: id ?? "" }, { skip: !id }).data?.data.bus ?? null;
   const [edit, setEdit] = useState<PersonBusValue | null>(null);
   const [put] = useSetPersonBusMutation();
   const now: PersonBusValue = { on: !!saved, routeId: saved?.routeId ?? "" };
-  const value = edit ?? now;
-  const changed = edit !== null && (edit.on !== now.on || (edit.on && edit.routeId !== now.routeId));
+  // `allowed` false (a driver: they drive the bus, 2026-12-27, owner): no bus, and Save takes off one they had.
+  const wanted = allowed ? edit : { on: false, routeId: "" };
+  const value = wanted ?? now;
+  const changed = wanted !== null && (wanted.on !== now.on || (wanted.on && wanted.routeId !== now.routeId));
   return {
+    /** Whether this person may have a school bus at all (the card is not shown when not). */
+    allowed,
     value,
     setValue: setEdit,
     changed,

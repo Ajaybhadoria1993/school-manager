@@ -1,4 +1,3 @@
-import { QRCodeSVG } from "qrcode.react";
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
 import type { IdCard } from "../../types";
 import { formatDay } from "../../utils/academicYear";
@@ -15,8 +14,7 @@ function Band({ school }: { school: IdCard["school"] }) {
 
 /**
  * A student's ID card, front and back, credit-card sized (85.6 x 54 mm). Front: the school, the photo (or a blank box where it is pasted), name, class,
- * roll and admission number, date of birth, blood group. Back: the parent to call, the address, the school's address and phone, and what to do when
- * the card is found.
+ * roll and admission number, date of birth, blood group. Back: the parent to call, the address, the school's address and phone.
  */
 export function IdCardView({ card }: { card: IdCard }) {
   const { school, student: s, guardian } = card;
@@ -61,12 +59,7 @@ export function IdCardView({ card }: { card: IdCard }) {
       <article className="id-card" aria-label="Back">
         <Band school={school} />
         <div className="id-back-body">
-          {/* The school and the admission number, for a scanner at the gate or the library. It floats in the bottom corner (the empty span pushes it
-              down), so the lines beside it wrap before it instead of running behind it. */}
-          <span className="id-qr-push" aria-hidden />
-          <div className="id-qr" aria-label={`QR code of ${s.admissionNumber}`} role="img">
-            <QRCodeSVG value={`${school.name}|${s.admissionNumber}`} size={56} level="M" marginSize={0} />
-          </div>
+          {/* No QR code and no "If found, please return this card" line (2026-12-27, owner): the back is the parent, the address and the school. */}
           {guardian && (
             <>
               <h4>{guardian.relation}</h4>
@@ -84,7 +77,6 @@ export function IdCardView({ card }: { card: IdCard }) {
           )}
           <h4>School</h4>
           <p>{[school.address, school.phone].filter(Boolean).join(" · ") || school.name}</p>
-          <p style={{ fontWeight: 400, color: "#475569", maxWidth: "58mm" }}>If found, please return this card to the school.</p>
         </div>
       </article>
     </div>

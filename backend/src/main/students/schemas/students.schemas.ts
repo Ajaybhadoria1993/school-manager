@@ -376,7 +376,7 @@ const guardianEntry = z
   })
   .superRefine((g, ctx) => {
     if (g.mobile && g.alternateMobile && g.mobile === g.alternateMobile) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alternateMobile"], message: "The alternate number must differ from the mobile number" });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alternateMobile"], message: "The alternate number must diff from the mobile number" });
     }
   });
 
@@ -718,6 +718,16 @@ export const reactivateStudentsSchema = z.object({
   /** Asked for a student whose parent's number another student has: how they are related, or a number of their own. */
   relations: z
     .array(z.object({ studentId: objectId, familyRelation: text("relation", 40), mobile: optional(phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE)), seen: z.boolean().optional() }))
+    .max(MAX_STATUS_BATCH)
+    .optional(),
+  /** Asked for a student whose old roll number another student has now (409 ROLL_NUMBER_NEEDED): the new number they come back with. */
+  rollNumbers: z
+    .array(
+      z.object({
+        studentId: objectId,
+        rollNumber: z.number({ invalid_type_error: ROLL_NUMBER_MESSAGE, required_error: "Enter the roll number" }).int(ROLL_NUMBER_MESSAGE).min(1, ROLL_NUMBER_MESSAGE).max(MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE),
+      })
+    )
     .max(MAX_STATUS_BATCH)
     .optional(),
 });

@@ -9,9 +9,10 @@ import { AppModal, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
 import { useToast } from "../../ui/toast-context";
-import type { ReactivatePlacement, RelationNeed } from "../../../types";
+import type { ReactivatePlacement, RelationNeed, RollNumberNeed } from "../../../types";
 import { RelationDialog } from "./RelationDialog";
-import { relationNeeds } from "./relationNeeds";
+import { RollNumberDialog } from "./RollNumberDialog";
+import { relationNeeds, rollNumberNeeds } from "./relationNeeds";
 
 /**
  * "Where does this student study this year?": a student who left in an earlier year has no class in the running year, so making them
@@ -30,6 +31,8 @@ export function PlacementDialog({ students, onClose, onDone }: { students: { id:
   const klass = classes.find((c) => c.id === classId);
   // The class is chosen; a parent's number another student has is asked about next, in this dialog's place.
   const [relating, setRelating] = useState<{ placement: ReactivatePlacement; needs: RelationNeed[] } | null>(null);
+  // Or, first, a returning student's old roll number that is another student's now: their new one is asked.
+  const [rolling, setRolling] = useState<{ placement: ReactivatePlacement; needs: RollNumberNeed[] } | null>(null);
   const one = students.length === 1 ? students[0] : null;
 
   async function send() {
@@ -45,11 +48,14 @@ export function PlacementDialog({ students, onClose, onDone }: { students: { id:
       } catch (err) {
         const needs = relationNeeds(err);
         if (needs) setRelating({ placement, needs });
+        const rolls = rollNumberNeeds(err);
+        if (rolls) setRolling({ placement, needs: rolls });
         throw err;
       }
     });
   }
 
+  if (rolling) return <RollNumberDialog ids={students.map((s) => s.id)} placement={rolling.placement} needs={rolling.needs} onClose={onClose} onDone={onDone} />;
   if (relating) return <RelationDialog ids={students.map((s) => s.id)} placement={relating.placement} needs={relating.needs} onClose={onClose} onDone={onDone} />;
 
   return (

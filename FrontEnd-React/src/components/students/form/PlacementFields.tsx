@@ -32,9 +32,6 @@ const BADGE: Record<SeatState, { label: string; className: string; bar: string }
   unlimited: { label: "No limit", className: "bg-primary-soft text-primary-deep", bar: "bg-primary" },
 };
 
-/** "Class 5" is shown as 5 among the school's numbered classes; any other name as it is. */
-const shortName = (name: string) => /^class\s*(\d{1,2})$/i.exec(name.trim())?.[1] ?? null;
-
 /** 11 or 12 for a class of the last two years (taught in streams), else null. */
 const seniorOf = (c: ClassItem): 11 | 12 | null => {
   const number = classNumber(c.name);
@@ -86,7 +83,7 @@ function ScrollRow({ label, children }: { label: string; children: ReactNode }) 
 
   return (
     <div className="relative">
-      <div ref={row} role="radiogroup" aria-label={label} className="-mx-0.5 flex h-[5.5rem] items-stretch gap-2.5 overflow-x-auto px-0.5 [scrollbar-width:thin]">
+      <div ref={row} role="radiogroup" aria-label={label} className="-mx-0.5 flex h-[4.75rem] items-stretch gap-2.5 overflow-x-auto px-0.5 [scrollbar-width:thin]">
         {children}
       </div>
       {more.left && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface to-transparent" />}
@@ -95,13 +92,17 @@ function ScrollRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
+/** The one height of the section row in every state (cards, one class's seats, no section, nothing picked yet). Lowered 2026-12-27 (owner: the window was too tall). */
+const ROW_HEIGHT = "h-[4.75rem]";
+
 /** The note that stands where the section cards would be (no class yet), at the same height, so nothing moves when a class is picked. */
-const emptyBox = "flex h-[5.5rem] w-full items-center gap-2 rounded-xl border border-dashed border-border bg-background px-4 text-sm text-foreground-muted";
+const emptyBox = "flex h-[4.75rem] w-full items-center gap-2 rounded-xl border border-dashed border-border bg-background px-4 text-sm text-foreground-muted";
 
 /**
  * Where the student sits this academic year, laid out so that nothing moves while it is filled in:
- *  - the class: chips in the school's groups (Pre-primary / School, or its departments), a numbered class shown as its number;
+ *  - the class: chips by full name ("Class 1"), one line for each of the school's groups (Pre-primary / School, or its departments);
  *  - the section: one card per section of this year with how full it is (a bar, "25 of 40 seats filled", Open / Almost full / Full);
+ *    a class with one section shows one wide line of its seats instead (nothing to choose between);
  *    a full one is dimmed and asks before it is picked; a class without sections shows "No section: joins the whole class";
  *  - the roll number, with the next free one (the one after the highest given) and Auto-assign to take it.
  * A live summary ("Class 6 · Section B · Roll 34") sits at the right of the Class label. The section row has one height in every state.
@@ -119,7 +120,10 @@ export function PlacementFields({
   studentId,
   rollKept = false,
   index = 0,
+  beside,
 }: {
+  /** A box put in the same line as the section and the roll number (the House on a student's page), so the window stays short. */
+  beside?: ReactNode;
   form: StudentForm;
   structure: AcademicStructure;
   capacity: StudentCapacity | undefined;
@@ -211,12 +215,16 @@ export function PlacementFields({
   // A class with one section is just the class: its section is never named ("Class 5", not "Class 5 - A").
   const split = !!klass && klass.sections.length > 1;
   const pickedName = klass && picked ? sectionedName(klass.name, picked.name, klass.sections.length) : "";
+  const overLimit = !!picked && !!pickedSeat && pickedSeat.capacity !== null && pickedSeat.enrolled >= pickedSeat.capacity && picked.id !== ownSectionId;
   const sectionNote = picked && pickedSeat
-    ? pickedSeat.capacity === null
+    ? // One section: its line already says how full it is; only a raise or a seat over the limit is said again under it.
+      !split && !pickedSeats?.lifted && !overLimit
+      ? ""
+      : pickedSeat.capacity === null
       ? `${pickedName}: ${pickedSeat.enrolled} student${pickedSeat.enrolled === 1 ? "" : "s"}, no seat limit.`
       : pickedSeats?.lifted
         ? `${pickedName}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left. Its seats become ${raisedTo} when you admit.`
-        : `${pickedName}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken${pickedSeat.enrolled >= pickedSeat.capacity && picked.id !== ownSectionId ? " (over the limit, as you chose)" : `, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left`}.`
+        : `${pickedName}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken${overLimit ? " (over the limit, as you chose)" : `, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left`}.`
     : klass && klass.sections.length > 0
       ? split ? `${plural(klass.sections.length, "section")} this year. Pick one.` : `Pick ${klass.name} to put the student in it.`
       : "";
@@ -240,26 +248,19 @@ export function PlacementFields({
     });
 
   /** One round chip of the class or stream list. */
-  const chip = (key: string, label: string, on: boolean, onPick: () => void, opts: { short?: string | null; title?: string; text?: ReactNode; group?: string } = {}) => (
+  // Every class by its full name, "Class 1", not "1" (2026-12-27, owner).
+  const chip = (key: string, label: string, on: boolean, onPick: () => void, opts: { title?: string; text?: ReactNode; group?: string } = {}) => (
     <label key={key} className="relative block" title={opts.title ?? label}>
       <input type="radio" name={`${name}-${opts.group ?? "class"}`} value={key} checked={on} onChange={onPick} aria-label={label} className="peer sr-only" />
       <span
         className={cn(
-          "inline-flex h-10 cursor-pointer select-none items-center justify-center gap-1 rounded-lg border text-sm font-semibold transition-all duration-150",
-          opts.short ? "w-[3.25rem]" : "px-4",
+          "inline-flex h-9 min-w-[5.25rem] cursor-pointer select-none items-center justify-center gap-1 rounded-lg border px-4 text-sm font-semibold transition-all duration-150",
           "peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20",
           on ? "border-primary bg-primary text-primary-foreground shadow-card" : "border-border bg-surface text-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-card"
         )}
       >
         {on && <Check className="size-3.5" aria-hidden />}
-        {opts.short ? (
-          <>
-            <span className="sr-only">Class </span>
-            {opts.short}
-          </>
-        ) : (
-          (opts.text ?? label)
-        )}
+        {opts.text ?? label}
       </span>
     </label>
   );
@@ -298,18 +299,17 @@ export function PlacementFields({
               tabIndex={-1}
               role="radiogroup"
               aria-label="Class"
-              className="flex flex-wrap gap-x-9 gap-y-4 rounded-xl border border-border bg-background/60 px-4 py-3.5 outline-none"
+              className="divide-y divide-border rounded-xl border border-border bg-background/60 px-4 outline-none"
             >
-              {/* The groups sit side by side (Pre-primary, Primary, Middle, Secondary...) and wrap on a narrow screen: the whole picker is
-                  one or two short lines, so the section and the roll number are on the screen at the same time. */}
+              {/* One line a group (Pre-primary, Primary, Middle, Secondary...): its name at the left, its classes by their full names. */}
               {classGroups(structure).map((group) => (
-                <div key={group.key} className="min-w-0">
-                  {group.title && <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-foreground-muted">{group.title}</p>}
+                <div key={group.key} className="flex min-w-0 flex-col gap-2 py-2 sm:flex-row sm:items-center sm:gap-4">
+                  {group.title && <p className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-foreground-muted sm:w-28">{group.title}</p>}
                   <div className="flex flex-wrap gap-2">
                     {chipsOf(group.classes).map((entry) =>
                       entry.kind === "senior"
-                        ? chip(`senior-${entry.number}`, `Class ${entry.number}`, seniorNumber === entry.number, () => pickSenior(entry.number), { short: String(entry.number) })
-                        : chip(entry.c.id, entry.c.name, entry.c.id === values.classId, () => pickClass(entry.c.id), { short: shortName(entry.c.name), text: entry.c.name })
+                        ? chip(`senior-${entry.number}`, `Class ${entry.number}`, seniorNumber === entry.number, () => pickSenior(entry.number))
+                        : chip(entry.c.id, entry.c.name, entry.c.id === values.classId, () => pickClass(entry.c.id))
                     )}
                   </div>
                 </div>
@@ -351,8 +351,9 @@ export function PlacementFields({
             </Field>
           )}
 
-          {/* The section (one row whose height never changes) with the roll number beside it; under each other on a narrow screen. */}
-          <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          {/* The section (one row whose height never changes) with the roll number beside it, and `beside` (the House) in the same line
+              (2026-12-27, owner: the window was too tall); under each other on a narrow screen. */}
+          <div className={cn("grid gap-y-5", beside ? "gap-x-5 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_13rem_13rem]" : "gap-x-8 lg:grid-cols-[minmax(0,1fr)_17rem]")}>
             <Field
               id={fieldId("sectionId")}
               label={!klass ? "Section" : split || klass.sections.length === 0 ? `Section of ${klass.name}` : `Seats of ${klass.name}`}
@@ -367,7 +368,8 @@ export function PlacementFields({
                 ) : klass.sections.length === 0 ? (
                   <div
                     className={cn(
-                      "flex h-[5.5rem] w-full items-center gap-3 rounded-xl border px-4",
+                      ROW_HEIGHT,
+                      "flex w-full items-center gap-3 rounded-xl border px-4",
                       wholeClassFull ? "border-warning-line bg-warning-soft" : "border-primary/40 bg-primary-soft/50"
                     )}
                   >
@@ -398,8 +400,55 @@ export function PlacementFields({
                       <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden />
                     )}
                   </div>
+                ) : !split ? (
+                  // One section is just the class (2026-12-27, owner: the small "UKG 20 of 40" card looked odd): one wide line with its seats.
+                  (() => {
+                    const only = klass.sections[0];
+                    const { seat } = seatsOf(only);
+                    const badge = BADGE[seat.state];
+                    const on = only.id === values.sectionId;
+                    const percent = seat.capacity ? Math.min(100, Math.round((seat.enrolled / seat.capacity) * 100)) : 100;
+                    const left = seat.capacity === null ? null : Math.max(0, seat.capacity - seat.enrolled);
+                    return (
+                      <div role="radiogroup" aria-label={`Seats of ${klass.name}`}>
+                        <label className="relative block">
+                          <input type="radio" name={`${name}-section`} value={only.id} checked={on} onChange={() => pickSection(only.id)} className="peer sr-only" />
+                          <span
+                            className={cn(
+                              cn(ROW_HEIGHT, "flex w-full cursor-pointer select-none items-center gap-3 rounded-xl border px-3.5 transition-all duration-150"),
+                              "peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20",
+                              on ? "border-primary/40 bg-primary-soft/40" : "border-border bg-surface hover:border-primary/50 hover:shadow-card"
+                            )}
+                          >
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-deep">
+                              <Users className="size-[18px]" aria-hidden />
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="truncate text-[15px] font-bold leading-tight text-foreground">{klass.name}</span>
+                                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold", badge.className)}>{badge.label}</span>
+                              </span>
+                              <span className="truncate text-xs text-foreground-muted">
+                                {seat.capacity === null ? (
+                                  `${seat.enrolled} student${seat.enrolled === 1 ? "" : "s"}, no seat limit`
+                                ) : (
+                                  <>
+                                    <span className="font-semibold text-foreground">{`${seat.enrolled} of ${seat.capacity} seats filled`}</span>
+                                    <span>{` · ${left} left`}</span>
+                                  </>
+                                )}
+                              </span>
+                              <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                                <span className={cn("block h-full rounded-full", badge.bar)} style={{ width: `${percent}%`, opacity: seat.capacity === null ? 0.25 : 1 }} />
+                              </span>
+                            </span>
+                          </span>
+                        </label>
+                      </div>
+                    );
+                  })()
                 ) : (
-                  <ScrollRow key={klass.id} label={split ? `Section of ${klass.name}` : `Seats of ${klass.name}`}>
+                  <ScrollRow key={klass.id} label={`Section of ${klass.name}`}>
                     {klass.sections.map((s) => {
                       const { seat } = seatsOf(s);
                       const badge = BADGE[seat.state];
@@ -410,14 +459,14 @@ export function PlacementFields({
                           <input type="radio" name={`${name}-section`} value={s.id} checked={on} onChange={() => pickSection(s.id)} className="peer sr-only" />
                           <span
                             className={cn(
-                              "flex h-full cursor-pointer select-none flex-col justify-between rounded-xl border px-3.5 py-2.5 transition-all duration-150",
+                              "flex h-full cursor-pointer select-none flex-col justify-between rounded-xl border px-3.5 py-2 transition-all duration-150",
                               "peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20",
                               on ? "border-primary bg-primary-soft/50 shadow-card ring-1 ring-primary" : "border-border bg-surface hover:border-primary/50 hover:shadow-card",
                               seat.state === "full" && !on && "opacity-60"
                             )}
                           >
                             <span className="flex items-center justify-between gap-2">
-                              <span className="truncate text-lg font-bold leading-none text-foreground">{split ? s.name : klass.name}</span>
+                              <span className="truncate text-lg font-bold leading-none text-foreground">{s.name}</span>
                               {on ? (
                                 <span className="flex size-5 items-center justify-center rounded-full bg-primary text-white">
                                   <Check className="size-3" aria-hidden />
@@ -469,6 +518,7 @@ export function PlacementFields({
                 <RollNumberNote query={rollQuery} />
               </div>
             </Field>
+            {beside && <div className="min-w-0">{beside}</div>}
           </div>
         </div>
       )}

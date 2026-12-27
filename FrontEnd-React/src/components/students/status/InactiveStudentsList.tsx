@@ -7,7 +7,7 @@ import { getApiError } from "../../../utils/apiErrors";
 import { rupees } from "../../../utils/fees";
 import { cn } from "../../../utils/helpers";
 import { formatMobile, formatMoment, placeLabel } from "../../../utils/students";
-import type { InactiveStudent, RelationNeed } from "../../../types";
+import type { InactiveStudent, RelationNeed, RollNumberNeed } from "../../../types";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Input } from "../../ui/Input";
@@ -17,7 +17,8 @@ import { StudentFace } from "../StudentFace";
 import { StudentsNotice } from "../StudentsNotice";
 import { PlacementDialog } from "./PlacementDialog";
 import { RelationDialog } from "./RelationDialog";
-import { relationNeeds } from "./relationNeeds";
+import { RollNumberDialog } from "./RollNumberDialog";
+import { relationNeeds, rollNumberNeeds } from "./relationNeeds";
 
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 const outlineLink =
@@ -47,6 +48,8 @@ export function InactiveStudentsList() {
 
   // A parent's number another student has: the relation, or another number, is asked first.
   const [relating, setRelating] = useState<{ ids: string[]; needs: RelationNeed[] } | null>(null);
+  // A returning student's old roll number is another student's now (given by hand while they were away): their new one is asked first.
+  const [rolling, setRolling] = useState<{ ids: string[]; needs: RollNumberNeed[] } | null>(null);
 
   const listRes = useGetInactiveQuery({ q: q || undefined, page, limit: 20 });
   const [reactivate] = useReactivateStudentsMutation();
@@ -84,7 +87,9 @@ export function InactiveStudentsList() {
       setTicked(new Set());
     } catch (err) {
       const needs = relationNeeds(err);
-      if (needs) setRelating({ ids: students.map((s) => s.id), needs });
+      const rolls = rollNumberNeeds(err);
+      if (rolls) setRolling({ ids: students.map((s) => s.id), needs: rolls });
+      else if (needs) setRelating({ ids: students.map((s) => s.id), needs });
       else setProblem(getApiError(err)?.message ?? "Could not make them active. Please try again.");
     } finally {
       setWorking(false);
@@ -196,12 +201,26 @@ export function InactiveStudentsList() {
                               {s.name}
                             </Link>
                             <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{s.admissionNumber}</span>
+                            {/* On a phone the class column is hidden: the same line under the name. */}
+                            {s.rollNumber != null && s.rollNumberTakenBy && (
+                              <span className="block truncate text-xs font-semibold text-warning md:hidden">
+                                Roll {s.rollNumber} · now {s.rollNumberTakenBy}'s
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
                       <td className="hidden px-4 py-3 align-middle md:table-cell">
                         <span className="block text-sm font-semibold text-foreground">{where(s)}</span>
-                        {s.rollNumber != null && <span className="block text-xs text-foreground-muted">Roll {s.rollNumber}</span>}
+                        {s.rollNumber != null &&
+                          (s.rollNumberTakenBy ? (
+                            // Given to another student by hand while this one is away: Make active asks for a new number (2026-12-27, owner).
+                            <span className="block text-xs font-semibold text-warning">
+                              Roll {s.rollNumber} · now {s.rollNumberTakenBy}'s
+                            </span>
+                          ) : (
+                            <span className="block text-xs text-foreground-muted">Roll {s.rollNumber}</span>
+                          ))}
                       </td>
                       <td className="hidden max-w-[16rem] px-4 py-3 align-middle lg:table-cell">
                         {s.parentName ? (
@@ -258,6 +277,7 @@ export function InactiveStudentsList() {
         </section>
       )}
       {relating && <RelationDialog ids={relating.ids} needs={relating.needs} onClose={() => setRelating(null)} onDone={() => setTicked(new Set())} />}
+      {rolling && <RollNumberDialog ids={rolling.ids} needs={rolling.needs} onClose={() => setRolling(null)} onDone={() => setTicked(new Set())} />}
       {placing && <PlacementDialog students={placing} onClose={() => setPlacing(null)} onDone={() => setTicked(new Set())} />}
     </div>
   );

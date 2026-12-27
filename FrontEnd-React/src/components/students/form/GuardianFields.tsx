@@ -2,8 +2,8 @@ import { useContext } from "react";
 import { AdmissionPhotosContext } from "../../../hooks/useAdmissionPhotos";
 import { FacePhotoPicker } from "../../documents/FacePhotoPicker";
 import { ParentAvatar } from "../../teachers/AdultAvatar";
-import { AtSign, BriefcaseBusiness, Loader2, Phone, Star, Trash2, UserRoundCheck, UserRoundPlus } from "lucide-react";
-import { PARENT_RELATIONS, RELATIONS } from "../../../constants/students";
+import { AtSign, BriefcaseBusiness, Loader2, Phone, Smartphone, Star, Trash2, UserRoundCheck, UserRoundPlus } from "lucide-react";
+import { PARENT_RELATIONS, PRIMARY_MEANS, RELATIONS } from "../../../constants/students";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { cn } from "../../../utils/helpers";
 import { answeredElsewhere, childrenOf, formatMobile, keepsDetails, numberTaken, ownDetails, placeLabel, takenRelations } from "../../../utils/students";
@@ -59,7 +59,7 @@ export function GuardianFields({
     <div
       className={cn(
         "rounded-2xl border p-4 transition-colors sm:p-5",
-        g.isPrimary ? "border-primary/30 bg-primary-soft/30" : "border-border bg-background/60"
+        g.isPrimary ? "border-2 border-primary! bg-primary-soft/40 shadow-card ring-4 ring-primary/10" : "border-border bg-background/60"
       )}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -132,7 +132,15 @@ export function GuardianFields({
           label="Mobile number"
           optional={mode === "admit" ? !(g.isPrimary && !mayLeave(form.rules, "guardianMobile")) : !g.isPrimary}
           error={asksSibling && g.sibling === false ? numberTaken(g.match!) : form.errorOf(at("mobile"))}
-          hint={g.isPrimary ? "You can sign in to the parent app with this number." : undefined}
+          // What Primary means, right under the number it is about, highlighted with a phone (2026-12-27, owner); it moves with the primary contact.
+          hint={
+            g.isPrimary ? (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-primary-soft px-2.5 py-1.5 font-semibold text-primary-deep ring-1 ring-primary/25">
+                <Smartphone className="size-3.5 shrink-0" aria-hidden />
+                {PRIMARY_MEANS}
+              </span>
+            ) : undefined
+          }
         >
           <Input
             {...form.bind(at("mobile"))}

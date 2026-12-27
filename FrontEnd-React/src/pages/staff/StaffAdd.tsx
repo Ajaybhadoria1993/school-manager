@@ -52,7 +52,8 @@ export default function StaffAddPage() {
   // Optional: kept until the person is made, then saved for them.
   const photo = useNewPhoto();
   const [sides, setSides] = useState<string[]>([]);
-  const bus = usePersonBus("staff");
+  // A driver drives the bus: no School bus for them (2026-12-27, owner).
+  const bus = usePersonBus("staff", undefined, values.role !== "driver");
   const [busShown, setBusShown] = useState(false);
   const chosen = useChosenSides(sides, values.giveLogin);
   const roleAbove = useRoleAbove(leaders, values.role);
@@ -217,7 +218,7 @@ export default function StaffAddPage() {
         photo={<PhotoPicker label="Photo" optional name={values.name} photo={photo.preview} onPick={photo.pick} onRemove={photo.clear} />}
         afterLogin={<SidesPicker className="mt-4" value={sides} onChange={setSides} login={values.giveLogin} />}
       />
-      <PersonBusCard bus={bus} index={6} showError={busShown} />
+      {bus.allowed && <PersonBusCard bus={bus} index={6} showError={busShown} />}
       <FormActionBar>
         <span />
         <Button type="submit" size="lg" loading={sending}>

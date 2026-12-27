@@ -13,6 +13,9 @@ export const GENDERS: readonly Gender[] = ["Male", "Female", "Other"];
 export const RELATIONS: readonly Relation[] = ["Father", "Mother", "Guardian", "Other"];
 /** What Relation offers when the school needs both parents: a child has a father and a mother, nobody else is asked for. */
 export const PARENT_RELATIONS: readonly Relation[] = ["Father", "Mother"];
+
+/** What "Primary" means, in one line, on the primary parent's card (the form and the student's page; the app says the same). */
+export const PRIMARY_MEANS = "Parent app login: the WhatsApp code comes to this number.";
 export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 export const CATEGORIES = ["General", "OBC", "SC", "ST", "EWS", "Prefer not to say"] as const;
 
@@ -69,7 +72,7 @@ export const MESSAGES = {
   mobileMissing: "Enter the mobile number",
   mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9",
   sameMobile: "Two guardians cannot have the same mobile number",
-  alternateSame: "The alternate number must differ from the mobile number",
+  alternateSame: "The alternate number must diff from the mobile number",
   email: "Enter a valid email address",
   previousSchool: "Enter the previous school's name",
   tcInFuture: "The TC date cannot be in the future",

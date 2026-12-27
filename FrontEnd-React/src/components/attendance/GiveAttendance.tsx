@@ -122,10 +122,10 @@ function GiveWindow({ classId, sectionId, date, onClose }: { classId: string; se
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="give-from" label="From" error={shown("from")}>
-          <DateBox id="give-from" label="From" value={from} onChange={setFrom} min={today} clearable={false} leadingIcon={false} invalid={!!shown("from")} />
+          <DateBox id="give-from" label="From" value={from} onChange={setFrom} min={today} clearable={false} invalid={!!shown("from")} />
         </Field>
         <Field id="give-till" label="Till" optional error={shown("till")}>
-          <DateBox id="give-till" label="Till" value={last} onChange={setTill} min={from || undefined} leadingIcon={false} invalid={!!shown("till")} />
+          <DateBox id="give-till" label="Till" value={last} onChange={setTill} min={from || undefined} invalid={!!shown("till")} />
         </Field>
       </div>
       <ModalError message={(error ?? res.error) ? (getApiError(error ?? res.error)?.message ?? "Please try again.") : null} />

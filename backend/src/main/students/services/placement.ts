@@ -4,7 +4,10 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { isInactive } from "../../academics/models/status";
 import { Enrolment } from "../models/Enrolment";
+import { Student } from "../models/Student";
 import { classNumber, needsStream, streamOf } from "../classNumber";
+import { MAX_ROLL_NUMBER } from "../constants";
+import { nextRollInPattern } from "../rollPattern";
 import { placeTitle } from "./shared";
 
 /** A class (and section) of the current academic year that a student is being put in, checked against the database. */
@@ -212,6 +215,36 @@ export async function assertRollNumberFree(
     ...(exceptStudentId ? { studentId: { $ne: exceptStudentId } } : {}),
   });
   if (taken) throw rollNumberTaken(placement, rollNumber);
+}
+
+/**
+ * The roll numbers kept by the inactive students of these places, by student id: an inactive student's number is freed (another student
+ * may be given it by hand) and kept on them to give back, so Auto-assign passes over it (2026-12-27, owner).
+ */
+export async function keptRollNumbers(tenantId: Types.ObjectId, studentIds: Types.ObjectId[]): Promise<Map<string, number>> {
+  if (studentIds.length === 0) return new Map();
+  const away = await Student.find({ tenantId, _id: { $in: studentIds }, status: "inactive", "inactive.rollNumber": { $type: "number" } }).select("inactive.rollNumber").lean();
+  return new Map(away.map((s) => [s._id.toString(), s.inactive!.rollNumber as number]));
+}
+
+/**
+ * The next roll number of one place (a section, or a class without sections) in a year, in the way it numbers its students
+ * (`nextRollInPattern`): past the active students' numbers, the ones inactive students keep, and `alsoTaken`. `except`: students left out
+ * (the ones coming back, whose number is being decided).
+ */
+export async function nextRollNumberIn(
+  tenantId: Types.ObjectId,
+  academicYearId: Types.ObjectId,
+  place: { classId: Types.ObjectId; sectionId: Types.ObjectId | null },
+  except: Types.ObjectId[] = [],
+  alsoTaken: number[] = []
+): Promise<number | null> {
+  const here = await Enrolment.find({ tenantId, academicYearId, classId: place.classId, sectionId: place.sectionId, studentId: { $nin: except } })
+    .select("studentId rollNumber status")
+    .lean();
+  const active = here.filter((e) => e.status === "active").map((e) => e.rollNumber);
+  const kept = await keptRollNumbers(tenantId, here.filter((e) => e.status !== "active").map((e) => e.studentId));
+  return nextRollInPattern(active, [...active, ...kept.values(), ...alsoTaken], MAX_ROLL_NUMBER);
 }
 
 export function rollNumberTaken(placement: Placement, rollNumber: number): ApiError {

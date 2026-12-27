@@ -14,12 +14,14 @@ import {
   Pencil,
   Phone,
   School,
+  Smartphone,
   Sparkles,
   Star,
   UserRound,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { PRIMARY_MEANS } from "../../../constants/students";
 import type { CustomFieldDef } from "../../../constants/studentFields";
 import { TONES, type Tone } from "../../../constants/tones";
 import { formatDay } from "../../../utils/academicYear";
@@ -168,7 +170,11 @@ export function StudentOverview({
       >
         <ul className="grid gap-3 @2xl:grid-cols-2">
           {student.guardians.map((g) => (
-            <li key={g.id} aria-label={g.name} className={cn("rounded-2xl border p-4", g.isPrimary ? "border-primary/30 bg-primary-soft/30" : "border-border bg-background/60")}>
+            <li
+              key={g.id}
+              aria-label={g.name}
+              className={cn("rounded-2xl border p-4", g.isPrimary ? "border-2 border-primary! bg-primary-soft/40 shadow-card ring-4 ring-primary/10" : "border-border bg-background/60")}
+            >
               <div className="flex items-center gap-3">
                 <ParentPhotoField studentId={student.id} guardianId={g.id} name={g.name} relation={g.relation} photo={parentPhotos.data?.data.photos[g.id] ?? null} canChange={canPhoto} />
                 <div className="min-w-0 flex-1">
@@ -219,6 +225,13 @@ export function StudentOverview({
                   </div>
                 )}
               </dl>
+              {/* What Primary means, in one line (2026-12-27, owner): this number signs in to the parent app by a WhatsApp code. */}
+              {g.isPrimary && (
+                <p className="mt-3 flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-xs font-semibold text-primary-deep">
+                  <Smartphone className="size-3.5 shrink-0" aria-hidden />
+                  {PRIMARY_MEANS}
+                </p>
+              )}
             </li>
           ))}
         </ul>

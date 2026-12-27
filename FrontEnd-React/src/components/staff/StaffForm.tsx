@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Briefcase, Hash, Home, Mail, Phone, UserRound } from "lucide-react";
 import { useGetRoleChoicesQuery } from "../../redux/api/permissionsApi";
 import { useGetLeaderOptionsQuery } from "../../redux/api/staffApi";
-import { LEADER_ROLES, MAX_ROLE_OTHER, ROLES_KEEPING_THEIR_LOGIN, STAFF_ROLES } from "../../constants/staffMembers";
+import { LEADER_ROLES, MAX_ROLE_OTHER, NON_TEACHING_ROLES, ROLES_KEEPING_THEIR_LOGIN, STAFF_ROLES } from "../../constants/staffMembers";
 import { STATES } from "../../constants/schoolOptions";
 import { DEFAULT_STAFF_RULES, type StaffDetailKey, type StaffFieldRules } from "../../constants/staffFields";
 import { EMAIL_LOCKED_HINT } from "../../utils/loginAccess";
@@ -92,6 +92,11 @@ export function StaffForm({
       onChange("role", "other");
       onChange("roleOther", choice.label);
       return;
+    }
+    // A post that does not teach (a driver, a peon...) cannot also be a teacher: the switch goes off with its subjects (2026-12-27, owner).
+    if (NON_TEACHING_ROLES.includes(next) && values.alsoTeacher && !teachingLocked) {
+      onChange("alsoTeacher", false);
+      onChange("subjectIds", []);
     }
     // Other: a new name is written (one of the school's own roles is in the list).
     if (next === "other") {
@@ -205,10 +210,17 @@ export function StaffForm({
         </div>
         {role && <p className="mt-3 text-sm text-foreground-muted">{role.description}</p>}
 
+        {/* Only for staff who can teach: not for a driver, guard, peon or housekeeping (still shown while it is on, to switch it off). */}
+        {(!NON_TEACHING_ROLES.includes(values.role) || values.alsoTeacher) && (
         <div className="mt-5 space-y-3">
           <Switch checked={values.alsoTeacher} disabled={teachingLocked} onChange={(on) => onChange("alsoTeacher", on)}>
             Also a teacher
           </Switch>
+          {errors.alsoTeacher && (
+            <p role="alert" className="text-xs font-medium text-danger">
+              {errors.alsoTeacher}
+            </p>
+          )}
           {values.alsoTeacher && (
             <div>
               <p className="mb-2 text-sm font-semibold text-foreground">
@@ -228,6 +240,7 @@ export function StaffForm({
             </div>
           )}
         </div>
+        )}
 
         <div className={`${GRID} mt-5`}>
           {asked("designation") && (

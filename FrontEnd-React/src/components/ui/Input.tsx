@@ -130,8 +130,11 @@ function makeSmall(box: HTMLInputElement) {
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & WithIcon>(
-  ({ className, icon: Icon, prefix, lowercase, onChange, ...props }, ref) => {
+  ({ className, icon, prefix, lowercase, onChange, ...props }, ref) => {
     const style = useControlStyle();
+    // A date box has the browser's calendar icon at the right, the one that opens the calendar: a second one at the left only confused
+    // (2026-12-27, owner).
+    const Icon = props.type === "date" ? undefined : icon;
     const keepSmall = lowercase ?? props.type === "email";
     const input = (
       <input

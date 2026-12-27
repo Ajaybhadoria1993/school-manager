@@ -4,7 +4,7 @@ import { Button } from "@heroui/react";
 import { useReactivateStudentsMutation } from "../../../redux/api/studentsApi";
 import { mobileDigits } from "../../../utils/students";
 import { isIndianMobile } from "../../../utils/validators";
-import type { ReactivatePlacement, ReactivateRelation, RelationNeed } from "../../../types";
+import type { ReactivatePlacement, ReactivateRelation, ReactivateRollNumber, RelationNeed } from "../../../types";
 import { useSave } from "../../classes/useSave";
 import { AppModal, ModalError } from "../../ui/AppModal";
 import { ChipPicker } from "../../ui/ChipPicker";
@@ -23,12 +23,15 @@ type Answer = { related?: boolean; familyRelation: string; mobile: string };
 export function RelationDialog({
   ids,
   placement,
+  rollNumbers,
   needs,
   onClose,
   onDone,
 }: {
   ids: string[];
   placement?: ReactivatePlacement;
+  /** New roll numbers given in the window before (a returning student whose old one is another's now). */
+  rollNumbers?: ReactivateRollNumber[];
   needs: RelationNeed[];
   onClose: () => void;
   onDone?: () => void;
@@ -53,7 +56,7 @@ export function RelationDialog({
         const a = answerOf(n.studentId);
         return a.related ? { studentId: n.studentId, familyRelation: a.familyRelation } : { studentId: n.studentId, mobile: a.mobile };
       });
-      const res = await reactivate({ ids, ...(placement ? { placement } : {}), relations }).unwrap();
+      const res = await reactivate({ ids, ...(placement ? { placement } : {}), ...(rollNumbers ? { rollNumbers } : {}), relations }).unwrap();
       push("success", res.message ?? "Active again");
       onDone?.();
     });

@@ -8,7 +8,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { formatDay } from "../../utils/academicYear";
 import { formatMoment, placeLabel } from "../../utils/students";
 import type { CustomFieldDef } from "../../constants/studentFields";
-import type { StudentDetail, RelationNeed } from "../../types";
+import type { StudentDetail, RelationNeed, RollNumberNeed } from "../../types";
 import { SectionEditDialog } from "../../components/students/detail/SectionEditDialog";
 import { StudentAttendanceButton } from "../../components/students/detail/StudentAttendanceButton";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
@@ -27,7 +27,8 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import { PlacementDialog } from "../../components/students/status/PlacementDialog";
 import { RelationDialog } from "../../components/students/status/RelationDialog";
-import { relationNeeds } from "../../components/students/status/relationNeeds";
+import { RollNumberDialog } from "../../components/students/status/RollNumberDialog";
+import { relationNeeds, rollNumberNeeds } from "../../components/students/status/relationNeeds";
 import { TransferDialog } from "../../components/students/detail/TransferDialog";
 import { DeactivateDialog } from "../../components/students/status/DeactivateDialog";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
@@ -122,6 +123,8 @@ function StudentView({
   const [confirming, setConfirming] = useState(false);
   const [reactivate] = useReactivateStudentsMutation();
   const [relating, setRelating] = useState<RelationNeed[] | null>(null);
+  // Their old roll number is another student's now (given by hand while they were away): the new one is asked first.
+  const [rolling, setRolling] = useState<RollNumberNeed[] | null>(null);
   const { push } = useToast();
   // A year that is over is only looked at: no Edit, Transfer, Make inactive or Add a sibling (the server refuses them too).
   const readOnly = useReadOnlyYear();
@@ -153,7 +156,9 @@ function StudentView({
       const res = await reactivate({ ids: [student.id] }).unwrap();
       push("success", res.message ?? "Active again");
     } catch (err) {
-      // A parent's number another student has: the window closes and the relation is asked.
+      // Their old roll number is someone else's now, or a parent's number another student has: the window closes and that is asked.
+      const rolls = rollNumberNeeds(err);
+      if (rolls) return setRolling(rolls);
       const needs = relationNeeds(err);
       if (!needs) throw err;
       setRelating(needs);
@@ -291,6 +296,7 @@ function StudentView({
       )}
       {placing && <PlacementDialog students={[student]} onClose={() => setPlacing(false)} />}
       {relating && <RelationDialog ids={[student.id]} needs={relating} onClose={() => setRelating(null)} />}
+      {rolling && <RollNumberDialog ids={[student.id]} needs={rolling} onClose={() => setRolling(null)} />}
     </div>
   );
 }

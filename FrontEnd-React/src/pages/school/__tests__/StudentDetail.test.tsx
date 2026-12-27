@@ -108,12 +108,13 @@ describe("a student's page: making them inactive", () => {
 });
 
 describe("a parent's card on a student's page", () => {
-  it("says nothing about a login: a parent will sign in to the parent app by their mobile number", async () => {
+  it("has no username or password: the primary parent's card says the parent app signs in by a WhatsApp code to their number", async () => {
     const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9000000001", mobileVerified: false, alternateMobile: null, email: null, occupation: null };
     openPage({ "GET /students/s1": () => ({ ...ASHA, guardians: [RAVI] }) });
     const card = await screen.findByRole("listitem", { name: "Ravi Verma" });
     expect(card).toHaveTextContent("Father");
-    expect(card).not.toHaveTextContent(/login|username|password/i);
+    expect(card).toHaveTextContent("Parent app login: the WhatsApp code comes to this number.");
+    expect(card).not.toHaveTextContent(/username|password/i);
     expect(within(card).queryByRole("button", { name: /login|username|password/i })).not.toBeInTheDocument();
   });
 });
