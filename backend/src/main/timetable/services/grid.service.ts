@@ -421,7 +421,7 @@ export class GridService {
     const cells = input.week === 1 || table?.ownWeeks?.includes(input.week) ? (table?.cells ?? []) : [];
     const here = (c: CellIn) => c.day === input.day && c.period === input.period;
     const lesson = cells.find(here)?.lessons.find((l) => l.subjectId === input.subjectId);
-    if (!lesson) throw ApiError.conflict("That lesson is not in this timetable any more.", "LESSON_GONE");
+    if (!lesson) throw ApiError.conflict("That period is not in this timetable any more.", "LESSON_GONE");
     const previous = lesson.teacherId ?? world.allotments.get(key)?.get(input.subjectId)?.teacherId ?? null;
     const writes = await Allotment.exists({
       tenantId: new Types.ObjectId(tenantId),
@@ -594,7 +594,7 @@ export class GridService {
     const key = unitKey(unit.classId, unit.sectionId);
     const stored = world.timetables.get(key);
     if (!stored || stored.cells.length === 0) {
-      throw ApiError.conflict(`${unit.label} has no lessons yet. Put some lessons in before publishing.`, "TIMETABLE_EMPTY");
+      throw ApiError.conflict(`${unit.label} has no subjects in its periods yet. Put some in before publishing.`, "TIMETABLE_EMPTY");
     }
     // Every week is what teachers will see, so every week's timetable (its own, or Week 1's) is checked.
     const errors: Issue[] = [];

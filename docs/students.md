@@ -79,7 +79,7 @@ AdmissionCounter (one per school and academic year: the running number behind ad
 | `religion`, `disability` | from `RELIGIONS` and `DISABILITIES` ("None" first) |
 | `nationality`, `emergencyMobile`, `medicalNotes` | text up to 40; 10 digits starting 6 to 9; text up to 300 |
 | `rteSeat`, `bpl` | booleans, false unless ticked |
-| `feeConcession`, `transportRoute`, `transportStop` | the school's own words (no fee or transport module yet): up to 80, 60, 60 |
+| `transportRoute`, `transportStop` | "Student pickup (Bus)" and "Student drop (Bus)" (2026-12-27): the school's own words, up to 60, 60, asked only under "School bus needed" while it is on, and never needed without a bus. (`feeConcession`, up to 80, is kept on old records only: since 2026-12-27 a concession is given in the fees, docs/fees.md "Concession") |
 | `custom` | the answers to the school's own fields, by their `c_` key (Mixed): text, a number, a day ("2026-04-01"), yes / no, a choice. Checked against the school's fields before it is written; a field the school deletes leaves its answer here, unread |
 | `guardians` | 1 to 4 links `{ guardianId, relation, isPrimary }`, exactly one primary, at most one *Father* and one *Mother* (any number of *Guardian* / *Other*). Relation and "primary" belong to the link: one person is *Father* of two children and may be the primary contact of one of them only |
 | `status` | `active` (a "left" status comes with transfer certificates) |
@@ -213,7 +213,22 @@ admission number, birthday, class and section). The screen shows them with a lin
 * One file a document, PDF / JPG / PNG / WebP kept within 2 MB (pictures are made smaller in the browser, a big PDF on the server: docs/file-storage.md), kept in `StudentFile`
   (year-free, tenant scoped). API: `GET /students/:id/profile`, `PUT|GET|DELETE /students/:id/files/:key`,
   `GET|PUT /students/document-list`. `StudentFileService`, `components/students/profile/`.
-* Not built: a parent uploading from the parent app.
+* **From the parent app** (2026-12-27, the owner: "parent app se upload karein to school side ho jaayein, school ne jo upload kiye wo parent bhi
+  dekhe, upload kisne kiya date-time ke saath"): the parent's **Documents** screen (More, and My child) lists the same papers the profile card
+  does. A paper still missing (front, or back once the front is in) is given from the phone: a camera photo, a photo, or a PDF, up to 2 MB.
+  It is saved at once in `StudentFile` with `uploader: "parent"` and the parent's user id, and the school hears it (bell:
+  `student.parent_document`, to the admins and the staff with `students.edit`; the student's page reads its documents again). A paper
+  given, by the school or the parent, is locked for the parent (409 `DOCUMENT_GIVEN`: "Ask the school to change it"); the school changes it
+  under its own lock (docs/requests.md). It needs the parent permission `child.documents` and the school's `documentUpload` switch
+  (403 `FEATURE_DISABLED`; the list stays readable). Every file says who gave it: the profile card, the staff app and the parent app show
+  "Uploaded by parent · 27 Dec 2026, 1:24 PM" or "Uploaded by school staff · ..." (`FileInfo.uploadedBy`; files from before are the school's).
+  The parent app opens a picture full size and a PDF page by page (`PdfView`: the app's web view draws it with pdf.js 3.11.174 from
+  jsdelivr; the file's bytes stay on the phone, only the reader's code comes from the internet; the staff app has the same viewer and can
+  now give a PDF too). My child shows the child's photo (`ChildDetailDto.photo`) and each parent's (`guardians[].photo`, the parent photos
+  of the student's page).
+* **The parent hears the school's changes** (2026-12-27): a person of the school giving, changing or removing a paper sends the child's
+  parent `student.document` ("Birth certificate was uploaded / changed / removed by the school."), which opens Documents in the app. A bulk
+  upload (no person) says nothing; a parent's own upload tells only the school.
 
 ## Names, files and seats (2026-11-30)
 
@@ -308,7 +323,7 @@ or hidden, never required.
   **The usual places are chosen so the four steps of Manage fields are about as tall as each other for a new school** (measured in
   the browser, 2026-10-31, in pixels: 762 / 742 / 733 / 727): only two movable details are asked by default, so the blood group is in
   Personal info and the Aadhaar number (required) in Academic with the SR number and the PEN; the emergency number, the RTE seat and
-  BPL are in Parents; the religion, the Samagra and APAAR IDs, nationality, disability, medical notes, fee concession and the bus are
+  BPL are in Parents; the religion, the Samagra and APAAR IDs, nationality, disability, medical notes and the bus are
   in More details (1 / 3 / 3 / 9 movable details). A step is shown on Add student, in the stepper and in the preview, **only while
   something the school asks is placed in it** (More details and a step of the school's own too; the three first always are).
   Manage fields' **Add student form** card has the steps as the form has them (a row for every box, the ones the software always

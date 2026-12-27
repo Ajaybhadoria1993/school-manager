@@ -377,18 +377,22 @@ describe("how one student pays the yearly fee (2026-12-07, owner: one time, inst
     expect(short.problems).toEqual([{ path: "instalments", message: "The instalments add up to ₹19,000, but ₹20,000 of the yearly fee is to be placed" }]);
   });
 
-  it("an instalment with money on it, even part paid, stays; only what is left is placed again, and numbering goes on from it", () => {
+  // 2026-12-27 (owner): a part paid keeps only what is on it; the rest of it is placed again with the unpaid ones.
+  it("a paid instalment stays, one paid in part keeps what is on it; only what is left is placed again, every instalment numbered by its day", () => {
     const money = paid([[i1(lines), 5000], [lines.find((l) => l.name === "Instalment 2 of 4")!, 2000]]);
-    const made = planLines(lines, money, [{ dueDate: "2026-11-10", amount: 5000 }, { dueDate: "2027-01-10", amount: 5000 }], "2026-11-01", ids);
+    expect(planLines(lines, money, [{ dueDate: "2026-11-10", amount: 5000 }, { dueDate: "2027-01-10", amount: 5000 }], "2026-11-01", ids).problems).toEqual([
+      { path: "instalments", message: "The instalments add up to ₹10,000, but ₹13,000 of the yearly fee is to be placed" },
+    ]);
+    const made = planLines(lines, money, [{ dueDate: "2026-11-10", amount: 6500 }, { dueDate: "2027-01-10", amount: 6500 }], "2026-11-01", ids);
     expect(made.problems).toEqual([]);
     expect(yearlyOf(made.lines)).toEqual([
       ["Instalment 1 of 4", "2026-04-10", 5000],
-      ["Instalment 2 of 4", "2026-07-10", 5000],
-      ["Instalment 3 of 4", "2026-11-10", 5000],
-      ["Instalment 4 of 4", "2027-01-10", 5000],
+      ["Instalment 2 of 4", "2026-07-10", 2000],
+      ["Instalment 3 of 4", "2026-11-10", 6500],
+      ["Instalment 4 of 4", "2027-01-10", 6500],
     ]);
-    const once = planLines(lines, money, [{ dueDate: "2026-11-10", amount: 10000 }], "2026-11-01", ids);
-    expect(yearlyOf(once.lines)[2]).toEqual(["Balance of yearly fee", "2026-11-10", 10000]);
+    const once = planLines(lines, money, [{ dueDate: "2026-11-10", amount: 13000 }], "2026-11-01", ids);
+    expect(yearlyOf(once.lines)[2]).toEqual(["Instalment 3 of 3", "2026-11-10", 13000]);
   });
 
   it("an instalment kept on its own day keeps its record", () => {

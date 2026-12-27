@@ -1,6 +1,6 @@
-/** The child's record as the school has it, the class teacher, and signing out. */
+/** The child's photo and record as the school has them, the class teacher, the papers, and signing out. */
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { useSession } from '@/core/session/sessionStore';
 import { may } from '@/core/session/types';
 import { colors } from '@/core/theme/theme';
@@ -9,6 +9,7 @@ import { useRootNavigation } from '@/navigation/routes';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { Card, IconTile, ListRow, SectionTitle } from '@/shared/ui/kit';
+import { Icon } from '@/shared/ui/Icon';
 import { useChildDetail } from '../child/api';
 import { ChildPage, Loaded } from '../child/ChildPage';
 import type { ChildSummary } from '../child/types';
@@ -48,6 +49,23 @@ function Body({ child }: { child: ChildSummary }) {
           ];
           return (
             <>
+              {/* The child's photo the school saved (2026-12-27): a plain face when there is none. */}
+              <View style={styles.face}>
+                {c.photo ? (
+                  <Image
+                    source={{ uri: c.photo }}
+                    style={styles.photo}
+                    accessibilityLabel={`Photo of ${c.name}`}
+                  />
+                ) : (
+                  <View style={[styles.photo, styles.noPhoto]}>
+                    <Icon name="user" size={44} color={colors.muted} />
+                  </View>
+                )}
+                <AppText size={17} weight={800}>
+                  {c.name}
+                </AppText>
+              </View>
               <Card style={styles.card}>
                 {rows
                   .filter(([, value]) => !!value)
@@ -66,7 +84,17 @@ function Body({ child }: { child: ChildSummary }) {
               {c.guardians.map((g, i) => (
                 <ListRow
                   key={i}
-                  lead={<IconTile icon="user" />}
+                  lead={
+                    g.photo ? (
+                      <Image
+                        source={{ uri: g.photo }}
+                        style={styles.parentPhoto}
+                        accessibilityLabel={`Photo of ${g.name}`}
+                      />
+                    ) : (
+                      <IconTile icon="user" />
+                    )
+                  }
                   title={g.name}
                   sub={[g.relation, g.mobile].filter(Boolean).join(' · ')}
                 />
@@ -82,6 +110,14 @@ function Body({ child }: { child: ChildSummary }) {
           onPress={() => navigation.navigate('IdCard')}
         />
       )}
+      {may(user, 'child.documents') && (
+        <AppButton
+          title="Documents"
+          icon="folder"
+          ghost
+          onPress={() => navigation.navigate('ChildDocuments')}
+        />
+      )}
       <AppButton title="Sign out" icon="out" ghost onPress={confirmSignOut} />
     </>
   );
@@ -95,6 +131,14 @@ export function ProfileScreen() {
 
 const styles = StyleSheet.create({
   card: { gap: 10 },
+  face: { alignItems: 'center', gap: 8, paddingVertical: 4 },
+  photo: { width: 104, height: 104, borderRadius: 52 },
+  parentPhoto: { width: 42, height: 42, borderRadius: 21 },
+  noPhoto: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 },
   value: { flexShrink: 1, textAlign: 'right' },
 });

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarClock, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, OTHER_SPECIAL_DAY, SPECIAL_DAY_TITLES } from "../../constants/timetable";
-import { useRemoveSpecialDayMutation, useSaveSpecialDayMutation } from "../../redux/api/timetableApi";
+import { useGetSpecialDaysQuery, useRemoveSpecialDayMutation, useSaveSpecialDayMutation } from "../../redux/api/timetableApi";
 import { dayProblem } from "../../utils/schoolWeek";
 import { generateDay, setupFromSlots, type DaySetup } from "../../utils/timings";
 import { addDays } from "../../utils/calendar";
@@ -53,8 +53,17 @@ const classesOf = (day: Pick<SpecialDay, "classIds" | "classNames">) => (day.cla
  * program with its own hours, a note for the parents and money to bring, each behind a switch. The money is only told, nothing of Fees.
  * Opened from here and from the calendar (`initialDate`: the day clicked there).
  */
-export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: { day: SpecialDay | null; usual: DaySetup; classes: ClassItem[]; initialDate?: string; onClose: () => void }) {
+export function SpecialDayDialog(props: { day: SpecialDay | null; usual: DaySetup; classes: ClassItem[]; initialDate?: string; onClose: () => void }) {
+  // The day on screen: a new one can give way to the one already on its date ("Change Half day", 2026-12-25), in the same window.
+  const [day, setDay] = useState(props.day);
+  return <SpecialDayForm key={day?.id ?? "new"} {...props} day={day} onOpen={setDay} />;
+}
+
+function SpecialDayForm({ day, usual, classes, initialDate, onClose, onOpen }: { day: SpecialDay | null; usual: DaySetup; classes: ClassItem[]; initialDate?: string; onClose: () => void; onOpen: (day: SpecialDay) => void }) {
   const { push } = useToast();
+  // The school's special days (the list the page reads already): one day has one special day (2026-12-25, owner: "uss din dusra koi special day nahi
+  // hoga, wahi edit kar lo"), the same rule as the server's SPECIAL_DAY_CLASH, said under the date with a way to open that one.
+  const listed = useGetSpecialDaysQuery().data?.data.items ?? [];
   const [save] = useSaveSpecialDayMutation();
   const { busy, error, run, clearError } = useSave(onClose);
   const today = todayInIndia();
@@ -84,26 +93,54 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
   const rows = hasClasses ? generateDay(setup).slots : [];
   // Days in a row that have begun keep their first day when changed.
   const started = day !== null && date === day.date && date < today;
-  const problem = !date
-    ? "Choose the date"
-    : date < today && !started
-      ? "Choose today or a day to come"
-      : last < date
-        ? "The last day cannot be before the first"
-        : !kind
-          ? "Choose what the day is"
-          : !title
-            ? "Enter the name of the day"
-        : scope === "some" && classIds.length === 0
-          ? "Choose the classes"
-          : (hasClasses ? dayProblem(setup) : undefined) ?? programProblem();
-
-  function programProblem() {
-    if (!hasProgram) return undefined;
-    if (!program.name.trim()) return "Enter the program name";
-    if (!program.start || !program.end) return "Enter when the program starts and ends";
-    return program.end > program.start ? undefined : "The program must end after it starts";
-  }
+  // Each box at the top says what is wrong with it under itself, all of them at once (2026-12-25, owner: "Choose the date" stood at the foot of
+  // the form, far from the date box). A box left empty says so once Save was pressed; a wrong value says so at once.
+  // Any number of special days on a day (2026-12-25, owner); a class's own wins over the whole school's. Said only when the same classes would get
+  // two different timings that day (both the whole school, or a class in both), with a way to change that one: the server's SPECIAL_DAY_CLASH.
+  const rowsKey = (slots: readonly { kind: string; start: string; end: string }[]) => slots.map((s) => `${s.kind}|${s.start}|${s.end}`).join();
+  const sharedClass = (o: SpecialDay) => (scope === "some" ? o.classIds.find((c) => classIds.includes(c)) : undefined);
+  const taken =
+    date && last >= date
+      ? listed.find(
+          (o) =>
+            o.id !== day?.id &&
+            o.date <= last &&
+            (o.endDate || o.date) >= date &&
+            rowsKey(o.slots) !== rowsKey(rows) &&
+            ((o.classIds.length === 0 && scope === "all") || sharedClass(o) !== undefined)
+        )
+      : undefined;
+  const takenWho = taken ? (taken.classIds.length === 0 ? "The whole school" : (classes.find((c) => c.id === sharedClass(taken))?.name ?? "A class")) : "";
+  const fieldProblems: [string, string | undefined, boolean][] = [
+    [
+      "special-date",
+      !date ? "Choose the date" : date < today && !started ? "Choose today or a day to come" : taken ? `${takenWho} already has a timing on ${daysWords(taken.date, taken.endDate)}: ${taken.title}` : undefined,
+      Boolean(date),
+    ],
+    ["special-end", date && last < date ? "The last day cannot be before the first" : undefined, true],
+    ["special-kind", !kind ? "Choose what the day is" : undefined, false],
+    ["special-title", kind && !title ? "Enter the name of the day" : undefined, false],
+    ["special-classes", scope === "some" && classIds.length === 0 ? "Choose the classes" : undefined, false],
+  ];
+  const fieldError = (id: string) => {
+    const found = fieldProblems.find(([at]) => at === id);
+    return found && found[1] && (tried || found[2]) ? found[1] : undefined;
+  };
+  const firstField = fieldProblems.find(([, p]) => p);
+  // The day's timing is said under its boxes (DayFields); the program's under its own boxes, once Save was pressed or a time is wrong.
+  const restProblem = hasClasses ? dayProblem(setup) : undefined;
+  const programName = hasProgram && !program.name.trim() ? "Enter the program name" : undefined;
+  const programTime = !hasProgram
+    ? undefined
+    : !program.start || !program.end
+      ? "Enter when the program starts and ends"
+      : program.end > program.start
+        ? undefined
+        : "The program must end after it starts";
+  const programShown = (id: "program-name" | "program-end") => (id === "program-name" ? (tried ? programName : undefined) : programTime && (tried || (program.start && program.end)) ? programTime : undefined);
+  const problem = firstField?.[1] ?? restProblem ?? programName ?? programTime;
+  // Where Save takes you: the first wrong box, from the top.
+  const problemAt = firstField ? `${firstField[0]}-error` : restProblem ? "special-day-problem" : programName ? "program-name-error" : "program-end-error";
 
   // For a request the server finds wrong, the reason is in its details: "Invalid request data" alone says nothing.
   const reason = error ? (Object.values(fieldErrorsOf(error, () => error))[0] ?? error.message) : null;
@@ -143,7 +180,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
               // Not switched off for a wrong box (2026-12-24): the reason is shown, brought into view and shaken.
               if (problem === undefined) return void send();
               setTried(true);
-              show("special-day-problem");
+              show(problemAt);
             }}
           >
             Save
@@ -153,25 +190,34 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
     >
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field id="special-date" label="First day">
-            <DateBox
-              id="special-date"
-              label="First day"
-              value={date}
-              min={today}
-              clearable={false}
-              onChange={edit(setDate)}
-              shortcuts={[
-                { label: "Today", value: today },
-                { label: "Tomorrow", value: addDays(today, 1) },
-              ]}
-            />
-          </Field>
+          <div className="space-y-2">
+            <Field id="special-date" label="First day" error={fieldError("special-date")}>
+              <DateBox
+                id="special-date"
+                label="First day"
+                value={date}
+                min={today}
+                clearable={false}
+                onChange={edit(setDate)}
+                shortcuts={[
+                  { label: "Today", value: today },
+                  { label: "Tomorrow", value: addDays(today, 1) },
+                ]}
+              />
+            </Field>
+            {/* That date has its special day already: it is changed there, not made twice (2026-12-25). */}
+            {taken && (
+              <Button variant="outline" size="sm" onClick={() => onOpen(taken)}>
+                <Pencil className="size-4" aria-hidden />
+                Change {taken.title}
+              </Button>
+            )}
+          </div>
           {/* Days in a row (2026-11-23): left empty, it is one day. */}
-          <Field id="special-end" label="Last day" optional>
+          <Field id="special-end" label="Last day" optional error={fieldError("special-end")}>
             <DateBox id="special-end" label="Last day" value={endDate} min={date || today} onChange={edit(setEndDate)} />
           </Field>
-          <Field id="special-kind" label="What is the day">
+          <Field id="special-kind" label="What is the day" error={fieldError("special-kind")}>
             <Select
               id="special-kind"
               placeholder="Choose the day"
@@ -181,7 +227,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
             />
           </Field>
           {kind === OTHER_SPECIAL_DAY && (
-            <Field id="special-title" label="Name of the day">
+            <Field id="special-title" label="Name of the day" error={fieldError("special-title")}>
               <Input id="special-title" placeholder="Science fair" maxLength={40} value={otherName} onChange={(e) => edit(setOtherName)(e.target.value)} />
             </Field>
           )}
@@ -198,7 +244,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
           />
         </Field>
         {scope === "some" && (
-          <Field id="special-classes" label="Classes">
+          <Field id="special-classes" label="Classes" error={fieldError("special-classes")}>
             <MultiSelect id="special-classes" placeholder="Choose the classes" value={classIds} onChange={edit(setClassIds)} options={classes.map((c) => ({ value: c.id, label: c.name }))} />
           </Field>
         )}
@@ -209,29 +255,35 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
           <>
             <DayFigures compact slots={rows} />
             <DayFields adaptive showEnd idPrefix="special" name="Special day" value={setup} onChange={edit(setSetup)} />
+            {restProblem && !firstField && ((date && title) || tried) && (
+              <p id="special-day-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
+                {restProblem}
+              </p>
+            )}
           </>
         )}
+        {/* As the classes' row (2026-12-25, owner: the name box was squeezed beside the times): the switch on its row, the boxes under it. */}
         <ToggleRow title="Program or activity" sub="Function, practice, PTM" switchLabel="Program or activity" on={hasProgram} onToggle={edit(setHasProgram)} offText="Nothing besides the classes">
-          <div className="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <Field id="program-name" label="Program name">
+          <span className="text-sm text-foreground-muted">Set it below</span>
+        </ToggleRow>
+        {hasProgram && (
+          <div className="space-y-3">
+            <Field id="program-name" label="Program name" error={programShown("program-name")}>
               <Input id="program-name" placeholder="Dance practice" maxLength={MAX_PROGRAM_NAME} value={program.name} onChange={(e) => edit(setProgram)({ ...program, name: e.target.value })} />
             </Field>
-            <Field id="program-start" label="Program from">
-              <TimeBox id="program-start" label="Program from" value={program.start} onChange={(start) => edit(setProgram)({ ...program, start })} />
-            </Field>
-            <Field id="program-end" label="Program to">
-              <TimeBox id="program-end" label="Program to" value={program.end} onChange={(end) => edit(setProgram)({ ...program, end })} />
-            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="program-start" label="Program from">
+                <TimeBox id="program-start" label="Program from" value={program.start} onChange={(start) => edit(setProgram)({ ...program, start })} />
+              </Field>
+              <Field id="program-end" label="Program to" error={programShown("program-end")}>
+                <TimeBox id="program-end" label="Program to" value={program.end} onChange={(end) => edit(setProgram)({ ...program, end })} />
+              </Field>
+            </div>
           </div>
-        </ToggleRow>
+        )}
         <Field id="special-note" label="Note for parents" optional>
           <Textarea id="special-note" rows={2} placeholder="Come in white dress" maxLength={MAX_SPECIAL_NOTE} value={note} onChange={(e) => edit(setNote)(e.target.value)} />
         </Field>
-        {problem && ((date && title) || tried) && (
-          <p id="special-day-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
-            {problem}
-          </p>
-        )}
         <ModalError message={reason} />
       </div>
     </AppModal>

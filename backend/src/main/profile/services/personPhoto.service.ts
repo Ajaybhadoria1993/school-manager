@@ -69,6 +69,16 @@ export class PersonPhotoService {
     return owners;
   }
 
+  /**
+   * The photos of many teachers or staff of one school at once, by their record's id, as `data:` addresses (the attendance sheets, 2026-12-27).
+   * A person's photo is written to every record of theirs, so their own record has it.
+   */
+  static async manyOf(tenantId: string, ownerType: "teacher" | "staff", ids: Types.ObjectId[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const found = await PersonPhoto.find({ tenantId: asId(tenantId), ownerType, ownerId: { $in: ids } }).lean();
+    return new Map(await Promise.all(found.map(async (p) => [p.ownerId.toString(), await dataUrlOf(p)] as const)));
+  }
+
   static async get(owners: PhotoOwner[]): Promise<{ photo: string | null }> {
     for (const owner of owners) {
       const found = await PersonPhoto.findOne(owner).lean();

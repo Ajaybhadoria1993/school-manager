@@ -33,6 +33,7 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { Steps } from "../../components/ui/Steps";
 import { useToast } from "../../components/ui/toast-context";
 import { useMarkInquiryAdmittedMutation } from "../../redux/api/inquiriesApi";
+import { AdmissionPhotosContext, useAdmissionPhotos } from "../../hooks/useAdmissionPhotos";
 import type { Inquiry } from "../../types/inquiries";
 import { sectionedName } from "../../utils/academics";
 
@@ -214,6 +215,8 @@ function AdmitForm({
   const [lookupGuardian] = useLookupGuardianMutation();
   const [admit, { isLoading: sending }] = useAdmitStudentMutation();
   const [closeInquiry] = useMarkInquiryAdmittedMutation();
+  // The student's photo (Personal info) and the parents' (Parents step): saved once the child is admitted.
+  const photos = useAdmissionPhotos();
 
   const classHasSections = useCallback((id: string) => !!structure.classes.find((c) => c.id === id)?.sections.length, [structure]);
   const lookup = useCallback(async (mobile: string): Promise<GuardianMatch | null> => (await lookupGuardian({ mobile }).unwrap()).data.guardian, [lookupGuardian]);
@@ -326,6 +329,9 @@ function AdmitForm({
       push("success", res.message ?? `${res.data.name} admitted`);
       if (flags.raiseSeatsTo) push("info", `The seats of ${placeName(put?.sectionId ?? form.values.sectionId)} are now ${flags.raiseSeatsTo}.`);
       // The family inquired first: the inquiry is closed as Admitted. The student is made either way, so a failure here is only said.
+      // The photos: the child is admitted either way, so a photo that is not saved is only said.
+      const lostPhotos = await photos.saveFor(res.data, form.values.guardians);
+      if (lostPhotos > 0) push("info", lostPhotos === 1 ? "A photo was not saved. Add it on the student's page." : `${lostPhotos} photos were not saved. Add them on the student's page.`);
       if (inquiry) await closeInquiry({ id: inquiry.id, studentId: res.data.id }).unwrap().catch(() => push("info", "The student is admitted. Mark the inquiry as admitted on its page."));
       const arrived: Arrived = { admitted: true };
       navigate(`/school/students/${res.data.id}`, { state: arrived });
@@ -393,6 +399,7 @@ function AdmitForm({
   /** Clear all: every box goes back to empty (the parents of a brother or sister too), and what was asked or refused is forgotten. */
   function clearAll() {
     form.reset(emptyStudentForm(rules));
+    photos.clear();
     setRaise(null);
     setFormError(null);
     setPosition(0);
@@ -403,6 +410,7 @@ function AdmitForm({
   return (
     <>
       <BoxedControls>
+      <AdmissionPhotosContext.Provider value={photos.value}>
       <form id={ADMIT_FORM_ID} onSubmit={submit} noValidate className="space-y-4 lg:-mx-4 lg:-mt-3">
         <StudentFormHeader
           title="Add student"
@@ -489,6 +497,7 @@ function AdmitForm({
           </div>
         </FormActionBar>
       </form>
+      </AdmissionPhotosContext.Provider>
       </BoxedControls>
 
       {/* Outside the form: a dialog's buttons must not submit it. */}

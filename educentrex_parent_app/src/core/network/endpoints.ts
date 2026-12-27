@@ -42,4 +42,9 @@ export const ApiEndpoints = {
   idCard: (id: string) => `${child(id)}/id-card`,
   admitCard: (id: string) => `${child(id)}/admit-card`,
   reportCard: (id: string) => `${child(id)}/report-card`,
+  documents: (id: string) => `${child(id)}/documents`,
+  document: (id: string, key: string) => `${child(id)}/documents/${key}`,
+  pickups: (id: string) => `${child(id)}/pickups`,
+  pickupPhoto: (id: string, pickupId: string) =>
+    `${child(id)}/pickups/${pickupId}/photo`,
 } as const;

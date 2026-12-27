@@ -24,6 +24,8 @@ export interface StudentRow {
   place: StudentPlace | null;
   /** How many details the student still lacks (a bulk upload brings students without them); the list marks the student. */
   missingCount?: number;
+  /** The student's photo (`data:image/...`), or null: the list shows it, and it opens large (2026-12-27). */
+  photo?: string | null;
 }
 
 export interface InactiveStudent {

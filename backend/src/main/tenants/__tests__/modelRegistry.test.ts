@@ -78,6 +78,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   MarksheetLogo: "the second logo on the school's marksheets (its board's), the same every session until the school changes it",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",
+  ParentPhoto: "a parent's photo is the person's, the same every session, like the parent record itself",
   StudentPhoto: "a child's photo is the child's, not a session's: it is the same on every card until the school changes it",
   RouteRider: "a child keeps their bus and stop from one session to the next until the school changes it, like the route itself; a fee a session bills for it would carry the year",
   PersonRider: "a teacher or staff member keeps their bus from one session to the next until the school changes it, like the route itself",

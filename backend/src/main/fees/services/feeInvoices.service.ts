@@ -27,6 +27,11 @@ const safe = (text: string) => text.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-
 const fileName = (kind: string, number: string, student: { name: string; admissionNumber: string }, last = "") =>
   `${[kind, safe(number), safe(student.name) || safe(student.admissionNumber), safe(last)].filter(Boolean).join("-")}.pdf`;
 
+/** What this session left unpaid and moved into a later one (2026-12-27, owner): not paid here, asked there. */
+const movedNotes = (doc: Parameters<typeof note>[0], dto: AccountDto) => {
+  for (const m of dto.moves) note(doc, `Not paid in ${dto.year.name}, moved to ${m.to}: ${rs(m.amount)}`, true);
+};
+
 const schoolOf = (dto: AccountDto, logo?: Buffer) => ({ name: dto.school.name, address: [dto.school.address, dto.school.phone ? `Phone ${dto.school.phone}` : ""].filter(Boolean).join("  |  "), logo });
 
 /** The account that holds a receipt, as the school sees it. */
@@ -170,6 +175,7 @@ export async function feeBillPdf(school: Types.ObjectId, studentId: string, year
       dto.lines.map((l) => [l.name, pdfDay(l.dueDate), rs(l.amount), l.discount + l.off ? rs(l.discount + l.off) : "", rs(l.paid), rs(l.due)]),
       ["Total", "", rs(dto.lines.reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100), dto.totals.discount ? rs(dto.totals.discount) : "", rs(dto.totals.paid), rs(dto.totals.due)]
     );
+    movedNotes(doc, dto);
     const valid = dto.payments.filter((p) => p.status === "valid");
     if (valid.length) {
       note(doc, "Payments received");
@@ -222,6 +228,7 @@ export async function feeTotalPdf(school: Types.ObjectId, studentId: string, yea
       dto.lines.map((l) => [l.name, rs(l.net), rs(l.paid), rs(l.due)]),
       ["Total", rs(dto.totals.total), rs(dto.totals.paid), rs(dto.totals.due)]
     );
+    movedNotes(doc, dto);
     note(doc, `Paid so far: ${rs(dto.totals.paid)}`);
     note(doc, `Still to pay: ${rs(dto.totals.due)}`);
     if (valid.length) {

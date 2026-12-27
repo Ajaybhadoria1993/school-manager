@@ -122,7 +122,8 @@ describe("leaving with fees due", () => {
     const next = (await request(app).post("/api/v1/academics/academic-years").set(auth(s.token)).send({ name: "2027-2028", startDate: day(201), endDate: day(560) })).body.data.id as string;
     await Enrolment.create({ tenantId: s.tenantId, studentId: asha.id, academicYearId: next, classId: s.c2, sectionId: null, enrolledAt: new Date() });
     expect((await request(app).post(`/api/v1/academics/academic-years/${next}/activate`).set(auth(s.token))).status).toBe(200);
-    expect((await preview(s.token, asha.id)).body.data).toMatchObject({ earlierDue: NEW_TOTAL });
+    // Moved into this year as "Previous year's due" (2026-12-27, owner): still asked apart from this year's final fee, in full.
+    expect((await preview(s.token, asha.id)).body.data).toMatchObject({ earlierDue: NEW_TOTAL, currentDue: 0 });
     const res = await leave(s.token, [asha.id], { finalFee: 0 });
     expect(res.body.code).toBe("FEES_DUE");
     expect(res.body.details[0].due).toBe(NEW_TOTAL);

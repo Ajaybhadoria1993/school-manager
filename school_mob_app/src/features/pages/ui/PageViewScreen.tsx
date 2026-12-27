@@ -20,6 +20,7 @@ import { FeeAccountBlock } from '@/features/accounts/ui/FeeAccountParts';
 import { PaperCard } from '@/features/exams/ui/PaperCard';
 import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { Avatar } from '@/features/students/ui/Avatar';
+import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
@@ -315,8 +316,7 @@ function Row({ row }: { row: PRow }) {
     row.admit &&
     user &&
     canOnSchool(user, 'students.add') &&
-    canOnSchool(user, 'inquiries.manage') &&
-    !FULL_ACCESS_ROLES.includes(user.role)
+    canOnSchool(user, 'inquiries.manage')
       ? row.admit
       : null;
   // Who added and changed this record (docs/history.md), for whom the school lets see it.
@@ -329,7 +329,16 @@ function Row({ row }: { row: PRow }) {
   return (
     <View style={styles.rowBox}>
       <ListRow
-        lead={row.lead ? <Avatar text={row.lead} /> : undefined}
+        lead={
+          row.lead ? (
+            <FacePhoto
+              photo={row.photo}
+              name={row.photoName ?? row.title}
+              authed={row.photoAuthed}
+              fallback={<Avatar text={row.lead} />}
+            />
+          ) : undefined
+        }
         title={row.title}
         sub={row.sub}
         bar={row.bar}

@@ -24,7 +24,7 @@ import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeL
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
-import { dayAndMonth, giveEveryPeriod, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
+import { dayAndMonth, giveEveryPeriod, nextDates, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
 import { TeacherChangeDialog, type OwnWeekNote, type TeacherScope } from "./TeacherChangeDialog";
 import { SaveLeaveDialog } from "./SaveLeaveDialog";
 import { ClearWeekDialog } from "./ClearWeekDialog";
@@ -103,6 +103,7 @@ function Workspace({
   const [save, { isLoading: saving }] = useSaveGridMutation();
   const [quickAdd] = useQuickAddSubjectsMutation();
   const [saveOneDay, { isLoading: givingDay }] = useSaveOneDayMutation();
+  const [dayDates, setDayDates] = useState<string[]>([]);
   const [removeOneDay, { isLoading: takingDay }] = useRemoveOneDayMutation();
 
   // Subjects picked here that the class does not study yet: they work in the grid at once, and the server adds them to the class's list
@@ -384,7 +385,7 @@ function Workspace({
   }
 
   /** The answer: one day is kept at once (the week is not changed); the others change the week and go with Save. */
-  async function answer(scope: TeacherScope, topics: boolean, freeWeeks: number[] = []) {
+  async function answer(scope: TeacherScope, topics: boolean, freeWeeks: number[] = [], dates: string[] = dayDates) {
     if (!asking) return;
     const { day, period, subjectId, teacherId, previousTeacherId } = asking;
     // The teacher has another class then in a week of its own that this answer reaches: taken out there first, when the school said so (2026-12-25).
@@ -398,10 +399,11 @@ function Workspace({
     }
     if (scope === "day") {
       setAskError(null);
-      const date = oneDayDate(week, shownDate, day, todayInIndia());
+      // The dates chosen in the question (2026-12-26: several at once), kept for "Keep them here".
+      setDayDates(dates);
       try {
-        await saveOneDay({ classId: unit.classId, sectionId: unit.sectionId, date, period, subjectId, teacherId }).unwrap();
-        push("success", `${model.teachers.get(teacherId)?.name ?? "The teacher"} takes it on ${dayAndMonth(date)}`);
+        await saveOneDay({ classId: unit.classId, sectionId: unit.sectionId, dates, period, subjectId, teacherId }).unwrap();
+        push("success", `${model.teachers.get(teacherId)?.name ?? "The teacher"} takes it on ${dates.map(dayAndMonth).join(", ")}`);
         setAsking(null);
       } catch (err) {
         const e = getApiError(err);
@@ -512,8 +514,6 @@ function Workspace({
     : [];
 
   // The weeks that follow Week 1 (they have no timetable of their own): a Week 1 change reaches them too (2026-12-25).
-  const followers = week === 1 ? [2, 3, 4].filter((w) => !saved.weeks?.find((x) => x.week === w)?.own) : [];
-  const servedText = followers.length === 3 ? "every week" : `in Week ${[1, ...followers].join(", ").replace(/, (\d)$/, " and $1")}`;
 
   const openCell = open ? cells.find((c) => c.day === open.day && c.period === open.period) : undefined;
   const noTiming = view.days.length === 0;
@@ -857,14 +857,14 @@ function Workspace({
           teacherName={model.teachers.get(asking.teacherId)?.name ?? "This teacher"}
           subjectName={model.allotments.get(asking.subjectId)?.subjectName ?? "this subject"}
           mainName={model.teachers.get(asking.mainTeacherId)?.name ?? null}
+          classLabel={view.unit.label}
           periodText={`${DAY_NAMES[asking.day]}, ${view.days.find((d) => d.day === asking.day)?.slots.find((s) => s.period === asking.period)?.label ?? `Period ${asking.period}`}`}
-          everyWeekText={week === 1 ? servedText : `in Week ${week}`}
-          onlyWeekText={week === 1 && followers.length > 0 ? "in Week 1" : null}
           ownWeeks={ownNotes}
-          date={view.status === "published" ? oneDayDate(week, shownDate, asking.day, todayInIndia()) : null}
+          dates={view.status === "published" ? nextDates(oneDayDate(week, shownDate, asking.day, todayInIndia())) : []}
+          given={(saved.oneDay ?? []).filter((o) => o.period === asking.period).map((o) => ({ date: o.date, teacherName: o.teacher.name, mine: o.teacher.id === asking.teacherId }))}
           busy={givingDay}
           error={askError}
-          onChoose={(scope, topics, freeWeeks) => void answer(scope, topics, freeWeeks)}
+          onChoose={(scope, freeWeeks, chosen) => void answer(scope, false, freeWeeks, chosen)}
           takeBack={takeBackId ? { text: takeBackId.text, onKeep: () => void keepForTheDay() } : null}
           onClose={() => {
             setAsking(null);

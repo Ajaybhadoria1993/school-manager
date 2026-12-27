@@ -33,6 +33,7 @@ import {
   askStudentPlan,
   askType,
 } from '../feeAsks';
+import { isAnytime } from '../feeRules';
 import { parentMobile, type FeeAccount, type FeeLine } from '../model';
 import { FeeAccountBlock, FeeFigures, useFeeAccount } from './FeeAccountParts';
 import { PaperButtons } from './PaperButtons';
@@ -45,10 +46,13 @@ const STATUS: Record<
   upcoming: { word: 'Upcoming', tone: 'grey' },
   due: { word: 'Due', tone: 'amber' },
   late: { word: 'Late', tone: 'red' },
+  // Not paid in its session, asked in the next one (2026-12-27, owner).
+  moved: { word: 'Moved to next year', tone: 'sky' },
 };
 
-/** Whether there is a fee to change; a late fine and the bus fee are not written in Change fees. */
-const hasFees = (a: FeeAccount) => a.lines.some(l => l.kind !== 'fine' && l.kind !== 'bus');
+/** Whether there is a fee to change; a late fine, the bus fee and an earlier year's due are not written in Change fees. */
+const hasFees = (a: FeeAccount) =>
+  a.lines.some(l => l.kind !== 'fine' && l.kind !== 'bus' && l.kind !== 'previous');
 
 /** The changes this account can take now, in the order the website offers them. */
 export function feeChanges(
@@ -76,7 +80,7 @@ export function feeChanges(
           ),
       });
     }
-    if (a.lines.some(l => l.kind === 'yearly' && l.paid + l.off === 0)) {
+    if (a.lines.some(l => l.kind === 'yearly' && l.due > 0)) {
       out.push({ label: 'How it is paid', ask: () => askStudentPlan(a) });
     }
     out.push({ label: hasFees(a) ? 'Change fees' : 'Add fees', ask: () => askOwnFees(a) });
@@ -115,6 +119,11 @@ function Fees({
   let owed = 0;
   return (
     <Card style={styles.fees}>
+      {(account.moves ?? []).map(m => (
+        <AppText key={m.at} size={12.5} weight={700} color={tones.sky[0]}>
+          {`Not paid in ${account.year.name}, moved to ${m.to}: ${rupees(m.amount)}`}
+        </AppText>
+      ))}
       {account.lines.map(l => {
         owed += l.due > 0 ? Math.round(l.due * 100) : 0;
         const upTo = owed / 100;
@@ -127,10 +136,15 @@ function Fees({
               </AppText>
               <AppText size={11.5} color={colors.muted}>
                 {dot(
-                  fullDay(l.dueDate),
+                  isAnytime(l, account.year)
+                    ? `Any time till ${fullDay(l.dueDate)}`
+                    : fullDay(l.dueDate),
                   l.addedBy ? `Added by ${l.addedBy}` : null,
                   l.paid > 0 && l.due > 0
                     ? `${rupees(l.paid)} paid of ${rupees(l.net)}`
+                    : null,
+                  (l.fromAdvance ?? 0) > 0
+                    ? `${rupees(l.fromAdvance ?? 0)} from advance`
                     : null,
                 )}
               </AppText>

@@ -20,6 +20,7 @@ const LINE: Record<FeeLineStatus, { label: string; tone: Tone }> = {
   upcoming: { label: 'Coming', tone: 'grey' },
   due: { label: 'Due', tone: 'amber' },
   late: { label: 'Late', tone: 'red' },
+  moved: { label: 'Moved to next year', tone: 'grey' },
 };
 
 type Payment = FeeAccount['payments'][number];
@@ -198,11 +199,16 @@ function Account({
           <ListRow
             key={l.id}
             title={l.name}
-            sub={`Due ${longDay(l.dueDate)}`}
+            sub={
+              // Any time in the session: one yearly fee due on its last day, never late before then.
+              l.kind === 'yearly' && l.dueDate === account.year.endDate
+                ? `Pay any time till ${longDay(l.dueDate)}`
+                : `Due ${longDay(l.dueDate)}`
+            }
             right={
               <View style={styles.right}>
                 <AppText size={14} weight={800}>
-                  {rupees(l.status === 'paid' ? l.paid : l.due)}
+                  {rupees(l.status === 'paid' ? l.paid : l.status === 'moved' ? l.moved ?? 0 : l.due)}
                 </AppText>
                 <Pill text={LINE[l.status].label} tone={LINE[l.status].tone} />
               </View>

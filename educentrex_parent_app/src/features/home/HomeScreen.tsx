@@ -175,6 +175,13 @@ function Today({ child }: { child: ChildSummary }) {
       tone: 'green',
       onPress: () => navigation.navigate('Fees'),
     },
+    // Who took the child home from school (2026-12-27): every parent sees it.
+    {
+      label: 'Pickup',
+      icon: 'usercheck',
+      tone: 'green',
+      onPress: () => navigation.navigate('Pickup'),
+    },
     may(user, 'child.leave') && {
       label: 'Leave',
       icon: 'file',

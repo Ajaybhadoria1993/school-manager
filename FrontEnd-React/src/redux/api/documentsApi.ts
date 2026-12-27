@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, MarksEntry, IdCard, ReportCard } from "../../types";
+import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, MarksEntry, IdCard, ParentPhotos, ReportCard } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
 
@@ -101,6 +101,16 @@ export const documentsApi = createApi({
       onQueryStarted: refreshStudentLists,
     }),
     removeStudentPhoto: build.mutation<ApiResponse<{ photo: null }>, string>({ query: (studentId) => ({ url: `/documents/students/${studentId}/photo`, method: "DELETE" }), invalidatesTags: ["Documents"], onQueryStarted: refreshStudentLists }),
+    /** The photos of a student's parents, by the parent's id (only the parents who have one). A change reads this student's again, nothing else. */
+    getParentPhotos: build.query<ApiResponse<ParentPhotos>, string>({ query: (studentId) => `/documents/students/${studentId}/parent-photos`, providesTags: (_r, _e, studentId) => [{ type: "Documents", id: `parents-${studentId}` }] }),
+    saveParentPhoto: build.mutation<ApiResponse<ParentPhotos>, { studentId: string; guardianId: string; body: FormData }>({
+      query: ({ studentId, guardianId, body }) => ({ url: `/documents/students/${studentId}/parents/${guardianId}/photo`, method: "PUT", body }),
+      invalidatesTags: (_r, _e, { studentId }) => [{ type: "Documents", id: `parents-${studentId}` }],
+    }),
+    removeParentPhoto: build.mutation<ApiResponse<ParentPhotos>, { studentId: string; guardianId: string }>({
+      query: ({ studentId, guardianId }) => ({ url: `/documents/students/${studentId}/parents/${guardianId}/photo`, method: "DELETE" }),
+      invalidatesTags: (_r, _e, { studentId }) => [{ type: "Documents", id: `parents-${studentId}` }],
+    }),
   }),
 });
 
@@ -131,4 +141,7 @@ export const {
   useGetStudentPhotoQuery,
   useSaveStudentPhotoMutation,
   useRemoveStudentPhotoMutation,
+  useGetParentPhotosQuery,
+  useSaveParentPhotoMutation,
+  useRemoveParentPhotoMutation,
 } = documentsApi;

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { UserRoundCog } from "lucide-react";
 import { Button } from "@heroui/react";
+import { DAY_SHORT } from "../../constants/timetable";
 import { dayAndMonth } from "../../utils/teacherChange";
+import { cn } from "../../utils/helpers";
 import { AppModal, ModalError } from "../ui/AppModal";
 
 export type TeacherScope = "always" | "period" | "week" | "all" | "day";
@@ -15,70 +17,79 @@ export interface OwnWeekNote {
   busy: string | null;
 }
 
+/** "Mon, 28 Dec". */
+const dateChip = (date: string) => `${DAY_SHORT[new Date(`${date}T00:00:00Z`).getUTCDay() || 7]}, ${dayAndMonth(date)}`;
+
 /**
- * A saved lesson was given to another teacher (2026-12-10, the owner: "to puche ... ek din k liye ya har week, aur ess subject ka main teacher kon
- * h"): for how long they teach it. Nothing in the week changes until the school answers; Cancel leaves the lesson as it was.
+ * A period that has its teacher is given to another (2026-12-10, the owner: "ek din ke liye ya har week, aur is subject ka main teacher kaun hai"):
+ * for how long. Two answers since 2026-12-26 (the owner: "dono mein ek jaisa rahe aur zyada option nahi: aaj se Asha karegi, aur sirf 28 ke liye,
+ * 28 ke saath multiple date bhi choose kar paun, jab jo period ho wahi date aaye"), the same in the class timetable and on the teacher's page:
+ * **From now on** (the subject becomes theirs, all its periods), or **only on the dates chosen** (the next four of the period's days; the
+ * timetable stays as it is). Nothing changes until the school answers; Cancel leaves it as it was.
  */
 export function TeacherChangeDialog({
   teacherName,
   subjectName,
   mainName,
+  classLabel,
   periodText,
-  everyWeekText,
-  onlyWeekText,
   ownWeeks = [],
   takeBack = null,
-  date,
+  dates,
   busy,
   error,
   onChoose,
   onClose,
+  alwaysNote = null,
+  step = null,
+  given = [],
 }: {
+  /**
+   * The dates of these that were given to a teacher for that day already (2026-12-26, the owner: "naam aur peeli line dikhao"): said on the
+   * date, and in a line when chosen (that teacher loses it). `mine`: it is this teacher's already (nothing to do).
+   */
+  given?: { date: string; teacherName: string; mine: boolean }[];
   teacherName: string;
   subjectName: string;
   /** The subject's main teacher in this class, or none yet. */
   mainName: string | null;
-  /** "Monday, Period 8". */
+  /** "Class 3": "From now on, all English periods of Class 3". */
+  classLabel: string;
+  /** "Monday, Period 8": said of the weeks with a timetable of their own. */
   periodText: string;
-  /** How far "only this period" reaches: "every week", "in Week 1, 2 and 4", or "in Week 2". */
-  everyWeekText: string;
-  /**
-   * "in Week 1" when other weeks follow Week 1 (2026-12-25, the owner: "sirf yahi change rakhna hai is week ka, ya chaaron week"): the period changes in
-   * Week 1 only, and the weeks that follow it keep the teacher they had. Null: no such choice (another week, or no week follows Week 1).
-   */
-  onlyWeekText: string | null;
-  /**
-   * The weeks with a timetable of their own (2026-12-25, the owner: "Week 3 ka pata nahi hai, wo bhi batao; Week 3 me jo bhi ho hat jaye aur yahi
-   * rahe"): what they have in this period, and the choice to put this lesson there too ("every week, Week 3 too").
-   */
+  /** The weeks with a timetable of their own (2026-12-25): what they have in this period, and whether the teacher has another class then. */
   ownWeeks?: OwnWeekNote[];
   /**
-   * "Only that day" was refused because another class has this teacher that day through a one-day change (2026-12-25, the owner: "button do"):
-   * the way to keep them here, by taking that change back (that class's period goes back to its own teacher that day).
+   * A date was refused because another class has this teacher that day through a one-day change (2026-12-25, the owner: "button do"): the way
+   * to keep them here, by taking that change back (that class's period goes back to its own teacher that day).
    */
   takeBack?: { text: string; onKeep: () => void } | null;
-  /** The date of "only that day", or null when it cannot be asked (a timetable that is not published). */
-  date: string | null;
+  /** The dates that can be chosen (the period's days to come), or none when they cannot (a timetable that is not published, an empty period). */
+  dates: string[];
   busy: boolean;
   error: string | null;
-  /** `freeWeeks`: the weeks where the teacher is to be taken out of the other class that has them then. */
-  onChoose: (scope: TeacherScope, topics: boolean, freeWeeks: number[]) => void;
+  /** Under From now on: the weeks with a timetable of their own that it fills too, and what it would bring at a time the teacher is busy. */
+  alwaysNote?: string | null;
+  /** "1 of 2" when the Assign class form asks about more than one row (2026-12-26). */
+  step?: string | null;
+  /** `freeWeeks`: the weeks where the teacher is to be taken out of the other class that has them then; `chosen`: the dates of "day". */
+  onChoose: (scope: TeacherScope, freeWeeks: number[], chosen: string[]) => void;
   onClose: () => void;
 }) {
   const [scope, setScope] = useState<TeacherScope | null>(null);
-  const [topics, setTopics] = useState(false);
   const [freeing, setFreeing] = useState(true);
-  const weeksText = ownWeeks.map((w) => `Week ${w.week}`).join(", ").replace(/, ([^,]*)$/, " and $1");
-  // The weeks of their own this answer reaches, where the teacher has another class then.
-  const reaches = scope === "all" || scope === "always";
-  const busyWeeks = reaches ? ownWeeks.filter((w) => w.busy) : [];
-  const options: { value: TeacherScope; label: string }[] = [
-    { value: "always", label: `From now on, every ${subjectName} period` },
-    { value: "period", label: `Only ${periodText}, ${everyWeekText}` },
-    ...(ownWeeks.length > 0 ? [{ value: "all" as const, label: `Only ${periodText}, every week (${weeksText} too)` }] : []),
-    ...(onlyWeekText ? [{ value: "week" as const, label: `Only ${periodText}, ${onlyWeekText}` }] : []),
-    ...(date ? [{ value: "day" as const, label: `Only on ${dayAndMonth(date)}` }] : []),
+  const givenOn = (d: string) => given.find((g) => g.date === d);
+  // The first date that is free starts chosen; one given to someone already is chosen only on purpose.
+  const [chosen, setChosen] = useState<string[]>(dates.filter((d) => !givenOn(d)).slice(0, 1));
+  const losing = chosen.map((d) => ({ d, g: givenOn(d) })).filter((x) => x.g && !x.g.mine);
+  const busyWeeks = scope === "always" ? ownWeeks.filter((w) => w.busy) : [];
+  const options: { value: TeacherScope; label: string; note: string }[] = [
+    { value: "always", label: `From now on, all ${subjectName} periods of ${classLabel}`, note: `${subjectName} becomes ${teacherName}'s.` },
+    ...(dates.length > 0
+      ? [{ value: "day" as const, label: "Only on the dates I choose", note: `Only those days${mainName ? `; ${subjectName} stays ${mainName}'s` : ""} and the timetable stays as it is.` }]
+      : []),
   ];
+  const noDate = scope === "day" && chosen.length === 0;
 
   return (
     <AppModal
@@ -91,12 +102,13 @@ export function TeacherChangeDialog({
           <Button variant="secondary" onPress={onClose} isDisabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" onPress={() => scope && onChoose(scope, topics, freeing ? busyWeeks.map((w) => w.week) : [])} isDisabled={!scope || busy}>
+          <Button variant="primary" onPress={() => scope && onChoose(scope, freeing ? busyWeeks.map((w) => w.week) : [], [...chosen].sort())} isDisabled={!scope || busy || noDate}>
             OK
           </Button>
         </>
       }
     >
+      {step && <p className="text-xs font-bold text-primary-deep">{step}</p>}
       <p className="text-sm text-foreground-muted">
         Main teacher of {subjectName}: <strong className="text-foreground">{mainName ?? "not set"}</strong>
       </p>
@@ -107,11 +119,41 @@ export function TeacherChangeDialog({
               <input type="radio" name="teacher-scope" className="size-4 accent-primary" checked={scope === o.value} onChange={() => setScope(o.value)} />
               {o.label}
             </label>
-            {(o.value === "period" || o.value === "week" || o.value === "all") && scope === o.value && (
-              <label className="mt-2 ml-6.5 flex cursor-pointer items-center gap-2.5 text-sm text-foreground">
-                <input type="checkbox" className="size-4 accent-primary" checked={topics} onChange={(e) => setTopics(e.target.checked)} />
-                {teacherName} can also write the exam topics
-              </label>
+            <p className="mt-1 ml-6.5 text-xs text-foreground-muted">{o.note}</p>
+            {o.value === "always" && alwaysNote && <p className="mt-1.5 ml-6.5 text-xs font-medium text-warning">{alwaysNote}</p>}
+            {o.value === "day" && scope === "day" && (
+              <div role="group" aria-label="Dates" className="mt-2 ml-6.5 flex flex-wrap gap-1.5">
+                {dates.map((d) => {
+                  const on = chosen.includes(d);
+                  const g = givenOn(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={g?.mine}
+                      title={g ? (g.mine ? `${teacherName} has it already` : `Given to ${g.teacherName} for that day`) : undefined}
+                      onClick={() => setChosen(on ? chosen.filter((x) => x !== d) : [...chosen, d])}
+                      className={cn(
+                        "h-8 rounded-lg border px-2.5 text-xs font-bold transition-colors",
+                        g?.mine
+                          ? "cursor-not-allowed border-border bg-surface-muted text-foreground-muted"
+                          : on
+                            ? "cursor-pointer border-primary bg-primary text-white"
+                            : cn("cursor-pointer bg-surface hover:border-primary/40 hover:text-foreground", g ? "border-warning/50 text-warning" : "border-border text-foreground-muted")
+                      )}
+                    >
+                      {dateChip(d)}
+                      {g && <span className="font-semibold"> · {g.mine ? "already" : g.teacherName}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {o.value === "day" && scope === "day" && losing.length > 0 && (
+              <p className="mt-1.5 ml-6.5 text-xs font-medium text-warning">
+                {losing.map(({ d, g }) => `${dayAndMonth(d)} is ${g!.teacherName}'s now; ${teacherName} takes it instead.`).join(" ")}
+              </p>
             )}
           </div>
         ))}

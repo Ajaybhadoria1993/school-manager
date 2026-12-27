@@ -1,3 +1,7 @@
+import { useContext } from "react";
+import { AdmissionPhotosContext } from "../../../hooks/useAdmissionPhotos";
+import { FacePhotoPicker } from "../../documents/FacePhotoPicker";
+import { ParentAvatar } from "../../teachers/AdultAvatar";
 import { AtSign, BriefcaseBusiness, Loader2, Phone, Star, Trash2, UserRoundCheck, UserRoundPlus } from "lucide-react";
 import { PARENT_RELATIONS, RELATIONS } from "../../../constants/students";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
@@ -35,6 +39,9 @@ export function GuardianFields({
   canRemove: boolean;
 }) {
   const g = form.values.guardians[index];
+  // Add student: the parent's photo is chosen here and saved once the child is admitted (none on a student's page: it has its own).
+  const photos = useContext(AdmissionPhotosContext);
+  const newPhotos = mode === "admit" ? photos : null;
   const at = (field: string) => `guardians.${index}.${field}`;
   const state = form.lookups[g.key];
   const complete = isIndianMobile(g.mobile);
@@ -56,7 +63,11 @@ export function GuardianFields({
       )}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StudentAvatar name={title} seed={g.mobile || g.key} size="sm" />
+        {newPhotos ? (
+          <FacePhotoPicker name={title} drawn={<ParentAvatar relation={g.relation} />} photo={newPhotos.previewOf(g.key)} onPick={(picture, fileName) => newPhotos.pick(g.key, picture, fileName)} onRemove={() => newPhotos.remove(g.key)} />
+        ) : (
+          <StudentAvatar name={title} seed={g.mobile || g.key} size="sm" />
+        )}
         <p className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">{title}</p>
         {g.isPrimary ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-white">

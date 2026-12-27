@@ -14,6 +14,8 @@ export interface PickupStudent {
   id: string;
   name: string;
   admissionNumber: string;
+  /** Two children of one name are told apart by the class and the father (2026-12-27). */
+  fatherName?: string | null;
   place: {
     classId: string;
     className: string;
@@ -23,7 +25,19 @@ export interface PickupStudent {
     sectionCount: number;
     rollNumber: number | null;
   } | null;
-  pickup: { pickedUp: boolean; pickedUpByName: string | null; releasedAt: string | null };
+  /** Today's pickup; once done, with what the list's Preview shows (2026-12-27). */
+  pickup: {
+    pickedUp: boolean;
+    pickedUpByName: string | null;
+    releasedAt: string | null;
+    id?: string;
+    relation?: string;
+    byParent?: boolean;
+    mobile?: string | null;
+    note?: string | null;
+    hasPhoto?: boolean;
+    releasedByName?: string;
+  };
 }
 
 export interface PickupStudentPage {
@@ -52,6 +66,8 @@ export interface StudentPickupRecord {
   pickupDate: string;
   pickedUpByName: string;
   relation: string;
+  /** One of the child's own parents came (2026-12-27). */
+  byParent?: boolean;
   mobile: string | null;
   note: string | null;
   hasPhoto: boolean;
@@ -66,6 +82,21 @@ export interface StudentPickupRegister {
   limit: number;
   total: number;
   totalPages: number;
+}
+
+/** The child chosen at the gate (GET /student-pickup/students/:id/family): their photo and their parents', to see who may take them. */
+export interface PickupFamily {
+  student: {
+    id: string;
+    name: string;
+    admissionNumber: string;
+    gender: "Male" | "Female" | "Other" | null;
+    photo: string | null;
+    place: { className: string; sectionName: string | null; sectionCount: number; rollNumber: number | null } | null;
+  };
+  guardians: { id: string; name: string; relation: "Father" | "Mother" | "Guardian" | "Other"; isPrimary: boolean; photo: string | null }[];
+  /** Today's pickup when it is done already. */
+  pickup: { pickedUpByName: string; relation: string; releasedAt: string } | null;
 }
 
 export interface PickupListQuery {

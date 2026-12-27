@@ -61,6 +61,12 @@ export interface PRow {
   tone?: Tone;
   /** Initials in a circle on the left. */
   lead?: string;
+  /** The person's photo (`data:image/...`): shown in place of the initials, and it opens large when tapped (2026-12-27). */
+  photo?: string | null;
+  /** `photo` is an address of the API, read with the sign-in's token (a pickup's photo). */
+  photoAuthed?: boolean;
+  /** Whose photo it is, when not the row's title (the person who collected a child). */
+  photoName?: string;
   /** Lines shown when the row is opened. */
   details?: [label: string, value: string][];
   /** Opens a class test: its marks to enter or read (Class tests). */

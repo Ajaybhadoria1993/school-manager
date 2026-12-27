@@ -7,13 +7,14 @@ import { classNumber } from "../classNumber";
 import { RESERVED_CATEGORIES, STUDENT_DOCUMENTS, type DocumentApplies } from "../constants";
 import { Enrolment } from "../models/Enrolment";
 import { Student, type IStudent } from "../models/Student";
-import { StudentFile, sideFilter, type FileSide } from "../models/StudentFile";
+import { StudentFile, sideFilter, type FileSide, type FileUploader } from "../models/StudentFile";
+import { Notify } from "../../notifications/services/events";
 import { ChangeRequestService, type RequestCaller } from "../../requests/services/changeRequest.service";
 import { StudentSettings } from "../models/StudentSettings";
 import type { DocumentListInput } from "../schemas/students.schemas";
 import { currentClassNameOf } from "./classNames";
 import { StudentSettingsService } from "./settings.service";
-import { STUDENT_NOT_FOUND } from "./shared";
+import { fullName, STUDENT_NOT_FOUND } from "./shared";
 import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/storedFiles";
 
 /** One kind of document of the school's list. */
@@ -34,6 +35,8 @@ export interface FileInfo {
   size: number;
   contentType: string;
   uploadedAt: string;
+  /** The school's staff, or the parent from the parent app (2026-12-27). */
+  uploadedBy: FileUploader;
 }
 
 /** How complete a student's record is: the documents asked of them, and the details of their record. */
@@ -104,13 +107,13 @@ export class StudentFileService {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const [{ items }, files, photo, className, { fields: rules }] = await Promise.all([
       StudentFileService.list(tenantId),
-      StudentFile.find({ tenantId: school, studentId: student._id }).select("key side fileName size contentType updatedAt").lean(),
+      StudentFile.find({ tenantId: school, studentId: student._id }).select("key side fileName size contentType updatedAt uploader").lean(),
       StudentPhoto.exists({ tenantId: school, studentId: student._id }),
       currentClassNameOf(school, student._id.toString()),
       StudentSettingsService.get(tenantId),
     ]);
     const fromClassOne = !!className && classNumber(className) !== null;
-    const info = (f: (typeof files)[number]): FileInfo => ({ name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() });
+    const info = (f: (typeof files)[number]): FileInfo => ({ name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString(), uploadedBy: f.uploader ?? "school" });
     const byKey = new Map(files.filter((f) => f.side !== "back").map((f) => [f.key, info(f)]));
     const backs = new Map(files.filter((f) => f.side === "back").map((f) => [f.key, info(f)]));
     // A file already received stays in the list, whatever the school asks now, so it is never out of sight.
@@ -160,11 +163,41 @@ export class StudentFileService {
     const contentType = typeOfDocument(file);
     if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
     const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
-    if (await StudentFile.exists(where)) await StudentFileService.unlock(tenantId, caller, studentId, key, side, kind.label);
+    const had = !!(await StudentFile.exists(where));
+    if (had) await StudentFileService.unlock(tenantId, caller, studentId, key, side, kind.label);
     const label = side === "back" ? `${kind.label} back` : kind.label;
-    const fields = { side, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: caller ? asId(caller.userId) : null };
+    const fields = { side, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: caller ? asId(caller.userId) : null, uploader: "school" };
     await putRecordFile(StudentFile, where, "student-file", tenantId, { data: file, contentType }, fields);
+    // The parent hears what a person of the school gave or changed (2026-12-27); the school's own work (a bulk upload, no caller) says nothing.
+    if (caller) Notify.schoolDocument(tenantId, caller.userId, { student: { id: student._id.toString(), name: fullName(student) }, document: side === "back" ? `${kind.label} (back side)` : kind.label, change: had ? "changed" : "added" });
     return StudentFileService.profile(tenantId, studentId);
+  }
+
+  /**
+   * A parent gives a paper of their child from the parent app (2026-12-27, the owner: "parent app se upload karenge to school side ho jaayega"):
+   * only one the school asks of this child (or already lists for them), and only a side not given yet. A side given (by the school or by the
+   * parent) is locked for the parent: the school changes it. The school is told (Notify.parentDocument). The caller has checked it is their child.
+   */
+  static async saveByParent(tenantId: string, parentUserId: string, studentId: string, key: string, file: Buffer | undefined, side: FileSide = "front") {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    const paper = (await StudentFileService.profile(tenantId, studentId)).documents.find((d) => d.key === key);
+    if (!paper) throw ApiError.notFound("The school does not ask for this document", "DOCUMENT_NOT_FOUND");
+    if (side === "back" ? paper.back : paper.file) throw ApiError.conflict(`${paper.label} is given already. Ask the school to change it.`, "DOCUMENT_GIVEN");
+    if (!file || file.length === 0) throw bad("DOCUMENT_MISSING", "Choose a file.");
+    const contentType = typeOfDocument(file);
+    if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
+    const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
+    const label = side === "back" ? `${paper.label} back` : paper.label;
+    const fields = { side, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: asId(parentUserId), uploader: "parent" };
+    await putRecordFile(StudentFile, where, "student-file", tenantId, { data: file, contentType }, fields);
+    Notify.parentDocument(tenantId, parentUserId, { student: { id: student._id.toString(), name: fullName(student) }, document: side === "back" ? `${paper.label} (back side)` : paper.label });
+    return StudentFileService.forParent(tenantId, studentId);
+  }
+
+  /** A child's papers as the parent app shows them: the ones the school asks for, each with who gave it and when. */
+  static async forParent(tenantId: string, studentId: string) {
+    const { documents } = await StudentFileService.profile(tenantId, studentId);
+    return { documents };
   }
 
   /** The lock of one side given: see save. */
@@ -194,6 +227,7 @@ export class StudentFileService {
       const label = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key)?.label ?? "This document";
       await StudentFileService.unlock(tenantId, caller, studentId, key, side, label);
       await deleteFileRecords(StudentFile, where);
+      Notify.schoolDocument(tenantId, caller.userId, { student: { id: student._id.toString(), name: fullName(student) }, document: side === "back" ? `${label} (back side)` : label, change: "removed" });
     }
     return StudentFileService.profile(tenantId, studentId);
   }

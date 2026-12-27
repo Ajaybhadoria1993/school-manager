@@ -7,6 +7,7 @@ import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
 import type { Gender } from "../../types";
 import { GenderAvatar } from "../students/GenderAvatar";
 import { Button } from "../ui/Button";
+import { ZoomPhoto } from "../ui/ZoomPhoto";
 
 /**
  * A student's photo, for their ID card: shown small, with Upload / Change / Remove for a person who may edit students. A chosen picture is made small
@@ -54,7 +55,7 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
       <div className="flex shrink-0 flex-col items-center gap-1.5">
         <div className="relative">
           <span className="flex size-28 items-center justify-center overflow-hidden rounded-full border-4 border-surface bg-surface-muted shadow-card">
-            {photo ? <img src={photo} alt={`Photo of ${name}`} className="size-full object-cover" /> : <GenderAvatar gender={gender} />}
+            {photo ? <ZoomPhoto src={photo} alt={`Photo of ${name}`} title={name} /> : <GenderAvatar gender={gender} />}
           </span>
           {canChange && (
             <FeatureGate feature="photoUpload">
@@ -89,7 +90,7 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
   return (
     <div className="flex items-center gap-3">
       <span className="flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-muted/60">
-        {photo ? <img src={photo} alt={`Photo of ${name}`} className="size-full object-cover" /> : gender !== undefined ? <GenderAvatar gender={gender} /> : <ImagePlus className="size-5 text-foreground-muted/60" aria-hidden />}
+        {photo ? <ZoomPhoto src={photo} alt={`Photo of ${name}`} title={name} /> : gender !== undefined ? <GenderAvatar gender={gender} /> : <ImagePlus className="size-5 text-foreground-muted/60" aria-hidden />}
       </span>
       {canChange && (
         <div className="space-y-1">

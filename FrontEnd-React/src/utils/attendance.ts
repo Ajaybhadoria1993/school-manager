@@ -1,4 +1,4 @@
-import type { AttendanceStatus, ClassItem, DateRange, RegisterDay, StudentRangeDay, StudentRangeRow, TeacherDayStatus } from "../types";
+import type { AttendanceStatus, ClassItem, DateRange, RegisterDay, StudentRangeDay, StudentRangeRow, TeacherDayStatus, TeacherSheetRow } from "../types";
 import { sectionedName } from "./academics";
 import { addDays, monthBounds, shiftMonth } from "./calendar";
 
@@ -188,3 +188,29 @@ const LOOKS: Record<TeacherDayStatus, Look> = {
 };
 
 export const teacherLook = (status: TeacherDayStatus): Look => LOOKS[status];
+
+/** A day the teacher or staff member has a word for (they marked, or the school did, or school ended: Absent; a leave): counted as taken on the cards. */
+const MARKED: readonly TeacherDayStatus[] = ["present", "late", "half_day", "absent", "leave"];
+/** A day still without a word (school is on and they have not marked; or they have no login to mark with): not taken. Any other day is not counted. */
+const UNMARKED: readonly TeacherDayStatus[] = ["pending", "no_login"];
+
+/**
+ * For one day (2026-12-26, the owner: "jitna attendance h utna green rhe baaki red"): how many people have a mark, of how many are expected,
+ * for everyone ("") and for each group `groupsOf` gives a person (a teacher's classes, a staff member's department). The cards of Teacher and
+ * Staff attendance say Taken, Not taken or "3/6 taken".
+ */
+export function markShares(rows: readonly TeacherSheetRow[] | undefined, date: string, groupsOf: (row: TeacherSheetRow) => readonly string[]): Map<string, { done: number; total: number }> {
+  const out = new Map<string, { done: number; total: number }>();
+  const add = (key: string, done: boolean) => {
+    const was = out.get(key) ?? { done: 0, total: 0 };
+    out.set(key, { done: was.done + (done ? 1 : 0), total: was.total + 1 });
+  };
+  for (const row of rows ?? []) {
+    const status = row.records.find((r) => r.date === date)?.status;
+    if (!status || !(MARKED.includes(status) || UNMARKED.includes(status))) continue;
+    const done = MARKED.includes(status);
+    add("", done);
+    for (const key of groupsOf(row)) add(key, done);
+  }
+  return out;
+}

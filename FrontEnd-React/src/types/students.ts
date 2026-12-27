@@ -809,6 +809,8 @@ export interface StudentFileInfo {
   size: number;
   contentType: string;
   uploadedAt: string;
+  /** The school's staff, or the parent from the parent app (2026-12-27). */
+  uploadedBy?: "school" | "parent";
 }
 
 /** How complete a student's record is: the documents asked of them and the details of their record. */

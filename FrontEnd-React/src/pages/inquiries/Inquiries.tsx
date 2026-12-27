@@ -202,6 +202,20 @@ export default function InquiriesPage() {
       />
 
       <div className="flex flex-wrap items-center gap-3">
+        {/* The search first, the days on its right (2026-12-26, the owner). */}
+      <div className="relative min-w-56 max-w-sm flex-1">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" aria-hidden />
+        <Input
+          aria-label="Search inquiries"
+          placeholder={person ? `Name, mobile or ${text!.wants.toLowerCase()}` : "Parent, child, mobile or number"}
+          className="pl-9"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+        />
+      </div>
         <DateTabs
           label="Days they came"
           range={days}
@@ -217,19 +231,6 @@ export default function InquiriesPage() {
             setPage(1);
           }}
         />
-      <div className="relative min-w-56 max-w-sm flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" aria-hidden />
-        <Input
-          aria-label="Search inquiries"
-          placeholder={person ? `Name, mobile or ${text!.wants.toLowerCase()}` : "Parent, child, mobile or number"}
-          className="pl-9"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
       </div>
 
       {res.isLoading || (res.isFetching && !data) ? (

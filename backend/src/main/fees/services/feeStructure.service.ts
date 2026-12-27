@@ -295,14 +295,16 @@ export class FeeStructureService {
     return FeeStructureService.edit(tenantId, userId, classId, (now, year) => {
       const yearly = yearlyOf(now.items);
       if (yearly.length === 0) throw NO_YEARLY_FEE();
-      const outside = input.instalments.flatMap((i, n) => (FeeStructureService.inSession(i.dueDate, year) ? [] : [{ path: `instalments.${n}.dueDate`, message: `Choose a day in ${year.name}` }]));
+      // Any time in the session (2026-12-27, owner): one amount, due by the session's last day, whatever day was sent.
+      const given = input.type === "anytime" ? [{ dueDate: dayOf(year.endDate), amount: input.instalments[0].amount }] : input.instalments;
+      const outside = given.flatMap((i, n) => (FeeStructureService.inSession(i.dueDate, year) ? [] : [{ path: `instalments.${n}.dueDate`, message: `Choose a day in ${year.name}` }]));
       if (outside.length > 0) throw validation(outside);
       const total = planned(now.items);
-      const written = sum(input.instalments);
+      const written = sum(given);
       if (Math.round(written * 100) !== Math.round(total * 100)) {
         throw validation([{ path: "instalments", message: `The instalments add up to ${rupees(written)}, but the yearly fee is ${rupees(total)}` }]);
       }
-      const rows = [...input.instalments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      const rows = [...given].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       const equal = equalSplit(total, rows.length).every((amount, n) => amount === rows[n].amount);
       return { ...now, plan: { type: input.type, equal, instalments: rows.map((i) => ({ dueDate: toDate(i.dueDate), amount: i.amount })) } };
     });

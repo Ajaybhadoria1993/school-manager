@@ -8,7 +8,7 @@ import { FeeCounter } from "../models/FeeCounter";
 import { FeeStructure } from "../models/FeeStructure";
 import type { PaymentInput, RefundInput, SettleInput } from "../schemas/fees.schemas";
 import { allocate, allocateOnce, fineName, rupees, settleLines, sumOf, type Allocation } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, newId, storedLine, toDate } from "./accountSync";
+import { dayOf, lineOf, moneyOfAccount, newId, storedLine, toDate } from "./accountSync";
 import { figureOf, offerOf, refundedOf, structureOf } from "./accountView";
 import { purseOfAccount, receiptsOf, settleAdvance } from "./advance";
 import { sendReceiptOnWhatsApp } from "./feeInvoices.service";
@@ -272,9 +272,15 @@ export class FeePaymentsService {
       () => accountOf(school, studentId, input.yearId),
       (now) => {
         const account = plain(now);
-        const paid = figureOf(account, now.student).totals.paid;
-        if (input.total < paid) throw problem("total", `The total cannot be less than the ${rupees(paid)} already paid`);
-        const lines = settleLines(account.lines.map(lineOf), moneyFor(account.payments), input.total, todayInIndia(), newId);
+        const { lines: views, totals } = figureOf(account, now.student);
+        // What was moved into a later session is asked there: it stays settled here, like money paid. An earlier session's due moved in is
+        // not in this figure (it stays as it is, `settleLines`), nor is what was paid on it.
+        const previousPaid = sumOf(views.filter((l) => l.kind === "previous").map((l) => ({ amount: l.paid })));
+        const { moved } = totals;
+        const paid = sumOf([{ amount: totals.paid }, { amount: -previousPaid }]);
+        const floor = sumOf([{ amount: paid }, { amount: moved }]);
+        if (input.total < floor) throw problem("total", moved > 0 ? `The total cannot be less than the ${rupees(floor)} already paid or moved to the next year` : `The total cannot be less than the ${rupees(paid)} already paid`);
+        const lines = settleLines(account.lines.map(lineOf), moneyOfAccount(account), input.total, todayInIndia(), newId);
         now.doc.set("lines", lines.map(storedLine));
         now.doc.custom = true;
         now.doc.set("discount", null);

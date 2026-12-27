@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { PersonPhotoService } from "../../profile/services/personPhoto.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { TokenService } from "../../auth/services/token.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
@@ -141,7 +142,9 @@ export class StaffMemberService {
     for (const g of grouped) counts[g._id] = g.n;
     const [logins, posts] = await Promise.all([StaffMemberService.loginsOf(members), postNumbers(tenantId)]);
     const items = members.map((m) => toStaffMemberDto(m, m.userId ? (logins.get(m.userId.toString()) ?? null) : null, posts.get(m._id.toString()))).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-    return { items, counts, summary: { alsoTeach, withoutLogin } };
+    // The face beside each name (2026-12-27): the photo, else the page draws one of their gender. Only the Staff page asks.
+    const photos = query.photos ? await PersonPhotoService.manyOf(tenantId, "staff", members.map((m) => m._id)) : null;
+    return { items: photos ? items.map((m) => ({ ...m, photo: photos.get(m.id) ?? null })) : items, counts, summary: { alsoTeach, withoutLogin } };
   }
 
   static async get(tenantId: string, id: string): Promise<StaffMemberDto> {

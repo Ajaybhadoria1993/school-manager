@@ -1113,10 +1113,10 @@ describe('the Add button beside the title (2026-12-07)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('AddInquiry', { kind: 'teacher' });
   });
 
-  it('the school admin reads inquiries and gets no Add inquiry', async () => {
+  it('the school admin gets Add inquiry too (2026-12-26)', async () => {
     as('school_admin');
     await show('Inquiries');
-    expect(button('Add inquiry')).toHaveLength(0);
+    expect(button('Add inquiry')).toHaveLength(1);
   });
 
   it('a desk without staff.add gets no Add staff', async () => {

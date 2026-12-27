@@ -565,6 +565,31 @@ export const Notify = {
     });
   },
 
+  /** A parent gave a paper of their child from the parent app (2026-12-27): the people who run the school, and the staff who may edit students. */
+  parentDocument(tenantId: string, actorId: string, facts: { student: { id: string; name: string }; document: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const words = { kind: "student.parent_document" as const, title: `Document from a parent: ${facts.student.name}`, body: `${facts.document} was uploaded by the parent.`, link: `/school/students/${facts.student.id}` };
+      return [{ ...words, to: "admins" as const }, { ...words, to: await Audience.staffAllowed(tenantId, "students.edit") }];
+    });
+  },
+
+  /** A child was handed over at the gate (2026-12-27): the child's parent hears who took them and when; it opens the app's Pickup page. */
+  pickupDone(tenantId: string, actorId: string, facts: { student: { id: string; name: string }; by: string; at: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const parents = await Audience.parentsOf(tenantId, [facts.student.id]);
+      return toParents([{ id: facts.student.id, parents: parents.get(facts.student.id) ?? [] }], () => ({ kind: "pickup.released", title: `Picked up: ${facts.student.name}`, body: `By ${facts.by} at ${facts.at}.` }));
+    });
+  },
+
+  /** A person of the school gave, changed or took away a paper of a child (2026-12-27): the child's parent hears it, and it opens the child's Documents. */
+  schoolDocument(tenantId: string, actorId: string, facts: { student: { id: string; name: string }; document: string; change: "added" | "changed" | "removed" }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const parents = await Audience.parentsOf(tenantId, [facts.student.id]);
+      const done = { added: "was uploaded by the school", changed: "was changed by the school", removed: "was removed by the school" }[facts.change];
+      return toParents([{ id: facts.student.id, parents: parents.get(facts.student.id) ?? [] }], () => ({ kind: "student.document", title: `Documents: ${facts.student.name}`, body: `${facts.document} ${done}.` }));
+    });
+  },
+
   /** A teacher wrote feedback about a child: the child's class teacher and the school hear it (never the parent, never the class's other teachers). */
   studentFeedback(tenantId: string, actorId: string, facts: { studentId: string; studentName: string; writer: string; text: string; unit: UnitRef }) {
     NotificationService.later(tenantId, actorId, async () => {

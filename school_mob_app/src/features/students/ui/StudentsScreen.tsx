@@ -28,6 +28,7 @@ import {
   type StudentTab,
 } from '../model';
 import { Avatar } from './Avatar';
+import { FacePhoto } from '@/shared/ui/FacePhoto';
 
 function subLine(student: StudentRow | InactiveStudent) {
   const label =
@@ -148,7 +149,13 @@ export function StudentsScreen({
           {items.map(student => (
             <ListRow
               key={student.id}
-              lead={<Avatar text={initialsOf(student.name)} />}
+              lead={
+                <FacePhoto
+                  photo={'photo' in student ? student.photo : null}
+                  name={student.name}
+                  fallback={<Avatar text={initialsOf(student.name)} />}
+                />
+              }
               title={student.name}
               sub={subLine(student)}
               right={

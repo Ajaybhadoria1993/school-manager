@@ -78,6 +78,13 @@ most 12; each on its own day inside the session; the amounts must add up to the 
 When the yearly fee changes: **equal** instalments are split again by themselves; amounts the school **changed itself** stay, and the page says they no longer
 add up (**Fix instalments**). Removing the last yearly fee removes the instalments.
 
+**Any time in the session** (`anytime`, 2026-12-27, owner: a school that wants no dates; the parent pays when they come, as much as they like, inside
+the session). No dates are written: the window shows "₹X, paid any time till 31 Mar 2027". It is stored as one instalment of the whole yearly fee on
+the session's **last day**, which the server writes itself whatever day is sent (class: `PUT /structure/:classId/plan`, a student: `PUT /students/:id/plan`;
+`instalments` must be one row, `ANYTIME_ONE`). So nothing of it is due, late or "to pay now" before that day; every payment is a part payment with its
+own receipt; the reminder's "days before" falls before the session ends. The account's table says "Any time till 31 Mar 2027" for a yearly fee due on
+the session's last day (`isAnytime`, web and app). Whatever is left at the end moves into the next session (below).
+
 ### Discount for paying at once
 
 One per class: a percentage off the yearly fee, if it is paid by a last day inside the session; a whole rupee. Every yearly fee to start with (one added later is
@@ -140,6 +147,12 @@ total never changes here; Change fees changes amounts). `PUT /fees/students/:stu
 stay; the account becomes `custom` (a class change leaves it alone; Use class fees brings the class back). The way is not stored: the window
 works it out from the dates (`studentPlan`).
 
+**2026-12-27 (owner, screenshot: Any time, ₹1,000 paid of ₹10,500, the ₹9,500 left wanted monthly):** an instalment paid **in part** no longer
+locks the rest. How it is paid shows while any yearly fee still has something due; the part paid keeps only what is on it (shown "Paid"), dated
+no later than today, and the rest of it is placed with the unpaid instalments on the way chosen (Monthly / 3 / 6 months / Once / Any time /
+Custom). Then every instalment is numbered again by its day ("Instalment 1 of 4" is the paid part). A receipt opened later shows that fee's
+"left" as it stands now (0 on the paid part); its "After this payment" totals are unchanged.
+
 Same day, later (owner): an **upcoming** fee has its own **Collect fee** too (a family may pay before the day; it starts with everything owed up
 to that row, the server already fills upcoming fees in order). Every rupee box (`Input` with prefix "₹") takes **at most 6 digits** before the
 point (`fitsRupees`, up to ₹9,99,999). The receipt and the fee bill open in a **smaller window** in the middle (`DocumentDialog compact`), not the
@@ -176,10 +189,28 @@ lost with the year. A year that is over is never created or changed from the cla
 - Optional fees: chosen per student; a paid one cannot be taken off.
 - A fee dated **before** the student joined is **due**, never **late**. No late fine.
 
-### Discount
+### Concession (was Discount)
 
-A percentage or an amount, with a **reason** (and who gave it). It falls on the yearly instalments (every fee when there is no yearly fee), in proportion, and
-is never more than is still unpaid. Removable.
+A percentage or an amount, with a **reason** (and who gave it), removable. One per student and session; the same one is given from the student's fee page
+(**Concession**, **Sibling concession**, **Staff concession**) and from the student's page (More details > Edit > Fee concession), and shown on both.
+
+**On which fees (2026-12-27, owner):** the window lists the student's fees (`concessionHeads` in the account): each fee of the class's yearly fee
+(Tuition, Activity...), then every other fee by name (admission, separate, own), and **Overall (all fees)** ticks them all. A percent is one box, the
+same on every fee ticked; rupees is a box per fee ticked. Stored as `discount.parts[] { key, name, value, share }`:
+
+- A yearly fee (`yearly:<name>`) is its part (`share` = its amount / all yearly fees, at the student's new or old amounts) of the yearly instalments:
+  the yearly parts are added and spread over the unpaid instalments by their amounts. One yearly fee, or none named (fees the school wrote): `yearly:*`.
+- Any other fee (`fee:<name>`) falls on the fees of that name only. Never on a late fine, the bus fee or an earlier year's due.
+- Never on what is paid: each fee is refused when the concession asks more than is still to pay of it ("Exam fee: the concession cannot be more than the
+  ₹500 still to pay"). A percent of the yearly fee may be of **what is left** (`on: "left"`, fixed on the day) or of the whole.
+- **Next session:** a student's new account takes their last concession by itself (`carriedConcession`, `from` = the session it came from): the same
+  fees by name, a yearly fee's share worked out again from the new class's fees, a percent of what was left becomes of the whole. None of its fees in
+  the new class: not carried.
+- An older discount (no `parts`) is still worked out as before: on the yearly instalments (every fee when there is no yearly fee).
+- Who: `fees.manage` in the running year. Others see it on the student's page (with `fees.view`).
+
+The student's old typed "Fee concession" (`Student.feeConcession`) is no longer a detail of Manage fields, Add student, the Excel or the bulk upload;
+a value already there is shown on the student's page as a note until a concession is given, and never changed the money.
 
 ### Change fees (own fees)
 
@@ -243,6 +274,27 @@ never more than was paid; cancellable with a reason) work as before.
 An earlier year's dues stay with the student and show on the list ("+ ₹700 earlier") and the account's year chips. An earlier year only takes payments (and
 their cancelling, final fees and money given back); its fees are not changed. Payments are taken from the running view (a year picked in the top bar is
 read-only, as everywhere).
+
+### The due moves into the next session (2026-12-27, owner, choice A)
+
+What a session leaves unpaid is added to the student's fees of the next session, and the old session keeps the record that it was not paid
+(`services/dues.ts`):
+
+- **When:** as soon as the student has an account in the running session (the new year's first read makes it), oldest earlier session first: on
+  every read of the whole school's fees (`syncAccounts` without `only`; earlier accounts are read one at a time and only the owing ones are written),
+  on a read of one student, and whenever an earlier session owes again (a receipt there cancelled, a cheque bounced: `changeAccount` calls
+  `duesAfterChange`). A school with one session only reads nothing more. A student with no account this session (one who left, a passed-out child)
+  keeps the due where it was; coming back, it moves.
+- **The old session:** a **move** `{ key, to, toName, amount, allocations, at }` on `FeeAccount.moves`, on its unpaid fees oldest first. It is not a
+  receipt (no money; never in the day book, Collected today or reports). Those fees read **Moved to next year** (status `moved`, `moved` on the line,
+  `totals.moved`), its due becomes 0, and the page, the fee bill and the total receipt say "Not paid in 2026-2027, moved to 2027-2028: ₹X". A move is
+  never removed. Final fees on that session cannot go below paid + moved.
+- **The new session:** one fee of kind `previous`, **"Previous year's due (2026-2027)"**, due on the session's first day, paid **first of all**
+  (`sortLines`), counted in Total, Still to pay and To pay now. No late fine, no discount on it; Change fees and the class's fees leave it alone (a
+  system line). Leaving, it is asked **apart from the final fee, in full** (the leaving window shows it as "Earlier years"; `settleLines`
+  keeps it as it is, `leavingFee` leaves it out): a final fee of ₹0 never drops last year's due.
+- **Without transactions** like the advance: the new session gets the fee with the key `due-<old account>-<moves so far>` (`IFeeLine.key`) first,
+  then the old one writes the move; a run that stopped between the two only writes the move the next time.
 
 ## Upload paid fees (`/fees/students/upload`)
 
@@ -335,7 +387,9 @@ cancelled receipt, is refused (409 `FEE_PAYMENT_ALREADY_SAVED`). An uploaded row
 
 - **Earlier day**: only the school admin and the principal may write a day before today on money received, money given back or an uploaded
   row (`FULL_ACCESS_ROLES`, message `PAST_DAY`). Everyone else enters today; the page shows "Today, …" instead of the date box.
-- **Advance**: a payment over what is still to pay is refused unless the body says `advance: true` (the page: "Keep ₹X as advance"). The money
+- **Advance**: a payment over what is still to pay is refused unless the body says `advance: true`. The page never refuses it (2026-12-27, owner): Save opens
+  "Extra money kept as advance" (web) or shows the same note (phone): fees added in this session till its last day are paid from it first, and
+  from the next day, when the new session starts, what is left goes into next year's fees; a tick "Keep ₹X as advance" is needed to save. The money
   on no fee stays on its receipt (`purseOf` / `leftoverOf` in `accountCalc.ts`); `settleAdvance` (services/advance.ts) puts it on unpaid
   fees, oldest first, before every save (`changeAccount`) and after a class sync, and keeps `FeeAccount.advance` for lists. Money given back
   comes from the advance first (`refund.fromAdvance`). A receipt cannot be cancelled while money given back stands on it.

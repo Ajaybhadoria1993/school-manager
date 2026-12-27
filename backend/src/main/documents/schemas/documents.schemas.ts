@@ -4,6 +4,8 @@ import { MARKS_ENTRY } from "../constants";
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const objectId = z.string().regex(OBJECT_ID, "Invalid id");
 export const idParamSchema = z.object({ id: objectId });
+/** A student and one of their parents (a parent's photo). */
+export const parentPhotoParamSchema = z.object({ id: objectId, guardianId: objectId });
 /** Whose papers have come: the list of one kind of person, a page at a time (docs/documents.md). */
 export const documentStatusQuerySchema = z.object({
   show: z.enum(["all", "missing", "complete"]).default("all"),

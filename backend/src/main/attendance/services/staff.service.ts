@@ -1,8 +1,8 @@
 import { Types } from "mongoose";
 import { pushTo } from "../../../realtime/socket";
 import { ApiError } from "../../../utils/ApiError";
-import { indiaNow } from "../../../utils/clock";
-import { minutesToClock } from "../../timetable/time";
+import { indiaNow, instantAt } from "../../../utils/clock";
+import { clockToMinutes, minutesToClock } from "../../timetable/time";
 import { Notify } from "../../notifications/services/events";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { RUNNER_ROLES } from "../../classroom/services/access";
@@ -11,7 +11,9 @@ import { StaffMember, type IStaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
 import { User } from "../../users/models/User";
 import { StaffAttendance, type IStaffAttendance } from "../models/StaffAttendance";
-import type { MarkPresentInput, MonthQuery, MyDayQuery, StaffSheetQuery } from "../schemas/attendance.schemas";
+import { MAX_UNDO, snapshotOf } from "../models/TeacherAttendance";
+import type { MarkPresentInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffSheetQuery } from "../schemas/attendance.schemas";
+import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { schoolDays, workingCount } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
 import { mirrorDay, unmirrorDay } from "./sharedPerson";
@@ -19,8 +21,11 @@ import { earlyLeaving, halfDayUpdate, leftUpdate, mayTakeHalfDay, secondScan, ty
 import { assertAtSchool } from "./atSchool";
 import { attendanceRule } from "./rule";
 import { ON_LEAVE_MESSAGE, USUAL_RULE, mayUndo, onlyThisWay, undoUntil, type AttendanceRule } from "./selfMark";
-import { TeacherAttendanceService, clockOf, dayDto, dayStatus, finds, indiaMinutes, mayMarkToday, rowFor, searchWords, type MyDayDto } from "./teacher.service";
+import { TeacherAttendanceService, clockOf, dayDto, dayStatus, finds, indiaMinutes, mayMarkToday, rowFor, searchWords, type DayRecord, type MyDayDto, type TeacherRecordDto } from "./teacher.service";
 import { staffDaysOf } from "./staffDays";
+import { undoSchoolMark } from "./undoDay";
+import { PersonPhotoService } from "../../profile/services/personPhoto.service";
+import { assertMarkInYear, markEachDay } from "./markDays";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -39,9 +44,9 @@ const departmentOf = (s: Pick<IStaffMember, "role" | "roleOther">) => ({ key: s.
 /**
  * The staff's attendance (2026-11-22): the people of the Staff list, kept the same way as the teachers'
  * (`TeacherAttendanceService`, whose rules for a day it uses): they mark themselves present in the app (the time is kept; Late after school
- * starts), one who has not by the time school ends is Absent, a holiday or a day school is shut is not an absence. The school ONLY reads the sheet
- * for any days, by department (the role) and with a search: it never marks a staff day (2026-11-22, "staff apne login se present karega, admin
- * nahi lagayenge, bas dekhega").
+ * starts), one who has not by the time school ends is Absent, a holiday or a day school is shut is not an absence. The school reads the sheet
+ * for any days, by department (the role) and with a search; since 2026-12-26 whoever has `attendance.markPeople` marks a day for one who did not
+ * mark themselves (`setDay`; till then the school only looked: "staff apne login se present karega, admin nahi lagayenge, bas dekhega").
  */
 export class StaffAttendanceService {
   private static async staffOf(tenantId: string, userId: string) {
@@ -183,6 +188,103 @@ export class StaffAttendanceService {
     return StaffAttendanceService.myDay(tenantId, userId, {});
   }
 
+  /**
+   * The school marks a staff member's day (2026-12-26, the owner: "jo mobile app use na kre ... receptionist yaha daal degi"; it was read only
+   * since 2026-11-22): Present or Half day (with a time, or none), Absent or Leave, with a note, for whoever has `attendance.markPeople`. One who
+   * also teaches is marked on the teachers' books (one mark, both sheets). A day they marked themselves is theirs: only the school admin and the
+   * principal correct it.
+   */
+  static async setDay(tenantId: string, actor: { userId: string; role: string }, staffMemberId: string, input: SetTeacherDayInput): Promise<TeacherRecordDto> {
+    const staff = await StaffMember.findOne({ _id: asId(staffMemberId), tenantId: asId(tenantId), ...ON_THE_SHEET }).lean();
+    if (!staff) throw ApiError.notFound("Staff member not found", "STAFF_MEMBER_NOT_FOUND");
+    if (staff.teacherId && (await Teacher.exists({ tenantId: asId(tenantId), _id: staff.teacherId, isActive: true }))) {
+      return TeacherAttendanceService.setDay(tenantId, actor, staff.teacherId.toString(), input);
+    }
+    const now = indiaNow();
+    // A leave may be put on days to come (2026-12-26); anything else is a day that has come.
+    if (input.date > now.date && input.status !== "leave") throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "Attendance cannot be marked for a day still to come" }]);
+    const came = input.status === "present" || input.status === "half_day";
+    if (came && input.date === now.date && input.time && clockToMinutes(input.time)! > now.minutes) {
+      const message = "That time has not come yet today";
+      throw ApiError.badRequest(message, "VALIDATION_ERROR", [{ path: "time", message }]);
+    }
+    const [school] = await schoolDays(tenantId, input.date, input.date);
+    if (!came && (school.holiday || !school.working)) {
+      throw ApiError.conflict(school.holiday ? `${input.date} is a holiday (${school.holiday}): nobody is absent or on leave.` : `${input.date} is not a working day.`, "NOT_A_WORKING_DAY");
+    }
+    const yearId = await AcademicYearService.activeYearId(tenantId);
+    if (!yearId) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACADEMIC_YEAR");
+    const before = await StaffAttendanceService.recordOf(tenantId, staff._id, input.date);
+    if (before?.source === "self" && !FULL_ACCESS_ROLES.includes(actor.role)) {
+      throw ApiError.conflict(`${staff.name} marked this day themselves: only the school admin or the principal can change it.`, "SELF_MARKED");
+    }
+
+    let checkedInAt: Date | null = null;
+    let late: number | null = null;
+    if (came && input.noTime) {
+      late = 0;
+    } else if (came) {
+      const minutes = input.time ? clockToMinutes(input.time)! : input.date === now.date ? now.minutes : (school.start ?? 9 * 60);
+      checkedInAt = input.time || input.date !== now.date ? instantAt(input.date, minutes) : now.at;
+      late = school.start === null ? null : Math.max(0, minutes - school.start);
+    }
+    const user = await User.findById(actor.userId).select("name").lean();
+    const by = { name: user?.name ?? "The school", role: actor.role };
+    const note = input.note ?? null;
+    const saved = await StaffAttendance.findOneAndUpdate(
+      { tenantId: asId(tenantId), staffMemberId: staff._id, date: fromDay(input.date) },
+      {
+        $set: {
+          academicYearId: yearId,
+          mark: came ? "present" : input.status,
+          halfDay: input.status === "half_day",
+          checkedInAt,
+          ...(came ? {} : { checkedOutAt: null }),
+          ...(input.status === "half_day" ? {} : { leftReason: null }),
+          lateByMinutes: late,
+          source: "school",
+          note,
+        },
+        // The day as it was, for Undo (2026-12-26).
+        $push: { log: { at: now.at, action: "marked_by_school", status: input.status, by, note }, undo: { $each: [snapshotOf(before)], $slice: -MAX_UNDO } },
+      },
+      { upsert: true, new: true }
+    ).lean();
+    const record = saved as unknown as IStaffAttendance;
+    const dto = dayDto(input.date, dayStatus({ date: input.date, today: now.date, nowMinutes: now.minutes, school, teacher: staff, record }), record as unknown as DayRecord);
+    await mirrorDay("staff", tenantId, staff._id, fromDay(input.date));
+    void StaffAttendanceService.tellTheSchool(tenantId, input.date, staff._id.toString(), actor.userId);
+    return dto;
+  }
+
+  /** A day, or a leave of many days (2026-12-26): the rules of `TeacherAttendanceService.setDays`; one who also teaches is on the teachers' books. */
+  static async setDays(tenantId: string, actor: { userId: string; role: string }, staffMemberId: string, input: SetTeacherDayInput): Promise<TeacherRecordDto> {
+    const staff = await StaffMember.findOne({ _id: asId(staffMemberId), tenantId: asId(tenantId), ...ON_THE_SHEET }).select("teacherId").lean();
+    if (!staff) throw ApiError.notFound("Staff member not found", "STAFF_MEMBER_NOT_FOUND");
+    if (staff.teacherId && (await Teacher.exists({ tenantId: asId(tenantId), _id: staff.teacherId, isActive: true }))) {
+      return TeacherAttendanceService.setDays(tenantId, actor, staff.teacherId.toString(), input);
+    }
+    await assertMarkInYear(tenantId, input);
+    if (!input.toDate || input.toDate === input.date) return StaffAttendanceService.setDay(tenantId, actor, staffMemberId, { ...input, toDate: undefined });
+    const days = (await schoolDays(tenantId, input.date, input.toDate)).filter((d) => d.working && !d.holiday);
+    return markEachDay(days.map((d) => d.date), (date) => StaffAttendanceService.setDay(tenantId, actor, staffMemberId, { ...input, date, toDate: undefined }));
+  }
+
+  /** Undo of the school's last mark of a staff member's day (2026-12-26); one who also teaches is undone on the teachers' books. */
+  static async undoDay(tenantId: string, actor: { userId: string; role: string }, staffMemberId: string, date: string): Promise<TeacherRecordDto> {
+    const staff = await StaffMember.findOne({ _id: asId(staffMemberId), tenantId: asId(tenantId), ...ON_THE_SHEET }).lean();
+    if (!staff) throw ApiError.notFound("Staff member not found", "STAFF_MEMBER_NOT_FOUND");
+    if (staff.teacherId && (await Teacher.exists({ tenantId: asId(tenantId), _id: staff.teacherId, isActive: true }))) {
+      return TeacherAttendanceService.undoDay(tenantId, actor, staff.teacherId.toString(), date);
+    }
+    const record = await undoSchoolMark("staff", tenantId, staff._id, date, actor);
+    const now = indiaNow();
+    const [school] = await schoolDays(tenantId, date, date);
+    const onLeave = (await StaffLeaveService.leaveDays(tenantId, "staff", [staff._id], date, date)).get(staff._id.toString())?.has(date) ?? false;
+    void StaffAttendanceService.tellTheSchool(tenantId, date, staff._id.toString(), actor.userId);
+    return dayDto(date, dayStatus({ date, today: now.date, nowMinutes: now.minutes, school, teacher: staff, record: record as unknown as IStaffAttendance | null, onLeave }), record as unknown as DayRecord | null);
+  }
+
   /** The people who run the school have the sheet open: it reads again (a quiet push, not a bell line). */
   private static async tellTheSchool(tenantId: string, date: string, staffMemberId: string, exceptUserId?: string): Promise<void> {
     try {
@@ -198,7 +300,7 @@ export class StaffAttendanceService {
    * rows it finds (name, code, post or department); the counts are of the department asked for, never of the search. `departments` is every
    * department the school has, in the order of the roles, with how many each has (the filter's list).
    */
-  static async sheet(tenantId: string, query: StaffSheetQuery) {
+  static async sheet(tenantId: string, query: StaffSheetQuery, opts: { withPhotos?: boolean } = {}) {
     const now = indiaNow();
     const to = query.to > now.date ? now.date : query.to;
     // The days of the whole range asked, read once: the sheet shows the ones up to today, and counts them all as the school's working days.
@@ -208,7 +310,11 @@ export class StaffAttendanceService {
     const departments = STAFF_MEMBER_ROLES.map((r) => ({ key: r.key, label: r.label, count: everyone.filter((s) => s.role === r.key).length })).filter((d) => d.count > 0);
     const staff = query.role ? everyone.filter((s) => s.role === query.role) : everyone;
     const { people, records, leaves } = await staffDaysOf(tenantId, staff, query.from, to);
-    const rows = staff.sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ ...rowFor({ ...s, ...people.get(s._id.toString())! }, days, records, now, leaves), department: departmentOf(s) }));
+    // The face beside each name (2026-12-27): the photo, else the page draws one of their gender. Only the attendance page asks for photos.
+    const photos = opts.withPhotos ? await PersonPhotoService.manyOf(tenantId, "staff", staff.map((s) => s._id)) : new Map<string, string>();
+    const rows = staff
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((s) => ({ ...rowFor({ ...s, ...people.get(s._id.toString())! }, days, records, now, leaves), department: departmentOf(s), gender: s.gender ?? null, photo: photos.get(s._id.toString()) ?? null }));
     const word = searchWords(query.search);
     const sum = (key: "present" | "late" | "half_day" | "absent" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
     return {

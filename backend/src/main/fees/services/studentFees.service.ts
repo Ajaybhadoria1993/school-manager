@@ -11,10 +11,11 @@ import { personOf } from "../../users/services/personOf";
 import { STUDENTS_PER_PAGE, type StudentType } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import type { BusInput, DiscountInput, OwnLinesInput, PlanInput, StudentListQuery } from "../schemas/fees.schemas";
-import { busLines, customLines, isSystemLine, monthsOf, discountShares, mergeLines, planLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
-import { accountDto, classLabels, FIGURE_FIELDS, figureOf, offeredTo, STUDENT_FIELDS, structureOf, type StudentLean } from "./accountView";
+import { busLines, concessionHeads, customLines, isSystemLine, linesOfPart, monthsOf, discountShares, mergeLines, planLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
+import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
+import { accountDto, classLabels, FIGURE_FIELDS, figureOf, offeredTo, STUDENT_FIELDS, structureOf, yearlyItemsOf, type StudentLean } from "./accountView";
 import { settleAdvance } from "./advance";
+import { duesAfterChange } from "./dues";
 import { FINE_NOT_FOUND, lateFineRule, settleFines } from "./fines";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
@@ -94,6 +95,11 @@ export async function changeAccount(find: () => Promise<Held>, apply: (held: Hel
     settleAdvance(held.doc, held.student);
     try {
       await held.doc.save();
+      // An earlier session changed (a receipt cancelled, a cheque bounced): what it owes again moves into the running session.
+      if (held.year.status !== "active") {
+        await duesAfterChange(held.doc.tenantId, held.student._id);
+        held.doc = (await FeeAccount.findOne({ _id: held.doc._id, tenantId: held.doc.tenantId })) ?? held.doc;
+      }
       return held;
     } catch (err) {
       if ((err as { name?: string }).name !== "VersionError") throw err;
@@ -117,15 +123,15 @@ export async function merged(school: Types.ObjectId, held: Held, type: StudentTy
   const session = { startDate: dayOf(held.year.startDate), endDate: dayOf(held.year.endDate) };
   const wanted = wantedLines(structureCalc(structure), { type, ...session, admissionDate: dayOf(held.student.admissionDate) }, chosen);
   const today = todayInIndia();
-  return mergeLines(existing, wanted, { money: moneyFor(held.doc.toObject<IFeeAccount>().payments), today, since: today, newId, correcting });
+  return mergeLines(existing, wanted, { money: moneyOfAccount(held.doc.toObject<IFeeAccount>()), today, since: today, newId, correcting });
 }
 
 const plain = (held: Held) => held.doc.toObject<IFeeAccount>();
 const hasMoney = (held: Held) => {
-  const money = moneyFor(plain(held).payments);
+  const money = moneyOfAccount(plain(held));
   return (line: Line) => {
     const on = money.get(line.id);
-    return !!on && on.paid + on.off > 0;
+    return !!on && on.paid + on.off + (on.moved ?? 0) > 0;
   };
 };
 const setLines = (held: Held, lines: Line[]) => held.doc.set("lines", lines.map(storedLine));
@@ -194,21 +200,59 @@ export class StudentFeesService {
     return answer(school, held);
   }
 
-  /** A discount for this student, with its reason; never more than is still to pay of the fees it falls on. */
+  /**
+   * A concession for this student (2026-12-27, owner: a percent or an amount, on the fees chosen or on all of them), with its reason; on
+   * each fee never more than is still to pay of it. Without `parts`: the older discount, on the yearly fee.
+   */
   static async setDiscount(tenantId: string, userId: string, studentId: string, input: DiscountInput) {
     const school = asId(tenantId);
     const by = await personOf(userId);
     const held = await changeAccount(
       () => editable(school, studentId),
-      (now) => {
+      async (now) => {
         const lines = plain(now).lines.map(lineOf);
-        const money = moneyFor(plain(now).payments);
+        const money = moneyOfAccount(plain(now));
+        if (input.parts) {
+          const heads = concessionHeads(lines, yearlyItemsOf(await structureOf(school, plain(now)), now.doc.type));
+          if (heads.length === 0) throw problem("parts", "There are no fees to give a concession on yet");
+          const percent = input.mode === "percent";
+          const parts = input.parts.map((p, i) => {
+            const head = heads.find((h) => h.key === p.key);
+            if (!head) throw problem(`parts.${i}.key`, "This fee is not in the student's fees any more");
+            const value = percent ? input.value : p.value!;
+            if (!percent && value > head.amount) throw problem(`parts.${i}.value`, `${head.name}: the concession cannot be more than the fee, ${rupees(head.amount)}`);
+            return { key: head.key, name: head.name, value, share: head.share };
+          });
+          // Still to pay of some fees: their amount less what is paid, given off for paying at once, or moved into a later session.
+          const roomOf = (of: Line[]) => sumOf(of.map((l) => ({ amount: Math.max(0, l.amount - (money.get(l.id)?.paid ?? 0) - (money.get(l.id)?.off ?? 0) - (money.get(l.id)?.moved ?? 0)) })));
+          const yearly = lines.filter((l) => l.kind === "yearly");
+          const left = percent && input.on === "left" && yearly.length > 0;
+          const given = { mode: input.mode, value: percent ? input.value : sumOf(parts.map((p) => ({ amount: p.value }))), on: left ? ("left" as const) : ("total" as const), of: left ? roomOf(yearly) : null, parts };
+          const percentOf = (amount: number) => Math.round((amount * input.value) / 100);
+          let onYearly = 0;
+          parts.forEach((part, i) => {
+            const own = linesOfPart(lines, part.key);
+            if (part.key.startsWith("yearly:")) {
+              onYearly += percent ? percentOf((given.of ?? sumOf(yearly)) * (part.share ?? 1)) : part.value;
+              return;
+            }
+            const asked = percent ? percentOf(sumOf(own)) : part.value;
+            const room = roomOf(own);
+            if (asked > room) throw problem(`parts.${i}.value`, `${part.name}: the concession cannot be more than the ${rupees(room)} still to pay`);
+          });
+          const yearlyRoom = roomOf(yearly);
+          if (onYearly > yearlyRoom) throw problem(`parts.${parts.findIndex((p) => p.key.startsWith("yearly:"))}.value`, `The concession on the yearly fee cannot be more than the ${rupees(yearlyRoom)} still to pay`);
+          if (sumOf([...discountShares(lines, money, given).values()].map((amount) => ({ amount }))) <= 0) throw problem("value", "That concession is less than a rupee");
+          now.doc.set("discount", { ...given, from: null, reason: input.reason, by, at: new Date() });
+          return;
+        }
         const yearly = lines.filter((l) => l.kind === "yearly");
         const base = yearly.length > 0 ? yearly : lines;
         if (base.length === 0) throw problem("value", "There are no fees to give a discount on yet");
         const room = sumOf(base.map((l) => ({ amount: Math.max(0, l.amount - (money.get(l.id)?.paid ?? 0) - (money.get(l.id)?.off ?? 0)) })));
         // A percent of what is left is fixed on this day: paying more later does not make it smaller.
-        const given = { ...input, of: input.mode === "percent" && input.on === "left" ? room : null };
+        const { parts: _none, reason, ...older } = input;
+        const given = { ...older, reason, of: input.mode === "percent" && input.on === "left" ? room : null };
         const asked = input.mode === "percent" ? Math.round(((given.of ?? sumOf(base)) * input.value) / 100) : input.value;
         if (asked > room) throw problem("value", `Discount cannot be more than the ${rupees(room)} still to pay`);
         if (sumOf([...discountShares(lines, money, given).values()].map((amount) => ({ amount }))) <= 0) throw problem("value", "That discount is less than a rupee");
@@ -253,7 +297,7 @@ export class StudentFeesService {
         }
         if (choice?.way === "year" && (choice.dueDate! < session.startDate || choice.dueDate! > session.endDate)) throw problem("bus.dueDate", `Choose a day in ${now.year.name}`);
         const picked = choice ? (choice.way === "months" ? { way: "months" as const, amount: choice.amount, months: [...new Set(choice.months!)].sort() } : { way: "year" as const, amount: choice.amount, dueDate: choice.dueDate! }) : null;
-        const result = busLines(plain(now).lines.map(lineOf), moneyFor(plain(now).payments), picked, session, todayInIndia(), newId);
+        const result = busLines(plain(now).lines.map(lineOf), moneyOfAccount(plain(now)), picked, session, todayInIndia(), newId);
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.set(
@@ -288,7 +332,7 @@ export class StudentFeesService {
           return (row.dueDate >= start && row.dueDate <= end) || was?.dueDate === row.dueDate ? [] : [{ path: `lines.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }];
         });
         if (outside.length > 0) throw invalid(outside);
-        const result = customLines(existing, moneyFor(plain(now).payments), input.lines, todayInIndia(), newId);
+        const result = customLines(existing, moneyOfAccount(plain(now)), input.lines, todayInIndia(), newId);
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.custom = true;
@@ -308,9 +352,11 @@ export class StudentFeesService {
       () => editable(school, studentId),
       (now) => {
         const [start, end] = [dayOf(now.year.startDate), dayOf(now.year.endDate)];
-        const outside = input.instalments.flatMap((row, i) => (row.dueDate >= start && row.dueDate <= end ? [] : [{ path: `instalments.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }]));
+        // Any time in the session (2026-12-27, owner): what is left of the yearly fee, by the session's last day, whatever day was sent.
+        const rows = input.type === "anytime" ? [{ dueDate: end, amount: input.instalments[0].amount }] : input.instalments;
+        const outside = rows.flatMap((row, i) => (row.dueDate >= start && row.dueDate <= end ? [] : [{ path: `instalments.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }]));
         if (outside.length > 0) throw invalid(outside);
-        const result = planLines(plain(now).lines.map(lineOf), moneyFor(plain(now).payments), input.instalments, todayInIndia(), newId);
+        const result = planLines(plain(now).lines.map(lineOf), moneyOfAccount(plain(now)), rows, todayInIndia(), newId);
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.custom = true;

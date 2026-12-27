@@ -152,7 +152,7 @@ export function ClassTimeTable({ unit }: { unit: MyClassRef }) {
                 )}`,
             )
             .join(', ')}${
-            exam.replacesLessons ? '. The lessons give way to it.' : ''
+            exam.replacesLessons ? '. The periods give way to it.' : ''
           }`}
           tone="amber"
           icon="file"

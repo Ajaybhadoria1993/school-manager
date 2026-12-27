@@ -79,10 +79,11 @@ describe("a teacher's or a staff member's photo", () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /staff/teachers/t9/photo", "PUT /staff/teachers/t9/photo"]);
   });
 
-  it("of a staff member, only looked at by someone who may not change it", async () => {
+  it("of a staff member, only looked at by someone who may not change it (it still opens large, 2026-12-27)", async () => {
     show(<PersonPhotoField kind="staff" id="s1" name="Rita Das" canChange={false} />, { "GET /staff/members/s1/photo": () => ({ photo: PICTURE }) });
     expect(await screen.findByRole("img", { name: "Photo of Rita Das" })).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add photo|Change photo|Remove the photo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See Rita Das larger" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Choose a photo")).not.toBeInTheDocument();
   });
 });
