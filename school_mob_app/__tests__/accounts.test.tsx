@@ -724,7 +724,7 @@ describe('collecting a fee', () => {
     };
     await screen();
     const said = words();
-    expect(said).toContain('Discount 10%: ₹1,200 (Sibling)');
+    expect(said).toContain('Concession 10%: ₹1,200 (Sibling)');
     expect(said).toContain('Bus fee: ₹800 a month, 2 months');
     expect(said).toContain('Sibling in this school: Aman Sharma (Class 2)');
     expect(said).toContain('Child of Ramesh Sharma (teacher)');

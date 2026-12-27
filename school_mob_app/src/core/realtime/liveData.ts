@@ -109,6 +109,8 @@ const BY_AREA: Record<string, string[]> = {
     'leave',
     'dashboard',
     'page',
+    // A parent gave a paper of their child from the parent app (2026-12-27): a student's documents are read again.
+    'office',
   ],
   'student-pickup': [
     'attendance',

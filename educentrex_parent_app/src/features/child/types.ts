@@ -37,7 +37,38 @@ export interface ChildDetail extends ChildSummary {
     relation: string;
     isPrimary: boolean;
     mobile: string | null;
+    /** The parent's photo the school saved (`data:image/...`), or null (2026-12-27). */
+    photo?: string | null;
   }[];
+  /** The child's photo the school saved (`data:image/...`), or null. */
+  photo?: string | null;
+}
+
+/** One side of a paper as it was given (2026-12-27). */
+export interface ChildDocumentFile {
+  name: string;
+  size: number;
+  contentType: string;
+  uploadedAt: string;
+  /** The school's staff, or the parent from this app. */
+  uploadedBy?: 'school' | 'parent';
+}
+
+/** A paper the school asks of the child: its front, and its optional back side. */
+export interface ChildDocument {
+  key: string;
+  label: string;
+  file: ChildDocumentFile | null;
+  back: ChildDocumentFile | null;
+}
+
+export type DocumentSide = 'front' | 'back';
+
+/** A picture or a PDF from the phone, as React Native sends a file: { uri, name, type }. */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  type: string;
 }
 
 export type AttendanceStatus =

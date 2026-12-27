@@ -31,7 +31,7 @@ export function TeacherCard({ teacher: t, index, state }: { teacher: Teacher; in
         <div aria-hidden className={cn("pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100", tone.glow)} />
 
         <div className="relative flex items-start gap-3.5">
-          <PersonFace gender={t.gender} photo={t.photo} size="lg" className={cn("transition-transform duration-300 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
+          <PersonFace gender={t.gender} photo={t.photo} name={t.name} size="lg" className={cn("transition-transform duration-300 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
           <div className="min-w-0 flex-1">
             <h3 className="text-section-heading truncate">{t.name}</h3>
             <p className="truncate text-xs font-semibold text-foreground-muted">{t.designation ?? "Teacher"}</p>

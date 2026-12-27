@@ -10,6 +10,8 @@ import type { PageDef, PRow } from '../types';
 interface TeacherItem {
   id: string;
   name: string;
+  /** Asked for with `photos: '1'` (2026-12-27). */
+  photo?: string | null;
   mobile: string | null;
   email: string | null;
   employeeCode: string | null;
@@ -58,7 +60,10 @@ export const teachers: PageDef = {
   }),
   async load({ tab }) {
     const [list, summary, own] = await Promise.all([
-      read<{ items: TeacherItem[] }>('/staff/teachers', { status: tab }),
+      read<{ items: TeacherItem[] }>('/staff/teachers', {
+        status: tab,
+        photos: '1',
+      }),
       read<TeacherSummary>('/staff/teachers/summary'),
       readOwnFields('/staff/teachers/settings'),
     ]);
@@ -66,6 +71,7 @@ export const teachers: PageDef = {
       id: t.id,
       title: t.name,
       lead: initialsOf(t.name),
+      photo: t.photo ?? null,
       sub: dot(
         t.designation,
         t.employeeCode,
@@ -153,6 +159,8 @@ export const teachers: PageDef = {
 interface StaffItem {
   id: string;
   name: string;
+  /** Asked for with `photos: '1'` (2026-12-27). */
+  photo?: string | null;
   roleLabel: string;
   /** Their number when more than one holds their post. */
   postNumber?: { n: number; of: number } | null;
@@ -188,7 +196,7 @@ export const staff: PageDef = {
     const [list, own] = await Promise.all([
       read<{ items: StaffItem[]; counts: Record<string, number> }>(
         '/staff/members',
-        { status: tab },
+        { status: tab, photos: '1' },
       ),
       readOwnFields('/staff/members/settings'),
     ]);
@@ -205,6 +213,7 @@ export const staff: PageDef = {
             id: s.id,
             title: s.name,
             lead: initialsOf(s.name),
+            photo: s.photo ?? null,
             attendance: {
               kind: 'staff',
               id: s.id,

@@ -28,7 +28,7 @@ import { useAppSelector } from "../../redux/hooks";
 import type { AccountView, FeeAccount, FeePayment, FeeRefund, StudentType } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { isAnytime, rupees, whatsappLink } from "../../utils/fees";
+import { concessionText, isAnytime, rupees, whatsappLink } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
@@ -83,7 +83,7 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
             <th scope="col" className={TH}>Fee</th>
             <th scope="col" className={TH}>Due date</th>
             <th scope="col" className={cn(TH, "text-right")}>Amount</th>
-            {discount && <th scope="col" className={cn(TH, "text-right")}>Discount</th>}
+            {discount && <th scope="col" className={cn(TH, "text-right")}>Concession</th>}
             <th scope="col" className={cn(TH, "text-right")}>Paid</th>
             <th scope="col" className={cn(TH, "text-right")}>Due</th>
             <th scope="col" className={TH}>Status</th>
@@ -425,7 +425,7 @@ export default function StudentAccountPage() {
       ))}
 
       <section aria-label="Summary" className={cn("grid gap-4 sm:grid-cols-2", totals.dueNow > 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
-        <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} discount` : undefined} />
+        <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} concession` : undefined} />
         <SummaryCard icon={CircleCheck} tone="green" label="Paid" value={rupees(totals.paid)} hint={paidHint(totals) || undefined} />
         <SummaryCard
           icon={IndianRupee}
@@ -480,7 +480,7 @@ export default function StudentAccountPage() {
           {mayEdit && !account.discount && account.lines.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "sibling" })}>
               <BadgePercent className="size-4" aria-hidden />
-              Sibling discount
+              Sibling concession
             </Button>
           )}
         </div>
@@ -492,7 +492,7 @@ export default function StudentAccountPage() {
           {mayEdit && !account.discount && account.lines.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "staffWard" })}>
               <BadgePercent className="size-4" aria-hidden />
-              Staff discount
+              Staff concession
             </Button>
           )}
         </div>
@@ -500,10 +500,10 @@ export default function StudentAccountPage() {
 
       {account.discount && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-success-soft px-4 py-2.5 text-sm font-semibold text-success">
-          <span>{`Discount ${account.discount.mode === "percent" ? `${account.discount.value}%${account.discount.on === "left" && account.discount.of != null ? ` of ${rupees(account.discount.of)} left` : ""}` : rupees(account.discount.value)} = ${rupees(account.discount.amount)} · ${account.discount.reason} · ${account.discount.by}`}</span>
+          <span>{`Concession ${concessionText(account.discount)} = ${rupees(account.discount.amount)} · ${account.discount.reason} · ${account.discount.by}${account.discount.from ? ` · from ${account.discount.from}` : ""}`}</span>
           {mayEdit && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "discount" })}>
-              Change discount
+              Change concession
             </Button>
           )}
         </div>
@@ -535,7 +535,7 @@ export default function StudentAccountPage() {
               {!account.discount && account.lines.length > 0 && (
                 <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "discount" })}>
                   <BadgePercent className="size-4" aria-hidden />
-                  Discount
+                  Concession
                 </Button>
               )}
               {account.lines.some((l) => l.kind === "yearly" && l.due > 0) && (

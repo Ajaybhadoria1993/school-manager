@@ -1,5 +1,6 @@
 import type { TeacherGender } from "../../types";
 import { cn } from "../../utils/helpers";
+import { ZoomPhoto } from "../ui/ZoomPhoto";
 
 // The colours are fixed on purpose: this is a drawing (like a photo), so it does not follow the theme and has no tokens of its own.
 const SKIN = "#DDAA82";
@@ -75,10 +76,15 @@ export function AdultAvatar({ gender, className }: { gender: TeacherGender | nul
  * A round picture of a teacher or a staff member for a list: their photo when one is saved, else the drawn grown-up of their gender. The sizes
  * are those of `StudentFace`.
  */
-export function PersonFace({ gender, photo, size = "sm", className }: { gender: TeacherGender | null | undefined; photo?: string | null; size?: "sm" | "md" | "lg"; className?: string }) {
+export function PersonFace({ gender, photo, name, size = "sm", className }: { gender: TeacherGender | null | undefined; photo?: string | null; /** Whose face: the title of the large photo (2026-12-27). */ name?: string; size?: "sm" | "md" | "lg"; className?: string }) {
   return (
-    <span aria-hidden className={cn("block shrink-0 overflow-hidden rounded-full shadow-sm ring-2 ring-surface", size === "lg" ? "size-16" : size === "md" ? "size-12" : "size-9", className)}>
-      {photo ? <img src={photo} alt="" className="size-full object-cover" /> : <AdultAvatar gender={gender} />}
+    <span aria-hidden={photo ? undefined : true} className={cn("block shrink-0 overflow-hidden rounded-full shadow-sm ring-2 ring-surface", size === "lg" ? "size-16" : size === "md" ? "size-12" : "size-9", className)}>
+      {photo ? <ZoomPhoto src={photo} alt={name ? `Photo of ${name}` : "Photo"} title={name ?? "Photo"} /> : <AdultAvatar gender={gender} />}
     </span>
   );
+}
+
+/** A parent with no photo, drawn by relation (2026-12-27): a man for the father, a woman for the mother, a plain grown-up for a guardian, another person or no relation yet. */
+export function ParentAvatar({ relation, className }: { relation: string | null | undefined; className?: string }) {
+  return <AdultAvatar gender={relation === "Father" ? "Male" : relation === "Mother" ? "Female" : null} className={className} />;
 }

@@ -8,6 +8,7 @@ import { findStudents } from "../../transport/services/rider.service";
 import { CertificateService } from "../services/certificate.service";
 import { DocumentSettingsService } from "../services/settings.service";
 import { PhotoService } from "../services/photo.service";
+import { ParentPhotoService } from "../services/parentPhoto.service";
 import { DocumentStatusService } from "../services/documentStatus.service";
 import type { DocumentStatusQuery } from "../schemas/documents.schemas";
 
@@ -30,6 +31,11 @@ export const getClassReportCards = asyncHandler(async (req: Request, res: Respon
 export const getPhoto = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PhotoService.get(school(req), idOf(req))));
 export const savePhoto = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PhotoService.save(school(req), idOf(req), req.file?.buffer), "Photo saved"));
 export const removePhoto = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PhotoService.remove(school(req), idOf(req)), "Photo removed"));
+// The photos of a student's parents (2026-12-27): one parent is one photo on all their children's pages.
+const guardianOf = (req: Request) => String(req.params.guardianId);
+export const getParentPhotos = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ParentPhotoService.list(school(req), idOf(req))));
+export const saveParentPhoto = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ParentPhotoService.save(school(req), idOf(req), guardianOf(req), req.file?.buffer), "Photo saved"));
+export const removeParentPhoto = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ParentPhotoService.remove(school(req), idOf(req), guardianOf(req)), "Photo removed"));
 
 // ---- the admit card, the remark, the grading, the certificates ---------------------------------------------------------------------------------
 const userOf = (req: Request) => {

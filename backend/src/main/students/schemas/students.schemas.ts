@@ -893,7 +893,10 @@ export const RULE_OF_PATH: Record<string, FormFieldKey> = {
   ...Object.fromEntries(Object.entries(SCHOOL_PARTS).map(([part, key]) => [`previousSchool.${part}`, key])),
 };
 /** The details that are one box of the student (the address and previous-school parts, and the parents, are checked on their own). */
-const SINGLE_KEYS = ["lastName", "gender", "dateOfBirth", "admissionDate", "category", "bloodGroup", ...RECORD_KEYS] as const;
+// The records the school decides about (the fee concession is not one since 2026-12-27: it is given in the fees, docs/fees.md "Concession").
+const SINGLE_KEYS = ["lastName", "gender", "dateOfBirth", "admissionDate", "category", "bloodGroup", ...RECORD_KEYS.filter((k): k is Exclude<RecordKey, "feeConcession"> => k !== "feeConcession")] as const;
+/** The bus pickup and drop (`transportRoute`, `transportStop`): needed, when the school says so, only with a school bus. */
+const UNDER_BUS = new Set<string>(["transportRoute", "transportStop"]);
 /** Not given: nothing, null or an empty box. (A box that was given but is wrong has its own message already.) */
 const missing = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 
@@ -903,8 +906,9 @@ const missing = (v: unknown) => v === undefined || v === null || (typeof v === "
  */
 export function missingForSchool(input: AdmitStudentInput, rules: FieldRules): Issue[] {
   const issues: Issue[] = [];
-  const needs = (key: FormFieldKey) => rules[key] === "required";
   const box = input as unknown as Record<string, unknown>;
+  // The bus pickup and drop are asked only with a school bus (2026-12-27, owner): never needed without one.
+  const needs = (key: FormFieldKey) => rules[key] === "required" && !(UNDER_BUS.has(key) && !box.busRouteId);
   for (const key of SINGLE_KEYS) if (needs(key) && missing(box[key])) issues.push({ path: [key], message: RULE_MESSAGE[key] });
   const home = (input.address ?? {}) as Record<string, unknown>;
   for (const [part, key] of Object.entries(ADDRESS_PARTS)) {
@@ -939,8 +943,9 @@ export function missingForSchool(input: AdmitStudentInput, rules: FieldRules): I
 /** What a change would empty of what the school needs (a box that is not sent is not changed, so it is not asked for). */
 function clearedForSchool(input: UpdateStudentInput, rules: FieldRules): Issue[] {
   const issues: Issue[] = [];
-  const needs = (key: FormFieldKey) => rules[key] === "required";
   const box = input as unknown as Record<string, unknown>;
+  // Taking the bus off empties the pickup and drop with it.
+  const needs = (key: FormFieldKey) => rules[key] === "required" && !(UNDER_BUS.has(key) && box.busRouteId === null);
   for (const key of SINGLE_KEYS) if (needs(key) && key in box && box[key] === null) issues.push({ path: [key], message: RULE_MESSAGE[key] });
   if (input.address !== undefined) {
     const home = (input.address ?? {}) as Record<string, unknown>;

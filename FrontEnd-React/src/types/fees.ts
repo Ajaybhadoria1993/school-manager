@@ -167,6 +167,24 @@ export interface FeeYearRef {
 }
 
 /** Which account a page shows: a student, and an earlier year when one is chosen. */
+/**
+ * A fee a concession can be on (2026-12-27, owner): a yearly fee of the class ("yearly:<name>", its part of the instalments by `share`), the
+ * yearly fee as one ("yearly:*"), or another fee of the student by name ("fee:<name>"). `amount`: the whole of it this session.
+ */
+export interface ConcessionHead {
+  key: string;
+  name: string;
+  kind: string;
+  amount: number;
+  share: number | null;
+}
+/** A fee a concession is on: for an amount, the rupees on it; for a percent, the concession's percent. */
+export interface ConcessionPart {
+  key: string;
+  name: string;
+  value: number;
+}
+
 export interface AccountView {
   studentId: string;
   yearId?: string;
@@ -311,7 +329,22 @@ export interface FeeAccount {
   /** The school's late-fine rule (null: none): the Collect fee window starts its late fee from it. */
   lateFine: LateFine | null;
   /** `on`: a percent of the whole yearly fee, or of what was left of it (`of`) on the day it was given. */
-  discount: { mode: "percent" | "amount"; value: number; on: DiscountOn; of: number | null; reason: string; amount: number; by: string; at: string } | null;
+  discount: {
+    mode: "percent" | "amount";
+    value: number;
+    on: DiscountOn;
+    of: number | null;
+    /** The fees a concession is on (for an amount, the rupees on each); null: an older discount, on the yearly fee. Optional: an older server. */
+    parts?: ConcessionPart[] | null;
+    /** The earlier session it was brought from (a concession goes on into the next session by itself). */
+    from?: string | null;
+    reason: string;
+    amount: number;
+    by: string;
+    at: string;
+  } | null;
+  /** The fees a concession can be given on (the Concession window). Optional: not in the parent's view. */
+  concessionHeads?: ConcessionHead[];
   optional: { itemId: string; name: string; amount: number; dueDate: string | null; chosen: boolean; locked: boolean }[];
   lines: FeeLine[];
   /** received: money counted; advance: paid and on no fee yet; pending: cheques not cleared yet. */

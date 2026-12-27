@@ -130,7 +130,19 @@ export interface IFeeAccount {
   /** The school wrote this student's fees: a change of the class's fees leaves them alone. */
   custom: boolean;
   /** `on`/`of`: a percent of the whole yearly fee, or of what was left of it on the day it was given (services/accountCalc.ts Discount). */
-  discount: { mode: "percent" | "amount"; value: number; on: "total" | "left"; of: number | null; reason: string; by: Person; at: Date } | null;
+  discount: {
+    mode: "percent" | "amount";
+    value: number;
+    on: "total" | "left";
+    of: number | null;
+    /** The fees it is on (a concession, 2026-12-27); none: an older discount, on the yearly fee. */
+    parts?: { key: string; name: string; value: number; share: number | null }[];
+    /** Brought from the student's earlier session (the concession goes on by itself, 2026-12-27, owner). */
+    from?: string | null;
+    reason: string;
+    by: Person;
+    at: Date;
+  } | null;
   lines: IFeeLine[];
   payments: IFeePayment[];
   refunds: IFeeRefund[];
@@ -234,6 +246,21 @@ const accountSchema = new Schema<IFeeAccount>(
           value: { type: Number, required: true, min: 0.01 },
           on: { type: String, enum: ["total", "left"], default: "total" },
           of: { type: Number, default: null, min: 0 },
+          parts: {
+            type: [
+              new Schema(
+                {
+                  key: { type: String, required: true, maxlength: 200 },
+                  name: { type: String, required: true, maxlength: 200 },
+                  value: { type: Number, required: true, min: 0 },
+                  share: { type: Number, default: null, min: 0, max: 1 },
+                },
+                { _id: false }
+              ),
+            ],
+            default: undefined,
+          },
+          from: { type: String, default: null, maxlength: 40 },
           reason: { type: String, required: true, maxlength: MAX_NOTE },
           by: { type: person, required: true },
           at: { type: Date, required: true },

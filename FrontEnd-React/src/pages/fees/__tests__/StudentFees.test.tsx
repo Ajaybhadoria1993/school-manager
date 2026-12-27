@@ -621,8 +621,8 @@ describe("a student's fee account", () => {
       const strip = within(await screen.findByLabelText("Siblings"));
       expect(strip.getByRole("link", { name: "Kabir Kumar" })).toHaveAttribute("href", "/fees/students/s2");
       expect(strip.getByText(/(Class 2)/)).toBeInTheDocument();
-      await user.click(strip.getByRole("button", { name: "Sibling discount" }));
-      const dialog = await dialogNamed(/Discount/);
+      await user.click(strip.getByRole("button", { name: "Sibling concession" }));
+      const dialog = await dialogNamed(/Concession/);
       expect(dialog.getByDisplayValue("Sibling")).toBeInTheDocument();
       expect(changes()).toHaveLength(0);
     });
@@ -634,7 +634,7 @@ describe("a student's fee account", () => {
       cleanup();
       const given: FeeAccount = { ...ACCOUNT, siblings: [{ id: "s2", name: "Kabir Kumar", classLabel: null }], discount: { mode: "amount", value: 500, on: "total", of: null, reason: "Sibling", amount: 500, by: "Asha Verma", at: "2026-11-28T06:00:00.000Z" } };
       open("/fees/students/s1", { "GET /fees/students/s1": () => given });
-      expect(within(await screen.findByLabelText("Siblings")).queryByRole("button", { name: "Sibling discount" })).not.toBeInTheDocument();
+      expect(within(await screen.findByLabelText("Siblings")).queryByRole("button", { name: "Sibling concession" })).not.toBeInTheDocument();
     });
 
     it("a child of the school's teacher: shown, and the staff discount offered, written as Staff child", async () => {
@@ -642,8 +642,8 @@ describe("a student's fee account", () => {
       const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => ward });
       const strip = within(await screen.findByLabelText("School staff family"));
       expect(strip.getByText("Child of Ramesh Sharma (teacher)")).toBeInTheDocument();
-      await user.click(strip.getByRole("button", { name: "Staff discount" }));
-      const dialog = await dialogNamed(/Discount/);
+      await user.click(strip.getByRole("button", { name: "Staff concession" }));
+      const dialog = await dialogNamed(/Concession/);
       expect(dialog.getByDisplayValue("Staff child")).toBeInTheDocument();
     });
 
@@ -766,35 +766,45 @@ describe("a student's fee account", () => {
     await waitFor(() => expect(sent("POST", "/fees/students/s1/payments/p1/cancel")[0]?.body).toEqual({ reason: "Made twice" }));
   });
 
-  it("gives a discount with a reason", async () => {
-    const { user } = open("/fees/students/s1", { "PUT /fees/students/s1/discount": answer(ACCOUNT) });
-    await user.click(await screen.findByRole("button", { name: "Discount" }));
-    const dialog = await dialogNamed("Discount: Ravi Kumar");
+  // 2026-12-27 (owner): the discount is the Concession, on the fees ticked (or Overall); a percent is the same on each fee ticked.
+  const HEADS = [
+    { key: "yearly:tuition fee", name: "Tuition fee", kind: "yearly", amount: 15000, share: 1 },
+    { key: "fee:admission fee", name: "Admission fee", kind: "admission", amount: 5000, share: null },
+  ];
+
+  it("gives a concession on the fees ticked, with a reason", async () => {
+    const withHeads = { ...ACCOUNT, concessionHeads: HEADS };
+    const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => withHeads, "PUT /fees/students/s1/discount": answer(withHeads) });
+    await user.click(await screen.findByRole("button", { name: "Concession" }));
+    const dialog = await dialogNamed("Concession: Ravi Kumar");
     await user.type(dialog.getByLabelText("Percent off*"), "10");
-    await user.click(dialog.getByRole("button", { name: "Save discount" }));
-    expect(dialog.getByText("Say why the discount is given")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save concession" }));
+    expect(dialog.getByText("Choose the fees the concession is on")).toBeInTheDocument();
+    expect(dialog.getByText("Say why the concession is given")).toBeInTheDocument();
+    await user.click(within(dialog.getByRole("listitem", { name: "Tuition fee" })).getByRole("checkbox"));
     await user.type(dialog.getByLabelText("Reason*"), "Sibling");
-    await user.click(dialog.getByRole("button", { name: "Save discount" }));
-    await waitFor(() => expect(sent("PUT", "/fees/students/s1/discount")[0]?.body).toEqual({ mode: "percent", value: 10, on: "total", reason: "Sibling" }));
+    await user.click(dialog.getByRole("button", { name: "Save concession" }));
+    await waitFor(() => expect(sent("PUT", "/fees/students/s1/discount")[0]?.body).toEqual({ mode: "percent", value: 10, on: "total", reason: "Sibling", parts: [{ key: "yearly:tuition fee" }] }));
   });
 
   it("once something is paid, asks if the discount is of what is left or of the whole yearly fee, and shows it instalment by instalment (2026-12-07, owner)", async () => {
-    const part = { ...ACCOUNT, lines: ACCOUNT.lines.map((l) => (l.id === "l2" ? { ...l, paid: 4000, due: 6000 } : l)) };
+    const part = { ...ACCOUNT, concessionHeads: HEADS, lines: ACCOUNT.lines.map((l) => (l.id === "l2" ? { ...l, paid: 4000, due: 6000 } : l)) };
     const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => part, "PUT /fees/students/s1/discount": answer(part) });
-    await user.click(await screen.findByRole("button", { name: "Discount" }));
-    const dialog = await dialogNamed("Discount: Ravi Kumar");
+    await user.click(await screen.findByRole("button", { name: "Concession" }));
+    const dialog = await dialogNamed("Concession: Ravi Kumar");
+    await user.click(within(dialog.getByRole("listitem", { name: "Tuition fee" })).getByRole("checkbox"));
     expect(dialog.getByRole("radio", { name: "What is left: ₹11,000" })).toBeChecked();
     await user.type(dialog.getByLabelText("Percent off*"), "10");
-    const after = within(dialog.getByRole("region", { name: "After the discount" }));
-    expect(dialog.getByRole("region", { name: "After the discount" })).toHaveTextContent("Yearly fee₹15,000Paid₹4,000Left to pay₹11,000Discount- ₹1,100Left after discount₹9,900");
+    const after = within(dialog.getByRole("region", { name: "After the concession" }));
+    expect(dialog.getByRole("region", { name: "After the concession" })).toHaveTextContent("Fees chosen₹15,000Paid₹4,000Left to pay₹11,000Concession- ₹1,100Left after concession₹9,900");
     expect(after.getByRole("listitem", { name: "Instalment 1 of 2" })).toHaveTextContent("₹6,000 - ₹733 = ₹5,267");
     expect(after.getByRole("listitem", { name: "Instalment 2 of 2" })).toHaveTextContent("₹5,000 - ₹367 = ₹4,633");
     await user.click(dialog.getByRole("radio", { name: "Whole yearly fee: ₹15,000" }));
     expect(after.getByRole("listitem", { name: "Instalment 1 of 2" })).toHaveTextContent("₹6,000 - ₹1,000 = ₹5,000");
     expect(after.getByRole("listitem", { name: "Instalment 2 of 2" })).toHaveTextContent("₹5,000 - ₹500 = ₹4,500");
     await user.type(dialog.getByLabelText("Reason*"), "Sibling");
-    await user.click(dialog.getByRole("button", { name: "Save discount" }));
-    await waitFor(() => expect(sent("PUT", "/fees/students/s1/discount")[0]?.body).toEqual({ mode: "percent", value: 10, on: "total", reason: "Sibling" }));
+    await user.click(dialog.getByRole("button", { name: "Save concession" }));
+    await waitFor(() => expect(sent("PUT", "/fees/students/s1/discount")[0]?.body).toEqual({ mode: "percent", value: 10, on: "total", reason: "Sibling", parts: [{ key: "yearly:tuition fee" }] }));
   });
 
   it("changes the student's own fees: a paid one is locked, a new one is added", async () => {

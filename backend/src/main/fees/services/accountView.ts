@@ -14,7 +14,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { FeeAccount, type IFeeAccount, type IFeePayment } from "../models/FeeAccount";
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
-import { amountFor, discountShares, dueNext, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
+import { amountFor, concessionHeads, discountShares, dueNext, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, moneyOfAccount, purseOfAccount, receiptsOf, structureCalc, type FeeYear } from "./accountSync";
 
 /** A student's account as the screens and the receipts read it. */
@@ -66,6 +66,9 @@ function standingAfter(account: IFeeAccount, student: StudentLean, payment: IFee
     left: new Map(lines.map((l) => [l.id, l.due])),
   };
 }
+
+export { yearlyItemsOf } from "./accountSync";
+import { yearlyItemsOf } from "./accountSync";
 
 export const structureOf = (school: Types.ObjectId, account: Pick<IFeeAccount, "academicYearId" | "classId">) =>
   FeeStructure.findOne({ tenantId: school, academicYearId: account.academicYearId, classId: account.classId }).lean<IFeeStructure>();
@@ -183,8 +186,22 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     custom: account.custom,
     lateFine,
     discount: account.discount
-      ? { mode: account.discount.mode, value: account.discount.value, on: account.discount.on ?? "total", of: account.discount.of ?? null, reason: account.discount.reason, amount: sumOf([...shares.values()].map((amount) => ({ amount }))), by: account.discount.by.name, at: account.discount.at.toISOString() }
+      ? {
+          mode: account.discount.mode,
+          value: account.discount.value,
+          on: account.discount.on ?? "total",
+          of: account.discount.of ?? null,
+          // The fees it is on (a concession); null: an older discount, on the yearly fee.
+          parts: account.discount.parts && account.discount.parts.length > 0 ? account.discount.parts.map((p) => ({ key: p.key, name: p.name, value: p.value })) : null,
+          from: account.discount.from ?? null,
+          reason: account.discount.reason,
+          amount: sumOf([...shares.values()].map((amount) => ({ amount }))),
+          by: account.discount.by.name,
+          at: account.discount.at.toISOString(),
+        }
       : null,
+    // The fees a concession can be given on (the Concession window): the school only.
+    concessionHeads: family ? [] : concessionHeads(account.lines.map(lineOf), yearlyItemsOf(structure, account.type)),
     optional: family ? [] : optional,
     lines: lines.map((l) => ({ id: l.id, kind: l.kind, name: l.name, dueDate: l.dueDate, amount: l.amount, discount: l.discount, off: l.off, net: l.net, paid: l.paid, fromAdvance: fromAdvance.get(l.id) ?? 0, moved: l.moved, due: l.due, status: l.status, optional: l.optional, addedBy: family ? null : (l.addedBy ?? null) })),
     // What this session left unpaid and moved into a later one (services/dues.ts): "Moved to 2027-2028".

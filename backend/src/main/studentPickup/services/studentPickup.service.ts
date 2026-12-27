@@ -14,6 +14,12 @@ import { User } from "../../users/models/User";
 import type { ListStudentsQuery } from "../../students/schemas/students.schemas";
 import type { PickupRegisterQuery, PickupStudentsQuery, ReleaseStudentInput } from "../schemas/studentPickup.schemas";
 import { fileBytes, withKeptFiles } from "../../storage/storedFiles";
+import { Guardian } from "../../students/models/Guardian";
+import { parentNameOf } from "../../students/services/shared";
+import { PhotoService } from "../../documents/services/photo.service";
+import { ParentPhotoService } from "../../documents/services/parentPhoto.service";
+import { Notify } from "../../notifications/services/events";
+import { clock12 } from "../../timetable/time";
 
 const missingStudent = () => ApiError.notFound("This active student is not in the current academic year.", "PICKUP_STUDENT_NOT_FOUND");
 const noYear = () => ApiError.conflict("Set up the school's current academic year before recording pickups.", "NO_ACTIVE_YEAR");
@@ -37,6 +43,8 @@ function recordDto(row: any, sectionCount: number) {
     pickupDate: row.pickupDate,
     pickedUpByName: row.pickedUpByName,
     relation: row.relation,
+    /** One of the child's own parents came (2026-12-27). */
+    byParent: !!row.guardianId,
     mobile: row.mobile ?? null,
     note: row.note ?? null,
     hasPhoto: !!row.photoContentType || !!row.photo,
@@ -87,10 +95,11 @@ export class StudentPickupService {
     const ids = page.items.map((student) => new Types.ObjectId(student.id));
     const pickups = ids.length
       ? await StudentPickup.find({ tenantId: new Types.ObjectId(tenantId), academicYearId: new Types.ObjectId(page.academicYear.id), pickupDate: day, studentId: { $in: ids } })
-          .select("studentId pickedUpByName releasedAt photoContentType")
+          .select("studentId pickedUpByName relation guardianId mobile note releasedAt releasedByName photoContentType")
           .lean()
       : [];
     const byStudent = new Map(pickups.map((pickup) => [pickup.studentId.toString(), pickup]));
+    const fathers = await StudentPickupService.fathersOf(tenantId, ids);
     return {
       academicYear: page.academicYear,
       page: page.page,
@@ -103,6 +112,8 @@ export class StudentPickupService {
           id: student.id,
           name: student.name,
           admissionNumber: student.admissionNumber,
+          // Two children of one name are told apart by the class and the father (2026-12-27).
+          fatherName: fathers.get(student.id) ?? null,
           place: student.place ? {
             classId: student.place.classId,
             className: student.place.className,
@@ -111,9 +122,70 @@ export class StudentPickupService {
             sectionCount: student.place.sectionCount,
             rollNumber: student.place.rollNumber,
           } : null,
-          pickup: pickup ? { pickedUp: true, pickedUpByName: pickup.pickedUpByName, releasedAt: pickup.releasedAt.toISOString() } : { pickedUp: false, pickedUpByName: null, releasedAt: null },
+          // Today's pickup with what the list's Preview shows (2026-12-27): who came, how related, the note, who handed over, and whether a photo was taken.
+          pickup: pickup
+            ? {
+                pickedUp: true,
+                id: pickup._id.toString(),
+                pickedUpByName: pickup.pickedUpByName,
+                relation: pickup.relation,
+                byParent: !!pickup.guardianId,
+                mobile: pickup.mobile ?? null,
+                note: pickup.note ?? null,
+                hasPhoto: !!pickup.photoContentType,
+                releasedByName: pickup.releasedByName,
+                releasedAt: pickup.releasedAt.toISOString(),
+              }
+            : { pickedUp: false, pickedUpByName: null, releasedAt: null },
         };
       }),
+    };
+  }
+
+  /** The father's name of each child (the child's own name for that parent, see parentNameOf), for the search list. */
+  private static async fathersOf(tenantId: string, ids: Types.ObjectId[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const school = new Types.ObjectId(tenantId);
+    const students = await Student.find({ _id: { $in: ids }, tenantId: school }).select("guardians").lean();
+    const links = new Map(students.map((s) => [s._id.toString(), s.guardians.find((g) => g.relation === "Father")]));
+    const guardianIds = [...links.values()].filter((l) => !!l).map((l) => l!.guardianId);
+    const guardians = new Map((await Guardian.find({ _id: { $in: guardianIds }, tenantId: school }).select("name").lean()).map((g) => [g._id.toString(), g]));
+    const out = new Map<string, string>();
+    for (const [id, link] of links) {
+      const guardian = link ? guardians.get(link.guardianId.toString()) : undefined;
+      if (link && guardian) out.set(id, parentNameOf(link, guardian));
+    }
+    return out;
+  }
+
+  /**
+   * The child chosen at the gate, to see who may take them (2026-12-27, the owner: "bachche ke papa mummy jo bhi guardian ki image uploaded ho
+   * wo dikhe"): the child's photo and class, each of their parents and guardians with the photo the school saved (the page draws a man or a
+   * woman when there is none), and today's pickup if it is done. No mobile number, address or other private detail.
+   */
+  static async family(tenantId: string, studentId: string) {
+    const school = new Types.ObjectId(tenantId);
+    const academicYearId = await AcademicYearService.activeYearId(school);
+    if (!academicYearId) throw noYear();
+    const student = await StudentService.get(tenantId, studentId);
+    const [{ photo }, { photos }, today] = await Promise.all([
+      PhotoService.get(tenantId, studentId),
+      ParentPhotoService.list(tenantId, studentId),
+      StudentPickup.findOne({ tenantId: school, academicYearId, studentId: new Types.ObjectId(studentId), pickupDate: indiaNow().date }).select("-photo").lean(),
+    ]);
+    return {
+      student: {
+        id: student.id,
+        name: student.name,
+        admissionNumber: student.admissionNumber,
+        gender: student.gender,
+        photo,
+        place: student.place
+          ? { className: student.place.className, sectionName: student.place.sectionName, sectionCount: student.place.sectionCount, rollNumber: student.place.rollNumber }
+          : null,
+      },
+      guardians: student.guardians.map((g) => ({ id: g.id, name: g.name, relation: g.relation, isPrimary: g.isPrimary, photo: photos[g.id] ?? null })),
+      pickup: today ? { pickedUpByName: today.pickedUpByName, relation: today.relation, releasedAt: today.releasedAt.toISOString() } : null,
     };
   }
 
@@ -133,8 +205,16 @@ export class StudentPickupService {
     if (!academicYearId) throw noYear();
     const year = await AcademicYear.findOne({ _id: academicYearId, tenantId: school }).select("name").lean();
     if (!year) throw noYear();
-    const student = await Student.findOne({ _id: studentId, tenantId: school, status: "active" }).select("firstName lastName admissionNumber").lean();
+    const student = await Student.findOne({ _id: studentId, tenantId: school, status: "active" }).select("firstName lastName admissionNumber guardians").lean();
     if (!student) throw missingStudent();
+    // One of the child's own parents came: their saved name and relation are what is kept (2026-12-27).
+    let collector = { name: input.pickedUpByName, relation: input.relation, guardianId: null as Types.ObjectId | null };
+    if (input.guardianId) {
+      const link = student.guardians.find((g) => g.guardianId.equals(input.guardianId!));
+      const guardian = link ? await Guardian.findOne({ _id: link.guardianId, tenantId: school }).select("name").lean() : null;
+      if (!link || !guardian) throw ApiError.badRequest("This person is not one of the child's parents.", "PICKUP_GUARDIAN_NOT_FOUND", [{ path: "guardianId", message: "Choose one of the child's parents." }]);
+      collector = { name: parentNameOf(link, guardian), relation: link.relation, guardianId: link.guardianId };
+    }
     const enrolment = await Enrolment.findOne({ tenantId: school, studentId: student._id, academicYearId, status: "active" }).lean();
     if (!enrolment) throw missingStudent();
     const [klass, section, actor] = await Promise.all([
@@ -168,8 +248,9 @@ export class StudentPickupService {
         sectionName: section?.name ?? null,
         rollNumber: enrolment.rollNumber ?? null,
         pickupDate: now.date,
-        pickedUpByName: input.pickedUpByName,
-        relation: input.relation,
+        pickedUpByName: collector.name,
+        relation: collector.relation,
+        guardianId: collector.guardianId,
         mobile: input.mobile ?? null,
         note: input.note ?? null,
         photo: picture?.data ?? null,
@@ -179,6 +260,8 @@ export class StudentPickupService {
         releasedBy: new Types.ObjectId(userId),
         releasedByName: actor.name,
       }));
+      // The child's parent hears it at once, on the phone (2026-12-27, the owner: "parent ko pata chale bachcha pick ho gaya").
+      Notify.pickupDone(tenantId, userId, { student: { id: student._id.toString(), name: row.studentName }, by: `${row.pickedUpByName} (${row.relation})`, at: clock12(now.minutes) });
       return recordDto(row, row.sectionId ? await Section.countDocuments({ tenantId: school, classId: row.classId, academicYearId: row.academicYearId }) : 0);
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {
@@ -220,6 +303,39 @@ export class StudentPickupService {
       total,
       totalPages: Math.max(1, Math.ceil(total / query.limit)),
     };
+  }
+
+  /** A child's pickups as their parent sees them (the parent app's Pickup page): newest first, 20 a page, every year. */
+  static async ofChild(tenantId: string, studentId: string, page: number) {
+    const filter = { tenantId: new Types.ObjectId(tenantId), studentId: new Types.ObjectId(studentId) };
+    const limit = 20;
+    const [rows, total] = await Promise.all([
+      StudentPickup.find(filter).select("-photo").sort({ releasedAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      StudentPickup.countDocuments(filter),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: row._id.toString(),
+        pickupDate: row.pickupDate,
+        releasedAt: row.releasedAt.toISOString(),
+        pickedUpByName: row.pickedUpByName,
+        relation: row.relation,
+        byParent: !!row.guardianId,
+        note: row.note ?? null,
+        hasPhoto: !!row.photoContentType,
+        releasedByName: row.releasedByName,
+      })),
+      page,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  /** The photo of one of the child's own pickups (the parent app); another child's is not found. */
+  static async childPhoto(tenantId: string, studentId: string, id: string) {
+    const row = await StudentPickup.findOne({ _id: id, tenantId: new Types.ObjectId(tenantId), studentId: new Types.ObjectId(studentId) }).select("_id").lean();
+    if (!row) throw ApiError.notFound("There is no pickup photo for this register entry.", "PICKUP_PHOTO_NOT_FOUND");
+    return StudentPickupService.photo(tenantId, id);
   }
 
   static async photo(tenantId: string, id: string) {

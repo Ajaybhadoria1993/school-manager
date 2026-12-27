@@ -206,10 +206,23 @@ export const discountSchema = z
     value: amount,
     /** A percent of the whole yearly fee, or of what is left of it to pay now (2026-12-07, owner). */
     on: z.enum(["total", "left"], { errorMap: () => ({ message: "Choose what the discount is taken of" }) }).default("total"),
-    reason: reason("Say why the discount is given"),
+    /**
+     * The fees the concession is on (2026-12-27, owner), by the keys of the account's concession heads; for an amount, the rupees on each
+     * (`value` is then their sum). Not sent: an older discount, on the yearly fee.
+     */
+    parts: z
+      .array(z.object({ key: z.string().trim().min(1).max(200), value: amountOrNone("Enter an amount above 0").optional() }))
+      .max(60)
+      .optional(),
+    reason: reason("Say why the concession is given"),
   })
   .superRefine((d, ctx) => {
     if (d.mode === "percent" && d.value > 100) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "A percentage cannot be more than 100" });
+    if (d.parts && d.parts.length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parts"], message: "Choose the fees the concession is on" });
+    if (d.parts && new Set(d.parts.map((p) => p.key)).size !== d.parts.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parts"], message: "A fee is chosen twice" });
+    if (d.mode === "amount") d.parts?.forEach((p, i) => {
+      if (!(p.value && p.value > 0)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parts", i, "value"], message: "Enter an amount above 0" });
+    });
   });
 export type DiscountInput = z.output<typeof discountSchema>;
 

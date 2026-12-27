@@ -1,4 +1,5 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
+import { FEATURE_OFF, disabledFeaturesOf } from "../../features/services/featureAccess.service";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
@@ -14,6 +15,9 @@ import { DocumentsService } from "../../documents/services/documents.service";
 import { StudentFeesService } from "../../fees/services/studentFees.service";
 import { ParentService } from "../services/parent.service";
 import { ParentAuthService } from "../services/parentAuth.service";
+import { StudentFileService } from "../../students/services/studentFile.service";
+import { sideOf } from "../../students/schemas/students.schemas";
+import { StudentPickupService } from "../../studentPickup/services/studentPickup.service";
 
 function who(req: Request): { tenantId: string; userId: string } {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
@@ -121,6 +125,52 @@ export const getChildAdmitCard = asyncHandler(async (req: Request, res: Response
   const { tenantId, userId } = who(req);
   await ParentService.childOf(tenantId, userId, idOf(req));
   return sendOk(res, await DocumentsService.admitCard(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId));
+});
+
+// ---- The child's admission papers (2026-12-27): the parent sees what the school has, and gives what is still missing -------------------------
+/**
+ * Before a file is read in: the child must be this parent's (404 before 400), and the school must have document upload (a switch of its plan:
+ * the parent's reads are never switched off, see refuseSwitchedOff, but giving a paper is the school's paid upload).
+ */
+export const mayGiveDocument = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  if ((await disabledFeaturesOf(tenantId)).includes("documentUpload")) throw FEATURE_OFF();
+  next();
+});
+
+export const listChildDocuments = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  return sendOk(res, await StudentFileService.forParent(tenantId, idOf(req)));
+});
+
+export const getChildDocument = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  return sendFile(res, await StudentFileService.file(tenantId, idOf(req), String(req.params.key), sideOf(req)));
+});
+
+export const saveChildDocument = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  return sendOk(res, await StudentFileService.saveByParent(tenantId, userId, idOf(req), String(req.params.key), req.file?.buffer, sideOf(req)), "Uploaded");
+});
+
+// ---- Pickup (2026-12-27): who took the child home from school, and when, with the photo the school took ---------------------------------
+export const listChildPickups = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  return sendOk(res, await StudentPickupService.ofChild(tenantId, idOf(req), (req.validatedQuery as { page: number }).page));
+});
+
+export const getChildPickupPhoto = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  const photo = await StudentPickupService.childPhoto(tenantId, idOf(req), String(req.params.pickupId));
+  res.setHeader("Content-Type", photo.contentType);
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.status(200).send(photo.buffer);
 });
 
 // ---- Exams (2026-11-06) ---------------------------------------------------------------------------------------------------------------

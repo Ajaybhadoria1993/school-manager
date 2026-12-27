@@ -21,7 +21,7 @@ import type { AccountView, DiscountOn, FeeAccount, FeeLine, FeePayment, FeeRefun
 import { formatDay } from "../../utils/academicYear";
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
-import { daysLate, discountPlan, feeNameChoices, fieldErrorsOf, lateFeeFor, newPaymentKey, payNowRows, perDayRate, rupees, whereMoneyGoes } from "../../utils/fees";
+import { concessionPlan, daysLate, feeNameChoices, fitsRupees, fieldErrorsOf, lateFeeFor, newPaymentKey, payNowRows, perDayRate, rupees, whereMoneyGoes } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -469,32 +469,67 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
   );
 }
 
-/** A discount of a percentage or an amount, with why it is given. */
-export function DiscountDialog({ account, view, onClose, reason: suggested }: Props & { reason?: string }) {
-  const [mode, setMode] = useState<"percent" | "amount">(account.discount?.mode ?? "percent");
-  const [value, setValue] = useState(account.discount ? String(account.discount.value) : "");
-  // A percent of what is left (the owner's usual case once something is paid) or of the whole yearly fee.
-  const [on, setOn] = useState<DiscountOn>(account.discount?.on ?? "left");
-  const plan = discountPlan(account.lines, { mode, value: Number(value), on });
-  const asksOn = mode === "percent" && plan.paid > 0;
-  const [reason, setReason] = useState(account.discount?.reason ?? suggested ?? "");
+/**
+ * A concession (2026-12-27, owner: "fee concession: % ya amount, kis fee mein (Tuition, Activity, Exam...) ya overall; utna fees mein kam ho jaye"):
+ * a percent, the same on every fee ticked, or rupees on each fee ticked, with why it is given. The window shows each fee chosen as it will be
+ * asked. Also the Sibling and Staff buttons, with the reason written.
+ */
+export function DiscountDialog({ account, view, onClose, onSaved, reason: suggested }: Props & { reason?: string; /** Saved or removed (not Cancel). */ onSaved?: () => void }) {
+  const heads = account.concessionHeads ?? [];
+  const given = account.discount;
+  // An older discount (no fees named) was on the yearly fee: its fees are ticked, an amount on the first of them.
+  const startParts = (): Record<string, string> => {
+    if (!given) return {};
+    if (given.parts && given.parts.length > 0) return Object.fromEntries(given.parts.map((p) => [p.key, given.mode === "amount" ? String(p.value) : ""]));
+    const yearly = heads.filter((h) => h.kind === "yearly");
+    const on = yearly.length > 0 ? yearly : heads;
+    return Object.fromEntries(on.map((h, i) => [h.key, given.mode === "amount" && i === 0 ? String(given.value) : ""]));
+  };
+  const [mode, setMode] = useState<"percent" | "amount">(given?.mode ?? "percent");
+  const [percent, setPercent] = useState(given?.mode === "percent" ? String(given.value) : "");
+  const [picked, setPicked] = useState<Record<string, string>>(startParts);
+  const [on, setOn] = useState<DiscountOn>(given?.on ?? "left");
+  const [reason, setReason] = useState(given?.reason ?? suggested ?? "");
   const form = useFormErrors();
   const [save, saving] = useSaveDiscountMutation();
   const [remove, removing] = useRemoveDiscountMutation();
   const { push } = useToast();
   const busy = saving.isLoading || removing.isLoading;
 
+  const keys = heads.filter((h) => h.key in picked).map((h) => h.key);
+  const all = heads.length > 0 && keys.length === heads.length;
+  const plan = concessionPlan(account.lines, heads, { mode, percent: Number(percent), on, parts: keys.map((key) => ({ key, value: Number(picked[key]) })) });
+  const asksOn = mode === "percent" && plan.yearlyPaid > 0 && keys.some((k) => k.startsWith("yearly:"));
+  const tick = (key: string, yes: boolean) =>
+    setPicked((now) => {
+      const next = { ...now };
+      if (yes) next[key] = next[key] ?? "";
+      else delete next[key];
+      return next;
+    });
+  const tickAll = (yes: boolean) => setPicked(yes ? Object.fromEntries(heads.map((h) => [h.key, picked[h.key] ?? ""])) : {});
+
   async function send() {
     form.reset();
     const local: Record<string, string> = {};
-    if (!(Number(value) > 0)) local.value = "Enter an amount above 0";
-    else if (mode === "percent" && Number(value) > 100) local.value = "A percentage cannot be more than 100";
-    if (reason.trim().length < 3) local.reason = "Say why the discount is given";
+    if (keys.length === 0) local.parts = "Choose the fees the concession is on";
+    if (mode === "percent") {
+      if (!(Number(percent) > 0)) local.value = "Enter a percentage above 0";
+      else if (Number(percent) > 100) local.value = "A percentage cannot be more than 100";
+    } else {
+      keys.forEach((key, i) => {
+        if (!(Number(picked[key]) > 0)) local[`parts.${i}.value`] = "Enter an amount above 0";
+      });
+    }
+    if (reason.trim().length < 3) local.reason = "Say why the concession is given";
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
+    const parts = keys.map((key) => (mode === "amount" ? { key, value: Number(picked[key]) } : { key }));
+    const value = mode === "percent" ? Number(percent) : keys.reduce((s, k) => s + Math.round(Number(picked[k]) * 100), 0) / 100;
     try {
-      await save({ view, body: { mode, value: Number(value), on: asksOn ? on : "total", reason: reason.trim() } }).unwrap();
-      push("success", "Discount saved");
+      await save({ view, body: { mode, value, on: asksOn ? on : "total", reason: reason.trim(), parts } }).unwrap();
+      push("success", "Concession saved");
+      onSaved?.();
       onClose();
     } catch (err) {
       form.fail(err);
@@ -504,32 +539,35 @@ export function DiscountDialog({ account, view, onClose, reason: suggested }: Pr
     form.reset();
     try {
       await remove({ view }).unwrap();
-      push("success", "Discount removed");
+      push("success", "Concession removed");
+      onSaved?.();
       onClose();
     } catch (err) {
       form.fail(err);
     }
   }
 
+  const tooMuch = plan.yearlyTooMuch || [...plan.asked.values()].some((a) => a.tooMuch);
   return (
     <Shell
-      title={`Discount: ${account.student.name}`}
+      title={`Concession: ${account.student.name}`}
       icon={BadgePercent}
       busy={busy}
+      wide
       onClose={onClose}
       save={() => void send()}
-      saveLabel="Save discount"
+      saveLabel="Save concession"
       problem={form.problem}
       extra={
-        account.discount ? (
+        given ? (
           <Button variant="ghost" className="mr-auto text-danger" onClick={() => void drop()} disabled={busy}>
-            Remove discount
+            Remove concession
           </Button>
         ) : undefined
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="discount-mode" label="Discount in">
+        <Field id="discount-mode" label="Concession in">
           <Select
             id="discount-mode"
             value={mode}
@@ -540,56 +578,113 @@ export function DiscountDialog({ account, view, onClose, reason: suggested }: Pr
             onChange={(v) => setMode(v as "percent" | "amount")}
           />
         </Field>
-        <Field id="discount-value" label={mode === "percent" ? "Percent off" : "Amount off"} error={form.errors.value}>
-          <Input id="discount-value" type="number" inputMode="decimal" min={0} prefix={mode === "percent" ? "%" : "₹"} value={value} aria-invalid={!!form.errors.value} onChange={(e) => setValue(e.target.value)} />
-        </Field>
+        {mode === "percent" && (
+          <Field id="discount-value" label="Percent off" error={form.errors.value}>
+            <Input id="discount-value" type="number" inputMode="decimal" min={0} max={100} prefix="%" value={percent} aria-invalid={!!form.errors.value} onChange={(e) => setPercent(e.target.value)} />
+          </Field>
+        )}
       </div>
+
+      <fieldset aria-label="Fees the concession is on" className="space-y-2">
+        <legend className="mb-1.5 text-sm font-semibold text-foreground">On which fees</legend>
+        {heads.length === 0 ? (
+          <p className="text-sm text-foreground-muted">This student has no fees yet.</p>
+        ) : (
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+            <li>
+              <label className={cn("flex cursor-pointer items-center gap-3 px-3.5 py-2.5", all ? "bg-primary-soft/60" : "hover:bg-surface-muted")}>
+                <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={all} onChange={(e) => tickAll(e.target.checked)} />
+                <span className="text-sm font-bold text-foreground">Overall (all fees)</span>
+              </label>
+            </li>
+            {heads.map((h) => {
+              const i = keys.indexOf(h.key);
+              const chosen = i >= 0;
+              const got = plan.asked.get(h.key);
+              const error = chosen ? form.errors[`parts.${i}.value`] : undefined;
+              return (
+                <li key={h.key} aria-label={h.name} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5", chosen && "bg-primary-soft/30")}>
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                    <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={chosen} onChange={(e) => tick(h.key, e.target.checked)} />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-foreground">{h.name}</span>
+                      <span className="block text-xs text-foreground-muted">{h.kind === "yearly" ? `${rupees(h.amount)} a year` : rupees(h.amount)}</span>
+                    </span>
+                  </label>
+                  {chosen && mode === "amount" && (
+                    <div className="w-36">
+                      <Input
+                        id={`concession-${h.key}`}
+                        aria-label={`Concession on ${h.name}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        prefix="₹"
+                        value={picked[h.key] ?? ""}
+                        aria-invalid={!!error || !!got?.tooMuch}
+                        onChange={(e) => fitsRupees(e.target.value) && setPicked((now) => ({ ...now, [h.key]: e.target.value }))}
+                      />
+                    </div>
+                  )}
+                  {chosen && got && got.asked > 0 && <span className="w-24 text-right text-sm font-bold tabular-nums text-success">{`- ${rupees(got.asked)}`}</span>}
+                  {(error || got?.tooMuch) && <p className="w-full text-xs font-semibold text-danger">{error ?? `More than is left to pay of ${h.name}`}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {form.errors.parts && <p className="text-xs font-semibold text-danger">{form.errors.parts}</p>}
+      </fieldset>
+
       {asksOn && (
-        <Field id="discount-on" label="Discount of">
+        <Field id="discount-on" label="Percent of the yearly fee">
           <ChipPicker
-            label="Discount of"
+            label="Percent of the yearly fee"
             value={on}
             onChange={(v) => setOn(v as DiscountOn)}
             options={[
-              { value: "left", label: `What is left: ${rupees(plan.left)}` },
-              { value: "total", label: `${plan.yearly ? "Whole yearly fee" : "All fees"}: ${rupees(plan.whole)}` },
+              { value: "left", label: `What is left: ${rupees(plan.yearlyLeft)}` },
+              { value: "total", label: `Whole yearly fee: ${rupees(plan.yearlyWhole)}` },
             ]}
           />
         </Field>
       )}
       <Field id="discount-reason" label="Reason" error={form.errors.reason}>
-        <Input id="discount-reason" value={reason} maxLength={200} autoComplete="off" placeholder="Sibling, staff child..." aria-invalid={!!form.errors.reason} onChange={(e) => setReason(e.target.value)} />
+        <Input id="discount-reason" value={reason} maxLength={200} autoComplete="off" placeholder="Sibling, staff child, RTE..." aria-invalid={!!form.errors.reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
-      <section aria-label="After the discount" className="space-y-3 rounded-xl bg-primary-soft/60 p-3 text-sm">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">
-          {[
-            [plan.yearly ? "Yearly fee" : "Fees", rupees(plan.whole)],
-            ["Paid", rupees(plan.paid)],
-            ["Left to pay", rupees(plan.left)],
-            ["Discount", plan.off > 0 ? `- ${rupees(plan.off)}` : rupees(0)],
-            ["Left after discount", rupees(plan.after)],
-          ].map(([label, figure]) => (
-            <div key={label}>
-              <dt className="text-xs font-semibold text-foreground-muted">{label}</dt>
-              <dd className="font-bold tabular-nums">{figure}</dd>
-            </div>
-          ))}
-        </dl>
-        {plan.rows.length > 0 && (
-          <ul aria-label="Instalments left" className="divide-y divide-primary/10 border-t border-primary/15">
-            {plan.rows.map((r) => (
-              <li key={r.id} aria-label={r.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
-                <span>
-                  <span className="font-semibold">{r.name}</span>
-                  <span className="ml-2 text-xs text-foreground-muted">{formatDay(r.dueDate)}</span>
-                </span>
-                <span className="tabular-nums">{r.off > 0 ? `${rupees(r.left)} - ${rupees(r.off)} = ${rupees(r.after)}` : rupees(r.left)}</span>
-              </li>
+      {keys.length > 0 && (
+        <section aria-label="After the concession" className="space-y-3 rounded-xl bg-primary-soft/60 p-3 text-sm">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">
+            {[
+              ["Fees chosen", rupees(plan.whole)],
+              ["Paid", rupees(plan.paid)],
+              ["Left to pay", rupees(plan.left)],
+              ["Concession", plan.off > 0 ? `- ${rupees(plan.off)}` : rupees(0)],
+              ["Left after concession", rupees(plan.after)],
+            ].map(([label, figure]) => (
+              <div key={label}>
+                <dt className="text-xs font-semibold text-foreground-muted">{label}</dt>
+                <dd className="font-bold tabular-nums">{figure}</dd>
+              </div>
             ))}
-          </ul>
-        )}
-        {plan.tooMuch && <p className="font-semibold text-danger">{`Discount cannot be more than the ${rupees(plan.left)} still to pay`}</p>}
-      </section>
+          </dl>
+          {plan.rows.length > 0 && (
+            <ul aria-label="Fees left" className="divide-y divide-primary/10 border-t border-primary/15">
+              {plan.rows.map((r) => (
+                <li key={r.id} aria-label={r.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
+                  <span>
+                    <span className="font-semibold">{r.name}</span>
+                    <span className="ml-2 text-xs text-foreground-muted">{formatDay(r.dueDate)}</span>
+                  </span>
+                  <span className="tabular-nums">{r.off > 0 ? `${rupees(r.left)} - ${rupees(r.off)} = ${rupees(r.after)}` : rupees(r.left)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {plan.yearlyTooMuch && <p className="font-semibold text-danger">{`The concession on the yearly fee cannot be more than the ${rupees(plan.yearlyLeft)} still to pay`}</p>}
+          {tooMuch && !plan.yearlyTooMuch && <p className="font-semibold text-danger">A fee gets more concession than is left to pay of it.</p>}
+        </section>
+      )}
     </Shell>
   );
 }

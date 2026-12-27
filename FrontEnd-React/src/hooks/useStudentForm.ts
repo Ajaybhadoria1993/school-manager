@@ -81,7 +81,13 @@ export function useStudentForm(
 
   const { classHasSections, lookup, mode, studentId, rules: schoolRules, classNameOf, custom: allCustom } = options;
   // What the school needs of THIS admission: its rules with the address always needed and the previous school needed by the class chosen.
-  const rules = useMemo(() => (schoolRules ? effectiveRules(schoolRules, classNameOf?.(values.classId)) : undefined), [schoolRules, classNameOf, values.classId]);
+  // No school bus, no pickup or drop to ask (2026-12-27, owner): never needed while "School bus needed" is off (the server says the same).
+  const busOn = values.schoolBus.on;
+  const rules = useMemo(() => {
+    if (!schoolRules) return undefined;
+    const r = effectiveRules(schoolRules, classNameOf?.(values.classId));
+    return busOn ? r : { ...r, transportRoute: r.transportRoute === "required" ? "optional" : r.transportRoute, transportStop: r.transportStop === "required" ? "optional" : r.transportStop };
+  }, [schoolRules, classNameOf, values.classId, busOn]);
   // The school's own fields asked for the class chosen (Subject group for Class 11 and 12 only: not before a class is picked, not for LKG).
   // On a student's page one that already has an answer stays, whatever the class. A form that cannot say which class is which (the preview
   // of Manage fields) shows them all.

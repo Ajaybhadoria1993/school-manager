@@ -59,7 +59,7 @@ function StaffRow({ member: m, mayEdit }: { member: StaffMember; mayEdit: boolea
     >
       <td className="px-4 py-3 align-middle">
         <div className="flex items-center gap-3">
-          <PersonFace gender={m.gender} photo={m.photo} size="md" className={cn("transition-transform duration-200 group-hover:scale-105", inactive && "opacity-60 grayscale")} />
+          <PersonFace gender={m.gender} photo={m.photo} name={m.name} size="md" className={cn("transition-transform duration-200 group-hover:scale-105", inactive && "opacity-60 grayscale")} />
           <div className="min-w-0 max-w-[13rem] sm:max-w-[18rem]">
             <Link to={`/staff/${m.id}`} state={listState} className="block truncate font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
               {m.name}

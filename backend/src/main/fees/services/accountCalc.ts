@@ -51,9 +51,75 @@ export interface Joining {
   admissionDate: string;
 }
 export type Wanted = Omit<Line, "id" | "since">;
+/**
+ * One fee a concession is on (2026-12-27, owner: "kis fee mein concession, ya overall"). `key` is "yearly:<name>" for a fee of the class's
+ * yearly fee (it falls on the instalments, by `share`: that fee's part of the whole yearly fee), "yearly:*" for the yearly fee as one, or
+ * "fee:<name>" for another fee of the account by its name (admission, separate, the student's own). `value`: the rupees on it for an
+ * amount (a percent is the concession's own `value`, the same on every fee).
+ */
+export interface DiscountPart {
+  key: string;
+  name: string;
+  value: number;
+  share?: number | null;
+}
+export const YEARLY_ALL = "yearly:*";
+export const yearlyKeyOf = (name: string) => `yearly:${nameKeyOf(name)}`;
+export const feeKeyOf = (name: string) => `fee:${nameKeyOf(name)}`;
+/** The fees of the account a concession part falls on: the yearly instalments, or the fees of that name (never a fine, the bus, an earlier due). */
+export const linesOfPart = <T extends Pick<Line, "kind" | "name">>(lines: readonly T[], key: string): T[] =>
+  key.startsWith("yearly:") ? lines.filter((l) => l.kind === "yearly") : lines.filter((l) => !isSystemLine(l) && l.kind !== "yearly" && feeKeyOf(l.name) === key);
+
+/** A fee a concession can be given on, as the Concession window lists it: the yearly fee by the class's fees, then every other fee by name. */
+export interface ConcessionHead {
+  key: string;
+  name: string;
+  kind: LineKind;
+  /** The whole of it this session (for a yearly fee: its part of the instalments). */
+  amount: number;
+  share: number | null;
+}
+
+/**
+ * The fees of an account a concession can be on. `yearlyItems`: the class's yearly fees at this student's amounts (new or old): each is a
+ * head of its own, its part of the instalments by its amount; without them (fees the school wrote) the yearly fee is one head.
+ */
+export function concessionHeads(lines: readonly Line[], yearlyItems: readonly { name: string; amount: number }[]): ConcessionHead[] {
+  const heads: ConcessionHead[] = [];
+  const yearly = lines.filter((l) => l.kind === "yearly");
+  if (yearly.length > 0) {
+    const total = sumP(yearly);
+    const items = yearlyItems.filter((i) => i.amount > 0);
+    const sum = items.reduce((s, i) => s + toP(i.amount), 0);
+    if (items.length > 1 && sum > 0) {
+      let given = 0;
+      items.forEach((item, i) => {
+        const share = toP(item.amount) / sum;
+        const part = i === items.length - 1 ? total - given : Math.round(total * share);
+        given += part;
+        heads.push({ key: yearlyKeyOf(item.name), name: item.name, kind: "yearly", amount: toR(part), share });
+      });
+    } else heads.push({ key: items.length === 1 ? yearlyKeyOf(items[0].name) : YEARLY_ALL, name: items.length === 1 ? items[0].name : "Yearly fee", kind: "yearly", amount: toR(total), share: 1 });
+  }
+  const seen = new Map<string, ConcessionHead>();
+  for (const line of sortLines(lines.filter((l) => !isSystemLine(l) && l.kind !== "yearly"))) {
+    const key = feeKeyOf(line.name);
+    const held = seen.get(key);
+    if (held) held.amount = toR(toP(held.amount) + toP(line.amount));
+    else {
+      const head = { key, name: line.name, kind: line.kind, amount: line.amount, share: null };
+      seen.set(key, head);
+      heads.push(head);
+    }
+  }
+  return heads;
+}
+
 export interface Discount {
   mode: "percent" | "amount";
   value: number;
+  /** The fees it is on (2026-12-27); none: an older discount, on the yearly fee (every fee when there is none). */
+  parts?: readonly DiscountPart[] | null;
   /** A percent of the whole yearly fee ("total", the default), or of what was left of it to pay when it was given ("left"). */
   on?: "total" | "left";
   /** For "left": what was left of the yearly fee that day, so paying more later does not shrink the discount. */
@@ -290,14 +356,37 @@ export function moneyOf(payments: readonly { status: "valid" | "cancelled"; allo
 export function discountShares(lines: Line[], money: Money, discount: Discount | null): Map<string, number> {
   const got = new Map<string, number>();
   if (!discount || discount.value <= 0) return got;
+  const room = new Map(lines.map((l) => [l.id, Math.max(0, toP(l.amount) - toP(moneyOn(money, l.id).paid) - toP(moneyOn(money, l.id).off) - toP(movedOn(money, l.id)))]));
+  const percentOf = (paise: number) => Math.round((paise * discount.value) / 100 / 100) * 100;
+  if (discount.parts && discount.parts.length > 0) {
+    // A concession on chosen fees: the yearly fees' parts are added and fall on the instalments together; every other fee on its own lines.
+    const yearly = sortLines(lines.filter((l) => l.kind === "yearly"));
+    const yearlyWhole = discount.on === "left" && discount.of != null ? toP(discount.of) : sumP(yearly);
+    let onYearly = 0;
+    for (const part of discount.parts) {
+      const own = sortLines(linesOfPart(lines, part.key));
+      if (own.length === 0) continue;
+      if (part.key.startsWith("yearly:")) {
+        const share = part.share ?? 1;
+        onYearly += discount.mode === "percent" ? percentOf(yearlyWhole * share) : Math.min(toP(part.value), Math.round(sumP(yearly) * share));
+      } else spreadOver(got, own, discount.mode === "percent" ? percentOf(sumP(own)) : Math.min(toP(part.value), sumP(own)), room);
+    }
+    if (onYearly > 0) spreadOver(got, yearly, onYearly, room);
+    return new Map([...got].map(([id, paise]) => [id, toR(paise)]));
+  }
   const yearly = lines.filter((l) => l.kind === "yearly");
   // Never on a late fine or the bus fee.
   const base = sortLines(yearly.length > 0 ? yearly : lines.filter((l) => !isSystemLine(l)));
   const whole = discount.on === "left" && discount.of != null ? discount.of : toR(sumP(base));
   const asked = discount.mode === "percent" ? Math.round((whole * discount.value) / 100) * 100 : toP(discount.value);
-  const room = new Map(base.map((l) => [l.id, Math.max(0, toP(l.amount) - toP(moneyOn(money, l.id).paid) - toP(moneyOn(money, l.id).off) - toP(movedOn(money, l.id)))]));
+  spreadOver(got, base, asked, room);
+  return new Map([...got].map(([id, paise]) => [id, toR(paise)]));
+}
+
+/** `asked` paise over these fees by their amounts, never more than is still unpaid on each (`room`, less what is already given on it). */
+function spreadOver(got: Map<string, number>, base: readonly Line[], asked: number, room: ReadonlyMap<string, number>) {
   const free = (l: Line) => room.get(l.id)! - (got.get(l.id) ?? 0);
-  let left = Math.min(asked, [...room.values()].reduce((s, v) => s + v, 0));
+  let left = Math.min(asked, base.reduce((s, l) => s + Math.max(0, free(l)), 0));
   let active = base.filter((l) => free(l) > 0);
   while (left > 0 && active.length > 0) {
     const parts = splitBy(toR(left), active.map((l) => l.amount));
@@ -311,7 +400,6 @@ export function discountShares(lines: Line[], money: Money, discount: Discount |
     left -= given;
     active = active.filter((l) => free(l) > 0);
   }
-  return new Map([...got].map(([id, paise]) => [id, toR(paise)]));
 }
 
 /**

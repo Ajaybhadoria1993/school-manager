@@ -1,5 +1,5 @@
 /**
- * My documents: the joining papers the school asks for. Each shows if it is given; a photo of it can be added here, and what the school
+ * My documents: the joining papers the school asks for. Each shows if it is given; a photo or a PDF of it can be added here, and what the school
  * uploaded shows too. Each paper has an optional back side (2026-12-08). A paper given is locked (docs/requests.md): "Are you sure?" before
  * it goes, and a new photo afterwards needs a request the school admin accepts.
  */
@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { askCamera } from '@/core/device/camera';
+import { pickDocumentPdf } from '@/core/device/documentPdf';
+import { PdfView } from '@/shared/ui/PdfView';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
@@ -37,6 +39,7 @@ import {
 import { useChangeLock } from '@/features/requests/useChangeLock';
 import { officeApi } from '../api';
 import {
+  givenLine,
   isPhoto,
   MAX_DOCUMENT_BYTES,
   type DocumentFile,
@@ -75,20 +78,25 @@ function Viewer({
     ],
     queryFn: () =>
       officeApi.photo(base, doc.key, doc.file?.contentType ?? '', doc.side),
-    enabled: !!doc.file && isPhoto(doc.file.contentType),
+    enabled: !!doc.file,
   });
+  const pdf = !!doc.file && !isPhoto(doc.file.contentType);
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardRoom>
         <View style={styles.viewer}>
-          {!doc.file || !isPhoto(doc.file.contentType) ? (
-            <AppText color={colors.white} weight={600}>
-              A PDF opens on the website.
-            </AppText>
-          ) : photo.isError ? (
+          {photo.isError ? (
             <AppText color={colors.white} weight={600}>
               {apiErrorMessage(photo.error)}
             </AppText>
+          ) : photo.data && pdf ? (
+            // A PDF page by page, in the app (2026-12-27).
+            <View style={styles.pdf}>
+              <PdfView
+                base64={photo.data.slice(photo.data.indexOf(',') + 1)}
+                label={doc.label}
+              />
+            </View>
           ) : photo.data ? (
             <Image
               source={{ uri: photo.data }}
@@ -192,13 +200,25 @@ function Row({
     lock.askSure(doc.label, () => save.mutate(photo));
   };
 
+  /** A PDF from the phone's files (2026-12-27; before, a PDF was added on the website only). */
+  const pickPdf = async () => {
+    try {
+      const file = await pickDocumentPdf(doc.key);
+      if (file) {
+        lock.askSure(doc.label, () => save.mutate(file));
+      }
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : apiErrorMessage(e), true);
+    }
+  };
+
   return (
     <View style={styles.rowBox}>
       <ListRow
         title={doc.label}
         sub={
           doc.file
-            ? dot(doc.file.name, fullDay(doc.file.uploadedAt))
+            ? givenLine(doc.file) ?? dot(doc.file.name, fullDay(doc.file.uploadedAt))
             : doc.side === 'back'
             ? 'Optional'
             : 'Not given yet'
@@ -239,8 +259,15 @@ function Row({
                 disabled={save.isPending}
                 onPress={() => void pick('gallery')}
               />
+              <AppButton
+                title={doc.file ? 'Choose a new PDF file' : 'Choose a PDF file'}
+                icon="file"
+                ghost
+                disabled={save.isPending}
+                onPress={() => void pickPdf()}
+              />
               <AppText size={11.5} color={colors.muted}>
-                A photo up to 2 MB. A PDF is added on the website.
+                A photo or a PDF, up to 2 MB.
               </AppText>
             </FeatureGate>
           )}
@@ -367,6 +394,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   full: { width: '100%', height: '85%' },
+  pdf: { width: '100%', height: '86%', marginTop: 40 },
   close: {
     position: 'absolute',
     top: 48,

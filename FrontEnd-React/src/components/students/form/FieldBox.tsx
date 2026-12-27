@@ -1,6 +1,6 @@
 import { CalendarDays, Hash, Phone } from "lucide-react";
 import { BLOOD_GROUPS } from "../../../constants/students";
-import { DISABILITIES, RELIGIONS, fieldOf, type CustomFieldDef, type MovableKey } from "../../../constants/studentFields";
+import { DISABILITIES, NATIONALITIES, RELIGIONS, fieldOf, type CustomFieldDef, type MovableKey } from "../../../constants/studentFields";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { asks, mayLeave } from "../../../utils/fieldRules";
 import { Field } from "../../ui/Field";
@@ -28,21 +28,27 @@ const BOXES: Record<MovableKey, Box> = {
   srNumber: { kind: "text", maxLength: 30, placeholder: "From the old register" },
   formNumber: { kind: "text", maxLength: 20, placeholder: "The number on the form in the office" },
   house: { kind: "text", maxLength: 40, placeholder: "For example Blue House" },
-  nationality: { kind: "text", maxLength: 40, placeholder: "Indian" },
+  nationality: { kind: "choice", options: NATIONALITIES, placeholder: "Select nationality" },
   emergencyMobile: { kind: "mobile" },
   disability: { kind: "choice", options: DISABILITIES, placeholder: "Select" },
   medicalNotes: { kind: "text", maxLength: 300, placeholder: "Asthma, allergic to peanuts..." },
-  feeConcession: { kind: "text", maxLength: 80, placeholder: "50% tuition, staff ward..." },
-  transportRoute: { kind: "text", maxLength: 60, placeholder: "Route 3" },
-  transportStop: { kind: "text", maxLength: 60, placeholder: "MP Nagar" },
+  transportRoute: { kind: "text", maxLength: 60, placeholder: "Where the student gets on" },
+  transportStop: { kind: "text", maxLength: 60, placeholder: "Where the student gets off" },
   rteSeat: { kind: "tick", hint: "A free seat under the Right to Education Act" },
   bpl: { kind: "tick", hint: "Below the poverty line" },
 };
 
-/** One detail of the list as a labelled box, when the school asks it ("optional" in its label when it may be left empty). A tick is a TickBox. */
-export function FieldBox({ form, rule }: { form: StudentForm; rule: MovableKey }) {
+/** The student's bus pickup and drop: asked only under "School bus needed", while it is on (2026-12-27, owner). */
+const UNDER_BUS = new Set<MovableKey>(["transportRoute", "transportStop"]);
+
+/**
+ * One detail of the list as a labelled box, when the school asks it ("optional" in its label when it may be left empty). A tick is a TickBox.
+ * The bus pickup and drop show only where the school bus card puts them (`underBus`).
+ */
+export function FieldBox({ form, rule, underBus = false }: { form: StudentForm; rule: MovableKey; underBus?: boolean }) {
   const box = BOXES[rule];
   if (box.kind === "tick" || !asks(form.rules, rule)) return null;
+  if (UNDER_BUS.has(rule) && (!underBus || !form.values.schoolBus.on)) return null;
   // The form number asks the server, while it is typed, whether another student has it.
   if (rule === "formNumber") return <FormNumberBox form={form} />;
   const label = fieldOf(rule).label;

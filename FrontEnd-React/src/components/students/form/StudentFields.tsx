@@ -1,4 +1,8 @@
+import { useContext } from "react";
 import { CalendarDays, Cake, UserRound } from "lucide-react";
+import { AdmissionPhotosContext, STUDENT_PHOTO_KEY } from "../../../hooks/useAdmissionPhotos";
+import { FacePhotoPicker } from "../../documents/FacePhotoPicker";
+import { GenderAvatar } from "../GenderAvatar";
 import { CATEGORIES, GENDERS, MAX_AGE, MIN_AGE } from "../../../constants/students";
 import { asks, mayLeave } from "../../../utils/fieldRules";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
@@ -30,13 +34,19 @@ export function StudentFields({
   mode: "admit" | "edit";
   index?: number;
   admissionDate?: boolean;
-  extras?: boolean;
+  /** A list keeps only those (the page's Personal Information has the blood group; the religion and the house are in other parts of it). */
+  extras?: boolean | readonly ("bloodGroup" | "religion" | "house")[];
 }) {
+  const extra = (key: "bloodGroup" | "religion" | "house") => (Array.isArray(extras) ? extras.includes(key) : !!extras);
   const { values } = form;
   const today = todayInIndia();
   const admittedOn = values.admissionDate || today;
   const age = /^\d{4}-\d{2}-\d{2}$/.test(values.dateOfBirth) ? ageOn(values.dateOfBirth, admittedOn) : null;
   const ageOk = age !== null && age >= MIN_AGE && age <= MAX_AGE;
+  // Add student: the student's photo is chosen here and saved once they are admitted (on their page it has its own place).
+  const photos = useContext(AdmissionPhotosContext);
+  const newPhotos = mode === "admit" ? photos : null;
+  const childName = `${values.firstName} ${values.lastName}`.trim();
 
   return (
     <FormSection
@@ -45,7 +55,21 @@ export function StudentFields({
       title="Student"
       tip="The admission number (for example ADM-2026-0001) is not typed: the school's counter gives the next one when you press Admit, and it never changes."
     >
-      <div className={FORM_GRID}>
+      {/* Add student: the photo at the left of the boxes, its top at the first row's boxes (under a phone's width, above them at the left). */}
+      <div className={newPhotos ? "flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6" : undefined}>
+      {newPhotos && (
+        <div className="self-start sm:pt-6">
+          <FacePhotoPicker
+            size="lg"
+            name={childName || "the student"}
+            drawn={<GenderAvatar gender={values.gender || null} />}
+            photo={newPhotos.previewOf(STUDENT_PHOTO_KEY)}
+            onPick={(picture, fileName) => newPhotos.pick(STUDENT_PHOTO_KEY, picture, fileName)}
+            onRemove={() => newPhotos.remove(STUDENT_PHOTO_KEY)}
+          />
+        </div>
+      )}
+      <div className={cn(FORM_GRID, newPhotos && "min-w-0 flex-1")}>
         <Field id={fieldId("firstName")} label="First name" error={form.errorOf("firstName")}>
           <Input {...form.bind("firstName")} maxLength={50} autoComplete="off" placeholder="For example Asha" />
         </Field>
@@ -99,9 +123,10 @@ export function StudentFields({
             <ChoiceSelect form={form} path="category" options={CATEGORIES} placeholder="Select category" required={!mayLeave(form.rules, "category")} />
           </Field>
         )}
-        {extras && <FieldBox form={form} rule="bloodGroup" />}
-        {extras && <FieldBox form={form} rule="religion" />}
-        {extras && <FieldBox form={form} rule="house" />}
+        {extra("bloodGroup") && <FieldBox form={form} rule="bloodGroup" />}
+        {extra("religion") && <FieldBox form={form} rule="religion" />}
+        {extra("house") && <FieldBox form={form} rule="house" />}
+      </div>
       </div>
     </FormSection>
   );

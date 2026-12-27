@@ -182,7 +182,7 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen, 
               <td className="px-3 py-2">
                 {/* Their photo, else a grown-up of their gender (2026-12-27, the owner: like the students', not a child's face). */}
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <PersonFace gender={t.gender} photo={t.photo} />
+                  <PersonFace gender={t.gender} photo={t.photo} name={t.name} />
                   <span className="min-w-0">
                     <button type="button" onClick={() => onOpen(t.id)} className="block max-w-[14rem] truncate text-left font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                       {t.name}

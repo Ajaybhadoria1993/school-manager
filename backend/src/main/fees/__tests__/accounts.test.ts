@@ -263,7 +263,7 @@ describe("changing a student's fees", () => {
     const s = await feeSchool();
     const asha = await admit(s.token, s.c1, "Asha");
     const url = `/students/${asha.id}/discount`;
-    expect(message(await put(s.token, url, { mode: "percent", value: 10, reason: "" }))).toBe("Say why the discount is given");
+    expect(message(await put(s.token, url, { mode: "percent", value: 10, reason: "" }))).toBe("Say why the concession is given");
     expect(message(await put(s.token, url, { mode: "percent", value: 101, reason: "Sibling" }))).toBe("A percentage cannot be more than 100");
     expect(message(await put(s.token, url, { mode: "amount", value: 20001, reason: "Sibling" }))).toBe("Discount cannot be more than the ₹20,000 still to pay");
     const res = await put(s.token, url, { mode: "percent", value: 10, reason: "Sibling" });

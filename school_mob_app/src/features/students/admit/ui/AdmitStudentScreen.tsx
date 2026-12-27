@@ -57,6 +57,7 @@ import {
   RECORD_KEYS,
   RELATIONS,
   RELIGIONS,
+  NATIONALITIES,
   STATES,
   stepOfPath,
   stepsOf,
@@ -88,8 +89,8 @@ const LABELS: Record<string, string> = {
   disability: 'Disability (CWSN)',
   medicalNotes: 'Medical conditions / allergy',
   feeConcession: 'Fee concession',
-  transportRoute: 'Transport route',
-  transportStop: 'Transport stop',
+  transportRoute: 'Student pickup (Bus)',
+  transportStop: 'Student drop (Bus)',
 };
 
 const choices = (list: readonly string[]): Choice[] =>
@@ -431,6 +432,22 @@ function Form({
         />
       );
     }
+    if (key === 'nationality') {
+      return (
+        <ChoiceField
+          key={key}
+          label={star(label, key)}
+          value={values.nationality}
+          options={choices(NATIONALITIES)}
+          clearable={mode(key) !== 'required'}
+          error={err(key)}
+          onChange={id => {
+            set({ nationality: id });
+            clear(key);
+          }}
+        />
+      );
+    }
     if (key === 'disability') {
       return (
         <ChoiceField
@@ -566,6 +583,10 @@ function Form({
             }}
           />
         );
+      }
+      // The bus pickup and drop are under the school bus, while it is on (2026-12-27, owner).
+      if (k === 'transportRoute' || k === 'transportStop') {
+        return null;
       }
       return RECORD_KEYS.includes(k as RecordKey)
         ? recordBox(k as RecordKey)
@@ -784,10 +805,16 @@ function Form({
         routeId={values.busRouteId}
         error={err('busRouteId')}
         onChange={bus => {
-          set({ busOn: bus.on, busRouteId: bus.routeId });
+          set({
+            busOn: bus.on,
+            busRouteId: bus.routeId,
+            ...(bus.on ? {} : { transportRoute: '', transportStop: '' }),
+          });
           clear('busRouteId');
         }}
       />
+      {values.busOn && asks('transportRoute') && recordBox('transportRoute')}
+      {values.busOn && asks('transportStop') && recordBox('transportStop')}
       {placed('academic')}
     </>
   );

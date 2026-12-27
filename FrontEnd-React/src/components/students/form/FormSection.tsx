@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { InfoTip } from "../../ui/Hint";
+import { PlainSections } from "./plainSections";
 
 /**
  * One part of a form (the student form, the school's sign-up form), inside the form's one white sheet: a strip with a coloured edge, its icon and title and an optional ?, a line
@@ -22,6 +23,15 @@ export function FormSection({
   index?: number;
   children: ReactNode;
 }) {
+  const plain = useContext(PlainSections);
+  if (plain) {
+    return (
+      <div>
+        {action && <div className="mb-3 flex justify-end">{action}</div>}
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="stagger-item" style={{ "--i": index } as React.CSSProperties}>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-border border-l-[3px] border-l-gold! bg-surface-muted/50 px-3.5 py-2">

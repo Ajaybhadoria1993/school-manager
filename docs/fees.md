@@ -189,10 +189,28 @@ lost with the year. A year that is over is never created or changed from the cla
 - Optional fees: chosen per student; a paid one cannot be taken off.
 - A fee dated **before** the student joined is **due**, never **late**. No late fine.
 
-### Discount
+### Concession (was Discount)
 
-A percentage or an amount, with a **reason** (and who gave it). It falls on the yearly instalments (every fee when there is no yearly fee), in proportion, and
-is never more than is still unpaid. Removable.
+A percentage or an amount, with a **reason** (and who gave it), removable. One per student and session; the same one is given from the student's fee page
+(**Concession**, **Sibling concession**, **Staff concession**) and from the student's page (More details > Edit > Fee concession), and shown on both.
+
+**On which fees (2026-12-27, owner):** the window lists the student's fees (`concessionHeads` in the account): each fee of the class's yearly fee
+(Tuition, Activity...), then every other fee by name (admission, separate, own), and **Overall (all fees)** ticks them all. A percent is one box, the
+same on every fee ticked; rupees is a box per fee ticked. Stored as `discount.parts[] { key, name, value, share }`:
+
+- A yearly fee (`yearly:<name>`) is its part (`share` = its amount / all yearly fees, at the student's new or old amounts) of the yearly instalments:
+  the yearly parts are added and spread over the unpaid instalments by their amounts. One yearly fee, or none named (fees the school wrote): `yearly:*`.
+- Any other fee (`fee:<name>`) falls on the fees of that name only. Never on a late fine, the bus fee or an earlier year's due.
+- Never on what is paid: each fee is refused when the concession asks more than is still to pay of it ("Exam fee: the concession cannot be more than the
+  ₹500 still to pay"). A percent of the yearly fee may be of **what is left** (`on: "left"`, fixed on the day) or of the whole.
+- **Next session:** a student's new account takes their last concession by itself (`carriedConcession`, `from` = the session it came from): the same
+  fees by name, a yearly fee's share worked out again from the new class's fees, a percent of what was left becomes of the whole. None of its fees in
+  the new class: not carried.
+- An older discount (no `parts`) is still worked out as before: on the yearly instalments (every fee when there is no yearly fee).
+- Who: `fees.manage` in the running year. Others see it on the student's page (with `fees.view`).
+
+The student's old typed "Fee concession" (`Student.feeConcession`) is no longer a detail of Manage fields, Add student, the Excel or the bulk upload;
+a value already there is shown on the student's page as a note until a concession is given, and never changed the money.
 
 ### Change fees (own fees)
 

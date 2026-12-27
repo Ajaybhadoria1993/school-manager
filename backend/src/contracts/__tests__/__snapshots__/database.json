@@ -4277,6 +4277,11 @@
               }
             }
           },
+          "from": {
+            "type": "String",
+            "maxlength": 40,
+            "default": null
+          },
           "mode": {
             "type": "String",
             "required": true,
@@ -4297,6 +4302,32 @@
               "left"
             ],
             "default": "total"
+          },
+          "parts": {
+            "type": "Array",
+            "fields": {
+              "key": {
+                "type": "String",
+                "required": true,
+                "maxlength": 200
+              },
+              "name": {
+                "type": "String",
+                "required": true,
+                "maxlength": 200
+              },
+              "share": {
+                "type": "Number",
+                "min": 0,
+                "max": 1,
+                "default": null
+              },
+              "value": {
+                "type": "Number",
+                "required": true,
+                "min": 0
+              }
+            }
           },
           "reason": {
             "type": "String",
@@ -6556,7 +6587,10 @@
           "transport.trip_paused",
           "transport.trip_resumed",
           "transport.handover",
-          "student.feedback"
+          "student.feedback",
+          "student.parent_document",
+          "student.document",
+          "pickup.released"
         ]
       },
       "link": {
@@ -6817,6 +6851,70 @@
       "windowStartedAt": {
         "type": "Date",
         "required": true
+      }
+    }
+  },
+  {
+    "model": "ParentPhoto",
+    "collection": "parentphotos",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "guardianId": 1,
+          "studentId": 1
+        },
+        "unique": true,
+        "name": "one_photo_per_parent",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "contentType": {
+        "type": "String",
+        "required": true
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "data": {
+        "type": "Buffer",
+        "required": "(code)",
+        "default": null
+      },
+      "guardianId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Guardian"
+      },
+      "storageKey": {
+        "type": "String",
+        "default": null
+      },
+      "studentId": {
+        "type": "ObjectId",
+        "immutable": true,
+        "ref": "Student",
+        "default": null
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
       }
     }
   },
@@ -10812,6 +10910,14 @@
         "type": "ObjectId",
         "ref": "User",
         "default": null
+      },
+      "uploader": {
+        "type": "String",
+        "enum": [
+          "school",
+          "parent"
+        ],
+        "default": "school"
       }
     }
   },
@@ -10915,6 +11021,14 @@
           "releasedAt": -1
         },
         "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "studentId": 1,
+          "releasedAt": -1
+        },
+        "background": true
       }
     ],
     "fields": {
@@ -10960,6 +11074,12 @@
         "required": true,
         "immutable": true,
         "ref": "Enrolment"
+      },
+      "guardianId": {
+        "type": "ObjectId",
+        "immutable": true,
+        "ref": "Guardian",
+        "default": null
       },
       "mobile": {
         "type": "String",
@@ -11215,7 +11335,6 @@
               "medicalNotes",
               "rteSeat",
               "bpl",
-              "feeConcession",
               "transportRoute",
               "transportStop"
             ]

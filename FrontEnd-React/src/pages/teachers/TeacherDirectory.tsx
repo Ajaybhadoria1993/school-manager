@@ -101,7 +101,7 @@ function TeacherRow({ teacher: t }: { teacher: Teacher }) {
     >
       <td className="px-4 py-3 align-middle">
         <div className="flex items-center gap-3">
-          <PersonFace gender={t.gender} photo={t.photo} size="md" className={cn("transition-transform duration-200 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
+          <PersonFace gender={t.gender} photo={t.photo} name={t.name} size="md" className={cn("transition-transform duration-200 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
           <div className="min-w-0 max-w-[13rem] sm:max-w-[18rem]">
             <Link
               to={`/teachers/${t.id}`}

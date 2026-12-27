@@ -60,7 +60,8 @@ export function canOnSchool(user: AuthUser | null | undefined, ...keys: string[]
  */
 export function canStudentPickup(user: AuthUser | null | undefined, ...keys: string[]): boolean {
   if (!user) return false;
-  if (FULL_ACCESS_ROLES.includes(user.role)) return keys.includes("pickup.register");
+  // The school admin and the principal record pickups too (2026-12-27), and give the permissions to whoever stands at the gate.
+  if (FULL_ACCESS_ROLES.includes(user.role)) return true;
   const list = user.schoolPermissions ?? [];
   return keys.some((key) => list.includes(key));
 }

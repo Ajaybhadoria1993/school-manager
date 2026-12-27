@@ -29,7 +29,8 @@ export function ChoiceSelect({
     <Select
       id={fieldId(path)}
       value={value || ""}
-      options={[...(required ? [] : [{ value: NONE, label: emptyLabel }]), ...options.map((o) => ({ value: o, label: o }))]}
+      // A value saved before that is not one of the choices (typed in an older form or an Excel) is still shown, and kept until changed.
+      options={[...(required ? [] : [{ value: NONE, label: emptyLabel }]), ...(value && !options.includes(value) ? [{ value, label: value }] : []), ...options.map((o) => ({ value: o, label: o }))]}
       placeholder={placeholder}
       invalid={!!form.errorOf(path)}
       onChange={(next) => {

@@ -1,3 +1,5 @@
+import { chatTime, longDay, todayInIndia } from '@/core/utils/dates';
+
 /** A letter the school gave and the joining papers a teacher or staff member gives, as the server sends them. */
 export interface LetterView {
   id: string;
@@ -28,6 +30,17 @@ export interface DocumentFile {
   size: number;
   contentType: string;
   uploadedAt: string;
+  /** A student's paper: given by the school's staff or by the parent from the parent app (2026-12-27). */
+  uploadedBy?: 'school' | 'parent';
+}
+
+/** Under a paper: who gave a student's and when ("Uploaded by parent · 27 Dec 2026, 1:24 pm"), else its name and day. */
+export function givenLine(file: DocumentFile): string | null {
+  if (!file.uploadedBy) {
+    return null;
+  }
+  const at = `${longDay(todayInIndia(new Date(file.uploadedAt)))}, ${chatTime(file.uploadedAt)}`;
+  return `Uploaded by ${file.uploadedBy === 'parent' ? 'parent' : 'school staff'} · ${at}`;
 }
 
 /** A paper the school asks for: its front, and its optional back side (2026-12-08). */

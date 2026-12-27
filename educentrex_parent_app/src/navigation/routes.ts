@@ -23,6 +23,8 @@ export type RootStackParamList = {
   Notifications: undefined;
   Profile: undefined;
   IdCard: undefined;
+  ChildDocuments: undefined;
+  Pickup: undefined;
   AdmitCard: { examId: string };
   ReportCard: { examId: string };
 };

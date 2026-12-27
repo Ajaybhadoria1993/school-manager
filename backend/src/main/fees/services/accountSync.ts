@@ -9,7 +9,7 @@ import { oldAmountOf } from "../constants";
 import { advanceAfterSync } from "./advance";
 import { duesAfterSync } from "./dues";
 import { finesAfterSync } from "./fines";
-import { mergeLines, moneyOf, purseOf, wantedLines, withMoved, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
+import { mergeLines, moneyOf, purseOf, sumOf, wantedLines, withMoved, yearlyKeyOf, YEARLY_ALL, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
 
 /**
  * Keeps the running year's student accounts in step with the classes' fees (docs/fees.md). Done when the fees are read and around every change
@@ -94,6 +94,50 @@ export const structureCalc = (s: Pick<IFeeStructure, "items" | "plan"> | null | 
   plan: s?.plan ? { instalments: s.plan.instalments.map((i) => ({ dueDate: dayOf(i.dueDate), amount: i.amount })) } : null,
 });
 
+/** The class's yearly fees at this student's amounts (new or old): the yearly heads of a concession (services/accountCalc.ts concessionHeads). */
+export const yearlyItemsOf = (structure: Pick<IFeeStructure, "items"> | null | undefined, type: IFeeAccount["type"]) =>
+  (structure?.items ?? []).filter((i) => i.group === "yearly" && !i.optional).map((i) => ({ name: i.name, amount: type === "old" ? oldAmountOf(i) : i.amount }));
+
+type Concession = NonNullable<IFeeAccount["discount"]>;
+
+/**
+ * A student's concession of an earlier session, for the new one (2026-12-27, owner: it goes on by itself until the school takes it off): on
+ * the fees of the same names; a yearly fee takes its part of the new yearly fee. A percent of what was left becomes a percent of the whole.
+ * Nothing when none of its fees is in the new session's class fees.
+ */
+export function carriedConcession(old: Concession, structure: Pick<IFeeStructure, "items"> | null | undefined, type: IFeeAccount["type"], fromYear: string): Concession | null {
+  const items = yearlyItemsOf(structure, type).filter((i) => i.amount > 0);
+  const sum = items.reduce((s, i) => s + i.amount, 0);
+  const parts = old.parts?.flatMap((p) => {
+    if (!p.key.startsWith("yearly:")) return [{ ...p }];
+    if (p.key === YEARLY_ALL) return [{ ...p, share: 1 }];
+    const item = items.find((i) => yearlyKeyOf(i.name) === p.key);
+    return item ? [{ ...p, name: item.name, share: items.length > 1 && sum > 0 ? item.amount / sum : 1 }] : [];
+  });
+  if (old.parts && old.parts.length > 0 && (!parts || parts.length === 0)) return null;
+  const value = old.mode === "amount" && parts && parts.length > 0 ? sumOf(parts.map((p) => ({ amount: p.value }))) : old.value;
+  return { mode: old.mode, value, on: "total", of: null, ...(parts && parts.length > 0 ? { parts } : {}), from: fromYear, reason: old.reason, by: old.by, at: old.at };
+}
+
+/** The last concession each of these students had in an earlier session, with that session's name. */
+async function earlierConcessions(school: Types.ObjectId, year: FeeYear, studentIds: Types.ObjectId[]): Promise<Map<string, { discount: Concession; yearName: string }>> {
+  if (studentIds.length === 0) return new Map();
+  const held = await FeeAccount.find({ tenantId: school, studentId: { $in: studentIds }, academicYearId: { $ne: year._id }, discount: { $ne: null } })
+    .select("studentId academicYearId discount")
+    .lean<Pick<IFeeAccount, "studentId" | "academicYearId" | "discount">[]>();
+  if (held.length === 0) return new Map();
+  const years = await AcademicYear.find({ tenantId: school, _id: { $in: held.map((a) => a.academicYearId) }, startDate: { $lt: year.startDate } }).select("name startDate").lean();
+  const yearOf = new Map(years.map((y) => [y._id.toString(), y]));
+  const out = new Map<string, { discount: Concession; yearName: string; start: number }>();
+  for (const a of held) {
+    const y = yearOf.get(a.academicYearId.toString());
+    if (!y || !a.discount) continue;
+    const now = out.get(a.studentId.toString());
+    if (!now || y.startDate.getTime() > now.start) out.set(a.studentId.toString(), { discount: a.discount, yearName: y.name, start: y.startDate.getTime() });
+  }
+  return out;
+}
+
 const same = (a: Line[], b: Line[]) => a.length === b.length && a.every((line, i) => JSON.stringify(line) === JSON.stringify(b[i]));
 
 /** Students who were in a class in a year that is over: they are old students, not new ones. */
@@ -132,7 +176,10 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
   const structureOf = new Map(structures.map((s) => [s.classId.toString(), s]));
   const accountOf = new Map(accounts.map((a) => [a.studentId.toString(), a]));
   const missing = enrolments.filter((e) => !accountOf.has(e.studentId.toString()));
-  const old = missing.length > 0 ? await fromEarlierYears(school, missing.map((e) => e.studentId)) : new Set<string>();
+  const [old, concessions] =
+    missing.length > 0
+      ? await Promise.all([fromEarlierYears(school, missing.map((e) => e.studentId)), earlierConcessions(school, year, missing.map((e) => e.studentId))])
+      : [new Set<string>(), new Map<string, { discount: Concession; yearName: string }>()];
 
   const today = todayInIndia();
   const session = { startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) };
@@ -161,7 +208,11 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
     const joined = indiaDayOf(enrolment.enrolledAt);
     const since = written > joined ? written : joined;
     const lines = mergeLines(existing, wanted, { money: account ? moneyOfAccount(account) : new Map(), today, since, newId });
-    if (!account) inserts.push({ tenantId: school, academicYearId: year._id, studentId: enrolment.studentId, classId: enrolment.classId, type, lines: lines.map(storedLine) });
+    if (!account) {
+      const earlier = concessions.get(id);
+      const discount = earlier ? carriedConcession(earlier.discount, structure, type, earlier.yearName) : null;
+      inserts.push({ tenantId: school, academicYearId: year._id, studentId: enrolment.studentId, classId: enrolment.classId, type, lines: lines.map(storedLine), ...(discount ? { discount } : {}) });
+    }
     else if (moved || !same(existing, lines)) update({ classId: enrolment.classId, lines: lines.map(storedLine) });
   }
 

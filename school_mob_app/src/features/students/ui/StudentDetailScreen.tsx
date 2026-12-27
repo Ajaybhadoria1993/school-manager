@@ -28,6 +28,7 @@ import { studentsApi } from '../api';
 import { classLabel, profilePercent, type StudentDetail } from '../model';
 import { missingLabel } from '../fillIn/model';
 import { Avatar } from './Avatar';
+import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { SchoolBusFields } from './SchoolBusFields';
 
 type Fact = [string, string | null | undefined];
@@ -106,7 +107,14 @@ function CallButton({ name, mobile }: { name: string; mobile: string }) {
   );
 }
 
-function Record({ student }: { student: StudentDetail }) {
+function Record({
+  student,
+  parentPhotos,
+}: {
+  student: StudentDetail;
+  /** The parents' photos by their id: a parent with one shows it, and it opens large. */
+  parentPhotos: Record<string, string>;
+}) {
   const { address, previousSchool } = student;
   const where = [
     address.line1,
@@ -123,7 +131,13 @@ function Record({ student }: { student: StudentDetail }) {
       {student.guardians.map(g => (
         <ListRow
           key={g.id}
-          lead={<IconTile icon="user" tone="violet" />}
+          lead={
+            <FacePhoto
+              photo={parentPhotos[g.id]}
+              name={g.name}
+              fallback={<IconTile icon="user" tone="violet" />}
+            />
+          }
           title={`${g.name} (${g.relation})`}
           sub={[g.mobile, g.alternateMobile].filter(Boolean).join(' · ')}
           right={
@@ -275,10 +289,16 @@ export function StudentDetailScreen({
     queryKey: queryKeys.studentProfile(id),
     queryFn: () => studentsApi.profile(id),
   });
+  // The child's photo and the parents' (2026-12-27): tapped, each opens large.
+  const photos = useQuery({
+    queryKey: queryKeys.studentPhotos(id),
+    queryFn: () => studentsApi.photos(id),
+  });
   const data = student.data;
   const reload = () => {
     void student.refetch();
     void profile.refetch();
+    void photos.refetch();
   };
   const percent = profile.data ? profilePercent(profile.data) : null;
 
@@ -300,7 +320,12 @@ export function StudentDetailScreen({
         <>
           <Card style={styles.head}>
             <View style={styles.who}>
-              <Avatar text={initialsOf(data.name)} size={62} />
+              <FacePhoto
+                photo={photos.data?.photo}
+                name={data.name}
+                size={62}
+                fallback={<Avatar text={initialsOf(data.name)} size={62} />}
+              />
               <View style={styles.whoText}>
                 <AppText size={17} weight={800}>
                   {data.name}
@@ -373,7 +398,7 @@ export function StudentDetailScreen({
               }
             />
           )}
-          <Record student={data} />
+          <Record student={data} parentPhotos={photos.data?.parents ?? {}} />
           {data.status === 'active' &&
             user &&
             canOnSchool(user, 'students.add', 'students.edit') && (

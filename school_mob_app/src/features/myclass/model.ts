@@ -88,6 +88,8 @@ export const teacherLine = (t: ClassTeacherDay['teachers'][number]): string =>
 export interface RosterStudent {
   id: string;
   name: string;
+  /** The child's photo (`data:image/...`), or null (2026-12-27). */
+  photo?: string | null;
   admissionNumber: string;
   place: { rollNumber: number | null } | null;
   /** Only a teacher who holds a post in the class gets the phone. */

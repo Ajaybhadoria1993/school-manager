@@ -78,3 +78,15 @@ jest.mock('@react-native-firebase/messaging', () => ({
   getInitialNotification: jest.fn(async () => null),
   setBackgroundMessageHandler: jest.fn(),
 }));
+
+// The child's papers (features/documents, 2026-12-27): no test opens the camera, the photos or the phone's files.
+jest.mock('react-native-image-picker', () => ({
+  launchCamera: jest.fn(async () => ({ didCancel: true })),
+  launchImageLibrary: jest.fn(async () => ({ didCancel: true })),
+}));
+jest.mock('@react-native-documents/picker', () => ({
+  pick: jest.fn(async () => []),
+  types: { pdf: 'application/pdf' },
+  errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
+  isErrorWithCode: e => !!e && typeof e === 'object' && 'code' in e,
+}));

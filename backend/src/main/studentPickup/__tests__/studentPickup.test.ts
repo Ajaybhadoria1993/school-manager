@@ -10,8 +10,8 @@ import { StudentPickup } from "../models/StudentPickup";
 
 /**
  * The student pickup (dismissal) screen: the person at the gate (a peon, with "pickup.view" and "pickup.release") sees the running year's
- * students and records who collected each one, with an optional photo; the school's admin only READS the register. A student is released once
- * a day. (QA 2026-12-02: the module had no tests.)
+ * students and records who collected each one, with an optional photo; the school's admin reads the register and, since 2026-12-27 (the
+ * owner: "admin side bhi rakho"), records pickups too. A student is released once a day. (QA 2026-12-02: the module had no tests.)
  */
 
 const api = "/api/v1/student-pickup";
@@ -35,15 +35,15 @@ beforeEach(async () => {
 });
 
 describe("who may use the pickup screen", () => {
-  it("the person at the gate lists students and releases them; the admin reads the register only; teachers and parents nothing", async () => {
+  it("the person at the gate lists students and releases them; the admin does both and reads the register; teachers and parents nothing", async () => {
     const s = await setUp();
     expect((await list(s.gate)).status).toBe(200);
     expect((await release(s.gate, s.asha.id)).status).toBe(201);
     expect((await register(s.gate)).status).toBe(403);
 
     expect((await register(s.tokens.admin)).status).toBe(200);
-    expect((await list(s.tokens.admin)).status).toBe(403);
-    expect((await release(s.tokens.admin, s.kabir.id)).status).toBe(403);
+    expect((await list(s.tokens.admin)).status).toBe(200);
+    expect((await release(s.tokens.admin, s.kabir.id)).status).toBe(201);
 
     for (const token of [s.tokens.meena, s.tokens.ravi]) {
       expect((await list(token)).status).toBe(403);
@@ -113,7 +113,7 @@ describe("the photo of the person collecting", () => {
   const withPhoto = (s: Gate, studentId: string, bytes: Buffer, filename = "pick.png", contentType = "image/png") =>
     request(app).post(`${api}/students/${studentId}/release`).set(auth(s.gate)).field("pickedUpByName", "Ravi Verma").field("relation", "Father").attach("photo", bytes, { filename, contentType });
 
-  it("is kept, shown to the admin as the picture it is, and to nobody of another school", async () => {
+  it("is kept, shown to the admin and to the one who records pickups as the picture it is, and to nobody of another school", async () => {
     const s = await setUp();
     const other = await setUp("Moonrise Public School", "moon.");
     const res = await withPhoto(s, s.asha.id, PNG);
@@ -131,7 +131,9 @@ describe("the photo of the person collecting", () => {
     expect(photo.headers["cache-control"]).toMatch(/no-store/);
     expect(Buffer.compare(photo.body as Buffer, PNG)).toBe(0);
     expect((await request(app).get(`${api}/register/${res.body.data.id}/photo`).set(auth(other.tokens.admin))).status).toBe(404);
-    expect((await request(app).get(`${api}/register/${res.body.data.id}/photo`).set(auth(s.gate))).status).toBe(403);
+    // The one who records pickups opens it from the list's Preview (2026-12-27); a teacher does not.
+    expect((await request(app).get(`${api}/register/${res.body.data.id}/photo`).set(auth(s.gate))).status).toBe(200);
+    expect((await request(app).get(`${api}/register/${res.body.data.id}/photo`).set(auth(s.tokens.meena))).status).toBe(403);
   });
 
   it("must be a real PNG, JPG or WebP picture of 300 KB at most", async () => {
