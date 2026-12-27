@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, PickupClasses, PickupListQuery, PickupRegisterQuery, PickupStudentPage, StudentPickupRecord, StudentPickupRegister } from "../../types";
+import type { ApiResponse, PickupClasses, PickupFamily, PickupListQuery, PickupRegisterQuery, PickupStudentPage, StudentPickupRecord, StudentPickupRegister } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 export const studentPickupApi = createApi({
@@ -15,6 +15,11 @@ export const studentPickupApi = createApi({
     }),
     getPickupStudents: build.query<ApiResponse<PickupStudentPage>, PickupListQuery>({
       query: (params) => ({ url: "/student-pickup/students", params }),
+      providesTags: ["PickupStudents"],
+    }),
+    /** The chosen child and their parents' photos (2026-12-27); read again after a release, as the list is. */
+    getPickupFamily: build.query<ApiResponse<PickupFamily>, string>({
+      query: (id) => `/student-pickup/students/${id}/family`,
       providesTags: ["PickupStudents"],
     }),
     getPickupRegister: build.query<ApiResponse<StudentPickupRegister>, PickupRegisterQuery>({
@@ -44,6 +49,7 @@ export const studentPickupApi = createApi({
 export const {
   useGetPickupClassesQuery,
   useGetPickupStudentsQuery,
+  useGetPickupFamilyQuery,
   useGetPickupRegisterQuery,
   useReleaseStudentMutation,
   useGetPickupPhotoMutation,

@@ -27,7 +27,7 @@ import { useGetFeeAccountQuery, useResetOwnFeesMutation, useSetStudentTypeMutati
 import type { AccountView, FeeAccount, FeePayment, FeeRefund, StudentType } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { rupees } from "../../utils/fees";
+import { concessionText, isAnytime, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
@@ -90,7 +90,7 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
             <th scope="col" className={TH}>Fee</th>
             <th scope="col" className={TH}>Due date</th>
             <th scope="col" className={cn(TH, "text-right")}>Amount</th>
-            {discount && <th scope="col" className={cn(TH, "text-right")}>Discount</th>}
+            {discount && <th scope="col" className={cn(TH, "text-right")}>Concession</th>}
             <th scope="col" className={cn(TH, "text-right")}>Paid</th>
             <th scope="col" className={cn(TH, "text-right")}>Due</th>
             <th scope="col" className={TH}>Status</th>
@@ -99,18 +99,27 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
         </thead>
         <tbody className="divide-y divide-surface-muted max-sm:block max-sm:border-t max-sm:border-border max-sm:divide-border">
           {account.lines.map((l) => (
-            <tr key={l.id} className={cn(PHONE_ROW, l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", l.status === "paid" && "text-foreground-muted")}>
+            <tr key={l.id} className={cn(PHONE_ROW, l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", (l.status === "paid" || l.status === "moved") && "text-foreground-muted")}>
               <th scope="row" className={cn("px-4 py-2.5 text-left font-semibold max-sm:col-span-4", PHONE_CELL)}>
                 {l.name}
                 {l.addedBy && <span className="block text-xs font-normal text-foreground-muted">{`Added by ${l.addedBy}`}</span>}
               </th>
               <td className={cn("whitespace-nowrap px-4 py-2.5 text-foreground-muted max-sm:order-1 max-sm:col-span-6 max-sm:-mt-1.5 max-sm:text-xs", PHONE_CELL)}>
-                <span className="sm:hidden">Due date </span>
-                {formatDay(l.dueDate)}
+                {isAnytime(l, account.year) ? (
+                  `Any time till ${formatDay(l.dueDate)}`
+                ) : (
+                  <>
+                    <span className="sm:hidden">Due date </span>
+                    {formatDay(l.dueDate)}
+                  </>
+                )}
               </td>
               <td data-label="Amount" className={cn(money, "max-sm:order-2")}>{rupees(l.amount)}</td>
-              {discount && <td data-label="Discount" className={cn(money, "max-sm:order-2")}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
-              <td data-label="Paid" className={cn(money, "max-sm:order-2", l.paid > 0 && "text-success")}>{l.paid > 0 ? rupees(l.paid) : "-"}</td>
+              {discount && <td data-label="Concession" className={cn(money, "max-sm:order-2")}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
+              <td data-label="Paid" className={cn(money, "max-sm:order-2", l.paid > 0 && "text-success")}>
+                {l.paid > 0 ? rupees(l.paid) : "-"}
+                {(l.fromAdvance ?? 0) > 0 && <span className="block text-xs font-normal text-foreground-muted">{`${rupees(l.fromAdvance ?? 0)} from advance`}</span>}
+              </td>
               <td data-label="Due" className={cn(money, "font-bold max-sm:order-2")}>{l.due > 0 ? rupees(l.due) : "-"}</td>
               <td className={cn("px-4 py-2.5 max-sm:col-span-2 max-sm:text-right", PHONE_CELL)}>
                 <span className="inline-flex flex-wrap gap-1.5 max-sm:justify-end">
@@ -140,7 +149,7 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
           <tr className={cn("border-t border-border bg-primary-soft/50 font-bold", PHONE_ROW)}>
             <th scope="row" colSpan={2} className={cn("px-4 py-2.5 text-left max-sm:col-span-6", PHONE_CELL)}>Total</th>
             <td data-label="Amount" className={money}>{rupees(account.totals.total + account.totals.discount)}</td>
-            {discount && <td data-label="Discount" className={money}>{rupees(account.totals.discount)}</td>}
+            {discount && <td data-label="Concession" className={money}>{rupees(account.totals.discount)}</td>}
             <td data-label="Paid" className={money}>{rupees(account.totals.paid)}</td>
             <td data-label="Due" className={money}>{rupees(account.totals.due)}</td>
             <td className="max-sm:hidden" />
@@ -420,9 +429,13 @@ export default function StudentAccountPage() {
         .map((y) => (
           <p key={y.id} className="text-sm font-semibold text-danger">{`Earlier year's fee still to pay: ${rupees(y.due)} of ${y.name}`}</p>
         ))}
+      {/* 2026-12-27 (owner): what this session left unpaid went into the next one; the record says so. */}
+      {(account.moves ?? []).map((m) => (
+        <p key={m.at} className="text-sm font-semibold text-info">{`Not paid in ${year.name}, moved to ${m.to}: ${rupees(m.amount)}`}</p>
+      ))}
 
       <section aria-label="Summary" className={cn("grid gap-4 sm:grid-cols-2", totals.dueNow > 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
-        <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} discount` : undefined} />
+        <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} concession` : undefined} />
         <SummaryCard icon={CircleCheck} tone="green" label="Paid" value={rupees(totals.paid)} hint={paidHint(totals) || undefined} />
         <SummaryCard
           icon={IndianRupee}
@@ -477,7 +490,7 @@ export default function StudentAccountPage() {
           {mayEdit && !account.discount && account.lines.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "sibling" })}>
               <BadgePercent className="size-4" aria-hidden />
-              Sibling discount
+              Sibling concession
             </Button>
           )}
         </div>
@@ -489,7 +502,7 @@ export default function StudentAccountPage() {
           {mayEdit && !account.discount && account.lines.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "staffWard" })}>
               <BadgePercent className="size-4" aria-hidden />
-              Staff discount
+              Staff concession
             </Button>
           )}
         </div>
@@ -497,10 +510,10 @@ export default function StudentAccountPage() {
 
       {account.discount && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-success-soft px-4 py-2.5 text-sm font-semibold text-success">
-          <span>{`Discount ${account.discount.mode === "percent" ? `${account.discount.value}%${account.discount.on === "left" && account.discount.of != null ? ` of ${rupees(account.discount.of)} left` : ""}` : rupees(account.discount.value)} = ${rupees(account.discount.amount)} · ${account.discount.reason} · ${account.discount.by}`}</span>
+          <span>{`Concession ${concessionText(account.discount)} = ${rupees(account.discount.amount)} · ${account.discount.reason} · ${account.discount.by}${account.discount.from ? ` · from ${account.discount.from}` : ""}`}</span>
           {mayEdit && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "discount" })}>
-              Change discount
+              Change concession
             </Button>
           )}
         </div>
@@ -532,10 +545,10 @@ export default function StudentAccountPage() {
               {!account.discount && account.lines.length > 0 && (
                 <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "discount" })}>
                   <BadgePercent className="size-4" aria-hidden />
-                  Discount
+                  Concession
                 </Button>
               )}
-              {account.lines.some((l) => l.kind === "yearly" && l.paid + l.off === 0) && (
+              {account.lines.some((l) => l.kind === "yearly" && l.due > 0) && (
                 <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "plan" })}>
                   <CalendarRange className="size-4" aria-hidden />
                   How it is paid
@@ -547,7 +560,7 @@ export default function StudentAccountPage() {
               </Button>
               <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "own" })}>
                 <ListPlus className="size-4" aria-hidden />
-                {account.lines.some((l) => l.kind !== "fine" && l.kind !== "bus") ? "Change fees" : "Add fees"}
+                {account.lines.some((l) => l.kind !== "fine" && l.kind !== "bus" && l.kind !== "previous") ? "Change fees" : "Add fees"}
               </Button>
             </>
           ) : (

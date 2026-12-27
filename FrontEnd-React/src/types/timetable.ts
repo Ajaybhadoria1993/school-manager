@@ -77,6 +77,16 @@ export interface SchoolDayInput {
   removeLessons?: boolean;
 }
 
+/**
+ * Filled periods a timing change would lose, as the server lists them (SCHEDULE_IN_USE, LESSONS_IN_REMOVED_PERIODS; 2026-12-25): one line a class
+ * ("Class 3: Monday and Wednesday P7 English, P8 Social Science"), how many periods in all, and the classes.
+ */
+export interface LostPeriods {
+  lines: string[];
+  count: number;
+  units: string[];
+}
+
 /** One of the two lessons of a clash a change of the timings would make, with the hours it would have. */
 export interface ClashLesson {
   /** Null for a lesson of the school's other medium, which is changed there. */
@@ -334,6 +344,14 @@ export interface TeacherWeek {
   teaches: { classId: string; sectionId: string | null; label: string; subjectId: string; subjectName: string; periodsPerWeek: number }[];
   perDay: Record<string, number>;
   week: number;
+  /** The rows of their timetable: each period of the classes they teach, by time ("09:35"); and the days those classes come. */
+  times?: { start: string; end: string; periods: number[] }[];
+  days?: number[];
+  /** The week of the month shown (1 to 4), and the one today is in (null in a year that is over). */
+  shownWeek?: number;
+  currentWeek?: number | null;
+  /** The periods given to them for a date only, today and the days to come (2026-12-26): shown on the box in the week tab of the date. */
+  oneDays?: { id: string; date: string; day: number; period: number; start: string; end: string; classId: string; sectionId: string | null; label: string; subjectName: string; absentName: string }[];
 }
 
 export interface ReplaceTeacherInput {
@@ -693,4 +711,49 @@ export interface SubjectChoices {
 
 export interface SaveChoicesInput extends UnitRef {
   students: { studentId: string; takes: string[]; notTaking: string[] }[];
+}
+
+/** One row of a teacher's Assign class window (2026-12-26): a class's subject, the days and periods, and the two answers. */
+export interface TeacherPeriodsEntry {
+  classId: string;
+  sectionId: string | null;
+  subjectId: string;
+  periodsPerWeek?: number;
+  slots: { day: number; period: number }[];
+  /** The periods the class uses for another subject that go to this one (the tick under the red line), in a week when it says one. */
+  replace?: { day: number; period: number; week?: number }[];
+  /** The weeks of the month the row is for (every week when left out). */
+  weeks?: number[];
+  /** The subject is another teacher's in this class and goes to this one (its periods there go with it). */
+  takeSubject?: boolean;
+  /** Only these periods are the teacher's, every week too: the subject keeps its teacher. */
+  keepMain?: boolean;
+}
+
+/** Where the teacher's Assign class window starts: a class's subject (Put in timetable), or a box of their timetable (its day and period). */
+export interface AssignStart {
+  classId?: string;
+  sectionId?: string | null;
+  subjectId?: string;
+  period?: number;
+  days?: number[];
+}
+
+export interface TeacherPeriodsSaved {
+  saved: { label: string; subjectName: string; periods: number; weeks?: number[] }[];
+}
+
+/** A one-day change a save wrote (2026-12-26): its id, its date, and the teacher the date had before (null: it was made). */
+export interface OneDayWritten {
+  id: string;
+  date: string;
+  before: string | null;
+}
+
+/** A teacher's periods of a subject in a class taken out (2026-12-26): `slots`, only those; without it, all of them. */
+export interface TeacherPeriodsRemove {
+  classId: string;
+  sectionId: string | null;
+  subjectId: string;
+  slots?: { day: number; period: number }[];
 }

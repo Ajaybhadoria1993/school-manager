@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   AtSign,
@@ -11,6 +11,7 @@ import {
   HeartPulse,
   History,
   MapPin,
+  Pencil,
   Phone,
   School,
   Sparkles,
@@ -24,25 +25,47 @@ import { TONES, type Tone } from "../../../constants/tones";
 import { formatDay } from "../../../utils/academicYear";
 import { cn } from "../../../utils/helpers";
 import { MovesList } from "./MovesList";
+import { ConcessionValue } from "./FeeConcession";
 import { customFieldIsFor } from "../../../utils/fieldRules";
 import { ageText, formatAadhaar, formatMobile, placeLabel } from "../../../utils/students";
 import type { StudentDetail } from "../../../types";
+import type { StudentSection } from "../../../utils/studentSections";
 import { Card } from "../../ui/Card";
 import { InfoTip } from "../../ui/Hint";
 import { StudentAvatar } from "../StudentAvatar";
+import { ParentPhotoField } from "../../documents/ParentPhotoField";
+import { useGetParentPhotosQuery } from "../../../redux/api/documentsApi";
 
-function Block({ icon: Icon, tone, title, tip, index, className, children }: { icon: LucideIcon; tone: Tone; title: string; tip?: ReactNode; index: number; className?: string; children: ReactNode }) {
+/** Opens a part's Edit window; nothing when the student cannot be changed here. */
+type EditPart = (section: StudentSection, focus?: string) => void;
+const EditContext = createContext<EditPart | undefined>(undefined);
+
+function Block({ icon: Icon, tone, title, tip, index, className, section, children }: { icon: LucideIcon; tone: Tone; title: string; tip?: ReactNode; index: number; className?: string; /** The part's Edit (top right). */ section?: StudentSection; children: ReactNode }) {
   const t = TONES[tone];
+  const edit = useContext(EditContext);
   return (
-    <Card className={cn("stagger-item relative overflow-hidden p-5", className)} style={{ "--i": index } as React.CSSProperties}>
+    <Card className={cn("stagger-item relative overflow-clip p-5", className)} style={{ "--i": index } as React.CSSProperties}>
       <div aria-hidden className={cn("pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-gradient-to-br to-transparent blur-2xl", t.glow)} />
-      <h2 className="text-section-heading relative flex items-center gap-2.5">
-        <span aria-hidden className={cn("flex size-9 items-center justify-center rounded-xl", t.gradient)}>
-          <Icon className="size-4.5" />
-        </span>
-        {title}
-        {tip && <InfoTip label={`About ${title.toLowerCase()}`}>{tip}</InfoTip>}
-      </h2>
+      <div className="relative flex items-center gap-2">
+        <h2 className="text-section-heading flex min-w-0 flex-1 items-center gap-2.5">
+          <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", t.gradient)}>
+            <Icon className="size-4.5" />
+          </span>
+          {title}
+          {tip && <InfoTip label={`About ${title.toLowerCase()}`}>{tip}</InfoTip>}
+        </h2>
+        {section && edit && (
+          <button
+            type="button"
+            onClick={() => edit(section)}
+            aria-label={`Edit ${title.toLowerCase()}`}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/40 hover:text-primary-deep"
+          >
+            <Pencil className="size-3.5" aria-hidden />
+            Edit
+          </button>
+        )}
+      </div>
       <div className="relative mt-4">{children}</div>
     </Card>
   );
@@ -58,6 +81,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** A detail with no answer (it is filled in with the Edit of its part). */
 const none = <span className="font-normal text-foreground-muted">Not given</span>;
 
 /** An answer to a field of the school's own, as the page shows it: a day as "1 Apr 2026", a tick as Yes / No. */
@@ -70,9 +94,23 @@ function ownAnswer(field: CustomFieldDef, answer: string | number | boolean | un
 
 /**
  * A student's page when it is only read: who they are, this year's place, their parents, brothers and sisters, history, address, and
- * the school's own fields (`custom`: the ones asked, and any other this student has an answer for).
+ * the school's own fields (`custom`: the ones asked, and any other this student has an answer for). `onEdit` (whoever may change the
+ * student) puts an Edit at the top right of each part that can be changed (2026-12-27, owner: only Edit, no Add beside "Not given").
  */
-export function StudentOverview({ student, custom = [] }: { student: StudentDetail; custom?: CustomFieldDef[] }) {
+export function StudentOverview({
+  student,
+  custom = [],
+  canPhoto = false,
+  onEdit,
+}: {
+  student: StudentDetail;
+  custom?: CustomFieldDef[];
+  /** The parents' photos may be changed. */
+  canPhoto?: boolean;
+  onEdit?: EditPart;
+}) {
+  // The parents' photos: one request for all of them (none while the student has no parent); a parent with none is drawn by relation.
+  const parentPhotos = useGetParentPhotosQuery(student.id, { skip: student.guardians.length === 0 });
   // A field for some classes only (Subject group: Class 11 and 12) is listed for a student of those, and for any student who has an answer to it.
   const own = custom.filter((f) => (f.mode !== "hidden" && customFieldIsFor(f, student.place?.className)) || student.custom?.[f.key] !== undefined);
   const place = student.place;
@@ -81,23 +119,30 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
   const current = student.enrolments.find((e) => e.current);
 
   return (
+    <EditContext.Provider value={onEdit}>
     <div className="grid gap-5 @2xl:grid-cols-2">
-      <Block icon={UserRound} tone="primary" title="Personal Information" index={0}>
+      <Block icon={UserRound} tone="primary" title="Personal Information" index={0} section="personal">
         <dl>
           <Row label="Admission number">
             <span className="font-mono">{student.admissionNumber}</span>
           </Row>
-          <Row label="Gender">{student.gender ?? "-"}</Row>
+          <Row label="Gender">{student.gender ?? none}</Row>
           <Row label="Date of birth">
-            {formatDay(student.dateOfBirth)} {student.dateOfBirth && <span className="font-normal text-foreground-muted">({ageText(student.dateOfBirth)})</span>}
+            {student.dateOfBirth ? (
+              <>
+                {formatDay(student.dateOfBirth)} <span className="font-normal text-foreground-muted">({ageText(student.dateOfBirth)})</span>
+              </>
+            ) : (
+              none
+            )}
           </Row>
-          <Row label="Admitted on">{formatDay(student.admissionDate)}</Row>
+          <Row label="Admitted on">{student.admissionDate ? formatDay(student.admissionDate) : none}</Row>
           <Row label="Blood group">{student.bloodGroup ?? none}</Row>
           <Row label="Category">{student.category ?? none}</Row>
         </dl>
       </Block>
 
-      <Block icon={FolderTree} tone="success" title="Academic Details" index={1}>
+      <Block icon={FolderTree} tone="success" title="Academic Details" index={1} section={place ? "academic" : undefined}>
         {place ? (
           <dl>
             <Row label="Class">{place.className}</Row>
@@ -117,6 +162,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         tone="warning"
         title="Parents and guardians"
         index={2}
+        section="parents"
         className="@2xl:col-span-2"
         tip="One parent is one record for all their children."
       >
@@ -124,7 +170,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
           {student.guardians.map((g) => (
             <li key={g.id} aria-label={g.name} className={cn("rounded-2xl border p-4", g.isPrimary ? "border-primary/30 bg-primary-soft/30" : "border-border bg-background/60")}>
               <div className="flex items-center gap-3">
-                <StudentAvatar name={g.name} seed={g.mobile ?? g.id} size="sm" />
+                <ParentPhotoField studentId={student.id} guardianId={g.id} name={g.name} relation={g.relation} photo={parentPhotos.data?.data.photos[g.id] ?? null} canChange={canPhoto} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-foreground">{g.name}</p>
                   <p className="text-xs text-foreground-muted">{g.relation}</p>
@@ -221,7 +267,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         <MovesList moves={student.moves} />
       </Block>
 
-      <Block icon={MapPin} tone="navy" title="Address" index={5}>
+      <Block icon={MapPin} tone="navy" title="Address" index={5} section="address">
         {addressLines.length > 0 ? (
           <address className="text-sm not-italic leading-relaxed text-foreground">
             {addressLines.map((line, i) => (
@@ -231,11 +277,11 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
             ))}
           </address>
         ) : (
-          <p className="text-sm text-foreground-muted">Not given.</p>
+          <p className="text-sm">{none}</p>
         )}
       </Block>
 
-      <Block icon={student.previousSchool ? School : ClipboardList} tone="primary" title="Previous school" index={6}>
+      <Block icon={student.previousSchool ? School : ClipboardList} tone="primary" title="Previous school" index={6} section="previous">
         {student.previousSchool ? (
           <dl>
             <Row label="School">{student.previousSchool.name}</Row>
@@ -248,7 +294,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         )}
       </Block>
 
-      <Block icon={Fingerprint} tone="info" title="IDs and records" index={7}>
+      <Block icon={Fingerprint} tone="info" title="IDs and records" index={7} section="ids">
         <dl>
           <Row label="Aadhaar">{student.aadhaarNumber ? <span className="font-mono">{formatAadhaar(student.aadhaarNumber)}</span> : none}</Row>
           <Row label="Samagra ID">{student.samagraId ?? none}</Row>
@@ -259,7 +305,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         </dl>
       </Block>
 
-      <Block icon={HeartPulse} tone="danger" title="More details" index={8}>
+      <Block icon={HeartPulse} tone="danger" title="More details" index={8} section="more">
         <dl>
           <Row label="Religion">{student.religion ?? none}</Row>
           <Row label="Nationality">{student.nationality ?? none}</Row>
@@ -268,13 +314,18 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
           <Row label="Medical / allergy">{student.medicalNotes ?? none}</Row>
           <Row label="RTE seat">{student.rteSeat ? "Yes" : "No"}</Row>
           <Row label="BPL family">{student.bpl ? "Yes" : "No"}</Row>
-          <Row label="Fee concession">{student.feeConcession ?? none}</Row>
+          <Row label="Fee concession">
+            <ConcessionValue studentId={student.id} note={student.feeConcession} />
+          </Row>
           <Row label="Transport">{student.bus ? [student.bus.routeName, student.bus.stop, student.bus.vehicle].filter(Boolean).join(" · ") : student.transportRoute || student.transportStop ? [student.transportRoute, student.transportStop].filter(Boolean).join(" · ") : none}</Row>
+          {/* With the school bus: where it picks the student up and drops them (2026-12-27, owner). */}
+          {student.bus && <Row label="Student pickup (Bus)">{student.transportRoute ?? none}</Row>}
+          {student.bus && <Row label="Student drop (Bus)">{student.transportStop ?? none}</Row>}
         </dl>
       </Block>
 
       {own.length > 0 && (
-        <Block icon={Sparkles} tone="success" title="Your school's own details" index={9}>
+        <Block icon={Sparkles} tone="success" title="Your school's own details" index={9} section="own">
           <dl>
             {own.map((f) => (
               <Row key={f.key} label={f.label}>
@@ -285,5 +336,6 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         </Block>
       )}
     </div>
+    </EditContext.Provider>
   );
 }

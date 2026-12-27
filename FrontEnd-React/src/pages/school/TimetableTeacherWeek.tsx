@@ -58,7 +58,7 @@ export default function TimetableTeacherWeekPage() {
           </Button>
         }
       />
-      {!teacher.isActive && <p className="rounded-xl bg-warning-soft px-4 py-2.5 text-sm font-medium text-warning">{teacher.name} has left. These are the lessons that were theirs.</p>}
+      {!teacher.isActive && <p className="rounded-xl bg-warning-soft px-4 py-2.5 text-sm font-medium text-warning">{teacher.name} has left. These are the periods that were theirs.</p>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" aria-label="The week by day">
         {days.map((day) => {

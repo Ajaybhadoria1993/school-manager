@@ -434,7 +434,8 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/attendance/teachers",
     icon: UsersRound,
     roles: ["school_admin", "principal"],
-    permission: ["attendance.teachers"],
+    // Whoever marks the teachers and the staff (2026-12-26) opens it too.
+    permission: ["attendance.teachers", "attendance.markPeople"],
     schoolWide: true,
     group: "Attendance & leave",
     submenu: "Attendance",
@@ -445,7 +446,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/attendance/staff",
     icon: UserRoundCog,
     roles: ["school_admin", "principal"],
-    permission: ["attendance.staff"],
+    permission: ["attendance.staff", "attendance.markPeople"],
     schoolWide: true,
     group: "Attendance & leave",
     submenu: "Attendance",

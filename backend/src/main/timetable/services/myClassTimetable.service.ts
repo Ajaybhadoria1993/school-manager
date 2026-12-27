@@ -13,7 +13,7 @@ import { minutesToClock, weekOfDate } from "../time";
 import type { CellIn } from "./checker";
 import { slotViews, type GridDay } from "./grid.service";
 import { resolveSchedule } from "./scheduleRules";
-import { SpecialDayService } from "./specialDay.service";
+import { SpecialDayService, specialFor } from "./specialDay.service";
 import { loadWorld, unitKey, type World } from "./world";
 
 interface Named {
@@ -101,7 +101,7 @@ async function todayOf(tenantId: string, world: World, unit: Unit, date: string)
     SpecialDayService.between(tenantId, date, date),
     Substitution.find({ tenantId: school, date, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null }).lean(),
   ]);
-  const special = specials.find((s) => s.classIds.length === 0 || s.classIds.some((c) => c.toString() === unit.classId));
+  const special = specialFor(specials, unit.classId);
   const rows = special ? special.slots : resolveSchedule(world.rules, unit.classId, day)?.slots;
   const off = holidays[0]?.title ?? (special && special.slots.length === 0 ? special.title : rows ? null : "No classes today");
   if (off || !rows) return { date, day, off, special: null, slots: [], lessons: [] };

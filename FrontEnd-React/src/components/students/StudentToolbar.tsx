@@ -1,20 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, LayoutGrid, List, Search, X } from "lucide-react";
-import type { StudentFilters as Filters, StudentView } from "../../hooks/useStudentFilters";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import type { StudentFilters as Filters } from "../../hooks/useStudentFilters";
 import type { AcademicStructure } from "../../types";
 import { cn } from "../../utils/helpers";
 import { Button } from "../ui/Button";
 import { WithTip } from "../ui/Hint";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
+import { ViewSwitch } from "../ui/ViewSwitch";
 
 /** "all" stands for "no class" / "no section" in the dropdowns (a dropdown cannot show an empty value as picked). */
 const ALL = "all";
-
-const VIEWS: { value: StudentView; label: string; icon: typeof List; tip: string }[] = [
-  { value: "table", label: "List", icon: List, tip: "A table: one row for each student." },
-  { value: "grid", label: "Grid", icon: LayoutGrid, tip: "Cards: a colourful card for each student." },
-];
 
 /**
  * The row above the students, like the appointments list it is modelled on: a search that takes all the room that is left, the class
@@ -132,24 +128,7 @@ export function StudentToolbar({
         </WithTip>
       </div>
 
-      <div role="group" aria-label="How to show the students" className="ml-auto flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5">
-        {VIEWS.map((view) => (
-          <WithTip key={view.value} tip={view.tip}>
-            <button
-              type="button"
-              aria-pressed={filters.view === view.value}
-              onClick={() => onChange({ view: view.value })}
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
-                filters.view === view.value ? "bg-primary-soft text-primary-deep" : "text-foreground-muted hover:bg-background hover:text-foreground"
-              )}
-            >
-              <view.icon className="size-4" aria-hidden />
-              {view.label}
-            </button>
-          </WithTip>
-        ))}
-      </div>
+      <ViewSwitch label="How to show the students" noun="student" value={filters.view} onChange={(view) => onChange({ view })} />
     </div>
   );
 }

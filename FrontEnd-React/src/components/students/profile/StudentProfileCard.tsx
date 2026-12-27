@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Download, ListChecks, Pencil, Trash2 } from "lucide-react";
+import { Eye, ListChecks, Pencil, Trash2 } from "lucide-react";
 import { useCan } from "../../../hooks/useCan";
 import { useChangeLock } from "../../../hooks/useChangeLock";
 import { documentPart, mayChangeNow, runKey } from "../../../utils/changeRequests";
 import { LockedActions } from "../../requests/LockedActions";
 import { useConfirmUpload } from "../../requests/useConfirmUpload";
 import { useGetStudentPhotoQuery, useSaveStudentPhotoMutation } from "../../../redux/api/documentsApi";
-import { useDownloadSheetMutation, useGetStudentProfileQuery, useRemoveStudentFileMutation, useUploadStudentFileMutation } from "../../../redux/api/studentsApi";
+import { useGetStudentProfileQuery, useRemoveStudentFileMutation, useUploadStudentFileMutation } from "../../../redux/api/studentsApi";
 import type { StudentDetail, StudentFileInfo } from "../../../types";
 import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
@@ -20,6 +20,7 @@ import { AskDialog } from "../form/AskDialog";
 import { Choose, DocumentRows, Item, iconButton, type Side } from "./ProfileParts";
 import { ProfileRing } from "./ProfileRing";
 import { DocumentListDialog } from "./DocumentListDialog";
+import { FilePreviewDialog } from "./FilePreviewDialog";
 
 /** The most the server takes for a document. A bigger picture is made smaller first; a bigger PDF is refused here, before it is sent. */
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
@@ -30,7 +31,7 @@ const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
  * record with **Add** for the missing ones, and the school's **Documents list** for whoever may choose it. A past year and a student who
  * has left are only looked at.
  */
-export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student: StudentDetail; readOnlyYear: boolean; onEdit: () => void }) {
+export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student: StudentDetail; readOnlyYear: boolean; /** A detail's Add: opens the part of the page that takes it (its key). */ onEdit: (key: string) => void }) {
   const can = useCan();
   const { push } = useToast();
   const res = useGetStudentProfileQuery(student.id);
@@ -39,11 +40,12 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
   const [upload] = useUploadStudentFileMutation();
   const [remove] = useRemoveStudentFileMutation();
   const [savePhoto] = useSaveStudentPhotoMutation();
-  const [download] = useDownloadSheetMutation();
   const [working, setWorking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [removing, setRemoving] = useState<{ key: string; label: string; side: Side } | null>(null);
+  // The paper shown in the preview window (its Download is there: 2026-12-27, owner).
+  const [previewing, setPreviewing] = useState<{ key: string; label: string; side: Side; name: string } | null>(null);
   const lock = useChangeLock(!!res.data?.data.documents.some((d) => d.file || d.back));
   const confirm = useConfirmUpload();
   const mayChange = can("students.edit") && !readOnlyYear && student.status === "active";
@@ -113,7 +115,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
     await run("photo", () => savePhoto({ studentId: student.id, body: photoForm(small, chosen.name) }).unwrap(), "The photo could not be saved. Please try again.");
   }
 
-  /** The buttons of one side of a paper: download, upload (asked first), remove; or Request while it is locked. */
+  /** The buttons of one side of a paper: preview (with Download inside), upload (asked first), remove; or Request while it is locked. */
   function sideActions(key: string, label: string, side: Side, file: StudentFileInfo | null) {
     const target = { kind: "student_document" as const, targetId: student.id, part: documentPart(key, side) };
     const state = lock.stateOf(target, !!file);
@@ -122,14 +124,8 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
     return (
       <>
         {file && (
-          <button
-            type="button"
-            className={iconButton}
-            aria-label={`Download ${label}`}
-            title="Download"
-            onClick={() => void run(busyKey, () => download({ url: `/students/${student.id}/files/${key}`, params: side === "back" ? { side } : undefined, fallbackName: file.name }).unwrap(), "The file could not be downloaded.")}
-          >
-            <Download className="size-4" aria-hidden />
+          <button type="button" className={iconButton} aria-label={`Preview ${label}`} title="Preview" onClick={() => setPreviewing({ key, label, side, name: file.name })}>
+            <Eye className="size-4" aria-hidden />
           </button>
         )}
         {file && mayGive && <LockedActions state={state} target={target} label={label} />}
@@ -147,7 +143,16 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
 
   return (
     <Card className="p-5" role="region" aria-label="Profile">
-      <h2 className="text-section-heading">Profile</h2>
+      {/* The school's Documents list at the right of the heading (2026-12-27, owner), not down at the documents. */}
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="text-section-heading">Profile</h2>
+        {can("students.settings") && !readOnlyYear && (
+          <button type="button" className={quietButtonClass} onClick={() => setChoosing(true)}>
+            <ListChecks className="size-3.5" aria-hidden />
+            Documents list
+          </button>
+        )}
+      </div>
       <p className="text-xs text-foreground-muted">{left === 0 ? "Everything is in." : `${left} thing${left === 1 ? "" : "s"} still to do.`}</p>
 
       <ProfileRing percent={percent} />
@@ -169,14 +174,8 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
         ))}
       </dl>
 
-      <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-4">
+      <div className="mt-5 border-t border-border pt-4">
         <h3 className="text-sm font-bold text-foreground">Documents</h3>
-        {can("students.settings") && !readOnlyYear && (
-          <button type="button" className={quietButtonClass} onClick={() => setChoosing(true)}>
-            <ListChecks className="size-3.5" aria-hidden />
-            Documents list
-          </button>
-        )}
       </div>
       <ul aria-label="Documents" className="divide-y divide-border/70">
         <Item label="Student photo" done={hasPhoto}>
@@ -199,7 +198,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
         {profile.details.map((d) => (
           <Item key={d.key} label={d.label} done={d.done}>
             {!d.done && mayChange && (
-              <Button type="button" variant="ghost" size="sm" aria-label={`Add ${d.label}`} onClick={onEdit}>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Add ${d.label}`} onClick={() => onEdit(d.key)}>
                 <Pencil className="size-3.5" aria-hidden />
                 Add
               </Button>
@@ -209,6 +208,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
       </ul>
 
       {choosing && <DocumentListDialog onClose={() => setChoosing(false)} />}
+      {previewing && <FilePreviewDialog studentId={student.id} fileKey={previewing.key} side={previewing.side} label={previewing.label} fallbackName={previewing.name} onClose={() => setPreviewing(null)} />}
       {confirm.dialog}
       {removing && (
         <AskDialog

@@ -7,6 +7,57 @@ export type TeacherMark = (typeof TEACHER_MARKS)[number];
 export const SCHOOL_MARKS = [...TEACHER_MARKS, "half_day"] as const;
 export type SchoolMark = (typeof SCHOOL_MARKS)[number];
 export const MAX_NOTE = 300;
+/** How many of the school's marks of one day can be undone, one after another. */
+export const MAX_UNDO = 10;
+
+/**
+ * A day as it was just before one of the school's marks (2026-12-26, the owner: "galti s kisi ko click kr diya to undo"): Undo puts it back.
+ * `none`: there was no mark at all (Undo takes the day off the books again).
+ */
+export interface DaySnapshot {
+  none: boolean;
+  mark: TeacherMark | null;
+  halfDay: boolean;
+  checkedInAt: Date | null;
+  checkedOutAt: Date | null;
+  lateByMinutes: number | null;
+  source: "self" | "school" | null;
+  note: string | null;
+  leftReason: string | null;
+}
+
+export const daySnapshotSchema = new Schema<DaySnapshot>(
+  {
+    none: { type: Boolean, default: false },
+    mark: { type: String, enum: [...TEACHER_MARKS, null], default: null },
+    halfDay: { type: Boolean, default: false },
+    checkedInAt: { type: Date, default: null },
+    checkedOutAt: { type: Date, default: null },
+    lateByMinutes: { type: Number, default: null },
+    source: { type: String, enum: ["self", "school", null], default: null },
+    note: { type: String, default: null, maxlength: MAX_NOTE },
+    leftReason: { type: String, default: null, maxlength: MAX_NOTE },
+  },
+  { _id: false }
+);
+
+type Snapshotted = { mark: TeacherMark; halfDay?: boolean; checkedInAt: Date | null; checkedOutAt: Date | null; lateByMinutes: number | null; source: "self" | "school"; note: string | null; leftReason?: string | null };
+
+/** The day as it is now, to keep before the school marks it again. */
+export function snapshotOf(record: Snapshotted | null | undefined): DaySnapshot {
+  if (!record) return { none: true, mark: null, halfDay: false, checkedInAt: null, checkedOutAt: null, lateByMinutes: null, source: null, note: null, leftReason: null };
+  return {
+    none: false,
+    mark: record.mark,
+    halfDay: !!record.halfDay,
+    checkedInAt: record.checkedInAt ?? null,
+    checkedOutAt: record.checkedOutAt ?? null,
+    lateByMinutes: record.lateByMinutes ?? null,
+    source: record.source,
+    note: record.note ?? null,
+    leftReason: record.leftReason ?? null,
+  };
+}
 
 /**
  * A teacher's mark for one day (2026-11-06). Usually the teacher marked themselves present in the app, at this moment. The school may also
@@ -38,6 +89,8 @@ export interface ITeacherAttendance {
   /** The school's latest note (why a day was marked so). */
   note: string | null;
   log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: SchoolMark; by: { name: string; role: string }; note: string | null }[];
+  /** The day before each of the school's marks, the latest last (Undo, 2026-12-26). */
+  undo?: DaySnapshot[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -70,6 +123,7 @@ const teacherAttendanceSchema = new Schema<ITeacherAttendance>(
       ],
       default: [],
     },
+    undo: { type: [daySnapshotSchema], default: [] },
   },
   { timestamps: true }
 );

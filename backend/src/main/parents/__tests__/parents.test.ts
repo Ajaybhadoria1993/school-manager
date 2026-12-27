@@ -131,7 +131,7 @@ describe("what a signed-in parent sees", () => {
     expect((await request(app).get(`/api/v1/parent/children/${s.mira.id}/timetable`).set(auth(parent))).status).toBe(404);
   });
 
-  it("the child's timetable as soon as the school saves it: subjects, teachers' names, rooms and times, nothing else", async () => {
+  it("the child's timetable as soon as the school saves it: subjects, teachers' names and times (no rooms since 2026-12-25), nothing else", async () => {
     const s = await family();
     await addTiming(s.token);
     const maths = await addSubject(s.token, "Mathematics");
@@ -148,7 +148,7 @@ describe("what a signed-in parent sees", () => {
     const week = (await request(app).get(url).set(auth(parent))).body.data;
     expect(week.status).toBe("published");
     expect(week.days.map((d: { name: string }) => d.name)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
-    expect(week.cells).toEqual([{ day: 1, period: 1, lessons: [{ subjectId: maths, teacherId: null, room: "Room 5A" }] }]);
+    expect(week.cells).toEqual([{ day: 1, period: 1, lessons: [{ subjectId: maths, teacherId: null, room: null }] }]);
     expect(week.allotments).toEqual([expect.objectContaining({ subjectId: maths, subjectName: "Mathematics", periodsPerWeek: 6, teacherId: meena })]);
     expect(week.teachers).toEqual([{ id: meena, name: "Meena Singh" }]);
     for (const key of ["busy", "load", "issues"]) expect(week).not.toHaveProperty(key);

@@ -76,9 +76,9 @@ describe("the Add student form, as Manage fields shows it", () => {
     expect(notAsked("Personal info")).toEqual([]);
     expect(notAsked("Academic")).toEqual(["srNumber", "pen"]);
     expect(notAsked("Parents")).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
-    expect(notAsked("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
+    expect(notAsked("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"]);
     const count = (step: string) => ids(step).length + notAsked(step).length;
-    expect([count("Personal info"), count("Academic"), count("Parents"), count("More details")]).toEqual([11, 12, 10, 9]);
+    expect([count("Personal info"), count("Academic"), count("Parents"), count("More details")]).toEqual([11, 12, 10, 8]);
     expect(within(block("Personal info")).getByText("First name")).toBeInTheDocument();
   });
 

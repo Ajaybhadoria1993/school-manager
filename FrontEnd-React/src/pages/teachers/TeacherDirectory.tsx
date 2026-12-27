@@ -15,7 +15,7 @@ import type { Teacher, TeacherQuery } from "../../types";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { ExportTeachersButton } from "../../components/teachers/ExportTeachersButton";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
-import { StudentAvatar } from "../../components/students/StudentAvatar";
+import { PersonFace } from "../../components/teachers/AdultAvatar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentPager } from "../../components/students/StudentPager";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
@@ -27,6 +27,8 @@ import { FilterBar, FilterSearch, FilterSelect } from "../../components/ui/Filte
 import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { TabPanel } from "../../components/ui/TabPanel";
+import { ViewSwitch, type ListView } from "../../components/ui/ViewSwitch";
+import { TeacherCard } from "../../components/teachers/TeacherCard";
 import { cameFrom } from "../../components/layout/nav-config";
 
 /** The words of the address for each filter, in the order of the dropdowns (the user kept these three on 2026-11-03). */
@@ -39,6 +41,16 @@ const iconLink =
   "inline-flex size-9 items-center justify-center rounded-lg border border-border bg-surface text-foreground-muted shadow-sm transition-all duration-150 hover:border-primary/30 hover:bg-primary-soft hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 const primaryLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_4px_10px_-2px_rgb(37_99_235/0.4)] transition-all duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
+
+const VIEW_KEY = "educentrex.teachers.view";
+/** The look this person chose last (List unless they picked Grid; without storage, List). */
+function rememberedView(): ListView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "table";
+  } catch {
+    return "table";
+  }
+}
 
 const oneOf = <T extends string>(value: string | null, allowed: readonly T[]): T | undefined => (value && (allowed as readonly string[]).includes(value) ? (value as T) : undefined);
 
@@ -89,7 +101,7 @@ function TeacherRow({ teacher: t }: { teacher: Teacher }) {
     >
       <td className="px-4 py-3 align-middle">
         <div className="flex items-center gap-3">
-          <StudentAvatar name={t.name} seed={t.id} className={cn("transition-transform duration-200 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
+          <PersonFace gender={t.gender} photo={t.photo} name={t.name} size="md" className={cn("transition-transform duration-200 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
           <div className="min-w-0 max-w-[13rem] sm:max-w-[18rem]">
             <Link
               to={`/teachers/${t.id}`}
@@ -176,10 +188,14 @@ export default function TeacherDirectoryPage() {
   const klass = params.get("class") ?? "";
   const designation = params.get("designation") ?? "";
   const asked = Number(params.get("page")) || 1;
+  // List or Grid (2026-12-26): the address says it, else the one this person picked last.
+  const view = oneOf(params.get("view"), ["table", "grid"] as const) ?? rememberedView();
   const limit = STUDENT_PAGE_SIZES.find((n) => String(n) === params.get("rows")) ?? STUDENT_PAGE_SIZES[0];
 
   const query: TeacherQuery = {
     status,
+    // Their photos beside the names (2026-12-27), only on this page.
+    photos: "1",
     ...(q.trim() ? { search: q.trim() } : {}),
     ...(subject ? { subjectId: subject } : {}),
     ...(klass ? { classId: klass } : {}),
@@ -248,7 +264,7 @@ export default function TeacherDirectoryPage() {
               </Link>
             )}
             {/* Like the students' header: Export (the list as Excel), Bulk upload (the teachers a school already has, from Excel), Add teacher. */}
-            {can("teachers.export") && <ExportTeachersButton query={query} base="/teachers" />}
+            {can("teachers.export") && <ExportTeachersButton query={{ ...query, photos: undefined }} base="/teachers" />}
             {!readOnly && can("teachers.add") && (
               <Link to="/teachers/import" className={outlineLink}>
                 <FileUp className="size-4" aria-hidden />
@@ -277,6 +293,8 @@ export default function TeacherDirectoryPage() {
 
       <TabPanel tab={status === "inactive" ? "inactive" : "active"} className="space-y-6">
       {/* The search and three filters stay together on a wide screen and wrap cleanly on narrower screens. */}
+      <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
+      <div className="min-w-0 flex-1">
       <FilterBar label="Find teachers">
         <FilterSearch>
           <Input
@@ -299,6 +317,21 @@ export default function TeacherDirectoryPage() {
         <FilterSelect id="teacher-filter-class" name="Class" all="All classes" value={klass} options={classes.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => change({ class: v })} />
         <FilterSelect id="teacher-filter-designation" name="Designation" all="All designations" value={designation} options={designations.map((d) => ({ value: d, label: d }))} onChange={(v) => change({ designation: v })} />
       </FilterBar>
+      </div>
+      <ViewSwitch
+        label="How to show the teachers"
+        noun="teacher"
+        value={view}
+        onChange={(next) => {
+          try {
+            localStorage.setItem(VIEW_KEY, next);
+          } catch {
+            // No storage: the address still keeps it.
+          }
+          change({ view: next, page: params.get("page") ?? "" });
+        }}
+      />
+      </div>
 
       {res.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
@@ -327,7 +360,19 @@ export default function TeacherDirectoryPage() {
           <StudentsNotice icon={UsersRound} tone="primary" title={status === "inactive" ? "No teachers have left" : "No teachers yet"} />
         )
       ) : (
-        <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card transition-opacity", res.isFetching && "opacity-70")}>
+        <div className={cn(view === "table" && "overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card", "transition-opacity", res.isFetching && "opacity-70")}>
+          {view === "grid" ? (
+            <ul aria-label="Teachers" aria-busy={res.isFetching || undefined} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {shown.map((t, index) => (
+                <TeacherCard
+                  key={t.id}
+                  teacher={t}
+                  index={index}
+                  state={cameFrom(t.isActive ? "/teachers" : "/teachers?status=inactive", t.isActive ? "Active teachers" : "Inactive teachers")}
+                />
+              ))}
+            </ul>
+          ) : (
           <div className="overflow-x-auto">
             <table aria-label="Teachers" aria-busy={res.isFetching || undefined} className="w-full border-collapse text-sm">
               <thead className="border-b border-border bg-background">
@@ -359,7 +404,8 @@ export default function TeacherDirectoryPage() {
               </tbody>
             </table>
           </div>
-          <div className="flex min-h-14 items-center justify-between gap-3 border-t border-border px-4 py-2">
+          )}
+          <div className={cn("flex min-h-14 items-center justify-between gap-3 px-4 py-2", view === "table" ? "border-t border-border" : "mt-4 rounded-[var(--radius-card)] border border-border bg-surface shadow-card")}>
             <div className="min-w-0 flex-1">
               <StudentPager
                 noun="teacher"

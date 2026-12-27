@@ -101,8 +101,12 @@ export const planSchema = z.object({
         seen.add(row.dueDate);
       });
     }),
+}).superRefine((plan, ctx) => {
+  // Any time in the session: the whole yearly fee as one amount; the server writes its day (the session's last).
+  if (plan.type === "anytime" && plan.instalments.length !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["instalments"], message: ANYTIME_ONE });
 });
 export type PlanInput = z.output<typeof planSchema>;
+export const ANYTIME_ONE = "Any time in the session takes the whole yearly fee as one amount";
 
 export const fullPaySchema = z.object({
   percent: z
@@ -202,10 +206,23 @@ export const discountSchema = z
     value: amount,
     /** A percent of the whole yearly fee, or of what is left of it to pay now (2026-12-07, owner). */
     on: z.enum(["total", "left"], { errorMap: () => ({ message: "Choose what the discount is taken of" }) }).default("total"),
-    reason: reason("Say why the discount is given"),
+    /**
+     * The fees the concession is on (2026-12-27, owner), by the keys of the account's concession heads; for an amount, the rupees on each
+     * (`value` is then their sum). Not sent: an older discount, on the yearly fee.
+     */
+    parts: z
+      .array(z.object({ key: z.string().trim().min(1).max(200), value: amountOrNone("Enter an amount above 0").optional() }))
+      .max(60)
+      .optional(),
+    reason: reason("Say why the concession is given"),
   })
   .superRefine((d, ctx) => {
     if (d.mode === "percent" && d.value > 100) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "A percentage cannot be more than 100" });
+    if (d.parts && d.parts.length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parts"], message: "Choose the fees the concession is on" });
+    if (d.parts && new Set(d.parts.map((p) => p.key)).size !== d.parts.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parts"], message: "A fee is chosen twice" });
+    if (d.mode === "amount") d.parts?.forEach((p, i) => {
+      if (!(p.value && p.value > 0)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parts", i, "value"], message: "Enter an amount above 0" });
+    });
   });
 export type DiscountInput = z.output<typeof discountSchema>;
 

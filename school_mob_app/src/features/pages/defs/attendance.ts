@@ -2,6 +2,7 @@
 import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
 import { dayRange, dot, fullDay, plural, sentence } from '../format';
 import { read } from '../http';
+import { ApiEndpoints } from '@/core/network/endpoints';
 import type { PageDef, PRow } from '../types';
 import type { Tone } from '@/core/theme/theme';
 import { classLabel } from '@/features/students/model';
@@ -477,6 +478,9 @@ interface PickupPage {
     sectionCount: number;
     pickedUpByName: string;
     relation: string;
+    /** One of the child's own parents came (2026-12-27). */
+    byParent?: boolean;
+    hasPhoto?: boolean;
     mobile: string | null;
     note: string | null;
     releasedByName: string;
@@ -507,9 +511,15 @@ export const pickup: PageDef = {
             id: i.id,
             title: i.studentName,
             lead: initialsOf(i.studentName),
+            // The photo of the person who came (2026-12-27), when one was taken: it opens large.
+            photo: i.hasPhoto
+              ? `${ApiEndpoints.baseUrl}/student-pickup/register/${i.id}/photo`
+              : null,
+            photoAuthed: true,
+            photoName: `${i.pickedUpByName} (${i.relation})`,
             sub: dot(
               classLabel(i.className, i.sectionName, i.sectionCount),
-              `${i.pickedUpByName} (${i.relation})`,
+              `${i.pickedUpByName} (${i.relation}${i.byParent ? ', parent' : ''})`,
             ),
             tag: chatTime(i.releasedAt),
             tone: 'green',

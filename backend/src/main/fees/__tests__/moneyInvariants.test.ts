@@ -148,8 +148,9 @@ describe("the books always add up (2026-12-07, owner)", { timeout: 120_000 }, ()
       const before = checkBooks(lines, payments, null);
       const money2 = moneyOf(payments);
       const yearly = lines.filter((l) => l.kind === "yearly");
+      // A part paid keeps only what is paid on it (2026-12-27): its rest is placed again too.
       const kept = yearly.filter((l) => (money2.get(l.id)?.paid ?? 0) > 0);
-      const rest = sumP(yearly.map((l) => l.amount)) - sumP(kept.map((l) => l.amount));
+      const rest = sumP(yearly.map((l) => l.amount)) - sumP(kept.map((l) => Math.min(l.amount, money2.get(l.id)!.paid)));
       if (rest <= 0) continue;
       // Any number of new instalments, the rest split with odd paise.
       const count = int(1, 6);

@@ -342,6 +342,25 @@ export const studentsApi = createApi({
       },
     }),
 
+    /**
+     * A stored paper to look at in a window (2026-12-27, owner: preview first, download from the preview): the file is fetched once and handed
+     * back as a page-local address (`URL.createObjectURL`) with its kind and name; the window revokes it when it closes. Nothing is cached.
+     */
+    openFile: build.mutation<{ url: string; type: string; name: string }, { url: `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
+      async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
+        const result = await baseQuery({
+          url,
+          params,
+          responseHandler: async (response) => {
+            if (!response.ok) return response.json().catch(() => null);
+            const blob = await response.blob();
+            return { url: URL.createObjectURL(blob), type: blob.type || response.headers.get("content-type") || "", name: fileNameOf(response.headers.get("content-disposition")) ?? fallbackName };
+          },
+        });
+        return result.error ? { error: result.error } : { data: result.data as { url: string; type: string; name: string } };
+      },
+    }),
+
     /** Reads an uploaded students file (it is not kept): its column titles and rows, for the screen to match the columns. */
     readImportFile: build.mutation<ApiResponse<ImportSheet>, FormData>({
       query: (body) => ({ url: "/students/import/read", method: "POST", body }),
@@ -376,12 +395,16 @@ export const studentsApi = createApi({
     deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string } & LeaveFees>({
       query: (body) => ({ url: "/students/deactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
-      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => void (await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)])),
+      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => {
+        await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]);
+      },
     }),
     reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement; relations?: ReactivateRelation[] }>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
-      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => void (await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)])),
+      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => {
+        await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]);
+      },
     }),
 
     /**
@@ -391,7 +414,9 @@ export const studentsApi = createApi({
     transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput & LeaveFees>({
       query: ({ id, ...body }) => ({ url: `/students/${id}/transfer-out`, method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "StudentInactive", "Student"],
-      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => void (await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)])),
+      onQueryStarted: async (_body, { dispatch, queryFulfilled }) => {
+        await Promise.all([staleFees(queryFulfilled, dispatch), readSessionAgain(queryFulfilled, dispatch)]);
+      },
     }),
 
     /**
@@ -504,6 +529,7 @@ export const {
   useUpdateStudentSettingsMutation,
   useGetExportPreviewQuery,
   useDownloadSheetMutation,
+  useOpenFileMutation,
   useReadImportFileMutation,
   useImportStudentsMutation,
   useMatchImportRowsMutation,

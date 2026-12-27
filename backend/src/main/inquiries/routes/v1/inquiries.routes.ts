@@ -1,8 +1,6 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router } from "express";
 import { requireAuth } from "../../../../middleware/auth";
 import { requireSchoolPermission } from "../../../../middleware/permission";
-import { ApiError } from "../../../../utils/ApiError";
-import { FULL_ACCESS_ROLES } from "../../../permissions/constants";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
 import { resumeFile } from "../../../../middleware/uploadResume";
@@ -36,17 +34,15 @@ import {
 } from "../../schemas/inquiries.schemas";
 
 /**
- * `/api/v1/inquiries` (docs/inquiries.md): the admission inquiries. Seeing them is `inquiries.view` (the school admin and the principal always: they only READ);
- * writing and changing them is `inquiries.manage`, which the school admin and the principal never use (2026-12-06, the owner: "admin kabhi nahi banayega"). An inquiry is not of one year: while a past year is open nothing is changed, but all of them are there to read.
+ * `/api/v1/inquiries` (docs/inquiries.md): the admission inquiries. Seeing them is `inquiries.view`, writing and changing them is
+ * `inquiries.manage`; the school admin and the principal have both (2026-12-26, ending the read-only rule of 2026-12-06). An inquiry is not of one year: while a past year is open nothing is changed, but all of them are there to read.
  */
 const router = Router();
 router.use(requireAuth, yearView);
 
 const see = requireSchoolPermission("inquiries.view");
-const mayWrite = requireSchoolPermission("inquiries.manage");
-/** The school admin and the principal only read: the desk (the receptionist, or whoever the school ticks) writes. */
-const notTheHeads = (req: Request, _res: Response, next: NextFunction) => (req.user && FULL_ACCESS_ROLES.includes(req.user.role) ? next(ApiError.forbidden("Inquiries are written by the reception; you can read them", "INQUIRIES_READ_ONLY")) : next());
-const manage = [notTheHeads, mayWrite];
+/** Writing: the desk, and since 2026-12-26 the school admin and the principal too (the owner: "admin side bhi Add inquiry rakho"). */
+const manage = requireSchoolPermission("inquiries.manage");
 
 // Teachers, staff and anyone else who came: before "/:id", which would take "people" for an id.
 const person = [validate(idParamSchema, "params"), personExists];

@@ -45,7 +45,7 @@ export function FeeSummary({ classes, klass, who }: { classes: ClassFees[]; klas
     cards = (
       <>
         <SummaryCard icon={DoorOpen} tone="orange" label="At admission" value={rupees(sumOf(klass, "admission", who))} hint="Paid once" />
-        <SummaryCard icon={CalendarRange} tone="blue" label="Yearly fee" value={rupees(who === "old" ? klass.totals.oldYearly : klass.totals.yearly)} hint={way ? `${way}${klass.plan ? `, ${countWords(klass.plan.instalments.length, "instalment")}` : ""}` : "How it is paid: not chosen"} />
+        <SummaryCard icon={CalendarRange} tone="blue" label="Yearly fee" value={rupees(who === "old" ? klass.totals.oldYearly : klass.totals.yearly)} hint={way ? `${way}${klass.plan && klass.plan.type !== "anytime" ? `, ${countWords(klass.plan.instalments.length, "instalment")}` : ""}` : "How it is paid: not chosen"} />
         <SummaryCard icon={ReceiptText} tone="green" label="Separate fees" value={rupees(sumOf(klass, "separate", who))} hint={separate > 0 ? countWords(separate, "fee") : "None"} />
         <SummaryCard icon={IndianRupee} tone="purple" label="Total annual fee" value={rupees(totalOf(klass))} hint={student} />
       </>

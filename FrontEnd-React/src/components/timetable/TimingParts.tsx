@@ -70,6 +70,8 @@ export function ToggleRow({
   switchLabel,
   offText,
   across = false,
+  slim = false,
+  tone = "lunch",
   children,
 }: {
   title: string;
@@ -83,18 +85,26 @@ export function ToggleRow({
    * top and what the row holds under them, so a few rows sit side by side. Narrow, it is the row it always was.
    */
   across?: boolean;
+  /**
+   * One thin row of rows one under the other (2026-12-25, owner: the assembly's − and + on the line of its name, less height, all lined up): the
+   * name keeps one width, so the boxes of each row start at the same place.
+   */
+  slim?: boolean;
+  /** Its colour when on, as in the day's slots (2026-12-26, owner): the lunch orange, the assembly and a short break grey. */
+  tone?: "lunch" | "break";
   children?: ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border px-4 py-3 transition-colors",
+        "flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border px-4 transition-colors",
+        slim ? "py-2" : "py-3",
         // `relative`: a badge of the row (the length of the lunch) may sit at its top right corner.
         across && "relative @4xl:flex-col @4xl:flex-nowrap @4xl:items-start @4xl:gap-y-3",
-        on ? "border-orange/40 bg-orange-soft/60" : "border-border bg-surface"
+        !on ? "border-border bg-surface" : tone === "break" ? "border-border bg-surface-muted" : "border-orange/40 bg-orange-soft/60"
       )}
     >
-      <div className="flex items-center gap-4">
+      <div className={cn("flex items-center gap-4", slim && "sm:w-48 sm:shrink-0")}>
         <Switch label={switchLabel} checked={on} onChange={onToggle} />
         <div className="min-w-[7.5rem]">
           <p className="text-sm font-bold text-foreground">{title}</p>
@@ -104,6 +114,14 @@ export function ToggleRow({
       <div className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2", across && "@4xl:w-full @4xl:flex-none")}>{on ? children : <span className="text-sm text-foreground-muted">{offText}</span>}</div>
     </div>
   );
+}
+
+/** "9:15–9:20 AM" when both are in the morning (or both after noon), else "11:45 AM–12:05 PM": shorter, for a line under a figure. */
+function shortRange(start: string, end: string) {
+  const a = clock12(start);
+  const b = clock12(end);
+  const half = (t: string) => t.slice(-2);
+  return half(a) === half(b) ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`;
 }
 
 const minutesOf = (s: Slot) => Math.max(1, (clockToMinutes(s.end) ?? 0) - (clockToMinutes(s.start) ?? 0));
@@ -180,17 +198,17 @@ export function DayFigures({ slots, compact = false }: { slots: readonly Slot[];
   const mixed = counts.size > 1;
   const before = firstPeriod ? slots.slice(0, slots.indexOf(firstPeriod)) : [];
   // What comes before the classes, each with its times (2026-11-22, user chose this over "After arrival 5 min + assembly 15 min").
-  const between = before.map((s) => `${isArrival(s) ? "Arrival" : s.label || "Break"} ${clock12(s.start)}–${clock12(s.end)}`).join(" · ");
+  const between = before.map((s) => `${isArrival(s) ? "Arrival" : s.label || "Break"} ${shortRange(s.start, s.end)}`).join(" · ");
   const open = first && last ? length({ ...first, end: last.end }) : 0;
   return (
     <div className="@container">
       {/* Class time is the widest: its line says the arrival and the assembly. */}
-      <div className={cn("grid", compact ? "grid-cols-1 gap-2 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-cols-2 gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.85fr)_minmax(0,1fr)]")}>
-        <FigureTile small={compact} icon={CalendarDays} label="School time" value={first && last ? `${clock12(first.start)}–${clock12(last.end)}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
-        <FigureTile small={compact} icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
-        {!compact && <FigureTile icon={Hourglass} label="Periods" value={periods.length > 0 && usual ? (mixed ? `${periods.length} periods` : `${periods.length} × ${usual} min`) : "–"} hint={mixed ? `${Math.min(...counts.keys())}–${Math.max(...counts.keys())} min each` : undefined} tone="success" />}
+      <div className={cn("grid", compact ? "grid-cols-1 gap-2 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-cols-2 gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,1fr)]")}>
+        <FigureTile oneLine={!compact} small={compact} icon={CalendarDays} label="School time" value={first && last ? `${clock12(first.start)}–${clock12(last.end)}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
+        <FigureTile oneLine={!compact} small={compact} icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
+        {!compact && <FigureTile oneLine icon={Hourglass} label="Periods" value={periods.length > 0 && usual ? (mixed ? `${periods.length} periods` : `${periods.length} × ${usual} min`) : "–"} hint={mixed ? `${Math.min(...counts.keys())}–${Math.max(...counts.keys())} min each` : undefined} tone="success" />}
         {/* From when to when the lunch is, and how long (2026-11-22: "lunch kitne baje se kitne baje tak hai"). */}
-        <FigureTile small={compact} icon={UtensilsCrossed} label="Lunch" value={lunch ? `${clock12(lunch.start)}–${clock12(lunch.end)}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />
+        <FigureTile oneLine={!compact} small={compact} icon={UtensilsCrossed} label="Lunch" value={lunch ? `${clock12(lunch.start)}–${clock12(lunch.end)}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />
       </div>
     </div>
   );
@@ -202,7 +220,7 @@ export function DayFigures({ slots, compact = false }: { slots: readonly Slot[];
  * PM). The same card on the School timings page, in a department's and a special day's window, and at the top of Class timetables; tight padding
  * keeps it close to the height of the Classes page's tiles.
  */
-export function FigureTile({ label, value, hint, icon: Icon, tone = "primary", small = false }: { label: string; value: ReactNode; hint?: string; icon: LucideIcon; tone?: Tone; small?: boolean }) {
+export function FigureTile({ label, value, hint, icon: Icon, tone = "primary", small = false, oneLine = false }: { label: string; value: ReactNode; hint?: string; icon: LucideIcon; tone?: Tone; small?: boolean; oneLine?: boolean }) {
   // A time and its AM / PM never part when the line wraps.
   const figure = typeof value === "string" ? value.replace(/ (?=[AP]M\b)/g, " ") : value;
   return (
@@ -212,8 +230,8 @@ export function FigureTile({ label, value, hint, icon: Icon, tone = "primary", s
       </span>
       <div className="min-w-0 flex-1">
         <p className={small ? "text-xs font-medium text-foreground-muted" : "text-body-label"}>{label}</p>
-        <p className={small ? "text-sm font-bold tabular-nums text-foreground" : "text-stat-value"}>{figure ?? <span className="text-foreground-muted/60">-</span>}</p>
-        <p className={cn("font-medium text-foreground-muted", small ? "text-[11px]" : "min-h-4 text-xs")} title={hint || undefined}>
+        <p className={small ? "text-sm font-bold tabular-nums text-foreground" : oneLine ? "truncate text-lg font-bold tabular-nums text-foreground" : "text-stat-value"} title={oneLine && typeof value === "string" ? value : undefined}>{figure ?? <span className="text-foreground-muted/60">-</span>}</p>
+        <p className={cn("font-medium text-foreground-muted", small ? "text-[11px]" : "min-h-4 text-xs", oneLine && "truncate")} title={hint || undefined}>
           {hint}
         </p>
       </div>

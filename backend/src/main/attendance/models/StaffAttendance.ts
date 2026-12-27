@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_NOTE, SCHOOL_MARKS, TEACHER_MARKS, type SchoolMark, type TeacherMark } from "./TeacherAttendance";
+import { MAX_NOTE, SCHOOL_MARKS, TEACHER_MARKS, daySnapshotSchema, type DaySnapshot, type SchoolMark, type TeacherMark } from "./TeacherAttendance";
 
 /**
  * A staff member's mark for one day (2026-11-22): the people who work for the school without teaching (a receptionist, an accountant, a peon),
@@ -29,6 +29,8 @@ export interface IStaffAttendance {
   leftReason?: string | null;
   note: string | null;
   log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: SchoolMark; by: { name: string; role: string }; note: string | null }[];
+  /** The day before each of the school's marks, the latest last (Undo, 2026-12-26). */
+  undo?: DaySnapshot[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -61,6 +63,7 @@ const staffAttendanceSchema = new Schema<IStaffAttendance>(
       ],
       default: [],
     },
+    undo: { type: [daySnapshotSchema], default: [] },
   },
   { timestamps: true }
 );

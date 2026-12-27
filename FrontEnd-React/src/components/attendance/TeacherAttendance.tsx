@@ -7,8 +7,7 @@ import { useGetTeachersAttendanceQuery } from "../../redux/api/attendanceApi";
 import { useAddressSearch } from "../../hooks/useAddressSearch";
 import { useYearView } from "../../hooks/useYearView";
 import { getApiError } from "../../utils/apiErrors";
-import { todayStartRange } from "../../utils/attendance";
-import { shortDay } from "../../utils/calendar";
+import { markShares, todayStartRange } from "../../utils/attendance";
 import { clock12 } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
@@ -17,15 +16,13 @@ import { StatTile } from "../dashboard/school/StatTile";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { DateRangeControl } from "../ui/DateRangeControl";
-import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
-import { Select } from "../ui/Select";
+import { PickCards } from "../ui/PickCards";
 import { Skeleton } from "../ui/Skeleton";
 import { PeopleSheetTable } from "./PeopleSheetTable";
+import { usePeopleMarking } from "./usePeopleMarking";
+import { useCan } from "../../hooks/useCan";
 import { TeacherDaysDialog } from "./TeacherDaysDialog";
-
-/** The first row of the Class list: every teacher. */
-const ALL = "__all__";
 
 /**
  * Teacher attendance for the school (Attendance > Teacher, 2026-11-06). Nobody takes it: a teacher marks themselves present in the app and the
@@ -38,6 +35,7 @@ const ALL = "__all__";
  */
 export function TeacherAttendance() {
   const [params, setParams] = useSearchParams();
+  const can = useCan();
   const today = todayInIndia();
   const { viewing } = useYearView();
   const start = todayStartRange(today, viewing);
@@ -46,6 +44,13 @@ export function TeacherAttendance() {
   const klass = classes.find((c) => c.id === params.get("class"));
   const { text, setText, search } = useAddressSearch();
   const res = useGetTeachersAttendanceQuery({ ...range, classId: klass?.id, search });
+  // The class cards say, for one day, how many of each class's teachers have a mark, as a tag: Taken, Not taken or "3/6 taken" (2026-12-26, the owner).
+  // Read from the sheet of every teacher: the very question of All classes with no search (shared); a class or a search asks it once more.
+  const single = range.from === range.to;
+  // P, A, L, H, Lv for one day, for whoever marks the teachers and the staff (2026-12-26).
+  const marking = usePeopleMarking("teacher", single ? range.from : null);
+  const everyone = useGetTeachersAttendanceQuery({ ...range, classId: undefined, search: "" }, { skip: !single }).data?.data;
+  const shares = single ? markShares(everyone?.teachers, range.from, (row) => row.classIds ?? []) : new Map<string, { done: number; total: number }>();
   const data = res.data?.data;
   // The window shows the row as the sheet has it now, so a day just changed shows its new word.
   const [openId, setOpenId] = useState<string | null>(null);
@@ -71,25 +76,29 @@ export function TeacherAttendance() {
     <div className="space-y-5">
       {/* One line: the days, the search, the class; for one day when school runs. It wraps on a narrow screen. */}
       <div role="search" aria-label="Find teachers" className="flex flex-wrap items-center gap-2.5">
-        <DateRangeControl range={range} noFuture onChange={(next) => change({ from: next.from, to: next.to })} />
+        {/* The search first, the days on its right (2026-12-26, the owner). */}
         <div className="min-w-[14rem] flex-1">
           <Input aria-label="Search the teachers" icon={Search} placeholder="Search teacher" maxLength={60} value={text} onChange={(e) => setText(e.target.value)} />
         </div>
-        <Field id="teacher-class" label="Class" quiet hideLabel className="w-full sm:w-44">
-          <Select
-            id="teacher-class"
-            value={klass?.id ?? ALL}
-            onChange={(id) => change({ class: id === ALL ? "" : id })}
-            options={[{ value: ALL, label: "All classes" }, ...classes.map((c) => ({ value: c.id, label: c.name }))]}
-          />
-        </Field>
-        {data && <WorkingDaysPill days={data.workingDays} />}
+        <DateRangeControl range={range} noFuture onChange={(next) => change({ from: next.from, to: next.to })} />
+        {/* One day: no "1 working day" and no date on the timing (the date box already says the day; 2026-12-26, the owner). */}
+        {data && !oneDay && <WorkingDaysPill days={data.workingDays} />}
         {oneDay && data.days[0].start && data.days[0].end && (
           <p className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-foreground-muted shadow-card">
-            {shortDay(data.days[0].date)} · School {clock12(data.days[0].start)} to {clock12(data.days[0].end)}
+            School {clock12(data.days[0].start)} to {clock12(data.days[0].end)}
           </p>
         )}
       </div>
+
+      {/* The class, as cards under the line like the Student page (2026-12-26, the owner): All classes, or a class and its teachers. */}
+      {classes.length > 0 && (
+        <PickCards
+          label="Class"
+          value={klass?.id ?? ""}
+          onChange={(id) => change({ class: id })}
+          cards={[{ value: "", label: "All classes", share: shares.get("") }, ...classes.map((c) => ({ value: c.id, label: c.name, share: shares.get(c.id) }))]}
+        />
+      )}
 
       {res.isFetching && !data ? (
         <Skeleton className="h-64 rounded-2xl" />
@@ -106,7 +115,7 @@ export function TeacherAttendance() {
           </section>
 
           {data.teachers.length > 0 ? (
-            <PeopleSheetTable rows={data.teachers} days={data.days} from={data.from} to={data.to} person="Teacher" label={oneDay ? "Attendance of the teachers on the day" : "Attendance of the teachers"} onOpen={setOpenId} />
+            <PeopleSheetTable rows={data.teachers} days={data.days} from={data.from} to={data.to} person="Teacher" label={oneDay ? "Attendance of the teachers on the day" : "Attendance of the teachers"} onOpen={setOpenId} marking={marking} />
           ) : search ? (
             <Card className="flex flex-col items-center gap-3 px-5 py-10 text-center">
               <p className="text-sm text-foreground-muted">No teacher matches</p>
@@ -119,7 +128,8 @@ export function TeacherAttendance() {
           )}
         </div>
       )}
-      {open && <TeacherDaysDialog teacher={open} canChange onClose={() => setOpenId(null)} />}
+      {/* Changing a day there is for whoever marks the teachers (attendance.markPeople, 2026-12-26). */}
+      {open && <TeacherDaysDialog teacher={open} canChange={can("attendance.markPeople")} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

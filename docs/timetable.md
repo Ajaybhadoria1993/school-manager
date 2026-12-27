@@ -572,3 +572,20 @@ The owner found the separate Assign class screen confusing: it showed the class'
 * What no longer has a screen: giving a subject of a class to a teacher without placing it in a period, and the list of the hours the
   teacher already teaches beside the form (it is on Teacher timetable; a clash is still refused and shown on the teacher's row).
   `PUT /timetable/teacher-periods` is still on the server; the web no longer calls it.
+
+## A teacher's Assign class window: weeks (2026-12-26)
+
+Owner: "ho sakta hai Asha Verma sirf starting ke 2 week tak padhaye, 3 aur 4 kisi aur teacher ko de to dikkat na aaye". Each row of the window
+(`PUT /timetable/teachers/:id/periods`, `TeacherPeriodsService`) has **Week 1 to 4** ticks, all ticked at first.
+
+- **Every week ticked**: as before. The subject goes to the teacher (another teacher's only with the tick), and the periods reach the weeks with a
+  timetable of their own too.
+- **Some weeks**: the periods go into those weeks only. A week that followed Week 1 and must now differ gets a timetable of its own first (what
+  it had), then Week 1 is saved, then each own week that changed (`writeWeeks`). Each save checks its week. When the subject already has a teacher,
+  that teacher stays its teacher and the lessons name this one. So another teacher can get the same period in the other weeks without a clash.
+  A subject with no teacher becomes this teacher's.
+- A period that already has the subject with another teacher (another week's) is asked about with the same tick as another subject's period
+  (`PERIOD_TAKEN` without it). The rows are checked against each other week by week.
+- The teacher page's timetable has **Week 1-4 tabs** (`GET /timetable/teachers/:id?week=`, answer has `shownWeek`, `currentWeek`).
+- `GET /staff/teachers/:id/classes` gives `periodsOnly`: lessons that name the teacher in a class whose subject is someone else's, with the weeks.
+  The Classes & subjects table shows them as "Week 3 and 4 only · Asha Verma's subject".

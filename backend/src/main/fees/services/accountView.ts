@@ -14,8 +14,8 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { FeeAccount, type IFeeAccount, type IFeePayment } from "../models/FeeAccount";
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
-import { amountFor, discountShares, dueNext, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, purseOfAccount, receiptsOf, structureCalc, type FeeYear } from "./accountSync";
+import { amountFor, concessionHeads, discountShares, dueNext, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
+import { dayOf, lineOf, moneyFor, moneyOfAccount, purseOfAccount, receiptsOf, structureCalc, type FeeYear } from "./accountSync";
 
 /** A student's account as the screens and the receipts read it. */
 
@@ -34,11 +34,11 @@ const chequesOf = (account: Pick<IFeeAccount, "payments">) => account.payments.f
  * The parts of an account that its figures (figureOf) and the money of a day come from. What reads many accounts at once loads only these,
  * not the names, notes and keys on every receipt.
  */
-export const FIGURE_FIELDS = "studentId academicYearId classId type custom discount lines payments.amount payments.paidOn payments.source payments.cancelled payments.allocations payments.clearance";
+export const FIGURE_FIELDS = "studentId academicYearId classId type custom discount lines payments.amount payments.paidOn payments.source payments.cancelled payments.allocations payments.clearance moves.allocations";
 
 /** The account's fees as they stand today. */
 export function figureOf(account: Pick<IFeeAccount, "lines" | "payments" | "discount">, student: Pick<IStudent, "admissionDate">, today = todayInIndia()) {
-  return figure(account.lines.map(lineOf), moneyFor(account.payments), account.discount, today, dayOf(student.admissionDate));
+  return figure(account.lines.map(lineOf), moneyOfAccount(account), account.discount, today, dayOf(student.admissionDate));
 }
 
 export const refundedOf = (account: Pick<IFeeAccount, "refunds">) => sumOf(validRefunds(account));
@@ -54,7 +54,8 @@ function standingAfter(account: IFeeAccount, student: StudentLean, payment: IFee
   const asOn = dayOf(payment.clearance?.on ?? payment.paidOn);
   const day = asOn < today ? asOn : today;
   const counted = account.payments.filter((q) => q.seq <= payment.seq && statusOf(q) === "valid" && (!q.clearance?.on || dayOf(q.clearance.on) <= day || q === payment));
-  const { lines, totals } = figure(account.lines.map(lineOf), moneyFor(counted), account.discount, day, dayOf(student.admissionDate));
+  const moved = (account.moves ?? []).filter((m) => m.at <= payment.createdAt);
+  const { lines, totals } = figure(account.lines.map(lineOf), moneyFor(counted, moved), account.discount, day, dayOf(student.admissionDate));
   const given = account.refunds.filter((r) => r.createdAt <= payment.createdAt);
   const purse = purseOfAccount({ payments: counted, refunds: given });
   return {
@@ -65,6 +66,9 @@ function standingAfter(account: IFeeAccount, student: StudentLean, payment: IFee
     left: new Map(lines.map((l) => [l.id, l.due])),
   };
 }
+
+export { yearlyItemsOf } from "./accountSync";
+import { yearlyItemsOf } from "./accountSync";
 
 export const structureOf = (school: Types.ObjectId, account: Pick<IFeeAccount, "academicYearId" | "classId">) =>
   FeeStructure.findOne({ tenantId: school, academicYearId: account.academicYearId, classId: account.classId }).lean<IFeeStructure>();
@@ -143,7 +147,7 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
   const everyLine = sessions.flatMap((s) => s.lines.map((l) => (s.y._id.equals(year._id) ? l : { ...l, name: `${l.name} (${s.y.name})` })));
   const coming = { due: sumOf(everyLine.map((l) => ({ amount: l.due }))), ...dueNext(everyLine), cheques: sessions.flatMap((s) => chequesOf(s.held)) };
   const purse = purseOfAccount(account);
-  const money = moneyFor(account.payments);
+  const money = moneyOfAccount(account);
   const shares = discountShares(account.lines.map(lineOf), money, account.discount);
   const optional = offeredTo(structure, account).map((item) => {
     const held = takenLine(account, item);
@@ -153,6 +157,10 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
   });
   const guardianOf = new Map(guardians.map((g) => [g._id.toString(), g]));
   const links = [...student.guardians].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+  // 2026-12-27 (owner): how much of each fee the advance paid, so the page says so ("₹25,000 from advance").
+  const fromAdvance = new Map<string, number>();
+  for (const p of account.payments.filter((x) => !x.cancelled))
+    for (const a of p.allocations.filter((x) => x.fromAdvance)) fromAdvance.set(a.lineId.toString(), sumOf([{ amount: fromAdvance.get(a.lineId.toString()) ?? 0 }, { amount: a.amount }]));
   const cancelled = (c: IFeeAccount["payments"][number]["cancelled"]) => (c ? { at: c.at.toISOString(), by: c.by.name, reason: c.reason } : null);
 
   return {
@@ -178,10 +186,26 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     custom: account.custom,
     lateFine,
     discount: account.discount
-      ? { mode: account.discount.mode, value: account.discount.value, on: account.discount.on ?? "total", of: account.discount.of ?? null, reason: account.discount.reason, amount: sumOf([...shares.values()].map((amount) => ({ amount }))), by: account.discount.by.name, at: account.discount.at.toISOString() }
+      ? {
+          mode: account.discount.mode,
+          value: account.discount.value,
+          on: account.discount.on ?? "total",
+          of: account.discount.of ?? null,
+          // The fees it is on (a concession); null: an older discount, on the yearly fee.
+          parts: account.discount.parts && account.discount.parts.length > 0 ? account.discount.parts.map((p) => ({ key: p.key, name: p.name, value: p.value })) : null,
+          from: account.discount.from ?? null,
+          reason: account.discount.reason,
+          amount: sumOf([...shares.values()].map((amount) => ({ amount }))),
+          by: account.discount.by.name,
+          at: account.discount.at.toISOString(),
+        }
       : null,
+    // The fees a concession can be given on (the Concession window): the school only.
+    concessionHeads: family ? [] : concessionHeads(account.lines.map(lineOf), yearlyItemsOf(structure, account.type)),
     optional: family ? [] : optional,
-    lines: lines.map((l) => ({ id: l.id, kind: l.kind, name: l.name, dueDate: l.dueDate, amount: l.amount, discount: l.discount, off: l.off, net: l.net, paid: l.paid, due: l.due, status: l.status, optional: l.optional, addedBy: family ? null : (l.addedBy ?? null) })),
+    lines: lines.map((l) => ({ id: l.id, kind: l.kind, name: l.name, dueDate: l.dueDate, amount: l.amount, discount: l.discount, off: l.off, net: l.net, paid: l.paid, fromAdvance: fromAdvance.get(l.id) ?? 0, moved: l.moved, due: l.due, status: l.status, optional: l.optional, addedBy: family ? null : (l.addedBy ?? null) })),
+    // What this session left unpaid and moved into a later one (services/dues.ts): "Moved to 2027-2028".
+    moves: (account.moves ?? []).map((m) => ({ to: m.toName, amount: m.amount, at: m.at.toISOString() })),
     // received: money counted; advance: paid and on no fee yet; pending: cheques not cleared (services/advance.ts).
     totals: { ...totals, refunded: purse.refunded, received: purse.received, advance: purse.advance, pending: purse.pending },
     onceOffer: offerOf(structure, account, lines),

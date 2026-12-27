@@ -3,7 +3,7 @@ import multer from "multer";
 import { ApiError } from "../../../utils/ApiError";
 
 export const MAX_PICKUP_PHOTO_BYTES = 300 * 1024;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PICKUP_PHOTO_BYTES, files: 1, fields: 4 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PICKUP_PHOTO_BYTES, files: 1, fields: 5 } });
 
 /** Optional camera photo plus the small text fields in the same multipart request. */
 export function pickupPhoto(req: Request, _res: Response, next: NextFunction) {

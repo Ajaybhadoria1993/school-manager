@@ -672,7 +672,7 @@ describe("Add your own field, on the last step of Add student", () => {
     const { user } = openPage();
     await addStudent();
     await toLastStep(user);
-    await user.type(await boxWhenShown("nationality"), "Indian");
+    await user.type(await boxWhenShown("medicalNotes"), "Asthma");
     await user.click(screen.getByRole("button", { name: "Add your own field" }));
     const dialog = await screen.findByRole("dialog", { name: "Add your own field" });
     await user.type(within(dialog).getByLabelText(/^Name of the field/), OWN.label);
@@ -681,7 +681,7 @@ describe("Add your own field, on the last step of Add student", () => {
     // The box is asked on the same step, and nothing typed was lost.
     expect(await screen.findByLabelText(/^Hostel room/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(box("nationality")).toHaveValue("Indian");
+    expect(box("medicalNotes")).toHaveValue("Asthma");
 
     // One request: the field, in the Excel's list too. Its step is More details, the usual one for a field of its own.
     const puts = calls.filter((c) => c.method === "PUT" && c.path === "/students/settings");

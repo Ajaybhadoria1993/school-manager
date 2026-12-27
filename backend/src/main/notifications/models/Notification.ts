@@ -55,6 +55,9 @@ export const NOTIFICATION_KINDS = [
   "transport.trip_resumed",
   "transport.handover",
   "student.feedback",
+  "student.parent_document",
+  "student.document",
+  "pickup.released",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

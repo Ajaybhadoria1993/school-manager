@@ -143,7 +143,6 @@ const COLUMN_RULES: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   medicalNotes: "medicalNotes",
   rteSeat: "rteSeat",
   bpl: "bpl",
-  feeConcession: "feeConcession",
   transportRoute: "transportRoute",
   transportStop: "transportStop",
 };

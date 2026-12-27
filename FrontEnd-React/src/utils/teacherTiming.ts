@@ -44,26 +44,52 @@ export function teacherTimingWarnings(form: Span & { days: number[] }, departmen
  * each of coming and leaving: who has it, in which class, when. The server says the same words when it refuses; the box "Change it anyway" keeps the
  * time all the same (2026-12-25, the owner: "checkbox ho ki change karna hi hai, bas accidentally click na ho").
  */
-/** "Wednesday", or "Wednesday in Week 4" for a lesson of a week with its own timetable. */
-const dayIn = (day: number, week?: number | null) => `${DAY_NAMES[day]}${week ? ` in Week ${week}` : ""}`;
+/** Days in words, runs of three or more as a span: "Monday to Saturday", "Monday and Wednesday" (the server's `dayRange`). */
+function dayRange(days: readonly number[]): string {
+  const sorted = [...days].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    if (j - i >= 2) parts.push(`${DAY_NAMES[sorted[i]]} to ${DAY_NAMES[sorted[j]]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(DAY_NAMES[sorted[k]]);
+    i = j + 1;
+  }
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+type Edge = LessonHours["first"];
+
+/**
+ * Every day a teacher's period is left outside, said at once (2026-12-25, owner: "Monday" alone sent the head round six times): "Gita Sharma has
+ * Class 1 till 12:45 PM on Monday to Saturday: set the leaving time after 12:45 PM, or take those periods out of the timetable". The same teacher,
+ * class, time and week once with its days; several joined with "; "; the limit is the latest (leaving) or the earliest (coming). The server's words.
+ */
+function lessonSentence(found: { day: number; lesson: Edge }[], what: "comes" | "leaves"): string {
+  const clockOf = (l: Edge) => (what === "leaves" ? l.end : l.start);
+  const groups = new Map<string, { lesson: Edge; days: number[] }>();
+  for (const { day, lesson } of found) {
+    const key = `${lesson.teacher}|${lesson.label}|${clockOf(lesson)}|${lesson.week ?? 1}`;
+    const group = groups.get(key) ?? { lesson, days: [] };
+    group.days.push(day);
+    groups.set(key, group);
+  }
+  const parts = [...groups.values()].map(({ lesson, days }) => `${lesson.teacher} has ${lesson.label} ${what === "leaves" ? "till" : "from"} ${clock12(clockOf(lesson))} on ${dayRange(days)}${lesson.week ? ` in Week ${lesson.week}` : ""}`);
+  const limits = found.map(({ lesson }) => clockOf(lesson)).sort();
+  const limit = clock12(what === "leaves" ? limits[limits.length - 1] : limits[0]);
+  const those = found.length === 1 ? "that period" : "those periods";
+  return what === "leaves"
+    ? `${parts.join("; ")}: set the leaving time after ${limit}, or take ${those} out of the timetable`
+    : `${parts.join("; ")}: set the coming time before ${limit}, or take ${those} out of the timetable`;
+}
 
 export function teacherLessonProblems(form: Span & { days: number[] }, lessonHours: readonly LessonHours[]): { start: string | null; end: string | null } {
   const comes = at(form.start);
   const leaves = at(form.end);
-  let start: string | null = null;
-  let end: string | null = null;
-  for (const hours of lessonHours) {
-    if (!form.days.includes(hours.day)) continue;
-    const first = at(hours.first.start)!;
-    const last = at(hours.last.end)!;
-    if (start === null && comes !== null && comes > first) {
-      start = `${hours.first.teacher} has ${hours.first.label} on ${dayIn(hours.day, hours.first.week)} from ${clock12(hours.first.start)}: set the coming time before ${clock12(hours.first.start)}, or take that period out of the timetable`;
-    }
-    if (end === null && leaves !== null && leaves < last) {
-      end = `${hours.last.teacher} has ${hours.last.label} on ${dayIn(hours.day, hours.last.week)} till ${clock12(hours.last.end)}: set the leaving time after ${clock12(hours.last.end)}, or take that period out of the timetable`;
-    }
-  }
-  return { start, end };
+  const here = lessonHours.filter((h) => form.days.includes(h.day));
+  const early = comes === null ? [] : here.filter((h) => comes > at(h.first.start)!).map((h) => ({ day: h.day, lesson: h.first }));
+  const late = leaves === null ? [] : here.filter((h) => leaves < at(h.last.end)!).map((h) => ({ day: h.day, lesson: h.last }));
+  return { start: early.length > 0 ? lessonSentence(early, "comes") : null, end: late.length > 0 ? lessonSentence(late, "leaves") : null };
 }
 
 /** The department's usual school day: the hours most of its days have (a short Saturday is not it); the school's when it has no class yet. */

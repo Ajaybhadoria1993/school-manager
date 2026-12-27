@@ -116,10 +116,10 @@ describe("A teacher's page", () => {
     expect(calls.filter((c) => c.path === "/staff/teachers/meena/classes")).toHaveLength(1);
   });
 
-  it("has the week in its Timetable tab and the change form on its Change link", async () => {
+  it("has no Timetable tab (2026-12-26) and the change form on its Change link", async () => {
     openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
-    expect(screen.getByRole("tab", { name: /Timetable/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Timetable/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute("href", "/school/teachers/meena/edit");
   });
 
@@ -484,11 +484,6 @@ describe("a teacher's page for a person the school allowed (Permissions)", () =>
     // Assign class is done on the class's timetable, so it needs that permission too.
     openPage(FULL, {}, reception(["teachers.view", "teachers.edit", "timetable.edit"]), "?tab=classes");
     expect(await screen.findByRole("button", { name: "Assign class" })).toBeInTheDocument();
-  });
-
-  it("the week of the teacher is for the people who make timetables", async () => {
-    openPage(FULL, {}, reception(["teachers.view", "timetable.edit"]));
-    expect(await screen.findByRole("tab", { name: /Timetable/ })).toBeInTheDocument();
   });
 });
 

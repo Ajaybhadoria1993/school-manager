@@ -60,7 +60,6 @@ export type ImportField =
   | "medicalNotes"
   | "rteSeat"
   | "bpl"
-  | "feeConcession"
   | "transportRoute"
   | "transportStop";
 
@@ -127,7 +126,6 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "medicalNotes", label: "Medical / allergy", kind: "optional", input: "text", hint: "", synonyms: ["medicalallergy", "medical", "allergy", "allergies", "medicalconditions", "medicalcondition", "healthissues", "medicalnotes"] },
   { key: "rteSeat", label: "RTE seat", kind: "optional", input: "yesNo", hint: "Yes or No", synonyms: ["rteseat", "rte", "rtestudent", "underrte"] },
   { key: "bpl", label: "BPL", kind: "optional", input: "yesNo", hint: "Yes or No", synonyms: ["bpl", "bplfamily", "bplcard", "belowpovertyline"] },
-  { key: "feeConcession", label: "Fee concession", kind: "optional", input: "text", hint: "50% tuition, staff ward...", synonyms: ["feeconcession", "concession", "feediscount", "discount", "scholarship"] },
   { key: "transportRoute", label: "Transport route", kind: "optional", input: "text", hint: "", synonyms: ["transportroute", "busroute", "route", "vanroute"] },
   { key: "transportStop", label: "Transport stop", kind: "optional", input: "text", hint: "", synonyms: ["transportstop", "busstop", "stop", "pickuppoint", "boardingpoint"] },
 ];
@@ -163,7 +161,6 @@ const RULE_OF_FIELD: Partial<Record<ImportField, FormFieldKey>> = {
   medicalNotes: "medicalNotes",
   rteSeat: "rteSeat",
   bpl: "bpl",
-  feeConcession: "feeConcession",
   transportRoute: "transportRoute",
   transportStop: "transportStop",
 };
@@ -783,7 +780,6 @@ const PATH_FIELDS: Record<string, ImportField[]> = {
   medicalNotes: ["medicalNotes"],
   rteSeat: ["rteSeat"],
   bpl: ["bpl"],
-  feeConcession: ["feeConcession"],
   transportRoute: ["transportRoute"],
   transportStop: ["transportStop"],
 };
@@ -992,7 +988,6 @@ export function prepareRow(
     emergencyMobile: get("emergencyMobile") ? normaliseMobile(get("emergencyMobile")) : "",
     disability: normaliseDisability(get("disability")),
     medicalNotes: get("medicalNotes"),
-    feeConcession: get("feeConcession"),
     transportRoute: get("transportRoute"),
     transportStop: get("transportStop"),
     rteSeat: normaliseYesNo(get("rteSeat")) ?? false,
@@ -1097,7 +1092,8 @@ const SCHOOL_PATHS = new Set<string>(STUDENT_FORM_FIELDS.map((f) => pathOfRule(f
 export const FILL_TOGETHER: ReadonlySet<string> = new Set<ImportField>([
   "admissionDate", "category", "address", "area", "city", "state", "pincode", "previousSchool", "lastClass", "tcDate", "bloodGroup",
   "fatherOccupation", "motherOccupation", "guardianOccupation", "house", "religion", "nationality", "disability", "medicalNotes",
-  "feeConcession", "transportRoute", "transportStop",
+  "transportRoute", "transportStop",
+
 ]);
 
 /**

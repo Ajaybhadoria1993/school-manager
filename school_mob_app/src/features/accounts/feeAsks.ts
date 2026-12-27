@@ -181,10 +181,37 @@ export function askDiscount(a: FeeAccount, reason = ''): AskSpec {
 export function askOwnFees(a: FeeAccount): AskSpec {
   const total = (v: Answers) =>
     v.lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+  // 2026-12-27 (owner): before Save, how much of the fees the advance pays at once (the server puts it on unpaid fees by itself).
+  const own = a.lines.filter(
+    l => l.kind !== 'fine' && l.kind !== 'bus' && l.kind !== 'previous',
+  );
+  const pc = (n: number) => Math.round(n * 100);
+  const settled = new Map(own.map(l => [l.id, pc(l.paid + l.off)]));
+  const ownBefore = own.reduce((s, l) => s + pc(l.due), 0);
+  const advanceSums = (v: Answers): [string, string][] => {
+    const after = v.lines.reduce(
+      (s, l) =>
+        s +
+        Math.max(0, pc(Number(l.amount) || 0) - (settled.get(l.id ?? '') ?? 0)),
+      0,
+    );
+    const owing = Math.max(0, pc(a.totals.due) - ownBefore + after);
+    const used = Math.min(pc(a.totals.advance), owing);
+    if (used <= 0) {
+      return [];
+    }
+    return [
+      ['Paid from advance', rupees(used / 100)],
+      ['Advance left', rupees((pc(a.totals.advance) - used) / 100)],
+      ...(owing > used
+        ? [['Still to pay', rupees((owing - used) / 100)] as [string, string]]
+        : []),
+    ];
+  };
   return {
     title: `Fees of ${a.student.name}`,
     startLines: a.lines
-      .filter(l => l.kind !== 'fine' && l.kind !== 'bus')
+      .filter(l => l.kind !== 'fine' && l.kind !== 'bus' && l.kind !== 'previous')
       .map(l =>
         line({
           id: l.id,
@@ -210,7 +237,7 @@ export function askOwnFees(a: FeeAccount): AskSpec {
         dueDate: a.today > a.year.startDate ? a.today : a.year.startDate,
       },
     }),
-    sums: v => [['Total', rupees(total(v))]],
+    sums: v => [['Total', rupees(total(v))], ...advanceSums(v)],
     check: v => {
       const out: AskProblems = {};
       v.lines.forEach((l, i) => {
@@ -293,17 +320,28 @@ const planBody = (v: Answers) => ({
     amount: Number(l.amount),
   })),
 });
-const leftToPlace = (v: Answers, total: number): [string, string][] => [
-  ['Yearly fee to place', rupees(total)],
-  [
-    'Left to place',
-    rupees(
-      (paise(total) -
-        v.lines.reduce((s, l) => s + paise(Number(l.amount) || 0), 0)) /
-        100,
-    ),
-  ],
-];
+const leftToPlace = (
+  v: Answers,
+  total: number,
+  year: YearDays,
+): [string, string][] =>
+  // Any time in the session (2026-12-27, owner): one amount, no days to write.
+  v.text.type === 'anytime'
+    ? [
+        ['Yearly fee', rupees(total)],
+        ['Paid any time till', fullDay(year.endDate)],
+      ]
+    : [
+        ['Yearly fee to place', rupees(total)],
+        [
+          'Left to place',
+          rupees(
+            (paise(total) -
+              v.lines.reduce((s, l) => s + paise(Number(l.amount) || 0), 0)) /
+              100,
+          ),
+        ],
+      ];
 
 /** Choosing a way fills in its days and equal amounts; adding or taking off an instalment makes it Custom. */
 const planChanged =
@@ -334,14 +372,16 @@ export function askStudentPlan(a: FeeAccount): AskSpec {
   return {
     title: `How ${a.student.name} pays the yearly fee`,
     note: plan.kept.length
-      ? `Paid already, not changed: ${plan.kept.map(l => l.name).join(', ')}.`
+      ? `Paid already, not changed: ${plan.kept
+          .map(l => `${l.name} ${rupees(l.amount)}`)
+          .join(', ')}.`
       : undefined,
     start: { type: plan.type },
     startLines: rowsToLines(plan.rows),
     fields: () => [wayField],
-    lines: () => instalmentLines(a.year),
+    lines: v => (v.text.type === 'anytime' ? null : instalmentLines(a.year)),
     changed: planChanged(plan.rowsOf, () => plan.rows.length),
-    sums: v => leftToPlace(v, plan.rest),
+    sums: v => leftToPlace(v, plan.rest, a.year),
     check: v =>
       planProblems(
         v.lines,
@@ -918,9 +958,9 @@ export function askClassPlan(klass: ClassFees, year: YearDays): AskSpec {
     start: { type: now?.type ?? 'monthly' },
     startLines: rowsToLines(first),
     fields: () => [wayField],
-    lines: () => instalmentLines(year),
+    lines: v => (v.text.type === 'anytime' ? null : instalmentLines(year)),
     changed: planChanged(rowsOf, () => first.length),
-    sums: v => leftToPlace(v, total),
+    sums: v => leftToPlace(v, total, year),
     check: v =>
       planProblems(
         v.lines,

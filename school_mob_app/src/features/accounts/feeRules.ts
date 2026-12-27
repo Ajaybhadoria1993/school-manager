@@ -9,15 +9,24 @@ export type PlanType =
   | 'quarterly'
   | 'half_yearly'
   | 'once'
-  | 'custom';
+  | 'custom'
+  /** No dates: the family pays when it likes, by the session's last day (2026-12-27, owner). */
+  | 'anytime';
 
 export const PLAN_TYPES: { id: PlanType; label: string }[] = [
   { id: 'monthly', label: 'Monthly' },
   { id: 'quarterly', label: 'Every 3 months' },
   { id: 'half_yearly', label: 'Every 6 months' },
   { id: 'once', label: 'Once' },
+  { id: 'anytime', label: 'Any time in the session' },
   { id: 'custom', label: 'Custom' },
 ];
+
+/** A yearly fee paid any time in the session: one amount, due on the session's last day. */
+export const isAnytime = (
+  line: { kind: string; dueDate: string },
+  year: { endDate: string },
+) => line.kind === 'yearly' && line.dueDate === year.endDate;
 
 export interface YearDays {
   id: string;
@@ -40,19 +49,22 @@ export function equalSplit(total: number, count: number): number[] {
   );
 }
 
-const MONTHS_BETWEEN: Record<Exclude<PlanType, 'custom'>, number> = {
+const MONTHS_BETWEEN: Record<Exclude<PlanType, 'custom' | 'anytime'>, number> = {
   monthly: 1,
   quarterly: 3,
   half_yearly: 6,
   once: 12,
 };
 
-/** The 10th of the first month of each period, never outside the session. */
+/** The 10th of the first month of each period, never outside the session. Any time in the session: its last day. */
 export function planDates(
   type: Exclude<PlanType, 'custom'>,
   startDate: string,
   endDate: string,
 ): string[] {
+  if (type === 'anytime') {
+    return [endDate];
+  }
   const out: string[] = [];
   for (let after = 0; after < 12; after += MONTHS_BETWEEN[type]) {
     const tenth = `${shiftMonth(startDate.slice(0, 7), after)}-10`;
@@ -72,20 +84,35 @@ interface PlanLine {
   amount: number;
   paid: number;
   off: number;
+  moved?: number;
 }
 
-/** How one student pays the yearly fee: instalments with money on them are kept, the rest is placed again. */
+/**
+ * How one student pays the yearly fee: paid instalments are kept; one paid in part keeps only what is on it, dated no later than today
+ * (2026-12-27, owner: ₹1,000 paid of a yearly fee paid any time, the rest to be paid monthly); the rest is placed again.
+ */
 export function studentPlan<T extends PlanLine>(
   lines: readonly T[],
   year: { startDate: string; endDate: string },
   today: string,
 ) {
   const yearly = lines.filter(l => l.kind === 'yearly');
-  const kept = yearly.filter(l => l.paid + l.off > 0);
-  const open = yearly
-    .filter(l => l.paid + l.off === 0)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const rest = open.reduce((sum, l) => sum + paise(l.amount), 0) / 100;
+  const settled = (l: T) => paise(l.paid + l.off + (l.moved ?? 0));
+  const kept = yearly
+    .filter(l => settled(l) > 0)
+    .map(l =>
+      paise(l.amount) > settled(l)
+        ? {
+            ...l,
+            amount: settled(l) / 100,
+            dueDate: l.dueDate > today ? today : l.dueDate,
+          }
+        : l,
+    );
+  const rest =
+    (yearly.reduce((sum, l) => sum + paise(l.amount), 0) -
+      kept.reduce((sum, l) => sum + paise(l.amount), 0)) /
+    100;
   const after = kept.reduce(
     (day, l) => (l.dueDate > day ? l.dueDate : day),
     '',
@@ -106,12 +133,22 @@ export function studentPlan<T extends PlanLine>(
     const amounts = equalSplit(rest, dates.length);
     return dates.map((dueDate, i) => ({ dueDate, amount: amounts[i] }));
   };
-  const rows = open.map(l => ({ dueDate: l.dueDate, amount: l.amount }));
+  // What is still to place, as it stands: the open instalments, and what is left of one paid in part on its own day.
+  const left = new Map<string, number>();
+  for (const l of yearly) {
+    const owed = paise(l.amount) - settled(l);
+    if (owed > 0) {
+      left.set(l.dueDate, (left.get(l.dueDate) ?? 0) + owed);
+    }
+  }
+  const rows = [...left]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dueDate, owed]) => ({ dueDate, amount: owed / 100 }));
   const same = (dates: string[]) =>
     dates.length === rows.length &&
     dates.every((d, i) => d === rows[i].dueDate);
   const type: PlanType =
-    (['monthly', 'quarterly', 'half_yearly', 'once'] as const).find(way =>
+    (['monthly', 'quarterly', 'half_yearly', 'once', 'anytime'] as const).find(way =>
       same(datesOf(way)),
     ) ?? 'custom';
   return { kept, rest, rows, type, rowsOf };

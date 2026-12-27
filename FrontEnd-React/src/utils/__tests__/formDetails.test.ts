@@ -43,7 +43,7 @@ describe("the Add student form, step by step, as the form shows it", () => {
     expect(ids(steps.academic.asked)).toEqual(["formNumber", "house", "aadhaarNumber"]);
     expect(ids(steps.academic.notAsked)).toEqual(["srNumber", "pen"]);
     expect(ids(steps.parents.notAsked)).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
-    expect(ids(steps.more.notAsked)).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
+    expect(ids(steps.more.notAsked)).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"]);
   });
 
   it("each row says what the school can do with it: nothing, only mandatory or optional, or ask it or not as well", () => {

@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { ArrowRightLeft, CircleCheck, HeartHandshake, Pencil, UserCheck, UserPlus, UserX } from "lucide-react";
+import { ArrowRightLeft, CircleCheck, HeartHandshake, UserCheck, UserPlus, UserX } from "lucide-react";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
-import { useGetStructureQuery } from "../../redux/api/academicsApi";
-import { useGetCapacityQuery, useGetStudentQuery, useGetStudentSettingsQuery, useReactivateStudentsMutation } from "../../redux/api/studentsApi";
+import { useGetStudentQuery, useGetStudentSettingsQuery, useReactivateStudentsMutation } from "../../redux/api/studentsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { formatDay } from "../../utils/academicYear";
 import { formatMoment, placeLabel } from "../../utils/students";
 import type { CustomFieldDef } from "../../constants/studentFields";
 import type { StudentDetail, RelationNeed } from "../../types";
-import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
+import { SectionEditDialog } from "../../components/students/detail/SectionEditDialog";
 import { StudentAttendanceButton } from "../../components/students/detail/StudentAttendanceButton";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeedbackCard } from "../../components/students/detail/StudentFeedbackCard";
@@ -31,13 +30,16 @@ import { RelationDialog } from "../../components/students/status/RelationDialog"
 import { relationNeeds } from "../../components/students/status/relationNeeds";
 import { TransferDialog } from "../../components/students/detail/TransferDialog";
 import { DeactivateDialog } from "../../components/students/status/DeactivateDialog";
+import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import type { SiblingOf } from "./StudentAdmit";
+import { pathOfDetail, sectionOfMissing, sectionOfPath, type StudentSection } from "../../utils/studentSections";
 
 /**
  * Students > one student (`/school/students/:id`). Opening it asks for this student only (a student just admitted or
  * saved is already known: nothing is asked). It shows everything about them: this year's class, their details, their parents,
- * their brothers and sisters (each a link), their class in every year, the address. Edit turns the page into the same form as the
- * admission, with one Save at the top; only then are the class layout and the seats read (for the class and section chips).
+ * their brothers and sisters (each a link), their class in every year, the address. Each part has its own Edit at its top right (and an Add
+ * beside each "Not given"): a window with that part's boxes only and one Save (2026-12-27, the owner: no separate edit page). The window
+ * reads the school's settings when it opens, and Academic Details the class layout and the seats too.
  */
 /** The page's address state from Add student. */
 export interface Arrived {
@@ -48,18 +50,11 @@ export default function StudentDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const justAdmitted = !!(useLocation().state as Arrived | null)?.admitted;
-  const [editing, setEditing] = useState(false);
-  // Fill in (on the card of what is lacking) opens the same form and points at the boxes still empty.
-  const [pointAtEmpty, setPointAtEmpty] = useState(false);
   const studentRes = useGetStudentQuery(id);
-  // Only the edit form needs these.
-  const structureRes = useGetStructureQuery(undefined, { skip: !editing });
-  const capacityRes = useGetCapacityQuery(undefined, { skip: !editing });
   const student = studentRes.data?.data;
-  // What this school needs (which boxes the form shows, and as needed or optional): read when the form opens, or to name the answers
-  // of the school's own fields when this student has some.
+  // The school's own fields: read to name this student's answers to them (the Edit window reads the settings itself when it opens).
   const hasOwnAnswers = !!student && Object.keys(student.custom ?? {}).length > 0;
-  const settingsRes = useGetStudentSettingsQuery(undefined, { skip: !editing && !hasOwnAnswers });
+  const settingsRes = useGetStudentSettingsQuery(undefined, { skip: !hasOwnAnswers });
 
   if (!student) {
     if (studentRes.error) {
@@ -94,59 +89,37 @@ export default function StudentDetailPage() {
     );
   }
 
-  if (editing) {
-    const structure = structureRes.data?.data;
-    const rules = settingsRes.data?.data.fields;
-    const custom = settingsRes.data?.data.customFields;
-    if (!structure || !rules || !custom) {
-      return (
-        <div className="space-y-6" aria-busy="true">
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-64 rounded-2xl" />
-        </div>
-      );
-    }
-    return <EditStudentForm key={student.id} student={student} structure={structure} capacity={capacityRes.data?.data} rules={rules} custom={custom} pointAtEmpty={pointAtEmpty} onDone={() => setEditing(false)} />;
-  }
-
   return (
     <StudentView
+      key={student.id}
       student={student}
       custom={settingsRes.data?.data.customFields ?? []}
       justAdmitted={justAdmitted}
-      onEdit={() => {
-        setPointAtEmpty(false);
-        setEditing(true);
-      }}
-      onFill={() => {
-        setPointAtEmpty(true);
-        setEditing(true);
-      }}
       onSibling={(family) => navigate("/school/students/new", { state: { siblingOf: family } })}
     />
   );
 }
 
+/** The part whose window is open: the box to put the cursor in, or "point at what is still empty" (Fill in). */
+type OpenPart = { section: StudentSection; focus?: string; pointAtEmpty?: boolean };
+
 function StudentView({
   student,
   custom,
   justAdmitted,
-  onEdit,
-  onFill,
   onSibling,
 }: {
   student: StudentDetail;
   custom: CustomFieldDef[];
   justAdmitted: boolean;
-  onEdit: () => void;
-  onFill: () => void;
   onSibling: (family: SiblingOf) => void;
 }) {
+  const [part, setPart] = useState<OpenPart | null>(null);
   const [asking, setAsking] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [placing, setPlacing] = useState(false);
-  const [working, setWorking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // Make active asks "are you sure?" first, so a click by mistake does nothing (the owner, 2026-12-27).
+  const [confirming, setConfirming] = useState(false);
   const [reactivate] = useReactivateStudentsMutation();
   const [relating, setRelating] = useState<RelationNeed[] | null>(null);
   const { push } = useToast();
@@ -154,30 +127,36 @@ function StudentView({
   const readOnly = useReadOnlyYear();
   const can = useCan();
   const inactive = student.status === "inactive";
+  // Each part's Edit and the Add beside a "Not given": for whoever may change the student, in this year, while they are active.
+  const mayEdit = can("students.edit") && !readOnly && !inactive;
+  const edit = (section: StudentSection, focus?: string) => setPart({ section, focus });
+  /** Fill in: the part of the first detail still lacking, or of the chip pressed; its empty boxes are ringed. */
+  const fill = (label?: string) => {
+    const first = label ?? student.missing?.[0];
+    setPart({ section: first ? sectionOfMissing(first, custom) : "personal", pointAtEmpty: true });
+  };
   const family: SiblingOf = {
     name: student.name,
     guardians: student.guardians.flatMap((g) => (g.mobile ? [{ mobile: g.mobile, relation: g.relation, isPrimary: g.isPrimary }] : [])),
     address: student.address,
   };
 
-  /** Active again: one request; the page, the lists and the seats are read again by their tags. */
+  /** Make active pressed: a student who left in an earlier year has no class this year, so the window asks where to put them; else "are you sure?". */
+  function askMakeActive() {
+    if (!student.place) setPlacing(true);
+    else setConfirming(true);
+  }
+
+  /** Yes in the window: one request; the page, the lists and the seats are read again by their tags. Another failure stays in the window. */
   async function makeActive() {
-    // A student who left in an earlier year has no class this year: ask where to put them.
-    if (!student.place) {
-      setPlacing(true);
-      return;
-    }
-    setWorking(true);
-    setProblem(null);
     try {
       const res = await reactivate({ ids: [student.id] }).unwrap();
       push("success", res.message ?? "Active again");
     } catch (err) {
+      // A parent's number another student has: the window closes and the relation is asked.
       const needs = relationNeeds(err);
-      if (needs) setRelating(needs);
-      else setProblem(getApiError(err)?.message ?? "Could not make the student active. Please try again.");
-    } finally {
-      setWorking(false);
+      if (!needs) throw err;
+      setRelating(needs);
     }
   }
 
@@ -193,7 +172,7 @@ function StudentView({
             {readOnly ? undefined : inactive ? (
               can("students.status") ? (
                 <WithTip tip="Puts the student back in their class and section, in the list, the seats and the Excel.">
-                  <Button type="button" loading={working} onClick={() => void makeActive()}>
+                  <Button type="button" onClick={askMakeActive}>
                     <UserCheck className="size-4" aria-hidden />
                     Make active
                   </Button>
@@ -225,21 +204,11 @@ function StudentView({
                     </Button>
                   </WithTip>
                 )}
-                {can("students.edit") && (
-                  <WithTip tip="Change the details, the class or section this year, or a parent's details. Nothing is saved until you press Save.">
-                    <Button type="button" onClick={onEdit}>
-                      <Pencil className="size-4" aria-hidden />
-                      Edit
-                    </Button>
-                  </WithTip>
-                )}
               </>
             )}
           </>
         }
       />
-
-      {problem && <p className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">{problem}</p>}
 
       {inactive && student.inactive && (
         <Card className="flex flex-wrap items-center gap-3 border-amber-300/60 bg-warning-soft/60 px-5 py-4">
@@ -295,16 +264,16 @@ function StudentView({
             <MissingDetailsCard
               missing={student.missing ?? []}
               parents={student.guardians.map((g) => g.relation)}
-              onFill={can("students.edit") && !readOnly ? onFill : undefined}
+              onFill={mayEdit ? fill : undefined}
             />
           )}
         </div>
         <aside className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
-          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
+          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={(key) => edit(sectionOfPath(pathOfDetail(key)), pathOfDetail(key))} />
         </aside>
 
         <div className="@container min-w-0 space-y-6 lg:col-start-1">
-          <StudentOverview student={student} custom={custom} />
+          <StudentOverview student={student} custom={custom} canPhoto={mayEdit} onEdit={mayEdit ? edit : undefined} />
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />
           {/* What the child's teachers wrote about them: for the people who run the school only. */}
@@ -312,8 +281,14 @@ function StudentView({
         </div>
       </div>
 
+      {part && <SectionEditDialog student={student} section={part.section} focus={part.focus} pointAtEmpty={part.pointAtEmpty} onClose={() => setPart(null)} />}
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}
+      {confirming && (
+        <ConfirmModal title={`Make ${student.name} active?`} confirmLabel="Make active" icon={UserCheck} tone="primary" onClose={() => setConfirming(false)} onConfirm={makeActive}>
+          <p>They go back to {placeLabel(student.place)}, and are in the list, the seats and the Excel again.</p>
+        </ConfirmModal>
+      )}
       {placing && <PlacementDialog students={[student]} onClose={() => setPlacing(false)} />}
       {relating && <RelationDialog ids={[student.id]} needs={relating} onClose={() => setRelating(null)} />}
     </div>

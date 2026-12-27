@@ -100,7 +100,12 @@ export interface FeeLine {
   net: number;
   paid: number;
   due: number;
-  status: 'paid' | 'upcoming' | 'due' | 'late';
+  /** "moved": not paid in its session, moved into the next one (2026-12-27, owner). */
+  status: 'paid' | 'upcoming' | 'due' | 'late' | 'moved';
+  /** What of it was moved into the next session. */
+  moved?: number;
+  /** What of the paid the student's advance paid (2026-12-27, owner). */
+  fromAdvance?: number;
   /** A late fine written by hand: who added it (the admin sees it; never on the receipt, never for a parent). */
   addedBy?: string | null;
 }
@@ -179,7 +184,10 @@ export interface FeeAccount {
     pending: number;
     received?: number;
     refunded?: number;
+    moved?: number;
   };
+  /** What this session left unpaid and moved into the next one. */
+  moves?: { to: string; amount: number; at: string }[];
   lines: FeeLine[];
   payments: FeePayment[];
   /** The school's late-fine rule (an amount for a day, month or year, after days of grace); null when there is none. */
@@ -194,6 +202,8 @@ export interface FeeAccount {
     mode: 'percent' | 'amount';
     value: number;
     on?: 'total' | 'left';
+    /** The fees a concession is on (2026-12-27); null: an older discount, on the yearly fee. */
+    parts?: { key: string; name: string; value: number }[] | null;
     reason: string;
     amount: number;
   } | null;
@@ -291,11 +301,16 @@ export function feeFacts(account: FeeAccount): string[] {
   const out: string[] = [];
   const d = account.discount;
   if (d) {
-    out.push(
-      `Discount ${
-        d.mode === 'percent' ? `${d.value}%` : rupees(d.value)
-      }: ${rupees(d.amount)} (${d.reason})`,
-    );
+    // A concession on the fees chosen (website): "10% on Tuition fee, Exam fee", "Tuition fee ₹2,000, Exam fee ₹500".
+    const what =
+      d.parts && d.parts.length > 0
+        ? d.mode === 'percent'
+          ? `${d.value}% on ${d.parts.map(p => p.name).join(', ')}`
+          : d.parts.map(p => `${p.name} ${rupees(p.value)}`).join(', ')
+        : d.mode === 'percent'
+          ? `${d.value}%`
+          : rupees(d.value);
+    out.push(`Concession ${what}: ${rupees(d.amount)} (${d.reason})`);
   }
   if (account.totals.advance > 0) {
     out.push(`Advance with the school: ${rupees(account.totals.advance)}`);

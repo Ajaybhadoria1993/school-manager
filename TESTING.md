@@ -51,7 +51,7 @@ totals, and with 50 users a list within 1 second and a save within 2 (starting l
 
 ## Suggestions
 
-At the end of every feature, tell the owner in the chat, in three short parts: **Important** (what is still weak), **Nice to have**, and **Not done
+At the end of every feature, tell the owner in the chat, in three short parts: **Important** (what is still weak), **Nice to have**, and **Not done 
 and why**. Three to five points.
 
 ## Full run

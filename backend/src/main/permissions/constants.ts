@@ -79,9 +79,12 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "attendance.view", label: "See students' attendance", for: ["staff", "class_teacher"] },
       // Only a class teacher takes attendance (2026-11-17): the school and its staff look, so this is offered to the class teacher only.
       { key: "attendance.mark", label: "Take and correct students' attendance", for: ["class_teacher"] },
-      { key: "attendance.teachers", label: "See and correct teachers' attendance", for: ["staff"] },
-      // Attendance > Staff (2026-11-26): the sheet only; a staff member marks their own day from their login.
+      { key: "attendance.teachers", label: "See teachers' attendance", for: ["staff"] },
+      // Attendance > Staff (2026-11-26): the sheet; a staff member marks their own day from their login.
       { key: "attendance.staff", label: "See the staff's attendance", for: ["staff"] },
+      // For one who did not scan or mark in the app (2026-12-26, the owner: "jis role ko m dunga wo attendance lga legi, teacher staff dono ki"):
+      // P, L, H, A, Lv on the Teacher and Staff sheets. A day the person marked themselves stays theirs.
+      { key: "attendance.markPeople", label: "Mark teachers' and staff's attendance for those who did not scan", for: ["staff"] },
       // Attendance > QR code: the school's QR that teachers and staff scan when they come and leave (2026-12-05).
       { key: "attendance.qr", label: "See, print and make the attendance QR code", for: ["staff"] },
       // Attendance > Paid leave (2026-12-23): the days of leave a year the school pays for its teachers and its staff.
@@ -260,6 +263,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "students.status": "students.view",
   "students.export": "students.view",
   "attendance.mark": "attendance.view",
+  "attendance.markPeople": "attendance.teachers",
   "leaves.decide": "leaves.view",
   "progress.manage": "progress.view",
   "classwork.manage": "classwork.view",
@@ -385,6 +389,8 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
     "attendance.view",
     "attendance.teachers",
     "attendance.staff",
+    // She marks the teachers and the staff who did not scan (2026-12-26).
+    "attendance.markPeople",
     "transport.view",
     "fees.view",
     "fees.collect",

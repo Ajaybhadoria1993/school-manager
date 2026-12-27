@@ -173,7 +173,7 @@ describe("a real receptionist: a staff member signed in by an emailed invitation
 });
 
 describe("her work, done for real (not only reached)", () => {
-  it("writes an inquiry and a follow-up, and the admin reads both but cannot write", async () => {
+  it("writes an inquiry and a follow-up, and the admin reads both and writes too (2026-12-26)", async () => {
     const made = await send("post", desk, "/inquiries", { parentName: "Rohit Sharma", mobile: "9876500001", childName: "Aarav Sharma", source: "walk_in" });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const id = made.body.data.id;
@@ -184,7 +184,8 @@ describe("her work, done for real (not only reached)", () => {
     const seen = await get(school.token, `/inquiries/${id}`);
     expect(seen.status).toBe(200);
     expect(seen.body.data.followUps).toHaveLength(1);
-    expect((await send("post", school.token, `/inquiries/${id}/follow-ups`, { note: "x", status: "visited" })).status).toBe(403);
+    // Since 2026-12-26 the admin writes inquiries too (the owner: Add inquiry on the admin side).
+    expect((await send("post", school.token, `/inquiries/${id}/follow-ups`, { note: "Came to see the school", status: "visited" })).status).toBe(201);
   });
 
   it("admits a student with a parent, then looks the parent up by mobile", async () => {

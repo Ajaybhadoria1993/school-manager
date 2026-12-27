@@ -62,6 +62,8 @@ export const RELIGIONS = [
   'Other',
   'Prefer not to say',
 ];
+/** The nationality list (2026-12-27, owner): India at the top and to start with; the website has the same. */
+export const NATIONALITIES = ['India', 'Nepal', 'Bhutan', 'Bangladesh', 'Sri Lanka', 'Myanmar', 'Afghanistan', 'Tibet (refugee)', 'Other'];
 export const DISABILITIES = [
   'None',
   'Blindness',
@@ -152,8 +154,8 @@ const NEED: Record<string, string> = {
   disability: 'Choose the disability (or None)',
   medicalNotes: 'Enter the medical conditions (or None)',
   feeConcession: 'Enter the fee concession',
-  transportRoute: 'Enter the transport route',
-  transportStop: 'Enter the transport stop',
+  transportRoute: 'Enter where the bus picks the student up',
+  transportStop: 'Enter where the bus drops the student',
 };
 
 /** The box each needed detail is about. */
@@ -185,7 +187,6 @@ const MOVABLE: { key: string; step: string }[] = [
   { key: 'nationality', step: 'more' },
   { key: 'disability', step: 'more' },
   { key: 'medicalNotes', step: 'more' },
-  { key: 'feeConcession', step: 'more' },
   { key: 'transportRoute', step: 'more' },
   { key: 'transportStop', step: 'more' },
 ];
@@ -331,6 +332,8 @@ export function emptyValues(rules: Record<string, FieldMode>): Values {
     RecordKey,
     string
   >;
+  // India to start with, where the school asks the nationality.
+  if ((rules.nationality ?? 'hidden') !== 'hidden') records.nationality = 'India';
   return {
     firstName: '',
     lastName: '',
@@ -950,7 +953,9 @@ export function check(
       key === 'secondParent' ||
       key === 'guardianName' ||
       key === 'guardianMobile' ||
-      key === 'admissionDate'
+      key === 'admissionDate' ||
+      // No school bus, no pickup or drop to ask (as on the server).
+      ((key === 'transportRoute' || key === 'transportStop') && !v.busOn)
     ) {
       continue;
     }

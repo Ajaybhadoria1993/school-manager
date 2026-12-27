@@ -80,7 +80,7 @@ describe("My class", () => {
     expect(mapNames(mine.body.data.open.students)).toEqual(["Asha Verma", "Kabir Rao"]);
     // Rows as on the school's Students page, with who teaches the class.
     expect(mine.body.data.open).toMatchObject({ label: "Class 5", post: "class_teacher", takesAttendance: true, classTeacher: { id: s.meena, name: "Meena Singh" }, helper: { id: s.kiran, name: "Kiran Rao" }, motherWay: false });
-    expect(Object.keys(mine.body.data.open.students[0]).sort()).toEqual(["admissionDate", "admissionNumber", "dateOfBirth", "firstName", "gender", "id", "lastName", "name", "place", "primaryGuardian", "status"]);
+    expect(Object.keys(mine.body.data.open.students[0]).sort()).toEqual(["admissionDate", "admissionNumber", "dateOfBirth", "firstName", "gender", "id", "lastName", "name", "photo", "place", "primaryGuardian", "status"]);
     expect(mine.body.data.open.students[0]).toMatchObject({ dateOfBirth: "2018-05-14", status: "active", place: { className: "Class 5", sectionName: "A" }, primaryGuardian: { name: "Ravi Verma", relation: "Father" } });
     expect(mine.body.data.open.students[0].primaryGuardian.mobile).toMatch(/^[0-9]{10}$/);
 

@@ -8,6 +8,7 @@ import { describeUnits } from "../../staff/services/classTeacher.service";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Guardian, type IGuardian } from "../../students/models/Guardian";
 import { Student, type IStudent } from "../../students/models/Student";
+import { PhotoService } from "../../documents/services/photo.service";
 import { addressOf, day, fullName, parentOf, placesOf, STUDENT_NOT_FOUND, type PlaceDto, type StudentRowDto } from "../../students/services/shared";
 import { taughtIn, taughtUnits } from "../../timetable/services/myWeek.service";
 import { loadWorld, unitKey } from "../../timetable/services/world";
@@ -91,12 +92,14 @@ async function rosterOf(tenantId: string, teacherId: Types.ObjectId, yearId: Typ
     mine.post ? unitsAllowing(tenantId, teacherId, "attendance.mark") : [],
   ]);
   const ids = children.map((c) => new Types.ObjectId(c.id));
-  const [students, places, teachers, headPosts] = await Promise.all([
+  const [students, places, teachers, headPosts, photos] = await Promise.all([
     Student.find({ tenantId: school, _id: { $in: ids } }).lean<IStudent[]>(),
     placesOf(school, yearId, ids),
     Teacher.find({ tenantId: school, isActive: true, _id: { $in: [row?.teacherId, row?.helperTeacherId].filter((id): id is Types.ObjectId => !!id) } }).select("name").lean(),
     // The class teacher's post here: "mother_teacher" says the class's week is kept that way (a helper is told so too).
     row?.teacherId ? classPostsOf(tenantId, row.teacherId) : [],
+    // Each child's photo beside the name (2026-12-27, the owner: "My class mein bhi bachchon ki photo"); it opens large when tapped.
+    PhotoService.manyOf(school, ids),
   ]);
   const guardians = await guardiansOf(school, students);
   const byId = new Map(students.map((s) => [s._id.toString(), s]));
@@ -113,7 +116,7 @@ async function rosterOf(tenantId: string, teacherId: Types.ObjectId, yearId: Typ
     students: children.flatMap((c) => {
       const s = byId.get(c.id);
       if (!s) return [];
-      const full = rowOf(s, places.get(c.id) ?? null, guardians);
+      const full = { ...rowOf(s, places.get(c.id) ?? null, guardians), photo: photos.get(c.id) ?? null };
       return [mine.post ? full : withoutPhone(full)];
     }),
   };

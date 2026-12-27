@@ -13,7 +13,8 @@ const MORE_RULES = STUDENT_FORM_FIELDS.filter((f) => f.group === "More" && f.key
 const FEE_RULES = STUDENT_FORM_FIELDS.filter((f) => f.group === "Fees and transport").map((f) => f.key as FormFieldKey);
 const ALL = [...MORE_RULES, ...FEE_RULES];
 /** The boxes, in the order they stand; the two ticks (RTE seat, BPL family) follow them. */
-const BOXES: MovableKey[] = ["nationality", "emergencyMobile", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"];
+// The bus pickup and drop are under "School bus needed" (SchoolBusCard), not here.
+const BOXES: MovableKey[] = ["nationality", "emergencyMobile", "disability", "medicalNotes"];
 const TICKS: MovableKey[] = ["rteSeat", "bpl"];
 
 /**
@@ -21,13 +22,13 @@ const TICKS: MovableKey[] = ["rteSeat", "bpl"];
  * a fee concession and the school bus. It starts folded on a student's page while none of it is needed, filled or wrong; the details
  * the school does not ask for are not shown. (Add student asks these where the school placed them: see PlacedFields.)
  */
-export function MoreFields({ form, startOpen, index = 0 }: { form: StudentForm; startOpen: boolean; index?: number }) {
+export function MoreFields({ form, startOpen, fixedOpen = false, index = 0 }: { form: StudentForm; startOpen: boolean; /** Always open, no Show / Hide (a section's Edit window). */ fixedOpen?: boolean; index?: number }) {
   const { values, rules } = form;
   const shown = ALL.filter((k) => asks(rules, k));
   const needed = shown.some((k) => !mayLeave(rules, k) && k !== "rteSeat" && k !== "bpl");
-  const filled = !!(values.nationality || values.emergencyMobile || values.disability || values.medicalNotes || values.feeConcession || values.transportRoute || values.transportStop || values.rteSeat || values.bpl);
+  const filled = !!(values.nationality || values.emergencyMobile || values.disability || values.medicalNotes || values.transportRoute || values.transportStop || values.rteSeat || values.bpl);
   const [opened, setOpened] = useState(startOpen);
-  const open = opened || needed || filled || ALL.some((k) => form.errorOf(k));
+  const open = fixedOpen || opened || needed || filled || ALL.some((k) => form.errorOf(k));
   if (shown.length === 0) return null;
 
   return (
@@ -36,7 +37,8 @@ export function MoreFields({ form, startOpen, index = 0 }: { form: StudentForm; 
       icon={ClipboardList}
       title="More details"
       action={
-        !needed && (
+        !needed &&
+        !fixedOpen && (
           <button
             type="button"
             aria-expanded={open}

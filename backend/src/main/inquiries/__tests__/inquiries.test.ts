@@ -60,19 +60,27 @@ describe("the days the families came on", () => {
   });
 });
 
-describe("the admin only reads", () => {
-  it("the school admin and the principal see every inquiry and its talks but can write, change, follow up or admit none (403)", async () => {
+describe("the admin writes too (2026-12-26, the owner: Add inquiry on the admin side as well)", () => {
+  it("the school admin and the principal see every inquiry, and write, change and follow one up like the desk; the desk sees what they wrote", async () => {
     const made = await write(reception);
     const principal = await addColleague(school.tenantId, "principal");
-    for (const token of [school.token, principal]) {
+    for (const [i, token] of [school.token, principal].entries()) {
       expect((await get(token)).status).toBe(200);
       expect((await get(token, `/${made.id}`)).body.data.number).toBe("INQ-0001");
-      for (const res of [await post(token, "", family), await put(token, `/${made.id}`, { notes: "x" }), await post(token, `/${made.id}/follow-ups`, { note: "called" }), await post(token, `/${made.id}/admitted`, { studentId: school.asha.id })]) {
-        expect(res.status).toBe(403);
-        expect(res.body.code).toBe("INQUIRIES_READ_ONLY");
-      }
+      const theirs = await post(token, "", { ...family, mobile: `987650009${i}` });
+      expect(theirs.status).toBe(201);
+      expect((await get(reception, `/${theirs.body.data.id}`)).status).toBe(200);
+      expect((await put(token, `/${made.id}`, { notes: "Called back" })).status).toBe(200);
+      expect((await post(token, `/${made.id}/follow-ups`, { note: "called" })).status).toBe(201);
     }
-    expect((await get(reception, `/${made.id}`)).body.data).toMatchObject({ status: "new", notes: null });
+    expect((await get(reception, `/${made.id}`)).body.data).toMatchObject({ notes: "Called back" });
+    expect((await get(reception)).body.data.total).toBe(3);
+  });
+
+  it("the school admin admits a family's child, and the inquiry is closed", async () => {
+    const made = await write(reception);
+    const done = await post(school.token, `/${made.id}/admitted`, { studentId: school.asha.id });
+    expect(done.body.data).toMatchObject({ status: "admitted", admittedStudentId: school.asha.id });
   });
 });
 

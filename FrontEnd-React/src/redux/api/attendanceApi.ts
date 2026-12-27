@@ -20,6 +20,7 @@ import type {
   PaidLeaveRule,
   PaidLeaveRuleInput,
   StudentYearSummary,
+  StaffDayInput,
   TeacherDayInput,
   TeacherMonth,
   TeacherRecord,
@@ -156,7 +157,22 @@ export const attendanceApi = createApi({
     /** The school marks or corrects a teacher's day. */
     setTeacherDay: build.mutation<ApiResponse<TeacherRecord>, TeacherDayInput>({
       query: ({ teacherId, ...body }) => ({ url: `/attendance/teachers/${teacherId}/day`, method: "PUT", body }),
-      invalidatesTags: ["TeacherAttendance"],
+      // One who teaches and is on the Staff list too has one mark on both sheets.
+      invalidatesTags: ["TeacherAttendance", "StaffAttendance"],
+    }),
+    /** Undo of the school's last mark of a teacher's or a staff member's day (2026-12-26): back to how it was before it. */
+    undoTeacherDay: build.mutation<ApiResponse<TeacherRecord>, { teacherId: string; date: string }>({
+      query: ({ teacherId, date }) => ({ url: `/attendance/teachers/${teacherId}/day/undo`, method: "POST", body: { date } }),
+      invalidatesTags: ["TeacherAttendance", "StaffAttendance"],
+    }),
+    undoStaffDay: build.mutation<ApiResponse<TeacherRecord>, { staffId: string; date: string }>({
+      query: ({ staffId, date }) => ({ url: `/attendance/staff/${staffId}/day/undo`, method: "POST", body: { date } }),
+      invalidatesTags: ["TeacherAttendance", "StaffAttendance"],
+    }),
+    /** The school marks a staff member's day for one who did not scan (2026-12-26). */
+    setStaffDay: build.mutation<ApiResponse<TeacherRecord>, StaffDayInput>({
+      query: ({ staffId, ...body }) => ({ url: `/attendance/staff/${staffId}/day`, method: "PUT", body }),
+      invalidatesTags: ["TeacherAttendance", "StaffAttendance"],
     }),
     /** The signed-in teacher's own day (today). */
     getMyAttendance: build.query<ApiResponse<MyDay>, void>({
@@ -229,6 +245,9 @@ export const {
   useTakeMyHalfDayMutation,
   useTakeStaffHalfDayMutation,
   useGetMyMonthQuery,
+  useSetStaffDayMutation,
+  useUndoStaffDayMutation,
+  useUndoTeacherDayMutation,
   useSetTeacherDayMutation,
   useGetMyAttendanceQuery,
   useMarkMePresentMutation,

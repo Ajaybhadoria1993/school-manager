@@ -6,9 +6,9 @@ admitted, the inquiry points at the student.
 (The user: "parent inquiry ke liye aate hain to important data save kar sake jisse baad mein connect kar paye; admin side bhi all inquiry; main
 kaam receptionist ka hai".)
 
-**The admin only reads (2026-12-06, the owner: "admin kabhi nahi banayega, web par bhi sirf dekhna").** The school admin and the principal see every inquiry and its
-talks; they never write, change, follow up or admit one: those routes answer `403 INQUIRIES_READ_ONLY` for them, and the website hides New inquiry, Edit, Add a follow-up
-and Admit. The desk (the receptionist, or any kind the school ticks `inquiries.manage` for) writes. The mobile app has an **Inquiries** page (More > People, read
+**The admin writes too (2026-12-26, the owner: "admin side inquiries m add inquiry button nhi h ... yaha bhi rkho").** Till then (2026-12-06) the school admin and
+the principal only read (`403 INQUIRIES_READ_ONLY`); now they have Add inquiry, Edit, Add a follow-up and Admit like the desk (the receptionist, or any kind the
+school ticks `inquiries.manage` for), on the website and the phone. The mobile app has an **Inquiries** page (More > People, read
 only): tabs Open, Today, Late, Admitted, Closed; figures Open / Visited / Admitted / Not interested; each row opens to its details and every talk.
 
 ## What an inquiry keeps (`Inquiry`, `backend/src/main/inquiries/`)
@@ -90,7 +90,7 @@ same as the server's default.
 ## The desk on the phone as on the website (2026-12-12)
 
 - **Inquiries**: Call, **Add follow-up** (what was said, the status, the next day to ring), **Change**, **Admit** (Add student opens with what the family said and the
-  inquiry is closed once the child is admitted); a teacher, staff member or other: Change, Open resume, Add resume. The school admin and the principal still only read.
+  inquiry is closed once the child is admitted); a teacher, staff member or other: Change, Open resume, Add resume. The school admin and the principal too (since 2026-12-26).
 - **Any days**: `GET /inquiries` and `/inquiries/people` take `from` and `to` (the days they came; both or neither). The list starts with All, on both sides.
 - `POST /inquiries/people/:id/resume/share` (inquiries.view): a link that opens the resume, for one day.
 - **Home**: any day, not only today (`GET /dashboard/reception?date=`), on both sides.
@@ -156,7 +156,7 @@ Ring today, Late, Admitted, Not interested, All) are gone; the status and the fo
   list never reads it. A PDF up to 10 MB (compressed to within 2 MB) or a Word file up to 2 MB, checked by its bytes (`profile/services/resume.service.ts` `documentType`).
 - API: `GET /inquiries/people?kind=&search=&page=`, `POST /inquiries/people`, `PUT /inquiries/people/:id`,
   `PUT|DELETE /inquiries/people/:id/resume`, `GET /inquiries/people/:id/resume/file`. Same permissions as the families:
-  `inquiries.view` reads, `inquiries.manage` writes, the school admin and the principal only read (403 `INQUIRIES_READ_ONLY`).
+  `inquiries.view` reads, `inquiries.manage` writes; the school admin and the principal do both (the 403 `INQUIRIES_READ_ONLY` was taken away on 2026-12-26).
 - Both lists carry the number of each kind (`counts.kinds` on `GET /inquiries`, `counts` on `/people`), so every tab shows its number
   with one request.
 - The app adds a person (name, mobile, what for, email, note, and a resume from the phone's files, optional: `@react-native-documents/picker`,

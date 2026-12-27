@@ -1,5 +1,5 @@
 import { FEE_NAMES, MORE_FEE_NAMES } from "../constants/fees";
-import type { ClassFees, DiscountOn, FeeGroup, PlanType, StudentType } from "../types";
+import type { ClassFees, DiscountOn, FeeGroup, LineStatus, PlanType, StudentType } from "../types";
 import { formatDay } from "./academicYear";
 
 /** The names offered for a fee: the ones already known here first, then the usual ones, each once. A name another row has is left out. */
@@ -77,10 +77,14 @@ export const dayInIndia = (iso: string) => formatDay(new Intl.DateTimeFormat("en
 
 export const otherType = (who: StudentType): StudentType => (who === "new" ? "old" : "new");
 
-const MONTHS_BETWEEN: Record<Exclude<PlanType, "custom">, number> = { monthly: 1, quarterly: 3, half_yearly: 6, once: 12 };
+const MONTHS_BETWEEN: Record<Exclude<PlanType, "custom" | "anytime">, number> = { monthly: 1, quarterly: 3, half_yearly: 6, once: 12 };
 
-/** The due dates a way of paying starts with: the 10th of the first month of each period, never outside the session ("2026-04-10"). */
+/**
+ * The due dates a way of paying starts with: the 10th of the first month of each period, never outside the session ("2026-04-10"). Any time in
+ * the session: its one day is the session's last, as the server writes it.
+ */
 export function planDates(type: Exclude<PlanType, "custom">, startDate: string, endDate: string): string[] {
+  if (type === "anytime") return [endDate];
   const [year, month] = startDate.split("-").map(Number);
   const out: string[] = [];
   for (let after = 0; after < 12; after += MONTHS_BETWEEN[type]) {
@@ -92,19 +96,25 @@ export function planDates(type: Exclude<PlanType, "custom">, startDate: string, 
   return out;
 }
 
-type PlanLine = { kind: string; name: string; dueDate: string; amount: number; paid: number; off: number };
-const WAYS: readonly Exclude<PlanType, "custom">[] = ["monthly", "quarterly", "half_yearly", "once"];
+type PlanLine = { kind: string; name: string; dueDate: string; amount: number; paid: number; off: number; moved?: number };
+const WAYS: readonly Exclude<PlanType, "custom">[] = ["monthly", "quarterly", "half_yearly", "once", "anytime"];
+
+/** A yearly fee that is paid any time in the session (2026-12-27, owner): one amount, due on the session's last day, never late before it. */
+export const isAnytime = (line: { kind: string; dueDate: string }, year: { endDate: string }) => line.kind === "yearly" && line.dueDate === year.endDate;
 
 /**
- * How one student pays the yearly fee (2026-12-07, owner), as the server sees it (fees `planLines`): instalments with money on them, even part
- * paid, are kept; the rest of the yearly fee is placed again. `rowsOf` gives a way of paying's days after the last kept one (today when none is
- * left), the rest split equally; `type` is the way the student's open instalments follow, else Custom.
+ * How one student pays the yearly fee (2026-12-07, owner), as the server sees it (fees `planLines`): paid instalments are kept; one paid in
+ * part keeps only what is on it, dated no later than today (2026-12-27, owner: ₹1,000 paid of a yearly fee paid any time, the ₹9,500 left
+ * to be paid monthly); the rest of the yearly fee is placed again. `rowsOf` gives a way of paying's days after the last kept one (today when
+ * none is left), the rest split equally; `type` is the way the student's open instalments follow, else Custom.
  */
 export function studentPlan<T extends PlanLine>(lines: readonly T[], year: { startDate: string; endDate: string }, today: string) {
   const yearly = lines.filter((l) => l.kind === "yearly");
-  const kept = yearly.filter((l) => l.paid + l.off > 0);
-  const open = yearly.filter((l) => l.paid + l.off === 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const rest = open.reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
+  const settled = (l: T) => Math.round((l.paid + l.off + (l.moved ?? 0)) * 100);
+  const kept = yearly
+    .filter((l) => settled(l) > 0)
+    .map((l) => (Math.round(l.amount * 100) > settled(l) ? { ...l, amount: settled(l) / 100, dueDate: l.dueDate > today ? today : l.dueDate } : l));
+  const rest = (yearly.reduce((sum, l) => sum + Math.round(l.amount * 100), 0) - kept.reduce((sum, l) => sum + Math.round(l.amount * 100), 0)) / 100;
   const after = kept.reduce((day, l) => (l.dueDate > day ? l.dueDate : day), "");
   const datesOf = (type: Exclude<PlanType, "custom">) => planDates(type, year.startDate, year.endDate).filter((d) => d > after);
   const rowsOf = (type: Exclude<PlanType, "custom">) => {
@@ -113,7 +123,14 @@ export function studentPlan<T extends PlanLine>(lines: readonly T[], year: { sta
     const amounts = equalSplit(rest, dates.length);
     return dates.map((dueDate, i) => ({ dueDate, amount: amounts[i] }));
   };
-  const rows = open.map((l) => ({ dueDate: l.dueDate, amount: l.amount }));
+  // What is still to place, as it stands: the open instalments, and what is left of one paid in part on its own day (Any time: on the
+  // session's last day, so the window opens on Any time with that rest).
+  const left = new Map<string, number>();
+  for (const l of yearly) {
+    const owed = Math.round(l.amount * 100) - settled(l);
+    if (owed > 0) left.set(l.dueDate, (left.get(l.dueDate) ?? 0) + owed);
+  }
+  const rows = [...left].sort(([a], [b]) => a.localeCompare(b)).map(([dueDate, paise]) => ({ dueDate, amount: paise / 100 }));
   const same = (dates: string[]) => dates.length === rows.length && dates.every((d, i) => d === rows[i].dueDate);
   const type: PlanType = WAYS.find((way) => same(datesOf(way))) ?? "custom";
   return { kept, rest, rows, type, rowsOf };
@@ -180,6 +197,110 @@ export function discountPlan<T extends DiscountLine>(lines: readonly T[], discou
   };
 }
 
+type ConcessionLine = DiscountLine & { moved?: number };
+
+/**
+ * A concession in words: "10% on Tuition fee, Exam fee", "Tuition fee ₹2,000, Exam fee ₹500"; an older discount: "10%" / "₹2,000" (on the
+ * yearly fee), "10% of ₹11,000 left".
+ */
+export function concessionText(d: { mode: "percent" | "amount"; value: number; on?: DiscountOn; of?: number | null; parts?: readonly { key?: string; name: string; value: number }[] | null }) {
+  const left = d.on === "left" && d.of != null ? ` of ${rupees(d.of)} left` : "";
+  if (!d.parts || d.parts.length === 0) return d.mode === "percent" ? `${d.value}%${left}` : rupees(d.value);
+  if (d.mode === "amount") return d.parts.map((p) => `${p.name} ${rupees(p.value)}`).join(", ");
+  // "Of what is left" is of the yearly fee only: said beside its yearly fees, not of every fee.
+  const yearly = d.parts.filter((p) => p.key?.startsWith("yearly:"));
+  const others = d.parts.filter((p) => !p.key?.startsWith("yearly:"));
+  const names = left && yearly.length > 0 ? [`${yearly.map((p) => p.name).join(", ")} (${left.trim()})`, ...others.map((p) => p.name)] : d.parts.map((p) => p.name);
+  return `${d.value}% on ${names.join(", ")}`;
+}
+
+/** The lines of a student's fees a concession head falls on: the yearly instalments, or the fees of that name (server: accountCalc linesOfPart). */
+export function linesOfHead<T extends { kind: string; name: string }>(lines: readonly T[], key: string): T[] {
+  const nameKey = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
+  if (key.startsWith("yearly:")) return lines.filter((l) => l.kind === "yearly");
+  return lines.filter((l) => l.kind !== "yearly" && l.kind !== "fine" && l.kind !== "bus" && l.kind !== "previous" && `fee:${nameKey(l.name)}` === key);
+}
+
+/**
+ * What a concession does to a student's fees, fee by fee (2026-12-27, owner: a percent or rupees on the fees chosen, or on all of them), as the
+ * server works it out (fees `discountShares` with parts): the yearly fees' parts are added and spread over the unpaid instalments; every other
+ * fee on its own lines; never on what is paid. `on: "left"`: a percent of the yearly fee is of what is left of it.
+ */
+export function concessionPlan<T extends ConcessionLine>(
+  lines: readonly T[],
+  heads: readonly { key: string; name: string; amount: number; share: number | null }[],
+  c: { mode: "percent" | "amount"; percent: number; on: DiscountOn; parts: readonly { key: string; value: number }[] }
+) {
+  const p = (n: number) => Math.round(n * 100);
+  const r = (paise: number) => paise / 100;
+  const room = new Map(lines.map((l) => [l.id, Math.max(0, p(l.amount) - p(l.paid) - p(l.off) - p(l.moved ?? 0))]));
+  const got = new Map<string, number>();
+  const free = (l: T) => room.get(l.id)! - (got.get(l.id) ?? 0);
+  const spread = (base: readonly T[], asked: number) => {
+    let rest = Math.min(asked, base.reduce((s, l) => s + Math.max(0, free(l)), 0));
+    let active = base.filter((l) => free(l) > 0);
+    while (rest > 0 && active.length > 0) {
+      const parts = splitPaise(rest, active.map((l) => p(l.amount)));
+      let given = 0;
+      active.forEach((l, i) => {
+        const part = Math.min(parts[i], free(l), rest - given);
+        got.set(l.id, (got.get(l.id) ?? 0) + part);
+        given += part;
+      });
+      if (given === 0) break;
+      rest -= given;
+      active = active.filter((l) => free(l) > 0);
+    }
+  };
+  const sum = (of: readonly T[], pick: (l: T) => number) => of.reduce((s, l) => s + pick(l), 0);
+  const percent = Number.isFinite(c.percent) && c.percent > 0 ? c.percent : 0;
+  const pct = (paise: number) => Math.round((paise * percent) / 100 / 100) * 100;
+  const yearly = lines.filter((l) => l.kind === "yearly");
+  const yearlyRoom = sum(yearly, (l) => room.get(l.id)!);
+  const yearlyWhole = c.on === "left" ? yearlyRoom : sum(yearly, (l) => p(l.amount));
+  /** For each fee chosen: the concession asked on it, and whether that is more than is left to pay of it. */
+  const asked = new Map<string, { asked: number; tooMuch: boolean }>();
+  const chosen = new Set<string>();
+  let onYearly = 0;
+  for (const part of c.parts) {
+    const head = heads.find((h) => h.key === part.key);
+    const own = linesOfHead(lines, part.key);
+    if (!head || own.length === 0) continue;
+    own.forEach((l) => chosen.add(l.id));
+    const value = Number.isFinite(part.value) && part.value > 0 ? part.value : 0;
+    if (part.key.startsWith("yearly:")) {
+      const share = head.share ?? 1;
+      const want = c.mode === "percent" ? pct(yearlyWhole * share) : Math.min(p(value), Math.round(sum(yearly, (l) => p(l.amount)) * share));
+      onYearly += want;
+      asked.set(part.key, { asked: r(want), tooMuch: c.mode === "amount" && p(value) > p(head.amount) });
+    } else {
+      const want = c.mode === "percent" ? pct(sum(own, (l) => p(l.amount))) : Math.min(p(value), sum(own, (l) => p(l.amount)));
+      const left = sum(own, (l) => room.get(l.id)!);
+      asked.set(part.key, { asked: r(want), tooMuch: (c.mode === "amount" ? p(value) : want) > left });
+      spread(own, want);
+    }
+  }
+  spread(yearly, onYearly);
+  const picked = lines.filter((l) => chosen.has(l.id));
+  const whole = sum(picked, (l) => p(l.amount));
+  const left = sum(picked, (l) => room.get(l.id)!);
+  const off = [...got.values()].reduce((s, v) => s + v, 0);
+  return {
+    asked,
+    /** The yearly fees chosen ask more than is left of the yearly fee. */
+    yearlyTooMuch: onYearly > yearlyRoom,
+    yearlyPaid: r(sum(yearly, (l) => p(l.amount)) - yearlyRoom),
+    yearlyLeft: r(yearlyRoom),
+    yearlyWhole: r(sum(yearly, (l) => p(l.amount))),
+    whole: r(whole),
+    paid: r(whole - left),
+    left: r(left),
+    off: r(off),
+    after: r(left - off),
+    rows: picked.filter((l) => room.get(l.id)! > 0).map((l) => ({ id: l.id, name: l.name, dueDate: l.dueDate, left: r(room.get(l.id)!), off: r(got.get(l.id) ?? 0), after: r(room.get(l.id)! - (got.get(l.id) ?? 0)) })),
+  };
+}
+
 /** The most digits a rupee box takes before the point (2026-12-07, owner): up to ₹9,99,999. */
 export const MAX_RUPEE_DIGITS = 6;
 /** Whether what is typed in a rupee box is short enough: at most six digits before the point (paise after it are the box's own rule). */
@@ -236,7 +357,7 @@ interface OwedLine {
   id: string;
   name: string;
   due: number;
-  status: "paid" | "upcoming" | "due" | "late";
+  status: LineStatus;
 }
 
 /**
