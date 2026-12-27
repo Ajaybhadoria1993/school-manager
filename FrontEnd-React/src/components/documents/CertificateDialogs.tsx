@@ -4,7 +4,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useCancelCertificateMutation, useGetCertificateQuery, useIssueCertificateMutation, useSearchDocumentStudentsQuery } from "../../redux/api/documentsApi";
 import type { Certificate, CertificateType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
@@ -64,9 +64,7 @@ export function IssueCertificateDialog({ student, onClose, onIssued }: { student
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={issuing.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={issuing.isLoading} />
           <Button onClick={() => void submit()} loading={issuing.isLoading} disabled={!chosen}>
             Issue
           </Button>

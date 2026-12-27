@@ -85,6 +85,7 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
       icon={Smartphone}
       size="cover"
       busy={busy}
+      asks={false}
       onClose={onClose}
       footer={
         <>
@@ -138,7 +139,7 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
               </Button>
             </div>
           )}
-          <div className="overflow-x-auto rounded-xl border border-border">
+          <div className="relative overflow-x-auto rounded-xl border border-border">
             <table aria-label={`Results of ${label} for the parent app`} className={RESULT_TABLE}>
               <thead className="bg-surface-muted/50 text-left text-xs font-bold uppercase tracking-wide text-foreground-muted">
                 <tr>

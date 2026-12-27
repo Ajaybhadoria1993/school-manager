@@ -4,7 +4,7 @@ import { useSaveFullPayMutation } from "../../redux/api/feesApi";
 import type { ClassFees, FeeStructure } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { fieldErrorsOf, rupees } from "../../utils/fees";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -74,9 +74,7 @@ export function FullPayDialog({ klass, year, onClose }: { klass: ClassFees; year
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading} />
           <Button onClick={() => void submit()} loading={saving.isLoading}>
             Save discount
           </Button>

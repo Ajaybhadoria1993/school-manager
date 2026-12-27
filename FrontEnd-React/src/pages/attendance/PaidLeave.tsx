@@ -14,6 +14,7 @@ import { useGetTeachersQuery } from "../../redux/api/timetableApi";
 import type { HalfDayCut, PaidLeaveRule } from "../../types/attendance";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** The days of a box as text, so an empty box ("no limit a month") can be told from a 0. */
 interface Draft {
@@ -170,6 +171,7 @@ export default function PaidLeavePage() {
 
   return (
     <div className="space-y-6 pb-4">
+      <LeaveGuard when={changed} />
       <StudentFormHeader title="Paid leave" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
       <div className="space-y-4">
         <Section icon={GraduationCap} title="Teachers" summary={gives(draft.teacherDays, draft.teacherPerMonth)}>

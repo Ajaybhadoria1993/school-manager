@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@heroui/react";
-import { AppModal } from "../../ui/AppModal";
+import { AppModal, CancelButton } from "../../ui/AppModal";
 
 /**
  * "Are you sure?" for a choice that is not a deletion: a full section, a possible duplicate. Cancel changes nothing; the confirm
@@ -32,9 +32,7 @@ export function AskDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} />
           <Button
             variant="primary"
             isDisabled={disabled}

@@ -4,7 +4,7 @@ import { Button as ModalButton } from "@heroui/react";
 import { DESIGNATIONS } from "../../constants/schoolOptions";
 import { useAskRoleChangeMutation, useCancelRoleChangeMutation, useGetMyRoleChangeQuery } from "../../redux/api/roleChangeApi";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Textarea } from "../ui/Input";
 import { Select } from "../ui/Select";
@@ -83,9 +83,7 @@ function AskModal({ current, onClose }: { current: string | null; onClose: () =>
       onClose={onClose}
       footer={
         <>
-          <ModalButton variant="secondary" onPress={onClose} isDisabled={isLoading}>
-            Cancel
-          </ModalButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={isLoading} />
           <ModalButton variant="primary" isPending={isLoading} isDisabled={!role || reason.trim().length < 3 || !sure} onPress={send}>
             Send request
           </ModalButton>

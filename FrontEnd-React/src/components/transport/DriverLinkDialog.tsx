@@ -58,6 +58,7 @@ export function DriverLinkDialog({ vehicle, onClose }: { vehicle: Vehicle; onClo
       title={`Driver link for ${vehicle.number}`}
       icon={Smartphone}
       busy={busy}
+      asks={false}
       onClose={onClose}
       footer={
         <>

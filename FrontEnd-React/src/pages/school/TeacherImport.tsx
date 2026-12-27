@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { ChevronLeft, ChevronRight, FolderTree, RefreshCw, UserPlus } from "lucide-react";
 import { IMPORT_ROWS_PER_PAGE } from "../../constants/students";
 import { MAX_CUSTOM_FIELDS, isCustomKey, newCustomKey, type CustomFieldDef } from "../../constants/studentFields";
@@ -33,7 +33,6 @@ import {
   type TeacherMapping,
   type TeacherRowProblem,
 } from "../../utils/teacherImport";
-import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { TEACHER_WORDS } from "../../constants/teachers";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
@@ -48,6 +47,7 @@ import { TeacherPreviewGrid, type TeacherGridRow } from "../../components/teache
 import { TeacherUploadStep } from "../../components/teachers/import/TeacherUploadStep";
 import { Button } from "../../components/ui/Button";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** What the server said about a row at the last upload: its reasons, and whether the teacher is in the school already. */
 interface ServerAnswer {
@@ -403,7 +403,6 @@ export default function TeacherImportPage() {
 
   /** The upload is over and every row is in: the person is taken to the teachers, told what happened. */
   function finish(everyone: readonly AddedTeacher[], already: number): boolean {
-    leaving.current = true;
     push("success", `${everyone.length} teacher${everyone.length === 1 ? "" : "s"} added.${already > 0 ? ` ${already} row${already === 1 ? " was" : "s were"} already in your school.` : ""}`);
     navigate(base);
     return true;
@@ -413,15 +412,12 @@ export default function TeacherImportPage() {
 
   // Rows in the table that were not uploaded.
   const unsent = step === 1 && rows.length > 0 && !busy;
-  // The page itself is going to the teachers (everything is in): nothing to ask.
-  const leaving = useRef(false);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => !leaving.current && unsent && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
-    if (!unsent && !busy) return;
+    if (!busy) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsent, busy]);
+  }, [busy]);
 
   // ---- The page -----------------------------------------------------------------------------------------------------------------
 
@@ -609,16 +605,9 @@ export default function TeacherImportPage() {
           )}
         </AskDialog>
       )}
-      {blocker.state === "blocked" && (
-        <ConfirmModal
-          title="Leave without uploading?"
-          confirmLabel="Leave without uploading"
-          onClose={() => blocker.reset()}
-          onConfirm={async () => blocker.proceed()}
-        >
-          <p>Nothing from this file has been uploaded yet, and your changes to the table are not kept. You can upload the file again at any time.</p>
-        </ConfirmModal>
-      )}
+      <LeaveGuard when={unsent}>
+        <p>Nothing from this file has been uploaded yet, and your changes to the table are not kept. You can upload the file again at any time.</p>
+      </LeaveGuard>
     </>
   );
 }

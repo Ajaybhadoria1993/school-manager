@@ -10,7 +10,7 @@ import { cn } from "../../utils/helpers";
 import { agoLabel } from "../../utils/tracking";
 import { clock } from "../../utils/transport";
 import { ConfirmModal } from "../classes/ConfirmModal";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -407,9 +407,7 @@ function PauseDialog({ onClose, onPause }: { onClose: () => void; onPause: (reas
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             Pause trip
           </Button>

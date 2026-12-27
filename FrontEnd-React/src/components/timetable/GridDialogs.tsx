@@ -8,7 +8,7 @@ import { cn } from "../../utils/helpers";
 import type { CopyAnswer, GridCell, GridView, Lesson, UnitRef } from "../../types";
 import type { GridModel } from "../../utils/timetable";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
@@ -56,9 +56,7 @@ export function LessonDialog({
           <Button variant="danger-soft" onPress={onTakeOut}>
             Take it out of this period
           </Button>
-          <Button variant="secondary" onPress={onClose}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} />
           <Button variant="primary" onPress={() => onDone(lessons.map((l) => ({ ...l, room: l.room?.trim() ? l.room.trim() : null })))}>
             Done
           </Button>
@@ -116,9 +114,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
           </Button>
         ) : (
           <>
-            <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <Button
               variant="primary"
               isPending={busy}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useBlocker, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { CircleCheck, RotateCcw, Save } from "lucide-react";
 import { STAFF_DETAILS, STAFF_WORDS, staffFieldNamed } from "../../constants/staffFields";
 import type { CustomFieldDef } from "../../constants/studentFields";
@@ -8,7 +8,6 @@ import type { UpdateStaffSettingsInput } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { addStaffCustom, defaultStaffDraft, editStaffCustom, removeStaffCustom, sameStaffDraft, staffDraftOf, type StaffFieldsDraft } from "../../utils/staffFields";
-import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { StaffFormCard } from "../../components/staff/StaffFormCard";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
 import { AskDialog } from "../../components/students/form/AskDialog";
@@ -18,6 +17,7 @@ import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /**
  * Staff > Manage fields (`/staff/fields`): the school's fields for its staff, the way Teacher > Manage fields works, without an Excel (staff
@@ -50,13 +50,6 @@ export default function StaffFieldsPage() {
     setError(null);
   };
 
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
   // After the blocker has heard that nothing is left to save (the effects above), so it does not ask.
   useEffect(() => {
     if (saved) navigate("/staff", { replace: true });
@@ -154,11 +147,7 @@ export default function StaffFieldsPage() {
           <p>Every detail goes back to optional, as a new school starts. Your own fields stay, switched off. Nothing is saved until you press Save.</p>
         </AskDialog>
       )}
-      {blocker.state === "blocked" && (
-        <ConfirmModal title="Leave without saving?" confirmLabel="Leave without saving" onClose={() => blocker.reset()} onConfirm={async () => blocker.proceed()}>
-          <p>You have changed your staff fields and not saved them. If you leave now, the changes are lost.</p>
-        </ConfirmModal>
-      )}
+      <LeaveGuard when={dirty} />
     </>
   );
 }

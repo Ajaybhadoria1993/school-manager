@@ -24,6 +24,7 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -133,6 +134,7 @@ function EditForm({ teacher, fields, rules }: { teacher: Teacher; fields: Custom
 
   return (
     <form onSubmit={save} noValidate className="space-y-6">
+      <LeaveGuard when={form.changed || ownChanged || bus.changed} />
       <StudentFormHeader title="Change teacher" subtitle={teacher.name} crumbs={[{ label, to: base }, { label: teacher.name, to: `${base}/${teacher.id}` }]} />
 
       {formError && <ModalError message={formError} />}

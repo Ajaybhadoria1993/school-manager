@@ -3,7 +3,7 @@ import { cn } from "../../utils/helpers";
 
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
+    <div className="relative overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
       <table className={cn("w-full border-collapse text-sm", className)} {...props} />
     </div>
   );

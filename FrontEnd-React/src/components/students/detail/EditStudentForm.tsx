@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Armchair, DoorOpen, RotateCcw, Save, Users } from "lucide-react";
+import { Armchair, RotateCcw, Save, Users } from "lucide-react";
 import { FamilyRelationSelect } from "../FamilyRelationSelect";
 import { fieldId, useStudentForm } from "../../../hooks/useStudentForm";
 import { useCan } from "../../../hooks/useCan";
@@ -35,6 +35,7 @@ import { PlacementFields } from "../form/PlacementFields";
 import { IdFields, PreviousSchoolFields } from "../form/RecordsFields";
 import type { CustomFieldDef, FieldRules } from "../../../constants/studentFields";
 import { StudentFields } from "../form/StudentFields";
+import { DiscardDialog, LeaveGuard } from "../../ui/LeaveGuard";
 import { StudentFormHeader } from "../StudentFormHeader";
 import { EditSidebar } from "./EditSidebar";
 
@@ -341,10 +342,10 @@ export function EditStudentForm({
           <FamilyRelationSelect id="family-relation" value={relation} onChange={setRelation} />
         </AskDialog>
       )}
+      {/* Back only shuts the form (above); the menu, a link and the browser's Back leave the page. */}
+      <LeaveGuard when={form.dirty} />
       {ask?.kind === "leave" && (
-        <AskDialog title="Leave without saving?" icon={DoorOpen} confirmLabel="Leave" onClose={() => setAsk(null)} onConfirm={onDone}>
-          <p>You typed changes that are not saved. If you leave now they are thrown away.</p>
-        </AskDialog>
+        <DiscardDialog onStay={() => setAsk(null)} onDiscard={onDone} />
       )}
       {ask?.kind === "full-pick" && (
         <AskDialog

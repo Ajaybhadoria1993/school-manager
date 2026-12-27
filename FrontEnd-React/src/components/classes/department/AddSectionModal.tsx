@@ -5,7 +5,7 @@ import { MAX_SECTION_CAPACITY } from "../../../constants/academics";
 import { useCreateSectionMutation } from "../../../redux/api/academicsApi";
 import { capitalizeFirst, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { useToast } from "../../ui/toast-context";
@@ -109,9 +109,7 @@ export function AddSectionModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button type="submit" form={FORM_ID} variant="primary" isPending={busy}>
             Add section
           </Button>

@@ -16,6 +16,7 @@ import { SearchSelect } from "../ui/SearchSelect";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 const ALL = "all";
 /** Children on one page of the table. */
@@ -175,6 +176,7 @@ function Roster({ examId, roster, examPicker }: { examId: string; roster: ExamRo
 
   return (
     <div className="space-y-4">
+      <LeaveGuard when={changed.length > 0} params={["exam", "tab"]} />
       <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2">
         {examPicker}
         <Field id="students-class" label="Class" quiet className="w-full sm:w-64">

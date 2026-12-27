@@ -21,6 +21,7 @@ import { formatDay } from "../../utils/academicYear";
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const LINE = "flex justify-between gap-4 border-t border-surface-muted py-2.5 text-sm first:border-t-0";
 
@@ -59,6 +60,7 @@ function FollowUpForm({ inquiry }: { inquiry: Inquiry }) {
 
   return (
     <Card className="space-y-4 p-5">
+      <LeaveGuard when={note.trim() !== ""} />
       <h2 className="text-section-heading">Add a follow-up</h2>
       <Field id="fu-note" label="What was said" error={problem ?? undefined}>
         <Textarea id="fu-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />

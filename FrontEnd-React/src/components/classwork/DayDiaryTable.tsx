@@ -22,7 +22,7 @@ const cell = "px-3 py-3 align-top first:px-4 last:px-4";
 export function DayDiaryTable({ label, items, by, onWrite }: { label: string; items: DayDiaryItem[]; by: "teacher" | "class"; onWrite?: (item: DayDiaryItem) => void }) {
   const writes = !!onWrite && items.some((i) => i.canWrite);
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table aria-label={label} className="w-full min-w-[40rem] table-fixed text-sm">
         <thead>
           <tr className="bg-surface-muted text-left text-xs font-bold uppercase tracking-wider text-foreground-muted">

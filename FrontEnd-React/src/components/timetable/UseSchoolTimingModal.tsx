@@ -2,7 +2,7 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useSaveClassDayMutation } from "../../redux/api/timetableApi";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { useToast } from "../ui/toast-context";
 
 /**
@@ -42,9 +42,7 @@ export function UseSchoolTimingModal({ klass, onClose }: { klass: { id: string; 
           </>
         ) : (
           <>
-            <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <Button variant="primary" isPending={busy} onPress={() => void go(false)}>
               Yes, use the school's timing
             </Button>

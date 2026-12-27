@@ -4,7 +4,7 @@ import { Button as HeroButton } from "@heroui/react";
 import { useGetDocumentListQuery, useSaveDocumentListMutation } from "../../../redux/api/studentsApi";
 import type { DocumentKind } from "../../../types";
 import { getApiError } from "../../../utils/apiErrors";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Skeleton } from "../../ui/Skeleton";
@@ -60,9 +60,7 @@ export function DocumentListDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={saving.isLoading}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={saving.isLoading} />
           <HeroButton variant="primary" isPending={saving.isLoading} isDisabled={!items} onPress={() => void submit()}>
             Save
           </HeroButton>

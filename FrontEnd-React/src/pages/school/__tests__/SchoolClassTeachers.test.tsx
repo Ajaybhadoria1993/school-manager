@@ -435,8 +435,8 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     await within(box).findByRole("button", { name: /(^|\s)English teacher$/ });
     await choose(user, box, "English teacher", "Dev Patel");
     await user.click(screen.getByRole("link", { name: "Section B" }));
-    const ask = await screen.findByRole("dialog", { name: "Leave without saving?" });
-    await user.click(within(ask).getByRole("button", { name: /^Cancel$|^Stay/ }));
+    const ask = await screen.findByRole("dialog", { name: "Discard changes?" });
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
     expect(router.state.location.search).toBe("?section=c5-A");
     expect(within(box).getByRole("button", { name: /(^|\s)English teacher$/ })).toHaveTextContent("Dev Patel");
   });
@@ -446,7 +446,7 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     await panel();
     await user.click(await screen.findByRole("link", { name: "Section B" }));
     await waitFor(() => expect(router.state.location.search).toBe("?section=c5-B"));
-    expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Discard changes?" })).not.toBeInTheDocument();
   });
 
   it("adds a subject with its periods a week and its teacher (it is its own action: it is saved at once)", async () => {

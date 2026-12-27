@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 const NOT_SET = "none";
 const MAX_NOTE = 300;
@@ -35,6 +36,7 @@ export function InstructionsEdit({ exam, onClose }: { exam: ExamDetail; onClose:
 
   return (
     <div className="mt-2 space-y-2">
+      <LeaveGuard when={note !== (exam.note ?? "") || reportBefore !== (exam.reportBefore ? String(exam.reportBefore) : NOT_SET)} params={["exam", "tab", "class"]} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-full sm:w-56">
           <Select id="instructions-report" aria-label="Come before the exam" value={reportBefore} onChange={setReportBefore} options={[{ value: NOT_SET, label: "Not set" }, ...reportChoices(exam.reportBefore)]} />

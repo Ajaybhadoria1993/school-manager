@@ -13,7 +13,7 @@ import { todayInIndia } from "../../utils/students";
 import type { ClassItem, SpecialDay } from "../../types";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -133,9 +133,7 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton
             variant="primary"
             isPending={busy}

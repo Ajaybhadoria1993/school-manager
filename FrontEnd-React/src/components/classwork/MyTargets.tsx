@@ -17,6 +17,7 @@ import { DateBox } from "../ui/DateBox";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 let made = 0;
 const newLine = (): LineDraft => ({ key: `new-${(made += 1)}`, chapters: "", by: "", when: "" });
@@ -58,6 +59,7 @@ function TargetCard({ row, canWrite }: { row: SubjectTargets; canWrite: boolean 
   const topics = topicsText(row);
   return (
     <Card role="region" aria-label={`Targets of ${title}`} className="flex min-w-0 flex-col gap-3 p-4">
+      <LeaveGuard when={canWrite && isChanged(row, draft)} params={["tab", "view"]} />
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-bold text-foreground">{title}</h3>

@@ -35,6 +35,7 @@ import { LayoutCards } from "./LayoutCards";
 import { MarksheetEditor } from "./MarksheetEditor";
 import { SheetStage } from "./SheetStage";
 import { useRestOfScreen } from "./useRestOfScreen";
+import { DiscardDialog, LeaveGuard } from "../../ui/LeaveGuard";
 
 /** The template on the screen: `baseline` is what it was when it was opened or last saved; `tab` is the tab it is under. */
 interface Editing {
@@ -379,18 +380,16 @@ function Designer({ page }: { page: MarksheetPage }) {
         )}
       </SheetStage>
 
+      <LeaveGuard when={changed || headDirty} params={["tab"]} />
       {filling && <FillFromTimetable exams={examsToFill(page.timetable ?? [], forClasses)} onFill={fill} onClose={() => setFilling(false)} />}
       {leaving && (
-        <ConfirmModal
-          title="Leave without saving?"
-          confirmLabel="Leave"
-          onClose={() => setLeaving(null)}
-          onConfirm={async () => {
+        <DiscardDialog
+          onStay={() => setLeaving(null)}
+          onDiscard={() => {
+            setLeaving(null);
             open(leaving);
           }}
-        >
-          <p>What you changed here is not saved.</p>
-        </ConfirmModal>
+        />
       )}
       {removing && current.id !== null && (
         <ConfirmModal

@@ -1062,7 +1062,7 @@ describe("Bulk upload opened from a class", () => {
     oneClassApi();
     const user = openPage({ pathname: "/school/students/import", search: "?class=c5", state: { cameFrom: { href: "/school-class/c5", label: "Class 5" } } });
     await screen.findByText("Drag and drop your students file here");
-    await user.click(screen.getByRole("button", { name: "Class 5" }));
+    await user.click(screen.getByRole("link", { name: "Class 5" }));
     expect(await screen.findByText("The class page")).toBeInTheDocument();
   });
 });

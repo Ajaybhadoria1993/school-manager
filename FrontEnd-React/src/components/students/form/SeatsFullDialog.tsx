@@ -9,7 +9,7 @@ import { nextSectionName, plural, sectionedName } from "../../../utils/academics
 import { cn } from "../../../utils/helpers";
 import type { AcademicStructure, DivideClassResult } from "../../../types";
 import { DivideFields } from "../../classes/DivideFields";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Input } from "../../ui/Input";
 
 /** The place that is full: a section, or a class that has no sections (its students sit in the class itself). */
@@ -221,9 +221,7 @@ export function SeatsFullDialog({
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={working}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={working} />
           <HeroButton variant="primary" isPending={working} onPress={submit}>
             {go}
           </HeroButton>

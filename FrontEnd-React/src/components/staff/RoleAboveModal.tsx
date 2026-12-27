@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useGuardedSave } from "../../hooks/useGuardedSave";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Textarea } from "../ui/Input";
 
 /**
@@ -40,9 +40,7 @@ export function RoleAboveModal({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} />
           {changing ? (
             <Button variant="primary" onPress={guard(() => onAdd(reason.trim()))}>
               {verb} and send request

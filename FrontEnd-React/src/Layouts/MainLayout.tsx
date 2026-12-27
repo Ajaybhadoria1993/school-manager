@@ -15,6 +15,7 @@ import { FooterSlotContext } from "../components/layout/FooterSlot";
 import { FormBarSlotContext } from "../components/layout/FormBarSlot";
 import { HeaderSlotContext } from "../components/layout/HeaderSlot";
 import { Topbar } from "../components/layout/Topbar";
+import { TrailProvider } from "../components/layout/TrailBar";
 import { YearViewBanner } from "../components/layout/YearViewBanner";
 import { RenewalBanner } from "../components/layout/RenewalBanner";
 import { RenewalDialog } from "../components/layout/RenewalDialog";
@@ -67,6 +68,8 @@ export default function MainLayout() {
 
   // A page opened from another menu entry (Add student from Students) keeps that entry lit and its title.
   const active = activeNavItem(pathForMenu(location), NAV_ITEMS.filter((item) => navVisible(item, user, { hasBus })));
+  // Pages that are not in the menu.
+  const ownTitle = pathname === "/school" ? "School Details" : pathname === "/chat" ? "Chat" : undefined;
 
   // What the super admin switched off for this school: greyed in the menu, on links, pages and controls.
   const featuresOff = featuresOffFor(user, tenant);
@@ -82,17 +85,27 @@ export default function MainLayout() {
         <Sidebar
           mobileOpen={mobileOpen}
           onClose={() => setMobileOpen(false)}
+          onReach={() => window.matchMedia("(max-width: 1023px)").matches && setMobileOpen(true)}
         />
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background print:block">
-        <div className="print:hidden">
-          <Topbar
-            onMenuClick={() => setMobileOpen(true)}
-            title={pathname === "/school" ? "School Details" : pathname === "/chat" ? "Chat" : pageTitleOf(active)}
-            kicker={user.role === "super_admin" ? undefined : kickerOf(pathname === "/school" ? undefined : active, tenant?.name ?? "Your school")}
-            slotRef={setHeaderSlot}
-          />
-        </div>
+        {/* Under the top bar, where the person is and the way back (TrailBar). */}
+        <TrailProvider
+          item={ownTitle ? undefined : active}
+          role={user.role}
+          title={ownTitle}
+          hidden={pathname === "/dashboard"}
+          topbar={
+            <div className="print:hidden">
+              <Topbar
+                onMenuClick={() => setMobileOpen(true)}
+                title={ownTitle ?? pageTitleOf(active)}
+                kicker={user.role === "super_admin" ? undefined : kickerOf(pathname === "/school" ? undefined : active, tenant?.name ?? "Your school")}
+                slotRef={setHeaderSlot}
+              />
+            </div>
+          }
+        >
         {/* Only while a year that is over is open (read only): which year it is, and the way back. */}
         <YearViewBanner />
         {/* The administrator's subscription is ending or over. */}
@@ -124,6 +137,7 @@ export default function MainLayout() {
             do not move when it scrolls. No background of its own (the page's shows), and no room when it is empty. Its right edge is where
             the page's cards end (the pane's padding and its scrollbar). */}
         <div ref={setFooterSlot} className="shrink-0 px-4 pb-3 pt-2 empty:hidden lg:pl-8 lg:pr-12 print:hidden" />
+        </TrailProvider>
       </div>
     </div>
   );

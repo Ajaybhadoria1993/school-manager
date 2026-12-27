@@ -204,7 +204,7 @@ function Summary<S extends Stretch>({ data }: { data: YearView<S> }) {
 /** The window. `data` is what the server answered, shaped as a `YearView`; while it is not there the window is already its full size. */
 export function YearAttendanceDialog<S extends Stretch>({ data, error, onClose }: { data: YearView<S> | undefined; error: unknown; onClose: () => void }) {
   return (
-    <AppModal title="Attendance" icon={CalendarCheck} size="lg" wide onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
+    <AppModal title="Attendance" icon={CalendarCheck} size="lg" wide asks={false} onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
       {/* One height for loading, an answer, a month or the year: the window does not grow or shrink as the person moves about in it. */}
       <div className="flex h-[min(34rem,62vh)] flex-col gap-4">
         {data ? (

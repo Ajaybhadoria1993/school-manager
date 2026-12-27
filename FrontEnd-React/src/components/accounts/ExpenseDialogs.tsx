@@ -8,7 +8,7 @@ import type { Expense, ExpenseBody, ExpenseMode, Vendor, VendorBody } from "../.
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
 import { isIndianMobile } from "../../utils/validators";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -84,9 +84,7 @@ export function ExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSav
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={state.isLoading} />
           <Button onClick={() => void save()} loading={state.isLoading}>
             Save expense
           </Button>
@@ -211,9 +209,7 @@ export function VendorDialog({ vendor, onClose }: { vendor?: Vendor; onClose: ()
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             Save
           </Button>

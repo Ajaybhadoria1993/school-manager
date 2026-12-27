@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { CalendarX2, ChevronLeft, ChevronRight, FolderTree, GraduationCap, ListChecks, LogOut, UserPlus } from "lucide-react";
+import { CalendarX2, ChevronLeft, ChevronRight, FolderTree, GraduationCap, UserPlus } from "lucide-react";
 import { isCustomKey, type CustomFieldDef } from "../../constants/studentFields";
 import { IMPORT_ROWS_PER_PAGE, MAX_IMPORT_ROWS_PER_REQUEST } from "../../constants/students";
 import { cameFromOf } from "../../components/layout/nav-config";
@@ -78,6 +78,7 @@ import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 type SheetRow = ImportSheet["rows"][number];
 /** A student admitted from this file, as the result shows them, and their row (the rows left are still checked against it). */
@@ -198,7 +199,7 @@ export default function StudentImportPage() {
   const [stopped, setStopped] = useState<string | null>(null);
   // The table was typed here, not read from a file: it can grow by rows, and its empty rows are waiting for a student.
   const [typed, setTyped] = useState(false);
-  const [ask, setAsk] = useState<"upload" | "leave" | "fields" | null>(null);
+  const [ask, setAsk] = useState<"upload" | null>(null);
   // A box kept while it is being typed: what it held before, for the offer made to the other rows when it is left.
   const typing = useRef<{ row: number; column: number; before: string; hadProblem: boolean } | null>(null);
   // The box to put the person in once the table shows it (a column just added, a detail to fix whose column was just added).
@@ -811,7 +812,6 @@ export default function StudentImportPage() {
   const backTo = from?.href ?? "/school/students";
   // A table with students in it that are not uploaded yet: leaving the page loses it, so it is asked first.
   const unsaved = !!sheet && filled.length > 0 && step === 1 && !busy;
-  const leave = () => (unsaved ? setAsk("leave") : navigate(backTo));
 
   // The school's fields are waited for too: they say which columns a file gets and which boxes are needed.
   if (!structure || !capacity || settingsRes.isLoading) {
@@ -829,21 +829,14 @@ export default function StudentImportPage() {
     <StudentFormHeader
       title="Bulk upload students"
       subtitle={year ? `Academic year ${year}` : undefined}
-      crumbs={[{ label: from?.label ?? "Students", onClick: leave }]}
+      crumbs={[{ label: from?.label ?? "Students", to: backTo }]}
       current="Bulk upload"
-      onBack={leave}
+      onBack={() => navigate(backTo)}
       actions={
         // Not while students are being admitted: leaving then would stop the rest of the file.
         can("students.settings") &&
         !busy && (
-          <ManageFieldsLink
-            from="import"
-            guard={() => {
-              if (!unsaved) return true;
-              setAsk("fields");
-              return false;
-            }}
-          />
+          <ManageFieldsLink from="import" />
         )
       }
     />
@@ -1131,20 +1124,13 @@ export default function StudentImportPage() {
           )}
         </AskDialog>
       )}
-      {ask === "fields" && (
-        <AskDialog title="Leave the bulk upload?" icon={ListChecks} confirmLabel="Go to Manage fields" onClose={() => setAsk(null)} onConfirm={() => navigate("/school/students/fields", { state: { from: "import" } })}>
-          <p>The table and your changes to it are not kept: upload the file again after you come back. Students already admitted stay admitted.</p>
-        </AskDialog>
-      )}
-      {ask === "leave" && (
-        <AskDialog title="Leave the bulk upload?" icon={LogOut} confirmLabel="Leave" onClose={() => setAsk(null)} onConfirm={() => navigate(backTo)}>
-          <p>
-            {admitted.length > 0
-              ? "The students admitted so far stay admitted. The rows still in the table, and your changes to them, are not kept."
-              : "Nothing from this file has been admitted yet, and your changes to the table are not kept. You can upload the file again at any time."}
-          </p>
-        </AskDialog>
-      )}
+      <LeaveGuard when={unsaved}>
+        <p>
+          {admitted.length > 0
+            ? "The students admitted so far stay admitted. The rows still in the table, and your changes to them, are not kept."
+            : "Nothing from this file has been admitted yet, and your changes to the table are not kept. You can upload the file again at any time."}
+        </p>
+      </LeaveGuard>
     </>
   );
 }

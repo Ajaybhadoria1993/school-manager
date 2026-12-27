@@ -5,7 +5,7 @@ import { useCreateRouteMutation, useGetCrewQuery, useGetVehiclesQuery, useUpdate
 import type { CrewMember, RouteBody, TransportRoute } from "../../types";
 import { CrewDialog } from "./CrewDialog";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
@@ -119,9 +119,7 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             {route ? "Save" : "Add route"}
           </Button>

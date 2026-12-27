@@ -236,7 +236,7 @@ export default function TeacherDirectoryPage() {
     <div className="space-y-6">
       <StudentFormHeader
         title="All Teachers"
-        current="Teacher"
+        current="Teachers"
         crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
         actions={
           <>

@@ -28,6 +28,8 @@ window.gm_authFailure = function () { tell('${MAPS_FAILED}'); };
 function initMap() {
   map = new google.maps.Map(document.getElementById('map'), {
     center: at, zoom: 15, mapId: ${JSON.stringify(mapId).replace(/</g, '\\u003c')}, disableDefaultUI: true, zoomControl: true,
+    // Not vector: it drew no place or road names (docs/maps.md).
+    renderingType: google.maps.RenderingType.RASTER,
     gestureHandling: 'greedy', clickableIcons: false
   });
   var el = document.createElement('div');

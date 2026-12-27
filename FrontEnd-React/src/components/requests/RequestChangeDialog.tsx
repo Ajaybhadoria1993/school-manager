@@ -5,7 +5,7 @@ import { useCreateRequestMutation } from "../../redux/api/requestsApi";
 import type { ChangeTarget } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { useGuardedSave } from "../../hooks/useGuardedSave";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { useToast } from "../ui/toast-context";
 
 /** "Send request to admin" (docs/requests.md): why the thing given must be changed. Once accepted, it can be changed once. */
@@ -37,9 +37,7 @@ export function RequestChangeDialog({ target, label, onClose }: { target: Change
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={isLoading}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={isLoading} />
           <Button variant="primary" isPending={isLoading} onPress={guard(() => void send())}>
             Send request
           </Button>

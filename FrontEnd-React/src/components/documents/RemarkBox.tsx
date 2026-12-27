@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Textarea } from "../ui/Input";
 import { useToast } from "../ui/toast-context";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 /** The class teacher's remark on one child's report card for one exam: written here, saved on its own, and printed on the card. Emptied, it goes. */
 export function RemarkBox({ studentId, examId, saved }: { studentId: string; examId: string; saved: string | null }) {
@@ -26,6 +27,7 @@ export function RemarkBox({ studentId, examId, saved }: { studentId: string; exa
 
   return (
     <div className="max-w-2xl space-y-2">
+      <LeaveGuard when={changed} params={["kind", "examId"]} />
       <Field id="report-remark" label="Class teacher's remark" optional error={problem ?? undefined} hint="Printed on the report card. Up to 300 characters.">
         <Textarea id="report-remark" value={text} maxLength={300} rows={2} onChange={(e) => setText(e.target.value)} />
       </Field>

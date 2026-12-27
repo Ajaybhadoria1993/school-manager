@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ListPlus, PencilLine } from "lucide-react";
 import { MAX_STEP_NAME, type StepDef } from "../../../constants/studentFields";
 import { stepNameProblem } from "../../../utils/exportLayout";
-import { AppModal } from "../../ui/AppModal";
+import { AppModal, CancelButton } from "../../ui/AppModal";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
@@ -29,9 +29,7 @@ export function StepNameDialog({ step, steps, onSave, onClose }: { step: StepDef
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} />
           <Button onClick={save}>{editing ? "Keep the name" : "Add the step"}</Button>
         </>
       }

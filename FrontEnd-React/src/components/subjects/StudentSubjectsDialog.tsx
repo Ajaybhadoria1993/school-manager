@@ -6,7 +6,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { RESULT_TABLE } from "../../utils/exams";
 import { ALL, NONE, NOT_CHOSEN, changedOf, groupValue, saidOf, splitSubjects, takesSingle, withGroup, withSingle, type ChoiceGroup, type Said } from "../../utils/subjectChoice";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
@@ -83,9 +83,7 @@ function Choices({ data, label, onClose }: { data: SubjectChoices; label: string
               {failed}
             </p>
           )}
-          <Button variant="outline" onClick={onClose} disabled={saving.isLoading}>
-            {data.canWrite ? "Cancel" : "Close"}
-          </Button>
+          <CancelButton onClose={onClose} disabled={saving.isLoading}>{data.canWrite ? "Cancel" : "Close"}</CancelButton>
           {data.canWrite && (
             <Button onClick={saveNow} loading={saving.isLoading} disabled={changed.length === 0}>
               Save

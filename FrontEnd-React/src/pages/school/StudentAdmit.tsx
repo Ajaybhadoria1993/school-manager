@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ArrowRight, CalendarX2, CopyCheck, Eraser, ListChecks, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarX2, CopyCheck, Eraser, Trash2, UserPlus } from "lucide-react";
 import { useStudentForm } from "../../hooks/useStudentForm";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useAdmitStudentMutation, useGetCapacityQuery, useGetStudentSettingsQuery, useLookupGuardianMutation } from "../../redux/api/studentsApi";
@@ -35,6 +35,7 @@ import { useToast } from "../../components/ui/toast-context";
 import { useMarkInquiryAdmittedMutation } from "../../redux/api/inquiriesApi";
 import type { Inquiry } from "../../types/inquiries";
 import { sectionedName } from "../../utils/academics";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 /** "Admit a brother or sister" on a student's page sends the family along: the parents' numbers (looked up here) and the address. */
 export interface SiblingOf {
@@ -46,7 +47,6 @@ export interface SiblingOf {
 /** A question the page asks before sending the admission again. */
 type Ask =
   | { kind: "clear" }
-  | { kind: "fields" }
   // `next`: asked when Next was pressed on the Academic step, so the form goes on to the next step once it is answered.
   | { kind: "seats"; unit: SeatsUnit; admitting: boolean; next?: boolean }
   | { kind: "duplicate"; message: string; student: { id: string; name: string; admissionNumber: string; className: string | null; sectionName: string | null; sectionCount: number; inactive?: boolean } };
@@ -402,6 +402,9 @@ function AdmitForm({
 
   return (
     <>
+      <LeaveGuard when={form.dirty}>
+        <p>The student is not admitted yet. If you leave now, everything you typed is lost.</p>
+      </LeaveGuard>
       <BoxedControls>
       <form id={ADMIT_FORM_ID} onSubmit={submit} noValidate className="space-y-4 lg:-mx-4 lg:-mt-3">
         <StudentFormHeader
@@ -412,12 +415,6 @@ function AdmitForm({
             can("students.settings") && (
             <ManageFieldsLink
               from="admit"
-              // What is typed would be cleared by leaving: ask first (nothing typed: go straight there).
-              guard={() => {
-                if (!form.dirty) return true;
-                setAsk({ kind: "fields" });
-                return false;
-              }}
             />
             )
           }
@@ -505,18 +502,6 @@ function AdmitForm({
       {ask?.kind === "clear" && (
         <AskDialog title="Clear the whole form?" icon={Eraser} confirmLabel="Clear all" onClose={() => setAsk(null)} onConfirm={clearAll}>
           <p>Everything you typed is removed and the boxes are empty again. Nothing has been saved yet, so nothing is deleted from your school.</p>
-        </AskDialog>
-      )}
-      {ask?.kind === "fields" && (
-        <AskDialog
-          title="Leave this form?"
-          icon={ListChecks}
-          confirmLabel="Go to Manage fields"
-          onClose={() => setAsk(null)}
-          onConfirm={() => navigate("/school/students/fields", { state: { from: "admit" } })}
-        >
-          <p>Everything you typed is cleared, because the form starts again when you come back. Nothing has been saved yet.</p>
-          <p>Choose the fields first, then come back and fill the form.</p>
         </AskDialog>
       )}
       {ask?.kind === "seats" && (

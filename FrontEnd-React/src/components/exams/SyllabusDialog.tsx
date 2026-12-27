@@ -5,7 +5,7 @@ import type { ChapterFile, MyExamPaper } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { chipClass, fileWord } from "../../utils/diaryFiles";
 import { DiaryPhotoPicker } from "../classwork/DiaryPhotoPicker";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/toast-context";
 
@@ -53,9 +53,7 @@ export function SyllabusDialog({ paper, onClose }: { paper: MyExamPaper; onClose
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={isLoading} />
           <Button loading={isLoading} onClick={() => void save()}>
             Save
           </Button>

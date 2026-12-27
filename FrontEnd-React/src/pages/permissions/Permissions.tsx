@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Plus, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { GroupBox } from "../../components/permissions/GroupBox";
-import { AppModal } from "../../components/ui/AppModal";
+import { AppModal, CancelButton } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Field } from "../../components/ui/Field";
 import { Input } from "../../components/ui/Input";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -210,6 +211,7 @@ export default function PermissionsPage() {
   return (
     <div className="space-y-6">
       {header}
+      <LeaveGuard when={profiles.some(changed)} />
       {canChange && <PrincipalRequestsSwitch />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -294,9 +296,7 @@ export default function PermissionsPage() {
           onClose={closeNew}
           footer={
             <>
-              <HeroButton variant="secondary" onPress={closeNew} isDisabled={createState.isLoading}>
-                Cancel
-              </HeroButton>
+              <CancelButton look="secondary" onClose={closeNew} disabled={createState.isLoading} />
               <HeroButton variant="primary" isPending={createState.isLoading} onPress={() => void makeRole()}>
                 Make the role
               </HeroButton>

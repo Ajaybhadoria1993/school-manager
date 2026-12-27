@@ -6,7 +6,7 @@ import { mobileDigits } from "../../../utils/students";
 import { isIndianMobile } from "../../../utils/validators";
 import type { ReactivatePlacement, ReactivateRelation, RelationNeed } from "../../../types";
 import { useSave } from "../../classes/useSave";
-import { AppModal, ModalError } from "../../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { ChipPicker } from "../../ui/ChipPicker";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
@@ -66,9 +66,7 @@ export function RelationDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" isPending={busy} onPress={guard(() => void send())}>
             Make active
           </Button>

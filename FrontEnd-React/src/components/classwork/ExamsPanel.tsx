@@ -17,7 +17,7 @@ import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
 import { Select } from "../ui/Select";
 import { STATUS_LOOK } from "../exams/look";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -94,9 +94,7 @@ function MarksDialog({
       footer={
         editable ? (
           <>
-            <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-              Cancel
-            </HeroButton>
+            <CancelButton look="secondary" onClose={onClose} disabled={busy} />
             <HeroButton variant="primary" isPending={busy} onPress={send}>
               Save marks
             </HeroButton>

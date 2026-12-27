@@ -12,7 +12,7 @@ import type { DiaryDay, DiaryFile, DiaryPart } from "../../types";
 import { confirmWords } from "../../utils/diaryEdits";
 import { PART_WORD } from "../../utils/diaryFiles";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -169,9 +169,7 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} onPress={send}>
             Save
           </HeroButton>

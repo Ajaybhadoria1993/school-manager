@@ -177,9 +177,9 @@ describe("Manage fields from Bulk upload", () => {
     api(TWO);
     const user = await openFile();
     await user.click(screen.getByRole("link", { name: "Manage fields" }));
-    const dialog = await screen.findByRole("dialog", { name: "Leave the bulk upload?" });
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
     expect(user.router.state.location.pathname).toBe("/school/students/import");
-    await user.click(within(dialog).getByRole("button", { name: "Go to Manage fields" }));
+    await user.click(within(dialog).getByRole("button", { name: "Discard changes" }));
     expect(await screen.findByText("The Manage fields page")).toBeInTheDocument();
     expect(user.router.state.location.state).toEqual({ from: "import" });
   });

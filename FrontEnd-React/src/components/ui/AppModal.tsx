@@ -1,72 +1,56 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
-import { Modal } from "@heroui/react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button as HeroButton } from "@heroui/react";
 import { CircleAlert } from "lucide-react";
+import { Button } from "./Button";
+import { DialogLeaveGuard, DiscardDialog } from "./LeaveGuard";
+import { ModalFrame, type ModalFrameProps } from "./ModalFrame";
+import { useTypedCheck } from "./useTypedCheck";
+
+/** Closing a dialog by hand: `leave` runs at once when nothing was typed in it, else once the person chose Discard changes. */
+const AskFirstContext = createContext<((leave: () => void) => void) | null>(null);
 
 /**
  * The frame of every dialog of the signed-in app (HeroUI Modal, so it covers the whole screen and traps focus).
  * Pass the form as children and the buttons as `footer`. While `busy` it cannot be closed by accident.
  * Mount it fresh each time it opens (render it only while it is wanted), so a form always starts empty.
+ * With something typed in it, the cross, Escape, a click outside, its Cancel (`CancelButton`) and the browser's Back ask first (2026-12-27, the
+ * owner); `asks={false}` for a window that only shows things or keeps each change at once.
  */
-export function AppModal({
-  title,
-  icon: Icon,
-  tone = "primary",
-  busy = false,
-  size = "md",
-  wide = false,
-  inlineHeader = false,
-  label,
-  dialogClassName,
-  onClose,
-  children,
-  footer,
-}: {
-  title: string;
-  icon: LucideIcon;
-  /** "danger" for a dialog that deletes something. */
-  tone?: "primary" | "danger";
-  busy?: boolean;
-  /** "cover": the whole screen (a wide table, such as the Excel preview). */
-  size?: "sm" | "md" | "lg" | "cover";
-  /** Wider than "lg" on a screen that has the room (the date window: ready-made ranges beside two months; the timing windows: a box for each period). */
-  wide?: boolean;
-  /** The icon and the title on one line, not the icon above the title (a paper's window: less height). */
-  inlineHeader?: boolean;
-  /** What a screen reader calls the window, when it is more than the heading (the period's window: "Monday, Period 1: choose the subject"). */
-  label?: string;
-  /** A width of its own when neither "lg" nor `wide` fits (the period window: 44rem, 2026-12-24). */
-  dialogClassName?: string;
-  onClose: () => void;
-  children: ReactNode;
-  footer?: ReactNode;
-}) {
-  // No <Modal> root and no trigger: this dialog is opened by the page (it is rendered only while wanted), and HeroUI's
-  // root would wait for a trigger button to press and warn in the console when it finds none.
+export function AppModal({ asks = true, onClose, children, footer, ...frame }: Omit<ModalFrameProps, "watch"> & { asks?: boolean }) {
+  const { touched, isTyped, watch } = useTypedCheck();
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const askFirst = useMemo(() => (leave: () => void) => (asks && isTyped() ? setLeaving({ go: leave }) : leave()), [asks, isTyped]);
   return (
-    <Modal.Backdrop
-      variant="blur"
-      isOpen
-      isDismissable={!busy}
-      isKeyboardDismissDisabled={busy}
-      onOpenChange={(next) => {
-        if (!next && !busy) onClose();
-      }}
-    >
-      <Modal.Container size={size}>
-        <Modal.Dialog aria-label={label ?? title} className={dialogClassName ?? (wide ? "sm:max-w-[52rem]!" : undefined)}>
-          <Modal.CloseTrigger />
-          <Modal.Header className={inlineHeader ? "flex-row items-center gap-3" : undefined}>
-            <Modal.Icon className={tone === "danger" ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary"}>
-              <Icon className="size-5" aria-hidden />
-            </Modal.Icon>
-            <Modal.Heading>{title}</Modal.Heading>
-          </Modal.Header>
-          <Modal.Body className="space-y-4">{children}</Modal.Body>
-          {footer && <Modal.Footer>{footer}</Modal.Footer>}
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+    <AskFirstContext.Provider value={askFirst}>
+      <ModalFrame {...frame} footer={footer} watch={watch} onClose={() => askFirst(onClose)}>
+        {children}
+      </ModalFrame>
+      {asks && touched && <DialogLeaveGuard isTyped={isTyped} />}
+      {leaving && (
+        <DiscardDialog
+          onStay={() => setLeaving(null)}
+          onDiscard={() => {
+            setLeaving(null);
+            leaving.go();
+          }}
+        />
+      )}
+    </AskFirstContext.Provider>
+  );
+}
+
+/** A dialog's Cancel: asks first when something was typed. `look` is the row of buttons it stands in: HeroUI's ("secondary") or the app's own ("outline"). */
+export function CancelButton({ onClose, disabled, look = "outline", className, children = "Cancel" }: { onClose: () => void; disabled?: boolean; look?: "secondary" | "outline"; className?: string; children?: ReactNode }) {
+  const askFirst = useContext(AskFirstContext);
+  const press = () => (askFirst ? askFirst(onClose) : onClose());
+  return look === "secondary" ? (
+    <HeroButton variant="secondary" className={className} onPress={press} isDisabled={disabled}>
+      {children}
+    </HeroButton>
+  ) : (
+    <Button type="button" variant="outline" className={className} onClick={press} disabled={disabled}>
+      {children}
+    </Button>
   );
 }
 

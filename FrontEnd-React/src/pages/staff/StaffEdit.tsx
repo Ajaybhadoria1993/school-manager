@@ -28,6 +28,7 @@ import { useRoleAbove } from "../../hooks/useRoleAbove";
 import { useAuth } from "../../hooks/useAuth";
 import { useStaffSwitch } from "../../components/staff/useStaffSwitch";
 import { canOnSchool } from "../../utils/permissions";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -177,6 +178,7 @@ function EditForm({ member }: { member: StaffMember }) {
 
   return (
     <>
+    <LeaveGuard when={changed} />
     <form onSubmit={save} noValidate className="space-y-6">
       <StudentFormHeader
         title="Change staff"

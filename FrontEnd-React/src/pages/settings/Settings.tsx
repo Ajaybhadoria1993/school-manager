@@ -9,6 +9,7 @@ import { SchoolDetailsTab } from "../../components/settings/SchoolDetailsTab";
 import { SchoolOverview } from "../../components/settings/SchoolOverview";
 import { MarksheetTab } from "../../components/settings/marksheet/MarksheetTab";
 import { WhatsAppSettingCard } from "../../components/settings/WhatsAppSettingCard";
+import { useTrailTab } from "../../components/layout/trailContext";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -60,6 +61,7 @@ export default function SettingsPage() {
   const sections = groups.flatMap((group) => group.items);
   const section = sections.find((item) => item.id === params.get("tab")) ?? sections[0];
   const editing = section.id === "school" && params.get("edit") === "1";
+  useTrailTab(section.label);
 
   return (
     <div className="space-y-5">

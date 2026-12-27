@@ -25,6 +25,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { AddLeaveDialog } from "./AddLeaveDialog";
 import { AttendanceSideLists, type NotHere } from "./AttendanceSideLists";
 import { ABSENT_REASONS, HALF_DAY_REASONS, LATE_REASONS, NOT_INFORMED, ReasonPicker } from "./ReasonPicker";
+import { LeaveGuard } from "../ui/LeaveGuard";
 
 type Show = "all" | AttendanceStatus;
 const FILTERS: { value: Show; label: string }[] = [
@@ -225,6 +226,9 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
 
   return (
     <section aria-label="Attendance of the day" className="space-y-4">
+      <LeaveGuard when={marking && [marks, reasons, periods].some((typed) => Object.keys(typed).length > 0)} params={["class", "section", "tab", "view"]}>
+        <p>The attendance you marked is not saved yet. If you leave now, it is lost.</p>
+      </LeaveGuard>
       {/* The one filter (2026-12-01): which day, on the page itself (no card), above the sheet it opens. */}
       {given === undefined && (
         <div className="flex flex-wrap items-center justify-between gap-2.5">

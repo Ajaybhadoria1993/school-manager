@@ -10,7 +10,7 @@ import { onlyDigits } from "../../utils/teachers";
 import { todayInIndia } from "../../utils/students";
 import type { ClassTestItem, TestUnit } from "../../types";
 import { useSave } from "../classes/useSave";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -89,9 +89,7 @@ export function TestDialog({ units = [], test, testClassId, onClose, onSaved }: 
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <HeroButton variant="primary" isPending={busy} onPress={send}>
             {test ? "Save" : "Add test"}
           </HeroButton>
@@ -151,9 +149,9 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held =
       onClose={onClose}
       footer={
         <>
-          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            {readOnly ? "Close" : "Cancel"}
-          </HeroButton>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy}>
+              {readOnly ? "Close" : "Cancel"}
+            </CancelButton>
           {!readOnly && held && (
             <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={() => send(onSaved)}>
               Save marks

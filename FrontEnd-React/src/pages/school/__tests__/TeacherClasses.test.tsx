@@ -74,7 +74,7 @@ describe("A teacher opened from Teacher", () => {
   it("keeps its links under Teacher", async () => {
     openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
-    expect(screen.getByRole("link", { name: "Teacher" })).toHaveAttribute("href", "/teachers");
+    expect(screen.getByRole("link", { name: "Teachers" })).toHaveAttribute("href", "/teachers");
     expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute("href", "/teachers/meena/edit");
   });
 

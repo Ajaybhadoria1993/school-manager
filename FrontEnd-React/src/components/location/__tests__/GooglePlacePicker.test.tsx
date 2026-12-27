@@ -44,6 +44,7 @@ vi.mock("@vis.gl/react-google-maps", () => ({
       {children}
     </div>
   ),
+  RenderingType: { RASTER: "RASTER" },
   AdvancedMarker: ({ title }: { title: string }) => <div title={title} />,
   useMap: () => google_.map,
   useMapsLibrary: (name: string) => google_.libraries[name],

@@ -269,6 +269,7 @@ export function useClassDraft(classItem: ClassItem | undefined, requireDetails: 
     classSeatsProblem: problems[CLASS_SEATS],
     sectionValues,
     sectionDirty,
+    dirtyCount,
     sectionProblems,
     /** Said about the whole screen after a Save in which something failed. */
     summaryProblem: problems[ALL],

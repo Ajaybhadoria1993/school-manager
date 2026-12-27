@@ -13,6 +13,7 @@ import { shortDay } from "../../utils/calendar";
 import { TEST_STATUS_LABEL, changeWarning, editsText, testStatus } from "../../utils/classTests";
 import { RESULT_TABLE, weekdayDay } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const TONE = { coming: "info", due: "warning", in: "success" } as const;
 
@@ -36,6 +37,7 @@ export default function ClassTestPage() {
 
   return (
     <div className="space-y-6">
+      <LeaveGuard when={writable && dirty} />
       <StudentFormHeader
         title={title}
         crumbs={[

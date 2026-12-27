@@ -31,6 +31,7 @@ import { InactiveClassView } from "./InactiveClassView";
 import { MoveStudentsDialog } from "./MoveStudentsDialog";
 import { RemoveSectionDialog } from "./RemoveSectionDialog";
 import { SectionCard } from "./SectionCard";
+import { LeaveGuard } from "../../ui/LeaveGuard";
 
 /**
  * The line under the class's boxes about its seats: a class with no sections says only when they are not set; a class split into sections
@@ -259,6 +260,7 @@ export function ClassDetail({
 
   return (
     <>
+    <LeaveGuard when={draft.dirtyCount > 0} />
     <form onSubmit={submit} noValidate className="fade-in">
       <div className={cn("bg-gradient-to-r to-transparent px-5 py-5", t.wash)}>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">

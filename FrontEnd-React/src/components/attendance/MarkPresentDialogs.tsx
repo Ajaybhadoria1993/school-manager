@@ -4,7 +4,7 @@ import { Button } from "@heroui/react";
 import type { MyDay } from "../../types/attendance";
 import { clock12 } from "../../utils/exams";
 import { useGuardedSave } from "../../hooks/useGuardedSave";
-import { AppModal } from "../ui/AppModal";
+import { AppModal, CancelButton } from "../ui/AppModal";
 
 /** The time of an ISO moment, as the school's clock says it ("8:40 AM"). */
 const indiaClock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
@@ -36,9 +36,7 @@ export function MarkPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" isPending={busy} onPress={guard(() => onConfirm(day.onLeave))}>
             I am present
           </Button>
@@ -83,9 +81,7 @@ export function UndoPresentDialog({ day, busy, onClose, onConfirm }: { day: MyDa
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="danger" isPending={busy} onPress={guard(() => onConfirm(reason.trim()))}>
             Take back
           </Button>

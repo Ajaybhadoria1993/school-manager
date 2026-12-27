@@ -17,6 +17,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { countWords, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { fileProblem } from "../../utils/studentImport";
+import { LeaveGuard } from "../../components/ui/LeaveGuard";
 
 const TH = "whitespace-nowrap px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
 const TD = "whitespace-nowrap px-3 py-2";
@@ -73,6 +74,9 @@ export default function UploadPaidFeesPage() {
 
   return (
     <div className="space-y-5">
+      <LeaveGuard when={!!sheet && sheet.counts.ready > 0}>
+        <p>The payments of this file are not added yet. If you leave now, you have to upload it again.</p>
+      </LeaveGuard>
       <header className="flex items-center gap-3">
         <span className="flex size-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
           <FileSpreadsheet className="size-5" aria-hidden />

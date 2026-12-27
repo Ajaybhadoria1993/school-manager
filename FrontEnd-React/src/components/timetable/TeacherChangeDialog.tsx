@@ -2,7 +2,7 @@ import { useState } from "react";
 import { UserRoundCog } from "lucide-react";
 import { Button } from "@heroui/react";
 import { dayAndMonth } from "../../utils/teacherChange";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 
 export type TeacherScope = "always" | "period" | "week" | "all" | "day";
 
@@ -88,9 +88,7 @@ export function TeacherChangeDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
           <Button variant="primary" onPress={() => scope && onChoose(scope, topics, freeing ? busyWeeks.map((w) => w.week) : [])} isDisabled={!scope || busy}>
             OK
           </Button>

@@ -237,11 +237,12 @@ describe("School timings: every department can have its own timing", () => {
     expect(weeks(calls)).toHaveLength(0);
   });
 
-  it("Cancel sends nothing and leaves the department following the school", async () => {
+  it("Cancel (then Discard changes) sends nothing and leaves the department following the school", async () => {
     const { calls, user } = openPage();
     const dialog = await openWindow(user, "Primary");
     await setClock(within(dialog).getByLabelText("Primary: school starts"), "09:00");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await region("Primary timing")).toHaveTextContent("Same as school");
     expect(weeks(calls)).toHaveLength(0);
@@ -772,7 +773,7 @@ describe("School timings: the winter shift (2026-11-17)", () => {
   const offered = () => screen.queryByText("Put these on the school's times too?");
   const tick = (name: string) => screen.findByLabelText(`Change ${name} too`);
   const times = (rows: Slot[]) => rows.map((s) => `${s.kind} ${s.start}-${s.end}`);
-  const AT_930 = ["period 09:30-10:10", "period 10:10-10:50", "period 10:50-11:30", "lunch 11:30-12:00", "period 12:00-12:40"];
+  const AT_930 = ["period 09:30-10:10", "period 10:10-10:50", "period 10:50-11:30", "lunch 11:30-12:00", "period 12:00-12:40", "period 12:40-13:20", "period 13:20-14:00", "period 14:00-14:40", "period 14:40-15:20"];
 
   it("a tick for each class and department with hours of its own, none ticked: Save changes none of them", async () => {
     const { calls, user } = openPage([SIX, PRIMARY_OWN, CLASS_OWN]);
@@ -782,9 +783,9 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(await tick("Primary")).not.toBeChecked();
     expect(await tick("Class 1")).not.toBeChecked();
-    // What each would become is said beside its hours, ticked or not: its own number of periods, at the school's times.
-    expect(list).toHaveTextContent("Primary4 periods8:30 AM–11:10 AM → 9:30 AM–12:40 PM");
-    expect(list).toHaveTextContent("Class 14 periods8:30 AM–11:10 AM → 9:30 AM–12:40 PM");
+    // What each would become is said beside its hours, ticked or not: the school's day, its periods too (2026-12-25, the owner chose "A").
+    expect(list).toHaveTextContent("Primary4 periods8:30 AM–11:10 AM → 9:30 AM–3:20 PM");
+    expect(list).toHaveTextContent("Class 14 periods8:30 AM–11:10 AM → 9:30 AM–3:20 PM");
     await user.click(saveButton());
     await waitFor(() => expect(weeks(calls)).toHaveLength(1));
     expect(weeks(calls)[0].retimed).toBeUndefined();
@@ -813,7 +814,7 @@ describe("School timings: the winter shift (2026-11-17)", () => {
     await user.click(await tick("Class 1"));
     await user.click(saveButton());
     await waitFor(() => expect(weeks(calls)).toHaveLength(1));
-    expect(times(weeks(calls)[0].retimed![0].days[0].slots)).toEqual(["period 08:30-09:10", "period 09:10-09:50", "period 09:50-10:30", "lunch 10:30-11:10", "period 11:10-11:50"]);
+    expect(times(weeks(calls)[0].retimed![0].days[0].slots)).toEqual(["period 08:30-09:10", "period 09:10-09:50", "period 09:50-10:30", "lunch 10:30-11:10", "period 11:10-11:50", "period 11:50-12:30", "period 12:30-13:10", "period 13:10-13:50", "period 13:50-14:30"]);
   });
 
   it("putting the start back where it was offers nothing", async () => {

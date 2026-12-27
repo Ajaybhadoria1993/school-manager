@@ -1,6 +1,7 @@
-import { useState, type ComponentType } from "react";
-import { Power, PowerOff, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Alert, Button, Modal } from "@heroui/react";
+import { useState } from "react";
+import { Power, PowerOff, ThumbsDown, ThumbsUp, type LucideIcon } from "lucide-react";
+import { Alert, Button } from "@heroui/react";
+import { AppModal, CancelButton } from "../ui/AppModal";
 import { Field } from "../ui/Field";
 import { Input, Textarea } from "../ui/Input";
 import { useGetPricingQuery } from "../../redux/api/subscriptionApi";
@@ -8,7 +9,7 @@ import { useGetPricingQuery } from "../../redux/api/subscriptionApi";
 export type DecisionKind = "approve" | "reject" | "suspend" | "reactivate";
 
 interface KindCopy {
-  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  icon: LucideIcon;
   /** Colours of the icon badge and of the confirm button. */
   good: boolean;
   title: (school: string) => string;
@@ -119,7 +120,6 @@ export function DecisionModal({
   const [text, setText] = useState("");
   const [tooShort, setTooShort] = useState(false);
   const copy = KINDS[kind];
-  const Icon = copy.icon;
   // The free months of this school's subscription: the plan's usual number until another is typed.
   const approving = kind === "approve";
   const usual = useGetPricingQuery(undefined, { skip: !approving || !open }).data?.data.freeMonths;
@@ -137,95 +137,79 @@ export function DecisionModal({
     else onConfirm(text.trim());
   }
 
+  if (!open) return null;
   return (
-    <Modal>
-      <Modal.Backdrop
-        variant="blur"
-        isOpen={open}
-        isDismissable={!working}
-        isKeyboardDismissDisabled={working}
-        onOpenChange={(next) => {
-          if (!next && !working) onClose();
-        }}
-      >
-        <Modal.Container size="md">
-          <Modal.Dialog aria-label={copy.title(schoolName)}>
-            <Modal.CloseTrigger />
-            <Modal.Header>
-              <Modal.Icon className={copy.good ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}>
-                <Icon className="size-5" aria-hidden />
-              </Modal.Icon>
-              <Modal.Heading>{copy.title(schoolName)}</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body className="space-y-4">
-              <p className="text-sm text-foreground-muted">{copy.intro}</p>
+    <AppModal
+      title={copy.title(schoolName)}
+      icon={copy.icon}
+      tone={copy.good ? "success" : "danger"}
+      busy={working}
+      onClose={onClose}
+      footer={
+        <>
+          <CancelButton look="secondary" onClose={onClose} disabled={working} />
+          <Button variant={copy.good ? "primary" : "danger"} onPress={submit} isPending={working}>
+            {copy.confirm}
+          </Button>
+        </>
+      }
+    >
+        <p className="text-sm text-foreground-muted">{copy.intro}</p>
 
-              {copy.quick.length > 0 && (
-                <div className="flex flex-wrap gap-2" aria-label="Quick reasons">
-                  {copy.quick.map((reason) => (
-                    <button
-                      key={reason}
-                      type="button"
-                      onClick={() => {
-                        setText((current) => (current.trim() ? `${current.trimEnd()} ${reason}` : reason).slice(0, 500));
-                        setTooShort(false);
-                      }}
-                      className="rounded-full border border-border bg-surface px-3 py-1 text-left text-xs font-medium text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary"
-                    >
-                      + {reason}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {approving && (
-                <Field id="free-months-school" label="Free months for this school" quiet hint="Counted from today. 0 for no free time." error={tooMany ? "Up to 24 months" : undefined}>
-                  <Input id="free-months-school" inputMode="numeric" value={freeMonths} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
-                </Field>
-              )}
-
-              <Field
-                id="decision-text"
-                label={copy.label}
-                optional={copy.optional}
-                hint={copy.hint}
-                error={tooShort && text.trim().length < MIN_REASON ? copy.tooShort : undefined}
+        {copy.quick.length > 0 && (
+          <div className="flex flex-wrap gap-2" aria-label="Quick reasons">
+            {copy.quick.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => {
+                  setText((current) => (current.trim() ? `${current.trimEnd()} ${reason}` : reason).slice(0, 500));
+                  setTooShort(false);
+                }}
+                className="rounded-full border border-border bg-surface px-3 py-1 text-left text-xs font-medium text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary"
               >
-                <Textarea
-                  id="decision-text"
-                  rows={4}
-                  value={text}
-                  maxLength={500}
-                  autoFocus
-                  placeholder={copy.placeholder}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setTooShort(false);
-                  }}
-                />
-              </Field>
-              <p className="-mt-2 text-right text-xs text-foreground-muted">{text.length}/500</p>
+                + {reason}
+              </button>
+            ))}
+          </div>
+        )}
 
-              {error && (
-                <Alert status="danger">
-                  <Alert.Indicator />
-                  <Alert.Content>
-                    <Alert.Description>{error}</Alert.Description>
-                  </Alert.Content>
-                </Alert>
-              )}
-            </Modal.Body>
-            <Modal.Footer>
-              <Button variant="secondary" onPress={onClose} isDisabled={working}>
-                Cancel
-              </Button>
-              <Button variant={copy.good ? "primary" : "danger"} onPress={submit} isPending={working}>
-                {copy.confirm}
-              </Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+        {approving && (
+          <Field id="free-months-school" label="Free months for this school" quiet hint="Counted from today. 0 for no free time." error={tooMany ? "Up to 24 months" : undefined}>
+            <Input id="free-months-school" inputMode="numeric" value={freeMonths} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
+          </Field>
+        )}
+
+        <Field
+          id="decision-text"
+          label={copy.label}
+          optional={copy.optional}
+          hint={copy.hint}
+          error={tooShort && text.trim().length < MIN_REASON ? copy.tooShort : undefined}
+        >
+          <Textarea
+            id="decision-text"
+            rows={4}
+            value={text}
+            maxLength={500}
+            autoFocus
+            placeholder={copy.placeholder}
+            onChange={(e) => {
+              setText(e.target.value);
+              setTooShort(false);
+            }}
+          />
+        </Field>
+        <p className="-mt-2 text-right text-xs text-foreground-muted">{text.length}/500</p>
+
+        {error && (
+          <Alert status="danger">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description>{error}</Alert.Description>
+            </Alert.Content>
+          </Alert>
+        )}
+    </AppModal>
   );
 }

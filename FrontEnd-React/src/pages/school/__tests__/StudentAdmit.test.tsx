@@ -563,22 +563,22 @@ describe("Add student: the school's fields are managed from a page of their own"
     expect(current()).toContain("Personal info");
   });
 
-  it("with something typed, it asks before leaving (what was typed would be lost): Cancel stays with it, the other button goes", async () => {
+  it("with something typed, it asks before leaving (what was typed would be lost): Stay keeps it, Discard changes goes", async () => {
     const calls = school();
     const { router, user } = openPage();
     await addStudent();
     await user.type(await boxWhenShown("firstName"), "Asha");
     await user.click(screen.getByRole("link", { name: "Manage fields" }));
-    const ask = await screen.findByRole("dialog", { name: "Leave this form?" });
-    expect(ask).toHaveTextContent("Everything you typed is cleared");
+    const ask = await screen.findByRole("dialog", { name: "Discard changes?" });
+    expect(ask).toHaveTextContent("everything you typed is lost");
     expect(router.state.location.pathname).toBe("/school/students/new");
 
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Stay" }));
     expect(box("firstName")).toHaveValue("Asha");
     expect(router.state.location.pathname).toBe("/school/students/new");
 
     await user.click(screen.getByRole("link", { name: "Manage fields" }));
-    await user.click(await screen.findByRole("button", { name: "Go to Manage fields" }));
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
     expect(await screen.findByRole("heading", { name: "Manage fields" })).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST" || c.method === "PUT")).toHaveLength(0);
   });

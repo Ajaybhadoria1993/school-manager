@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { getApiError } from "../../utils/apiErrors";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/toast-context";
 
@@ -100,9 +100,7 @@ export function ChangeDialog({
           </>
         ) : (
           <>
-            <Button key="cancel" type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
+            <CancelButton onClose={onClose} />
             <Button key="continue" type="button" onClick={ask} disabled={!changed}>
               Continue
             </Button>

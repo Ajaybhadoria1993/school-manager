@@ -7,7 +7,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { rupees } from "../../utils/fees";
 import { monthTitle } from "../../utils/calendar";
 import { todayInIndia } from "../../utils/students";
-import { AppModal, ModalError } from "../ui/AppModal";
+import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -64,9 +64,7 @@ export function PayDialog({ slip, month, count, total, onClose }: { slip?: Paysl
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={busy} />
           <Button onClick={() => void save()} loading={busy}>
             {slip ? `Pay ${rupees(slip.net)}` : "Pay all"}
           </Button>
@@ -148,9 +146,7 @@ export function GiveSalaryDialog({ person, month, due, onClose }: { person?: Pay
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={state.isLoading} />
           <Button onClick={() => void save()} loading={state.isLoading}>
             Save
           </Button>
@@ -327,9 +323,7 @@ export function SlipEditDialog({ slip, onClose }: { slip: Payslip; onClose: () =
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={state.isLoading} />
           <Button onClick={() => void save()} loading={state.isLoading}>
             Save
           </Button>
@@ -443,9 +437,7 @@ function SalaryForm({ person, start, onClose }: { person: PayPersonRef; start: {
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
-            Cancel
-          </Button>
+          <CancelButton onClose={onClose} disabled={state.isLoading} />
           <Button onClick={() => void send()} loading={state.isLoading}>
             Save salary
           </Button>
