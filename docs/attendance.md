@@ -351,3 +351,33 @@ The school's paid leave rule (2026-12-23, web Attendance > Paid leave; `GET/PUT 
 principal) has its own screen in the staff app: menu Attendance and leave > **Paid leave** (`features/attendance/ui/PaidLeaveScreen.tsx`, rules in
 `features/attendance/paidLeave.ts`). The same boxes as the web: days a year and the most in a month for teachers and for staff, a role with its own
 numbers, extra days for one person, and what a half day costs. Written whole with Save, checked like the web page before it is sent.
+
+## The school marks teachers and staff who did not scan (2026-12-26)
+
+The owner: "koi staff ya teacher mobile app use na kre to ... receptionist yaha daal degi ... jis role ko m dunga wo attendance lga legi, teacher
+staff dono ki". On web Attendance > Teacher and Attendance > Staff, for ONE day, a **Mark** column has P, A, L, H, Lv like a child's (L only for
+today: it means "came now"). P and H sent from there are on time with no "came at" (`noTime: true`). A day the person marked themselves (app,
+QR: `source: "self"`) shows its mark lit and cannot be changed there; the server refuses it too (409 `SELF_MARKED`) for everyone but the school
+admin and the principal. Any other day (not marked, absent once school ended, marked by the school) takes a click.
+
+- Permission **`attendance.markPeople`** ("Mark teachers' and staff's attendance for those who did not scan"): it guards
+  `PUT /attendance/teachers/:teacherId/day` (was `attendance.teachers`, now relabelled "See teachers' attendance") and the new
+  `PUT /attendance/staff/:staffId/day` (404 `STAFF_MEMBER_NOT_FOUND` before 400). It also opens both sheets (`GET /attendance/teachers`,
+  `/attendance/staff`) and implies `attendance.teachers`. The receptionist has it by default; a school that already saved her list must tick it.
+- A staff member who also teaches is marked on the teachers' books (one mark, both sheets); otherwise `StaffAttendance` gets the mark
+  (`source: "school"`, a log line), copied to their other sides (`mirrorDay`).
+- The staff sheet was read only since 2026-11-22 ("admin nahi lagayenge, bas dekhega"): that rule ended here. The days dialog of a teacher
+  changes a day for `attendance.markPeople` only; the staff days dialog stays read only. The mobile app was not changed.
+- **Undo** (same day, the owner: "galti s kisi ko click kr diya to undo ... reception n lga di aur admin n kuch aur lga di, undo s wapas ho
+  jaye"): every school mark keeps the day as it was (`undo`, a stack of up to 10 `DaySnapshot`s on the record). `POST
+  /attendance/teachers/:teacherId/day/undo` and `/attendance/staff/:staffId/day/undo` `{ date }` (attendance.markPeople) put back the last one:
+  the earlier school mark, the person's own scan, or no mark at all (the record goes). 409 `NOTHING_TO_UNDO`, 409 `DAY_CHANGED` (changed by
+  someone else meanwhile). The record carries `canUndo`; the sheet shows Undo at the end of the row. Students have no undo (the school only looks).
+- Hovering a mark says what it is ("P = Present"), on the students' marks too (`markTip`).
+- **Reasons and a leave's days** (2026-12-27, the owner: "jese student per class teacher side s reason puchta h ... leave per kb s kb tk reason
+  k sath"): A, H and Lv open a window first (`PersonMarkDialog`): the reason (the usual ones or written; Absent and Half day may be Not
+  informed, a Leave needs one), saved as the day's `note`; a Leave also has From and To. `PUT .../day` takes `toDate` (leave only, up to 60
+  days, inside the running year): every working day between (not a holiday, not a day school is shut, not the teacher's day off, not a day the
+  person marked themselves) gets Leave; a leave may be on days to come (anything else may not). The teacher is told once. Undo is per day.
+- The mark buttons are the size of a child's (h-9). On every list with the date line and a search (Student, Teacher, Staff attendance,
+  Expenses, Inquiries) the search is first and the days on its right.

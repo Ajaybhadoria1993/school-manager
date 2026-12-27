@@ -126,12 +126,11 @@ describe('a family that asked', () => {
     expect(mockNavigate).toHaveBeenCalledWith('AdmitStudent', { inquiryId: ID });
   });
 
-  it('the school admin only reads: Call, but no follow-up, change or admit', async () => {
+  it('the school admin writes too (2026-12-26): Call, follow-up, change and admit', async () => {
     await showInquiries('school_admin');
     await openRow('Aarav Sharma');
-    expect(find('Call 9876500001')).toBeDefined();
-    for (const label of ['Add follow-up', 'Change', 'Admit', 'Add inquiry']) {
-      expect(find(label)).toBeUndefined();
+    for (const label of ['Call 9876500001', 'Add follow-up', 'Change', 'Admit']) {
+      expect(find(label)).toBeDefined();
     }
   });
 

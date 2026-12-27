@@ -28,7 +28,7 @@ import { useAppSelector } from "../../redux/hooks";
 import type { AccountView, FeeAccount, FeePayment, FeeRefund, StudentType } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { rupees, whatsappLink } from "../../utils/fees";
+import { isAnytime, rupees, whatsappLink } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
@@ -92,15 +92,18 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
         </thead>
         <tbody className="divide-y divide-surface-muted">
           {account.lines.map((l) => (
-            <tr key={l.id} className={cn(l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", l.status === "paid" && "text-foreground-muted")}>
+            <tr key={l.id} className={cn(l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", (l.status === "paid" || l.status === "moved") && "text-foreground-muted")}>
               <th scope="row" className="px-4 py-2.5 text-left font-semibold">
                 {l.name}
                 {l.addedBy && <span className="block text-xs font-normal text-foreground-muted">{`Added by ${l.addedBy}`}</span>}
               </th>
-              <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{formatDay(l.dueDate)}</td>
+              <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{isAnytime(l, account.year) ? `Any time till ${formatDay(l.dueDate)}` : formatDay(l.dueDate)}</td>
               <td className={NUM}>{rupees(l.amount)}</td>
               {discount && <td className={NUM}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
-              <td className={cn(NUM, l.paid > 0 && "text-success")}>{l.paid > 0 ? rupees(l.paid) : "-"}</td>
+              <td className={cn(NUM, l.paid > 0 && "text-success")}>
+                {l.paid > 0 ? rupees(l.paid) : "-"}
+                {(l.fromAdvance ?? 0) > 0 && <span className="block text-xs font-normal text-foreground-muted">{`${rupees(l.fromAdvance ?? 0)} from advance`}</span>}
+              </td>
               <td className={cn(NUM, "font-bold")}>{l.due > 0 ? rupees(l.due) : "-"}</td>
               <td className="px-4 py-2.5">
                 <span className="inline-flex flex-wrap gap-1.5">
@@ -416,6 +419,10 @@ export default function StudentAccountPage() {
         .map((y) => (
           <p key={y.id} className="text-sm font-semibold text-danger">{`Earlier year's fee still to pay: ${rupees(y.due)} of ${y.name}`}</p>
         ))}
+      {/* 2026-12-27 (owner): what this session left unpaid went into the next one; the record says so. */}
+      {(account.moves ?? []).map((m) => (
+        <p key={m.at} className="text-sm font-semibold text-info">{`Not paid in ${year.name}, moved to ${m.to}: ${rupees(m.amount)}`}</p>
+      ))}
 
       <section aria-label="Summary" className={cn("grid gap-4 sm:grid-cols-2", totals.dueNow > 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
         <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} discount` : undefined} />
@@ -531,7 +538,7 @@ export default function StudentAccountPage() {
                   Discount
                 </Button>
               )}
-              {account.lines.some((l) => l.kind === "yearly" && l.paid + l.off === 0) && (
+              {account.lines.some((l) => l.kind === "yearly" && l.due > 0) && (
                 <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "plan" })}>
                   <CalendarRange className="size-4" aria-hidden />
                   How it is paid
@@ -543,7 +550,7 @@ export default function StudentAccountPage() {
               </Button>
               <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "own" })}>
                 <ListPlus className="size-4" aria-hidden />
-                {account.lines.some((l) => l.kind !== "fine" && l.kind !== "bus") ? "Change fees" : "Add fees"}
+                {account.lines.some((l) => l.kind !== "fine" && l.kind !== "bus" && l.kind !== "previous") ? "Change fees" : "Add fees"}
               </Button>
             </>
           ) : (

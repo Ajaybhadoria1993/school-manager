@@ -103,7 +103,12 @@ export interface FeeLine {
   net: number;
   paid: number;
   due: number;
-  status: 'paid' | 'upcoming' | 'due' | 'late';
+  /** "moved": not paid in its session, moved into the next one (2026-12-27, owner). */
+  status: 'paid' | 'upcoming' | 'due' | 'late' | 'moved';
+  /** What of it was moved into the next session. */
+  moved?: number;
+  /** What of the paid the student's advance paid (2026-12-27, owner). */
+  fromAdvance?: number;
   /** A late fine written by hand: who added it (the admin sees it; never on the receipt, never for a parent). */
   addedBy?: string | null;
 }
@@ -182,7 +187,10 @@ export interface FeeAccount {
     pending: number;
     received?: number;
     refunded?: number;
+    moved?: number;
   };
+  /** What this session left unpaid and moved into the next one. */
+  moves?: { to: string; amount: number; at: string }[];
   lines: FeeLine[];
   payments: FeePayment[];
   /** The school's late-fine rule (an amount for a day, month or year, after days of grace); null when there is none. */

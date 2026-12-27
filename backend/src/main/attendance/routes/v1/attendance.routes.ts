@@ -36,7 +36,11 @@ import {
   setAttendanceRule,
   undoMePresent,
   undoStaffPresent,
+  setStaffDay,
   setTeacherDay,
+  undoStaffDay,
+  undoTeacherDay,
+  staffMemberExists,
   teacherExists,
 } from "../../controllers/attendance.controller";
 import {
@@ -53,6 +57,7 @@ import {
   myDayQuerySchema,
   scanQrSchema,
   setTeacherDaySchema,
+  undoDaySchema,
   staffLeaveQuerySchema,
   staffSheetQuerySchema,
   staffIdParamSchema,
@@ -73,7 +78,8 @@ router.use(requireAuth, yearView);
 
 // Who may look follows the school's Permissions (docs/permissions.md); a teacher reads only their own day below.
 const readers = requireSchoolPermission("attendance.view");
-const teacherSheets = requireSchoolPermission("attendance.teachers");
+// Whoever marks the teachers and the staff (attendance.markPeople, 2026-12-26) reads the teachers' sheet too.
+const teacherSheets = requireSchoolPermission("attendance.teachers", "attendance.markPeople");
 
 router.get("/students", readers, validate(studentsQuerySchema, "query"), getStudentsAttendance);
 // Which classes have not taken today's attendance.
@@ -95,17 +101,24 @@ router.post("/teachers/me/undo", requireRole("teacher"), validate(undoPresentSch
 router.post("/teachers/me/half-day", requireRole("teacher"), validate(halfDaySchema), takeMyHalfDay);
 router.get("/teachers/me/month", requireRole("teacher"), validate(monthQuerySchema, "query"), getMyMonth);
 
+// Whoever the school gives it marks a teacher's or a staff member's day for one who did not scan (2026-12-26, the owner: "jis role ko m dunga wo
+// attendance lga legi, teacher staff dono ki"); the school admin and the principal always. A day the person marked themselves is not theirs to change.
+const peopleMarkers = requireSchoolPermission("attendance.markPeople");
 // The school marks or corrects a teacher's day (Present with the time, Absent, Leave): 404 before 400.
-router.put("/teachers/:teacherId/day", teacherSheets, validate(teacherIdParamSchema, "params"), teacherExists, validate(setTeacherDaySchema), setTeacherDay);
+router.put("/teachers/:teacherId/day", peopleMarkers, validate(teacherIdParamSchema, "params"), teacherExists, validate(setTeacherDaySchema), setTeacherDay);
+// Undo of the school's last mark of the day (a click by mistake): back to how the day was before it.
+router.post("/teachers/:teacherId/day/undo", peopleMarkers, validate(teacherIdParamSchema, "params"), teacherExists, validate(undoDaySchema), undoTeacherDay);
 
 // The staff's attendance (2026-11-22). A staff member marks themselves present with their own login and reads their own days; the people who
-// run the school only READ the sheet (by department, with a search): they never mark a staff day ("admin nahi lagayenge, bas dekhega"). Since 2026-11-26
-// the sheet can be given to a kind of staff (attendance.staff, Permissions); a teacher is never let in.
-const staffSheets = requireSchoolPermission("attendance.staff");
+// run the school read the sheet (by department, with a search). Since 2026-11-26 the sheet can be given to a kind of staff (attendance.staff,
+// Permissions); a teacher is never let in. Since 2026-12-26 whoever marks the people (attendance.markPeople) reads it too, and marks a day.
+const staffSheets = requireSchoolPermission("attendance.staff", "attendance.markPeople");
 const staffLogins = requireRole("principal", "accountant", "receptionist", "management", "staff");
 router.get("/staff", staffSheets, validate(staffSheetQuerySchema, "query"), getStaffAttendance);
 // One staff member's year, read like a teacher's (2026-12-23).
 router.get("/staff/:staffId/summary", staffSheets, validate(staffIdParamSchema, "params"), getStaffSummary);
+router.put("/staff/:staffId/day", peopleMarkers, validate(staffIdParamSchema, "params"), staffMemberExists, validate(setTeacherDaySchema), setStaffDay);
+router.post("/staff/:staffId/day/undo", peopleMarkers, validate(staffIdParamSchema, "params"), staffMemberExists, validate(undoDaySchema), undoStaffDay);
 router.get("/staff/me", staffLogins, validate(myDayQuerySchema, "query"), getMyStaffDay);
 router.post("/staff/me/present", staffLogins, validate(markPresentSchema), markStaffPresent);
 router.post("/staff/me/undo", staffLogins, validate(undoPresentSchema), undoStaffPresent);

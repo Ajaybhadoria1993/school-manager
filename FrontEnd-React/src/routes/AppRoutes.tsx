@@ -370,7 +370,7 @@ const routes: RouteObject[] = [
             ],
           },
           {
-            element: <PermissionRoute keys={["attendance.teachers"]} />,
+            element: <PermissionRoute keys={["attendance.teachers", "attendance.markPeople"]} />,
             children: [{ path: "attendance/teachers", ...lazyRoute(() => import("../pages/attendance/TeacherAttendance")) }],
           },
           {
@@ -385,7 +385,7 @@ const routes: RouteObject[] = [
           },
           // Attendance > Staff: the sheet only (2026-11-26: a permission of its own).
           {
-            element: <PermissionRoute keys={["attendance.staff"]} />,
+            element: <PermissionRoute keys={["attendance.staff", "attendance.markPeople"]} />,
             children: [{ path: "attendance/staff", ...lazyRoute(() => import("../pages/attendance/StaffAttendance")) }],
           },
           {

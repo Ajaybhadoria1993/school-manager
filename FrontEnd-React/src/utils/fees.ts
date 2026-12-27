@@ -1,5 +1,5 @@
 import { FEE_NAMES, MORE_FEE_NAMES } from "../constants/fees";
-import type { ClassFees, DiscountOn, FeeGroup, PlanType, StudentType } from "../types";
+import type { ClassFees, DiscountOn, FeeGroup, LineStatus, PlanType, StudentType } from "../types";
 import { formatDay } from "./academicYear";
 
 /** The names offered for a fee: the ones already known here first, then the usual ones, each once. A name another row has is left out. */
@@ -77,10 +77,14 @@ export const dayInIndia = (iso: string) => formatDay(new Intl.DateTimeFormat("en
 
 export const otherType = (who: StudentType): StudentType => (who === "new" ? "old" : "new");
 
-const MONTHS_BETWEEN: Record<Exclude<PlanType, "custom">, number> = { monthly: 1, quarterly: 3, half_yearly: 6, once: 12 };
+const MONTHS_BETWEEN: Record<Exclude<PlanType, "custom" | "anytime">, number> = { monthly: 1, quarterly: 3, half_yearly: 6, once: 12 };
 
-/** The due dates a way of paying starts with: the 10th of the first month of each period, never outside the session ("2026-04-10"). */
+/**
+ * The due dates a way of paying starts with: the 10th of the first month of each period, never outside the session ("2026-04-10"). Any time in
+ * the session: its one day is the session's last, as the server writes it.
+ */
 export function planDates(type: Exclude<PlanType, "custom">, startDate: string, endDate: string): string[] {
+  if (type === "anytime") return [endDate];
   const [year, month] = startDate.split("-").map(Number);
   const out: string[] = [];
   for (let after = 0; after < 12; after += MONTHS_BETWEEN[type]) {
@@ -92,19 +96,25 @@ export function planDates(type: Exclude<PlanType, "custom">, startDate: string, 
   return out;
 }
 
-type PlanLine = { kind: string; name: string; dueDate: string; amount: number; paid: number; off: number };
-const WAYS: readonly Exclude<PlanType, "custom">[] = ["monthly", "quarterly", "half_yearly", "once"];
+type PlanLine = { kind: string; name: string; dueDate: string; amount: number; paid: number; off: number; moved?: number };
+const WAYS: readonly Exclude<PlanType, "custom">[] = ["monthly", "quarterly", "half_yearly", "once", "anytime"];
+
+/** A yearly fee that is paid any time in the session (2026-12-27, owner): one amount, due on the session's last day, never late before it. */
+export const isAnytime = (line: { kind: string; dueDate: string }, year: { endDate: string }) => line.kind === "yearly" && line.dueDate === year.endDate;
 
 /**
- * How one student pays the yearly fee (2026-12-07, owner), as the server sees it (fees `planLines`): instalments with money on them, even part
- * paid, are kept; the rest of the yearly fee is placed again. `rowsOf` gives a way of paying's days after the last kept one (today when none is
- * left), the rest split equally; `type` is the way the student's open instalments follow, else Custom.
+ * How one student pays the yearly fee (2026-12-07, owner), as the server sees it (fees `planLines`): paid instalments are kept; one paid in
+ * part keeps only what is on it, dated no later than today (2026-12-27, owner: ₹1,000 paid of a yearly fee paid any time, the ₹9,500 left
+ * to be paid monthly); the rest of the yearly fee is placed again. `rowsOf` gives a way of paying's days after the last kept one (today when
+ * none is left), the rest split equally; `type` is the way the student's open instalments follow, else Custom.
  */
 export function studentPlan<T extends PlanLine>(lines: readonly T[], year: { startDate: string; endDate: string }, today: string) {
   const yearly = lines.filter((l) => l.kind === "yearly");
-  const kept = yearly.filter((l) => l.paid + l.off > 0);
-  const open = yearly.filter((l) => l.paid + l.off === 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const rest = open.reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
+  const settled = (l: T) => Math.round((l.paid + l.off + (l.moved ?? 0)) * 100);
+  const kept = yearly
+    .filter((l) => settled(l) > 0)
+    .map((l) => (Math.round(l.amount * 100) > settled(l) ? { ...l, amount: settled(l) / 100, dueDate: l.dueDate > today ? today : l.dueDate } : l));
+  const rest = (yearly.reduce((sum, l) => sum + Math.round(l.amount * 100), 0) - kept.reduce((sum, l) => sum + Math.round(l.amount * 100), 0)) / 100;
   const after = kept.reduce((day, l) => (l.dueDate > day ? l.dueDate : day), "");
   const datesOf = (type: Exclude<PlanType, "custom">) => planDates(type, year.startDate, year.endDate).filter((d) => d > after);
   const rowsOf = (type: Exclude<PlanType, "custom">) => {
@@ -113,7 +123,14 @@ export function studentPlan<T extends PlanLine>(lines: readonly T[], year: { sta
     const amounts = equalSplit(rest, dates.length);
     return dates.map((dueDate, i) => ({ dueDate, amount: amounts[i] }));
   };
-  const rows = open.map((l) => ({ dueDate: l.dueDate, amount: l.amount }));
+  // What is still to place, as it stands: the open instalments, and what is left of one paid in part on its own day (Any time: on the
+  // session's last day, so the window opens on Any time with that rest).
+  const left = new Map<string, number>();
+  for (const l of yearly) {
+    const owed = Math.round(l.amount * 100) - settled(l);
+    if (owed > 0) left.set(l.dueDate, (left.get(l.dueDate) ?? 0) + owed);
+  }
+  const rows = [...left].sort(([a], [b]) => a.localeCompare(b)).map(([dueDate, paise]) => ({ dueDate, amount: paise / 100 }));
   const same = (dates: string[]) => dates.length === rows.length && dates.every((d, i) => d === rows[i].dueDate);
   const type: PlanType = WAYS.find((way) => same(datesOf(way))) ?? "custom";
   return { kept, rest, rows, type, rowsOf };
@@ -239,7 +256,7 @@ interface OwedLine {
   id: string;
   name: string;
   due: number;
-  status: "paid" | "upcoming" | "due" | "late";
+  status: LineStatus;
 }
 
 /**

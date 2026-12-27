@@ -73,6 +73,8 @@ export const teacherIdParamSchema = z.object({ teacherId: objectId });
 export const studentIdParamSchema = z.object({ studentId: objectId });
 
 /** The school marks a teacher's day: Present (with the time they came, now or the start of school when left out), Absent or Leave, with a note. */
+/** The longest leave the school marks at once. */
+const MAX_MARKED_LEAVE_DAYS = 60;
 export const setTeacherDaySchema = z.object({
   date: dayText("day"),
   status: z.enum(SCHOOL_MARKS, { errorMap: () => ({ message: "Present, half day, absent or leave" }) }),
@@ -89,8 +91,27 @@ export const setTeacherDaySchema = z.object({
     .nullable()
     .optional()
     .transform((v) => (v ? v : null)),
+  /**
+   * Present or half day with no time (2026-12-26: the reception marks the sheet for one who did not scan): the day is theirs, on time, with no
+   * "came at". Without it a day of today with no time is now.
+   */
+  noTime: z.boolean({ invalid_type_error: "noTime is true or false" }).optional(),
+  /** A leave of many days (2026-12-26, the owner: "leave per wo pucha h kb s kb tk reason k sth"): the last day; the working days between are Leave. */
+  toDate: dayText("last day")
+    .nullable()
+    .optional()
+    .transform((v) => v ?? undefined),
+}).superRefine((v, ctx) => {
+  if (!v.toDate) return;
+  if (v.status !== "leave") ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: "Only a leave has a last day" });
+  else if (v.toDate < v.date) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: "The last day cannot be before the first" });
+  else if ((Date.parse(v.toDate) - Date.parse(v.date)) / 86_400_000 >= MAX_MARKED_LEAVE_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: `A leave is up to ${MAX_MARKED_LEAVE_DAYS} days` });
 });
 export type SetTeacherDayInput = z.infer<typeof setTeacherDaySchema>;
+
+/** Undo of the school's last mark of a day (2026-12-26). */
+export const undoDaySchema = z.object({ date: dayText("day") });
+export type UndoDayInput = z.infer<typeof undoDaySchema>;
 
 // ---- Leave of the teachers and the staff (2026-11-24) ----------------------------------------------------------------------------------
 

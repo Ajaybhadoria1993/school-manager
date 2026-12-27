@@ -214,16 +214,20 @@ export interface ChildBus {
   };
 }
 
-export type FeeLineStatus = 'paid' | 'upcoming' | 'due' | 'late';
+/** "moved": not paid in its session, moved into the next one (2026-12-27). */
+export type FeeLineStatus = 'paid' | 'upcoming' | 'due' | 'late' | 'moved';
 export interface FeeAccount {
-  year: { id: string; name: string };
+  year: { id: string; name: string; endDate?: string };
   years: { id: string; name: string; due: number }[];
   lines: {
     id: string;
     name: string;
     dueDate: string;
+    kind?: string;
     net: number;
     paid: number;
+    /** What of it was moved into the next session. */
+    moved?: number;
     due: number;
     status: FeeLineStatus;
   }[];

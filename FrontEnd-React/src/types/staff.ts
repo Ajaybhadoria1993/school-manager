@@ -68,6 +68,8 @@ export interface TeacherMedium {
 export interface Teacher {
   /** Only in the answer to adding them. */
   notAdded?: NotAdded[];
+  /** Their photo as a `data:` address, when the list was asked with photos and one is saved. */
+  photo?: string | null;
   id: string;
   name: string;
   mobile: string | null;
@@ -161,6 +163,8 @@ export interface TeacherQuery {
   /** Teaches a subject of this class, or is the class teacher of one of its units. */
   classId?: string;
   classTeacher?: "yes" | "no";
+  /** "1": each teacher with their photo (the All Teachers page). */
+  photos?: "1";
 }
 
 /** A section (or a class without sections) as a teacher's page lists it. */
@@ -294,6 +298,8 @@ export type StaffMemberStatus = "invited" | "active" | "inactive";
 export interface StaffMember {
   /** Only in the answer to adding them. */
   notAdded?: NotAdded[];
+  /** Their photo as a `data:` address, when the list was asked with photos and one is saved. */
+  photo?: string | null;
   id: string;
   name: string;
   /** The kind of staff (the key of constants/staffMembers.ts), not a login role: "other" is a role the school wrote. */
@@ -376,6 +382,8 @@ export interface StaffMemberQuery {
   status: StaffMemberStatus | "all";
   role?: string;
   search?: string;
+  /** "1": each person with their photo (the Staff page). */
+  photos?: "1";
 }
 
 export interface StaffMemberList {

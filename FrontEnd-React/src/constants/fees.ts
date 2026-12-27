@@ -6,6 +6,7 @@ export const PLAN_TYPES: readonly { value: PlanType; label: string }[] = [
   { value: "quarterly", label: "Every 3 months" },
   { value: "half_yearly", label: "Every 6 months" },
   { value: "once", label: "Once" },
+  { value: "anytime", label: "Any time in the session" },
   { value: "custom", label: "Custom" },
 ];
 

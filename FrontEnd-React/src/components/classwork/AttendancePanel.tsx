@@ -11,7 +11,7 @@ import { todayInIndia } from "../../utils/students";
 import type { AttendanceStatus, SheetLeave } from "../../types";
 import { AttendanceDonut } from "../attendance/AttendanceDonut";
 import { GiveAttendance } from "../attendance/GiveAttendance";
-import { MARKS, SUMMARY_LINES as SUMMARY, isLit, isSunday } from "../attendance/marks";
+import { MARKS, SUMMARY_LINES as SUMMARY, isLit, isSunday, markTip } from "../attendance/marks";
 import { Select } from "../ui/Select";
 import { StudentAvatar } from "../students/StudentAvatar";
 import { AppModal } from "../ui/AppModal";
@@ -369,7 +369,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                         {MARKS.map((m) => (
                           <label
                             key={m.value}
-                            title={m.label}
+                            title={markTip(m)}
                             className={cn(
                               "inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-xs font-bold transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-primary/20",
                               marking ? "cursor-pointer" : "cursor-default",

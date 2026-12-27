@@ -316,8 +316,7 @@ function Row({ row }: { row: PRow }) {
     row.admit &&
     user &&
     canOnSchool(user, 'students.add') &&
-    canOnSchool(user, 'inquiries.manage') &&
-    !FULL_ACCESS_ROLES.includes(user.role)
+    canOnSchool(user, 'inquiries.manage')
       ? row.admit
       : null;
   // Who added and changed this record (docs/history.md), for whom the school lets see it.

@@ -101,8 +101,12 @@ export const planSchema = z.object({
         seen.add(row.dueDate);
       });
     }),
+}).superRefine((plan, ctx) => {
+  // Any time in the session: the whole yearly fee as one amount; the server writes its day (the session's last).
+  if (plan.type === "anytime" && plan.instalments.length !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["instalments"], message: ANYTIME_ONE });
 });
 export type PlanInput = z.output<typeof planSchema>;
+export const ANYTIME_ONE = "Any time in the session takes the whole yearly fee as one amount";
 
 export const fullPaySchema = z.object({
   percent: z

@@ -97,7 +97,7 @@ describe("a student's fees", () => {
     expect(lineNames(a)).toEqual(["Admission fee", "Caution money", "Instalment 1 of 4", "Instalment 2 of 4", "Instalment 3 of 4", "Exam fee", "Instalment 4 of 4"]);
     expect(line(a, "Instalment 1 of 4")).toMatchObject({ kind: "yearly", dueDate: DUE_DAYS[0], amount: 5000, due: 5000, status: "late" });
     expect(line(a, "Exam fee")).toMatchObject({ status: "upcoming" });
-    expect(a.totals).toEqual({ total: NEW_TOTAL, discount: 0, paid: 0, due: NEW_TOTAL, dueNow: 17000, late: 17000, refunded: 0, received: 0, advance: 0, pending: 0 });
+    expect(a.totals).toEqual({ total: NEW_TOTAL, discount: 0, paid: 0, moved: 0, due: NEW_TOTAL, dueNow: 17000, late: 17000, refunded: 0, received: 0, advance: 0, pending: 0 });
     expect(a.onceOffer).toMatchObject({ percent: 10, off: 2000, pay: 18000, lastDay: day(5) });
     expect(a.optional).toEqual([expect.objectContaining({ itemId: s.itemId("Uniform"), name: "Uniform", amount: 1500, chosen: false })]);
     expect(a.payments).toEqual([]);
@@ -316,12 +316,13 @@ describe("changing a student's fees", () => {
     expect((await del(s.token, url)).body.code).toBe("FEE_OWN_LINE_PAID");
   });
 
-  it("lets the school choose how one student pays the yearly fee; part-paid instalments stay and the total does not change", async () => {
+  // 2026-12-27 (owner): a part-paid instalment keeps only what is paid on it; its rest is placed again with the unpaid ones.
+  it("lets the school choose how one student pays the yearly fee; a part paid keeps what is on it and the total does not change", async () => {
     const s = await feeSchool();
     const asha = await admit(s.token, s.c1, "Asha");
     await pay(s.token, asha.id, 9000); // admission fees, then ₹2,000 of instalment 1
     const before = await account(s.token, asha.id);
-    const left = before.lines.filter((l) => l.kind === "yearly" && l.paid === 0).reduce((sum, l) => sum + l.amount, 0);
+    const left = before.lines.filter((l) => l.kind === "yearly").reduce((sum, l) => sum + l.amount - l.paid, 0);
     const url = `/students/${asha.id}/plan`;
     expect(message(await put(s.token, url, { type: "once", instalments: [{ dueDate: day(60), amount: left - 1 }] }))).toMatch(/^The instalments add up to/);
     expect(message(await put(s.token, url, { type: "once", instalments: [{ dueDate: day(900), amount: left }] }))).toBe("Choose a day in 2026-2027");
@@ -330,8 +331,8 @@ describe("changing a student's fees", () => {
     const after = res.body.data as Account;
     expect(after).toMatchObject({ custom: true, totals: expect.objectContaining({ total: before.totals.total, paid: 9000 }) });
     expect(after.lines.filter((l) => l.kind === "yearly").map((l) => [l.name, l.paid])).toEqual([
-      ["Instalment 1 of 4", 2000],
-      ["Balance of yearly fee", 0],
+      ["Instalment 1 of 2", 2000],
+      ["Instalment 2 of 2", 0],
     ]);
     // A change of the class's fees leaves the student's own way alone.
     await post(s.token, `/structure/${s.c1}/items`, { name: "Lab fee", group: "separate", amount: 400, dueDate: day(40) });
@@ -391,28 +392,31 @@ describe("another year", () => {
     return { ...s, asha, nextId: next.body.data.id as string };
   }
 
-  it("keeps last year's dues, even of a student whose fees nobody had opened", async () => {
+  // 2026-12-27 (owner, choice A): last year's dues move into this year as "Previous year's due", the earlier year keeps them as moved.
+  it("brings last year's dues into this year, even of a student whose fees nobody had opened", async () => {
     const s = await afterTheYear();
-    const data = await list(s.token, "?show=due");
-    expect(data.summary.previousDue).toBe(NEW_TOTAL);
-    expect(data.items[0]).toMatchObject({ studentId: s.asha.id, previousDue: NEW_TOTAL });
+    const data = await list(s.token, "?q=Asha");
+    expect(data.summary).toMatchObject({ previousDue: 0, due: NEW_TOTAL });
+    expect(data.items[0]).toMatchObject({ studentId: s.asha.id, previousDue: 0, due: NEW_TOTAL });
     const now = await account(s.token, s.asha.id);
     expect(now.year.name).toBe("2027-2028");
+    expect(now.lines).toEqual([expect.objectContaining({ kind: "previous", name: "Previous year's due (2026-2027)", amount: NEW_TOTAL })]);
     expect(now.years).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: s.yearId, name: "2026-2027", due: NEW_TOTAL }), expect.objectContaining({ id: s.nextId, name: "2027-2028" })])
+      expect.arrayContaining([expect.objectContaining({ id: s.yearId, name: "2026-2027", due: 0 }), expect.objectContaining({ id: s.nextId, name: "2027-2028", due: NEW_TOTAL })])
     );
     // A student who was here last year is an old one.
     expect(now.type).toBe("old");
   });
 
-  it("lets last year's dues be paid, and changes nothing else of it", async () => {
+  it("lets last year's dues be paid there before they move, and changes nothing else of it", async () => {
     const s = await afterTheYear();
     const old = await account(s.token, s.asha.id, `?yearId=${s.yearId}`);
     expect(old.year).toMatchObject({ name: "2026-2027", status: "closed" });
     const res = await pay(s.token, s.asha.id, 5000, { yearId: s.yearId });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.data.account.payments[0].number).toBe("2026-2027/0001");
-    expect((await list(s.token)).summary).toMatchObject({ previousDue: NEW_TOTAL - 5000, today: 5000 });
+    // The school's list moves what is still owed into this year (2026-12-27, owner).
+    expect((await list(s.token)).summary).toMatchObject({ previousDue: 0, due: NEW_TOTAL - 5000, today: 5000 });
     const header = { ...auth(s.token), "X-Academic-Year": s.yearId };
     const written = await request(app).put(`/api/v1/fees/students/${s.asha.id}/discount`).set(header).send({ mode: "percent", value: 5, reason: "Sibling" });
     expect(written.body.code).toBe("YEAR_READ_ONLY");

@@ -70,7 +70,7 @@ const TONE: Record<Status, Tone> = {
 
 const closed = (i: Inquiry) =>
   i.status === 'admitted' || i.status === 'not_interested';
-const DESK = { needs: ['inquiries.manage'], notHeads: true };
+const DESK = { needs: ['inquiries.manage'] };
 
 const familyRow = (i: Inquiry): PRow => ({
   id: i.id,
@@ -208,7 +208,6 @@ export const inquiries: PageDef = {
     label: 'Add inquiry',
     icon: 'plus',
     needs: ['inquiries.manage'],
-    notHeads: true,
     route: 'AddInquiry',
     params: isPersonKind(tab) ? { kind: tab } : undefined,
   }),

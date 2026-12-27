@@ -12,9 +12,10 @@ import { STUDENTS_PER_PAGE, type StudentType } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import type { BusInput, DiscountInput, OwnLinesInput, PlanInput, StudentListQuery } from "../schemas/fees.schemas";
 import { busLines, customLines, isSystemLine, monthsOf, discountShares, mergeLines, planLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
+import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
 import { accountDto, classLabels, FIGURE_FIELDS, figureOf, offeredTo, STUDENT_FIELDS, structureOf, type StudentLean } from "./accountView";
 import { settleAdvance } from "./advance";
+import { duesAfterChange } from "./dues";
 import { FINE_NOT_FOUND, lateFineRule, settleFines } from "./fines";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
@@ -94,6 +95,11 @@ export async function changeAccount(find: () => Promise<Held>, apply: (held: Hel
     settleAdvance(held.doc, held.student);
     try {
       await held.doc.save();
+      // An earlier session changed (a receipt cancelled, a cheque bounced): what it owes again moves into the running session.
+      if (held.year.status !== "active") {
+        await duesAfterChange(held.doc.tenantId, held.student._id);
+        held.doc = (await FeeAccount.findOne({ _id: held.doc._id, tenantId: held.doc.tenantId })) ?? held.doc;
+      }
       return held;
     } catch (err) {
       if ((err as { name?: string }).name !== "VersionError") throw err;
@@ -117,15 +123,15 @@ export async function merged(school: Types.ObjectId, held: Held, type: StudentTy
   const session = { startDate: dayOf(held.year.startDate), endDate: dayOf(held.year.endDate) };
   const wanted = wantedLines(structureCalc(structure), { type, ...session, admissionDate: dayOf(held.student.admissionDate) }, chosen);
   const today = todayInIndia();
-  return mergeLines(existing, wanted, { money: moneyFor(held.doc.toObject<IFeeAccount>().payments), today, since: today, newId, correcting });
+  return mergeLines(existing, wanted, { money: moneyOfAccount(held.doc.toObject<IFeeAccount>()), today, since: today, newId, correcting });
 }
 
 const plain = (held: Held) => held.doc.toObject<IFeeAccount>();
 const hasMoney = (held: Held) => {
-  const money = moneyFor(plain(held).payments);
+  const money = moneyOfAccount(plain(held));
   return (line: Line) => {
     const on = money.get(line.id);
-    return !!on && on.paid + on.off > 0;
+    return !!on && on.paid + on.off + (on.moved ?? 0) > 0;
   };
 };
 const setLines = (held: Held, lines: Line[]) => held.doc.set("lines", lines.map(storedLine));
@@ -202,7 +208,7 @@ export class StudentFeesService {
       () => editable(school, studentId),
       (now) => {
         const lines = plain(now).lines.map(lineOf);
-        const money = moneyFor(plain(now).payments);
+        const money = moneyOfAccount(plain(now));
         const yearly = lines.filter((l) => l.kind === "yearly");
         const base = yearly.length > 0 ? yearly : lines;
         if (base.length === 0) throw problem("value", "There are no fees to give a discount on yet");
@@ -253,7 +259,7 @@ export class StudentFeesService {
         }
         if (choice?.way === "year" && (choice.dueDate! < session.startDate || choice.dueDate! > session.endDate)) throw problem("bus.dueDate", `Choose a day in ${now.year.name}`);
         const picked = choice ? (choice.way === "months" ? { way: "months" as const, amount: choice.amount, months: [...new Set(choice.months!)].sort() } : { way: "year" as const, amount: choice.amount, dueDate: choice.dueDate! }) : null;
-        const result = busLines(plain(now).lines.map(lineOf), moneyFor(plain(now).payments), picked, session, todayInIndia(), newId);
+        const result = busLines(plain(now).lines.map(lineOf), moneyOfAccount(plain(now)), picked, session, todayInIndia(), newId);
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.set(
@@ -288,7 +294,7 @@ export class StudentFeesService {
           return (row.dueDate >= start && row.dueDate <= end) || was?.dueDate === row.dueDate ? [] : [{ path: `lines.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }];
         });
         if (outside.length > 0) throw invalid(outside);
-        const result = customLines(existing, moneyFor(plain(now).payments), input.lines, todayInIndia(), newId);
+        const result = customLines(existing, moneyOfAccount(plain(now)), input.lines, todayInIndia(), newId);
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.custom = true;
@@ -308,9 +314,11 @@ export class StudentFeesService {
       () => editable(school, studentId),
       (now) => {
         const [start, end] = [dayOf(now.year.startDate), dayOf(now.year.endDate)];
-        const outside = input.instalments.flatMap((row, i) => (row.dueDate >= start && row.dueDate <= end ? [] : [{ path: `instalments.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }]));
+        // Any time in the session (2026-12-27, owner): what is left of the yearly fee, by the session's last day, whatever day was sent.
+        const rows = input.type === "anytime" ? [{ dueDate: end, amount: input.instalments[0].amount }] : input.instalments;
+        const outside = rows.flatMap((row, i) => (row.dueDate >= start && row.dueDate <= end ? [] : [{ path: `instalments.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }]));
         if (outside.length > 0) throw invalid(outside);
-        const result = planLines(plain(now).lines.map(lineOf), moneyFor(plain(now).payments), input.instalments, todayInIndia(), newId);
+        const result = planLines(plain(now).lines.map(lineOf), moneyOfAccount(plain(now)), rows, todayInIndia(), newId);
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.custom = true;

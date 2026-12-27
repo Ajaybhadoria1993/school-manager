@@ -3,7 +3,8 @@
  * late on the day paid (the school's own rule gives the amount for a day, the cashier may write her own), where the money goes (the "After this
  * payment" list) and whether the payment leaves the year's last fee short. Money is worked in paise so a sum is never a paisa out.
  */
-import { rupees } from '@/features/pages/format';
+import { addDays } from '@/core/utils/dates';
+import { fullDay, rupees } from '@/features/pages/format';
 import type { FeeAccount, FeeLine } from './model';
 
 const p = (n: number) => Math.round(n * 100);
@@ -158,6 +159,13 @@ export function shortLast(
   const closing = whereMoneyGoes(lines, paying).find(g => g.id === last.id);
   return closing && closing.after > 0 ? closing.after : 0;
 }
+
+/**
+ * More than is owed is kept as advance (2026-12-27, owner): never refused, said first. Fees added in this session are paid from it first; what
+ * is left goes into the next session's fees when it starts.
+ */
+export const advanceWords = (tooMuch: string, over: number, year: { name: string; endDate?: string }) =>
+  `${tooMuch}. ${rupees(over)} stays with the school as advance. ${year.endDate ? `Till ${fullDay(year.endDate)}, any` : 'Any'} fee added in ${year.name}, such as an activity fee, is paid from it first. ${year.endDate ? `From ${fullDay(addDays(year.endDate, 1))}, when` : 'When'} the new session starts, what is left goes into next year's fees.`;
 
 export const shortWords = (left: number) =>
   `${rupees(left)} of the last fee will stay unpaid. It goes to next year as this year's fee still to pay.`;

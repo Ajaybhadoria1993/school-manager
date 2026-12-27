@@ -4335,6 +4335,10 @@
             "type": "ObjectId",
             "default": null
           },
+          "key": {
+            "type": "String",
+            "maxlength": 80
+          },
           "kind": {
             "type": "String",
             "required": true,
@@ -4344,7 +4348,8 @@
               "admission",
               "own",
               "fine",
-              "bus"
+              "bus",
+              "previous"
             ]
           },
           "manual": {
@@ -4363,6 +4368,54 @@
           "since": {
             "type": "Date",
             "required": true
+          }
+        }
+      },
+      "moves": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "_id": {
+            "type": "ObjectId"
+          },
+          "allocations": {
+            "type": "Array",
+            "default": [],
+            "fields": {
+              "amount": {
+                "type": "Number",
+                "required": true,
+                "min": 0
+              },
+              "lineId": {
+                "type": "ObjectId",
+                "required": true
+              }
+            }
+          },
+          "amount": {
+            "type": "Number",
+            "required": true,
+            "min": 0.01
+          },
+          "at": {
+            "type": "Date",
+            "required": true
+          },
+          "key": {
+            "type": "String",
+            "required": true,
+            "maxlength": 80
+          },
+          "to": {
+            "type": "ObjectId",
+            "required": true,
+            "ref": "AcademicYear"
+          },
+          "toName": {
+            "type": "String",
+            "required": true,
+            "maxlength": 40
           }
         }
       },
@@ -5064,7 +5117,8 @@
               "quarterly",
               "half_yearly",
               "once",
-              "custom"
+              "custom",
+              "anytime"
             ]
           }
         }
@@ -9475,6 +9529,61 @@
         "immutable": true,
         "ref": "Tenant"
       },
+      "undo": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "checkedInAt": {
+            "type": "Date",
+            "default": null
+          },
+          "checkedOutAt": {
+            "type": "Date",
+            "default": null
+          },
+          "halfDay": {
+            "type": "Boolean",
+            "default": false
+          },
+          "lateByMinutes": {
+            "type": "Number",
+            "default": null
+          },
+          "leftReason": {
+            "type": "String",
+            "maxlength": 300,
+            "default": null
+          },
+          "mark": {
+            "type": "String",
+            "enum": [
+              "present",
+              "absent",
+              "leave",
+              null
+            ],
+            "default": null
+          },
+          "none": {
+            "type": "Boolean",
+            "default": false
+          },
+          "note": {
+            "type": "String",
+            "maxlength": 300,
+            "default": null
+          },
+          "source": {
+            "type": "String",
+            "enum": [
+              "self",
+              "school",
+              null
+            ],
+            "default": null
+          }
+        }
+      },
       "updatedAt": {
         "type": "Date"
       }
@@ -12241,6 +12350,61 @@
         "required": true,
         "immutable": true,
         "ref": "Tenant"
+      },
+      "undo": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "checkedInAt": {
+            "type": "Date",
+            "default": null
+          },
+          "checkedOutAt": {
+            "type": "Date",
+            "default": null
+          },
+          "halfDay": {
+            "type": "Boolean",
+            "default": false
+          },
+          "lateByMinutes": {
+            "type": "Number",
+            "default": null
+          },
+          "leftReason": {
+            "type": "String",
+            "maxlength": 300,
+            "default": null
+          },
+          "mark": {
+            "type": "String",
+            "enum": [
+              "present",
+              "absent",
+              "leave",
+              null
+            ],
+            "default": null
+          },
+          "none": {
+            "type": "Boolean",
+            "default": false
+          },
+          "note": {
+            "type": "String",
+            "maxlength": 300,
+            "default": null
+          },
+          "source": {
+            "type": "String",
+            "enum": [
+              "self",
+              "school",
+              null
+            ],
+            "default": null
+          }
+        }
       },
       "updatedAt": {
         "type": "Date"

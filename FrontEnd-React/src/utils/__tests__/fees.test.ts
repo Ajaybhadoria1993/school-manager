@@ -133,20 +133,23 @@ describe("how one student pays the yearly fee (2026-12-07, owner)", () => {
   const y = (name: string, dueDate: string, amount: number, paid = 0) => ({ kind: "yearly", name, dueDate, amount, paid, off: 0 });
   const quarters = [y("Instalment 1 of 4", "2026-04-10", 5000, 5000), y("Instalment 2 of 4", "2026-07-10", 5000, 2000), y("Instalment 3 of 4", "2026-10-10", 5000), y("Instalment 4 of 4", "2027-01-10", 5000)];
 
-  it("keeps the instalments with money on them, even part paid; the rest is what is placed again", () => {
+  // 2026-12-27 (owner): one paid in part keeps only what is on it; its rest is placed again with the unpaid ones.
+  it("keeps the instalments with money on them, a part paid only for what is on it; the rest is what is placed again", () => {
     const plan = studentPlan([...quarters, { kind: "admission", name: "Admission fee", dueDate: "2026-04-01", amount: 5000, paid: 0, off: 0 }], year, "2026-08-01");
     expect(plan.kept.map((l) => l.name)).toEqual(["Instalment 1 of 4", "Instalment 2 of 4"]);
-    expect(plan.rest).toBe(10000);
-    expect(plan.type).toBe("quarterly");
-    expect(plan.rows).toEqual([{ dueDate: "2026-10-10", amount: 5000 }, { dueDate: "2027-01-10", amount: 5000 }]);
+    expect(plan.kept.map((l) => l.amount)).toEqual([5000, 2000]);
+    expect(plan.rest).toBe(13000);
+    // What is left of the part paid stands on its own day: no way of the list, so Custom.
+    expect(plan.type).toBe("custom");
+    expect(plan.rows).toEqual([{ dueDate: "2026-07-10", amount: 3000 }, { dueDate: "2026-10-10", amount: 5000 }, { dueDate: "2027-01-10", amount: 5000 }]);
   });
 
   it("a way of paying gives the days after the last kept one, the rest split equally", () => {
     const plan = studentPlan(quarters, year, "2026-08-01");
     expect(plan.rowsOf("monthly").map((r) => r.dueDate)).toEqual(["2026-08-10", "2026-09-10", "2026-10-10", "2026-11-10", "2026-12-10", "2027-01-10", "2027-02-10", "2027-03-10"]);
-    expect(plan.rowsOf("monthly")[0].amount).toBe(1250);
+    expect(plan.rowsOf("monthly")[0].amount).toBe(1625);
     // Once: its day passed with the kept ones, so the rest is asked today.
-    expect(plan.rowsOf("once")).toEqual([{ dueDate: "2026-08-01", amount: 10000 }]);
+    expect(plan.rowsOf("once")).toEqual([{ dueDate: "2026-08-01", amount: 13000 }]);
   });
 
   it("with nothing paid, every way starts from the session's first days; days of the school's own are Custom", () => {

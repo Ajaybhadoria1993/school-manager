@@ -40,7 +40,7 @@ export function settleAdvance(doc: AccountDoc, student: Pick<IStudent, "admissio
 const CARRIED_BY = (school: Types.ObjectId) => ({ userId: school, name: "Carried forward" });
 
 /** Reads an account, changes it, puts its advance on its fees and saves it; again on the fresh record when someone else saved first. */
-async function changeSaved(school: Types.ObjectId, accountId: Types.ObjectId, apply: (doc: AccountDoc) => boolean | void): Promise<AccountDoc | null> {
+export async function changeSaved(school: Types.ObjectId, accountId: Types.ObjectId, apply: (doc: AccountDoc) => boolean | void): Promise<AccountDoc | null> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const doc = await FeeAccount.findOne({ _id: accountId, tenantId: school });
     if (!doc) return null;

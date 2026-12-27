@@ -5,8 +5,9 @@ import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
+import { StaffMember } from "../../staff/models/StaffMember";
 import type { AttendanceRuleInput, PaidLeaveRuleInput, HalfDayInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
-import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
+import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, UndoDayInput, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
 import { AttendanceQrService } from "../services/qr.service";
 import { StaffAttendanceService } from "../services/staff.service";
@@ -48,7 +49,7 @@ export const scanAttendanceQr = asyncHandler(async (req: Request, res: Response)
 });
 
 export const getStudentsAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.range(who(req).tenantId, req.validatedQuery as StudentsQuery)));
-export const getTeachersAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherAttendanceService.sheet(who(req).tenantId, req.validatedQuery as TeacherSheetQuery)));
+export const getTeachersAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherAttendanceService.sheet(who(req).tenantId, req.validatedQuery as TeacherSheetQuery, { withPhotos: true })));
 export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await TeacherAttendanceService.myDay(tenantId, userId, req.validatedQuery as MyDayQuery));
@@ -96,8 +97,14 @@ export const teacherExists = asyncHandler(async (req: Request, _res: Response, n
   if (!(await Teacher.exists({ _id: new Types.ObjectId(teacherId), tenantId: new Types.ObjectId(who(req).tenantId) }))) throw ApiError.notFound("Teacher not found", "TEACHER_NOT_FOUND");
   next();
 });
+/** 404 before 400: the staff member of the address is on this school's Staff list. */
+export const staffMemberExists = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  const { staffId } = req.validatedParams as { staffId: string };
+  if (!(await StaffMember.exists({ _id: new Types.ObjectId(staffId), tenantId: new Types.ObjectId(who(req).tenantId), status: "active" }))) throw ApiError.notFound("Staff member not found", "STAFF_MEMBER_NOT_FOUND");
+  next();
+});
 // ---- The staff's attendance (2026-11-22) -------------------------------------------------------------------------------------------------
-export const getStaffAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StaffAttendanceService.sheet(who(req).tenantId, req.validatedQuery as StaffSheetQuery)));
+export const getStaffAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StaffAttendanceService.sheet(who(req).tenantId, req.validatedQuery as StaffSheetQuery, { withPhotos: true })));
 export const getMyStaffDay = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await StaffAttendanceService.myDay(tenantId, userId, req.validatedQuery as MyDayQuery));
@@ -134,10 +141,27 @@ export const getMyStaffMonth = asyncHandler(async (req: Request, res: Response) 
   const { tenantId, userId } = who(req);
   return sendOk(res, await StaffAttendanceService.myMonth(tenantId, userId, req.validatedQuery as MonthQuery));
 });
+/** Undo of the school's last mark of a teacher's or a staff member's day (2026-12-26). */
+export const undoTeacherDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  const { teacherId } = req.validatedParams as { teacherId: string };
+  return sendOk(res, await TeacherAttendanceService.undoDay(tenantId, { userId, role: req.user!.role }, teacherId, (req.validatedBody as UndoDayInput).date), "Undone");
+});
+export const undoStaffDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  const { staffId } = req.validatedParams as { staffId: string };
+  return sendOk(res, await StaffAttendanceService.undoDay(tenantId, { userId, role: req.user!.role }, staffId, (req.validatedBody as UndoDayInput).date), "Undone");
+});
+/** The school marks a staff member's day (2026-12-26): one who did not mark themselves. */
+export const setStaffDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  const { staffId } = req.validatedParams as { staffId: string };
+  return sendOk(res, await StaffAttendanceService.setDays(tenantId, { userId, role: req.user!.role }, staffId, req.validatedBody as SetTeacherDayInput), "Attendance saved");
+});
 export const setTeacherDay = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   const { teacherId } = req.validatedParams as { teacherId: string };
-  return sendOk(res, await TeacherAttendanceService.setDay(tenantId, { userId, role: req.user!.role }, teacherId, req.validatedBody as SetTeacherDayInput), "Attendance saved");
+  return sendOk(res, await TeacherAttendanceService.setDays(tenantId, { userId, role: req.user!.role }, teacherId, req.validatedBody as SetTeacherDayInput), "Attendance saved");
 });
 
 // ---- Leave of the teachers and the staff (2026-11-24) ---------------------------------------------------------------------------------------

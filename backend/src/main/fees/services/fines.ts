@@ -5,7 +5,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { FeeAccount, type IFeeAccount, type IFeePayment } from "../models/FeeAccount";
 import { FeeReminder } from "../models/FeeReminder";
 import { figure, withFines, type FineRule } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, newId, storedLine, type FeeYear } from "./accountSync";
+import { dayOf, lineOf, moneyOfAccount, newId, storedLine, type FeeYear } from "./accountSync";
 
 /**
  * Late fines (2026-12-07, owner: "optional rakho; din, mahine ya saal ke hisaab se"). The school switches the fine on and says how it is counted
@@ -40,7 +40,7 @@ export function finedLines(account: AccountLike, student: Pick<IStudent, "admiss
   if (account.settlement) return null;
   const lines = account.lines.map(lineOf);
   if (!rule && !lines.some((l) => l.kind === "fine")) return null;
-  const money = moneyFor(account.payments);
+  const money = moneyOfAccount(account);
   const joinedOn = dayOf(student.admissionDate);
   const views = figure(lines, money, account.discount, today, joinedOn).lines;
   const waived = new Set((account.waivedFines ?? []).map((w) => w.lineId.toString()));
@@ -63,7 +63,7 @@ export async function finesAfterSync(school: Types.ObjectId, year: FeeYear, stud
   const filter = { tenantId: school, academicYearId: year._id, studentId: { $in: [...studentIds] } };
   if (!rule && !(await FeeAccount.exists({ ...filter, "lines.kind": "fine" }))) return;
   const accounts = await FeeAccount.find(filter)
-    .select("studentId lines discount settlement waivedFines payments.paidOn payments.cancelled payments.clearance payments.allocations __v")
+    .select("studentId lines discount settlement waivedFines payments.paidOn payments.cancelled payments.clearance payments.allocations moves.allocations __v")
     .lean<(IFeeAccount & { __v: number })[]>();
   const students = await Student.find({ tenantId: school, _id: { $in: accounts.map((a) => a.studentId) } }).select("admissionDate").lean();
   const joined = new Map(students.map((s) => [s._id.toString(), s]));

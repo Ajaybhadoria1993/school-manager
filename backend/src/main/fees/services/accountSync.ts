@@ -3,12 +3,13 @@ import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
 import { todayInIndia } from "../../students/schemas/students.schemas";
-import { FeeAccount, type IFeeAccount, type IFeeLine, type IFeePayment, type IFeeRefund } from "../models/FeeAccount";
+import { FeeAccount, type IFeeAccount, type IFeeLine, type IFeeMove, type IFeePayment, type IFeeRefund } from "../models/FeeAccount";
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
 import { advanceAfterSync } from "./advance";
+import { duesAfterSync } from "./dues";
 import { finesAfterSync } from "./fines";
-import { mergeLines, moneyOf, purseOf, wantedLines, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
+import { mergeLines, moneyOf, purseOf, wantedLines, withMoved, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
 
 /**
  * Keeps the running year's student accounts in step with the classes' fees (docs/fees.md). Done when the fees are read and around every change
@@ -43,6 +44,7 @@ export const lineOf = (l: IFeeLine): Line => ({
   optional: !!l.optional,
   since: dayOf(l.since),
   ...(l.manual ? { manual: true, ...(l.addedBy ? { addedBy: l.addedBy } : {}) } : {}),
+  ...(l.key ? { key: l.key } : {}),
 });
 
 export const storedLine = (l: Line): IFeeLine => ({
@@ -55,16 +57,23 @@ export const storedLine = (l: Line): IFeeLine => ({
   optional: l.optional,
   since: toDate(l.since),
   ...(l.manual ? { manual: true, ...(l.addedBy ? { addedBy: l.addedBy } : {}) } : {}),
+  ...(l.key ? { key: l.key } : {}),
 });
 
-/** The money an account's receipts put on each fee. */
-export const moneyFor = (payments: readonly IFeePayment[]): Money =>
-  moneyOf(
-    payments.map((p) => ({
-      status: p.cancelled ? ("cancelled" as const) : ("valid" as const),
-      allocations: p.allocations.map((a) => ({ lineId: a.lineId.toString(), amount: a.amount, off: a.off ?? 0 })),
-    }))
+/** The money an account's receipts put on each fee, and what its session moved into a later one (`moves`, services/dues.ts). */
+export const moneyFor = (payments: readonly IFeePayment[], moves: readonly IFeeMove[] = []): Money =>
+  withMoved(
+    moneyOf(
+      payments.map((p) => ({
+        status: p.cancelled ? ("cancelled" as const) : ("valid" as const),
+        allocations: p.allocations.map((a) => ({ lineId: a.lineId.toString(), amount: a.amount, off: a.off ?? 0 })),
+      }))
+    ),
+    moves.map((m) => ({ allocations: m.allocations.map((a) => ({ lineId: a.lineId.toString(), amount: a.amount })) }))
   );
+
+/** The money on an account's fees: its receipts' and what it moved into a later session. */
+export const moneyOfAccount = (account: Pick<IFeeAccount, "payments"> & Partial<Pick<IFeeAccount, "moves">>): Money => moneyFor(account.payments, account.moves ?? []);
 
 export const receiptsOf = (payments: readonly IFeePayment[]): Receipt[] =>
   payments.map((p) => ({
@@ -116,7 +125,7 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
     Student.find({ tenantId: school, _id: { $in: ids } }).select("status admissionDate").lean(),
     FeeStructure.find({ tenantId: school, academicYearId: year._id }).lean(),
     FeeAccount.find({ tenantId: school, academicYearId: year._id, studentId: { $in: ids } })
-      .select("studentId classId type custom lines payments.cancelled payments.allocations __v")
+      .select("studentId classId type custom lines payments.cancelled payments.allocations moves.allocations __v")
       .lean<(IFeeAccount & { __v: number })[]>(),
   ]);
   const studentOf = new Map(students.map((s) => [s._id.toString(), s]));
@@ -151,7 +160,7 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
     const written = structure?.updatedAt ? indiaDayOf(structure.updatedAt) : "";
     const joined = indiaDayOf(enrolment.enrolledAt);
     const since = written > joined ? written : joined;
-    const lines = mergeLines(existing, wanted, { money: account ? moneyFor(account.payments) : new Map(), today, since, newId });
+    const lines = mergeLines(existing, wanted, { money: account ? moneyOfAccount(account) : new Map(), today, since, newId });
     if (!account) inserts.push({ tenantId: school, academicYearId: year._id, studentId: enrolment.studentId, classId: enrolment.classId, type, lines: lines.map(storedLine) });
     else if (moved || !same(existing, lines)) update({ classId: enrolment.classId, lines: lines.map(storedLine) });
   }
@@ -169,6 +178,11 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
   // An advance goes on the fees just added, and an earlier year's advance comes into this year (only functions cross between the two files).
   await finesAfterSync(school, year, enrolments.map((e) => e.studentId));
   await advanceAfterSync(school, year, enrolments.map((e) => e.studentId));
+  // What earlier sessions left unpaid moves in (services/dues.ts): every student on a read of the whole school (so a first read of the new
+  // year that stopped halfway is finished by the next), the students asked for by name (one student's page, a payment), and an account made
+  // just now by a change of one class's fees.
+  const owingFrom = only.classIds && !only.studentIds ? missing : enrolments;
+  await duesAfterSync(school, year, owingFrom.map((e) => e.studentId));
 }
 
 /** Before a year is closed: every student of it has an account, so what they owe is not lost with the year. */

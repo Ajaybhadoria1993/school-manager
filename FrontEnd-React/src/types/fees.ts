@@ -3,8 +3,8 @@
 /** The yearly fee (paid in instalments), a fee with a due date of its own, or one paid once at admission. */
 export type FeeGroup = "yearly" | "separate" | "admission";
 
-/** How the yearly fee is paid. */
-export type PlanType = "monthly" | "quarterly" | "half_yearly" | "once" | "custom";
+/** How the yearly fee is paid. "anytime": no dates, the family pays when it likes, by the session's last day (2026-12-27, owner). */
+export type PlanType = "monthly" | "quarterly" | "half_yearly" | "once" | "custom" | "anytime";
 
 export interface FeeItem {
   id: string;
@@ -155,7 +155,8 @@ export type StoredMode = PaymentMode | "advance";
 /** valid; pending: a cheque or a demand draft not cleared yet (counts nowhere); bounced: one that came back; cancelled. */
 export type ReceiptStatus = "valid" | "pending" | "bounced" | "cancelled";
 export type FeeShow = "all" | "due" | "late" | "paid" | "left";
-export type LineStatus = "paid" | "upcoming" | "due" | "late";
+/** "moved": not paid in its session, moved into a later one where it is asked again (2026-12-27, owner). */
+export type LineStatus = "paid" | "upcoming" | "due" | "late" | "moved";
 
 export interface FeeYearRef {
   id: string;
@@ -215,8 +216,8 @@ export interface StudentFeeList {
 
 export interface FeeLine {
   id: string;
-  /** "fine": a late fine; "bus": a month of the bus fee (both written by the software). */
-  kind: FeeGroup | "own" | "fine" | "bus";
+  /** "fine": a late fine; "bus": a month of the bus fee; "previous": an earlier session's due moved in (all written by the software). */
+  kind: FeeGroup | "own" | "fine" | "bus" | "previous";
   name: string;
   dueDate: string;
   amount: number;
@@ -224,6 +225,10 @@ export interface FeeLine {
   off: number;
   net: number;
   paid: number;
+  /** What of the paid the student's advance paid (2026-12-27, owner: the page says "from advance"). */
+  fromAdvance?: number;
+  /** What of it was not paid in this session and moved into a later one. */
+  moved?: number;
   due: number;
   status: LineStatus;
   optional: boolean;
@@ -310,7 +315,9 @@ export interface FeeAccount {
   optional: { itemId: string; name: string; amount: number; dueDate: string | null; chosen: boolean; locked: boolean }[];
   lines: FeeLine[];
   /** received: money counted; advance: paid and on no fee yet; pending: cheques not cleared yet. */
-  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; refunded: number; received: number; advance: number; pending: number };
+  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; refunded: number; received: number; advance: number; pending: number; moved?: number };
+  /** What this session left unpaid and moved into a later one ("Moved to 2027-2028"). */
+  moves?: { to: string; amount: number; at: string }[];
   onceOffer: { percent: number; lastDay: string; yearly: number; off: number; pay: number } | null;
   payments: FeePayment[];
   refunds: FeeRefund[];

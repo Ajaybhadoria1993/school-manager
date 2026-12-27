@@ -19,6 +19,7 @@ import {
 } from "../../redux/api/feesApi";
 import type { AccountView, DiscountOn, FeeAccount, FeeLine, FeePayment, FeeRefund, PaymentMode } from "../../types";
 import { formatDay } from "../../utils/academicYear";
+import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { daysLate, discountPlan, feeNameChoices, fieldErrorsOf, lateFeeFor, newPaymentKey, payNowRows, perDayRate, rupees, whereMoneyGoes } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
@@ -182,7 +183,6 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [once, setOnce] = useState(false);
-  const [keepAdvance, setKeepAdvance] = useState(false);
   // The same payment sent again (the network failed and Save is pressed again) must not make a second receipt.
   const [key] = useState(newPaymentKey);
   const form = useFormErrors();
@@ -228,10 +228,9 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
   // A cheque or a demand draft puts nothing on the fees until it is cleared, and what one waiting covers cannot be taken twice.
   const waits = CLEARED_LATER.includes(mode);
   const room = Math.max(0, (Math.round(totals.due * 100) - Math.round(totals.pending * 100) - (useOnce && offer ? Math.round(offer.off * 100) : 0)) / 100);
-  // More than is owed: kept as the student's advance, only when the school says so (2026-12-07, owner).
+  // More than is owed: kept as the student's advance (2026-12-07, owner). Never refused (2026-12-27, owner): Save asks first, with a tick.
   const over = paying > room ? (Math.round(paying * 100) - Math.round(room * 100)) / 100 : 0;
   const goes = !useOnce && !waits && paying > 0 ? whereMoneyGoes(lines, Math.min(paying, totals.due)) : [];
-  const tooMuch = `The amount is more than the ${rupees(room)} still to pay${totals.pending > 0 ? ` (${rupees(totals.pending)} is by a ${waitingIn(account.payments)} not cleared yet)` : ""}`;
   // 2026-12-22 (owner): a payment that leaves part of the year's LAST fee unpaid is asked about first; the rest goes to next year as the earlier year's fee.
   const lastOwing = lines.filter((l) => l.due > 0 && l.id !== LATE_FEE_ID).at(-1);
   const closing = goes.find((g) => g.id === lastOwing?.id);
@@ -244,10 +243,9 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
     form.reset();
     const local = moneyProblems(amount, date, mode, reference);
     if (lateOn && lateLine && !(Number(lateAmount) > 0)) local.lateFee = "Enter an amount above 0";
-    if (!local.amount && over > 0 && !keepAdvance) local.amount = tooMuch;
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
-    if (shortLeft > 0 && !confirmed) {
+    if ((shortLeft > 0 || over > 0) && !confirmed) {
       setAsking(true);
       return;
     }
@@ -265,16 +263,38 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
     }
   }
 
+  const closeAsk = () => {
+    setAsking(false);
+    setUnderstood(false);
+  };
+
+  // 2026-12-27 (owner): the money over what is owed is kept as advance. Fees added in this session are paid from it first; what is left
+  // goes into the next session's fees when it starts.
+  if (asking && over > 0) {
+    return (
+      <Shell title="Extra money kept as advance" icon={IndianRupee} busy={isLoading} onClose={closeAsk} save={() => void save(true)} saveLabel="Save payment" saveDisabled={!understood} problem={form.problem}>
+        <p className="text-sm">
+          {`This payment of ${rupees(paying)} is ${rupees(over)} more than the ${rupees(room)} still to pay${totals.pending > 0 ? ` (${rupees(totals.pending)} is by a ${waitingIn(account.payments)} not cleared yet)` : ""}. The ${rupees(over)} stays with the school as advance.`}
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>{`Till ${formatDay(account.year.endDate)}: any fee added in ${account.year.name}, such as an activity fee, is paid from it first.`}</li>
+          <li>{`From ${formatDay(addDays(account.year.endDate, 1))}, when the new session starts: what is left goes into next year's fees.`}</li>
+        </ul>
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold">
+          <input type="checkbox" className="size-4 accent-primary" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
+          {`Keep ${rupees(over)} as advance`}
+        </label>
+      </Shell>
+    );
+  }
+
   if (asking && closing) {
     return (
       <Shell
         title="Last fee not paid in full"
         icon={IndianRupee}
         busy={isLoading}
-        onClose={() => {
-          setAsking(false);
-          setUnderstood(false);
-        }}
+        onClose={closeAsk}
         save={() => void save(true)}
         saveLabel="Save payment"
         saveDisabled={!understood}
@@ -400,11 +420,6 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
           <p className="text-xs text-foreground-muted">{lateDays > 0 ? `${lateDays} ${lateDays === 1 ? "day" : "days"} late${grace > 0 ? `, ${grace} ${grace === 1 ? "day" : "days"} of grace` : ""}` : "Not late on this day"}</p>
         </div>
       )}
-      {over > 0 && (
-        <Switch checked={keepAdvance} onChange={setKeepAdvance}>
-          {`Keep ${rupees(over)} as advance for next year's fees`}
-        </Switch>
-      )}
       {waits && paying > 0 && <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm">{`Counted when you mark the ${mode === "dd" ? "demand draft" : "cheque"} cleared. Until then the fees stay due.`}</p>}
       {(goes.length > 0 || (over > 0 && !waits)) && (
         <section aria-label="After this payment" className="space-y-2 rounded-xl bg-primary-soft/60 px-3 py-2.5 text-sm">
@@ -435,7 +450,7 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
               {over > 0 && (
                 <tr>
                   <td className="py-0.5 pr-2" colSpan={3}>
-                    Advance for next year's fees
+                    Kept as advance
                   </td>
                   <td className="py-0.5 text-right font-semibold">{rupees(over)}</td>
                   <td />
@@ -591,17 +606,22 @@ const OWN_COLUMNS = "sm:grid-cols-[minmax(0,1fr)_11rem_10rem_2.5rem]";
 export function OwnFeesDialog({ account, view, onClose, onUseClassFees }: Props & { onUseClassFees?: () => void }) {
   // A late fine and the bus fee are the software's: not written here (the server keeps them as they are).
   const [rows, setRows] = useState<Draft[]>(() =>
-    account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus").map((l) => ({ key: l.id, id: l.id, name: l.name, dueDate: l.dueDate, amount: String(l.amount), paid: l.paid + l.off }))
+    account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus" && l.kind !== "previous").map((l) => ({ key: l.id, id: l.id, name: l.name, dueDate: l.dueDate, amount: String(l.amount), paid: l.paid + l.off }))
   );
   // The row added last: its name takes the cursor, so the names are offered at once.
   const [fresh, setFresh] = useState<string | null>(null);
   // A late fine and the bus fee are not names to pick: the software writes those.
-  const known = [...account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus").map((l) => l.name), ...account.optional.map((o) => o.name)];
+  const known = [...account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus" && l.kind !== "previous").map((l) => l.name), ...account.optional.map((o) => o.name)];
   const form = useFormErrors();
   const [save, { isLoading }] = useSaveOwnFeesMutation();
   const { push } = useToast();
   const change = (key: string, patch: Partial<Draft>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const total = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  // 2026-12-27 (owner): before Save, how much of the fees the advance pays at once (the server puts the advance on unpaid fees by itself).
+  const ownBefore = account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus" && l.kind !== "previous").reduce((s, l) => s + paise(l.due), 0);
+  const ownAfter = rows.reduce((s, r) => s + Math.max(0, paise(Number(r.amount) || 0) - paise(r.paid)), 0);
+  const owing = Math.max(0, paise(account.totals.due) - ownBefore + ownAfter);
+  const fromAdvance = Math.min(paise(account.totals.advance), owing);
 
   async function send() {
     form.reset();
@@ -723,6 +743,24 @@ export function OwnFeesDialog({ account, view, onClose, onUseClassFees }: Props 
         <span className="text-sm font-semibold">Total</span>
         <span className="text-xl font-bold tabular-nums text-primary-deep">{rupees(total)}</span>
       </p>
+      {fromAdvance > 0 && (
+        <dl aria-label="From advance" className="space-y-1 rounded-xl bg-success-soft px-4 py-3 text-sm">
+          <div className="flex items-center justify-between">
+            <dt className="font-semibold">Paid from advance</dt>
+            <dd className="font-bold tabular-nums text-success">{rupees(fromAdvance / 100)}</dd>
+          </div>
+          <div className="flex items-center justify-between">
+            <dt className="text-foreground-secondary">Advance left</dt>
+            <dd className="font-semibold tabular-nums">{rupees((paise(account.totals.advance) - fromAdvance) / 100)}</dd>
+          </div>
+          {owing > fromAdvance && (
+            <div className="flex items-center justify-between">
+              <dt className="text-foreground-secondary">Still to pay</dt>
+              <dd className="font-semibold tabular-nums">{rupees((owing - fromAdvance) / 100)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
     </Shell>
   );
 }

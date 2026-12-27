@@ -89,6 +89,8 @@ export interface TeacherRecord {
   note?: string | null;
   source?: "self" | "school" | null;
   log: LogLine[];
+  /** The school marked the day and can take that mark back (Undo, 2026-12-26). */
+  canUndo?: boolean;
 }
 
 export interface TeacherTally {
@@ -112,6 +114,11 @@ export interface TeacherSheetRow {
   tally: TeacherTally;
   /** A staff member's department (their role: "Receptionist", "Peon / attendant"); a teacher's row has none. */
   department?: { key: string; label: string };
+  /** A teacher's classes this year (class teacher of, or a subject in), for the counts on the class cards (2026-12-26). */
+  classIds?: string[];
+  /** For the face beside the name (2026-12-27): their photo as a `data:` address, else a drawing of their gender. */
+  gender?: "Male" | "Female" | "Other" | null;
+  photo?: string | null;
 }
 
 /** What the teachers' sheet is asked (2026-11-22): the days; a class (its teachers only); the words of the search. */
@@ -195,7 +202,14 @@ export interface TeacherDayInput {
   /** "08:20": the time they came (Present only; left out = now, or the start of school for a day gone by). */
   time?: string;
   note?: string;
+  /** Present or half day with no time: on time, no "came at" (the quick marks of the sheet, 2026-12-26). */
+  noTime?: boolean;
+  /** A leave of many days: its last day (the working days between are Leave). */
+  toDate?: string;
 }
+
+/** The school marks a staff member's day (2026-12-26), like a teacher's. */
+export type StaffDayInput = Omit<TeacherDayInput, "teacherId"> & { staffId: string };
 
 /** The classes (or sections) that have not taken today's attendance. */
 export interface StudentsToday {

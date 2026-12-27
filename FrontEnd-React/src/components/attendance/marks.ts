@@ -9,6 +9,9 @@ export const MARKS: { value: AttendanceStatus; letter: string; label: string; on
   { value: "leave", letter: "Lv", label: "Leave", on: "border-info bg-info text-white", dot: "bg-info" },
 ];
 
+/** The hover of a mark (2026-12-26, the owner: "hover krne per upar likha ho P mane present"): "P = Present". */
+export const markTip = (m: { letter: string; label: string }) => `${m.letter} = ${m.label}`;
+
 /** A child who came late came: P is lit beside L (2026-12-18). */
 export const isLit = (status: AttendanceStatus | null, mark: AttendanceStatus) => status === mark || (status === "late" && mark === "present");
 

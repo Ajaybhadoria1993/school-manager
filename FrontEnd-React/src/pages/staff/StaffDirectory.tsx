@@ -14,7 +14,7 @@ import { formatMobile } from "../../utils/students";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { cameFrom } from "../../components/layout/nav-config";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
-import { StudentAvatar } from "../../components/students/StudentAvatar";
+import { PersonFace } from "../../components/teachers/AdultAvatar";
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentPager } from "../../components/students/StudentPager";
@@ -59,7 +59,7 @@ function StaffRow({ member: m, mayEdit }: { member: StaffMember; mayEdit: boolea
     >
       <td className="px-4 py-3 align-middle">
         <div className="flex items-center gap-3">
-          <StudentAvatar name={m.name} seed={m.id} className={cn("transition-transform duration-200 group-hover:scale-105", inactive && "opacity-60 grayscale")} />
+          <PersonFace gender={m.gender} photo={m.photo} size="md" className={cn("transition-transform duration-200 group-hover:scale-105", inactive && "opacity-60 grayscale")} />
           <div className="min-w-0 max-w-[13rem] sm:max-w-[18rem]">
             <Link to={`/staff/${m.id}`} state={listState} className="block truncate font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
               {m.name}
@@ -148,7 +148,8 @@ function StaffList() {
   const page = Number(params.get("page")) || 1;
   const limit = STUDENT_PAGE_SIZES.find((n) => String(n) === params.get("rows")) ?? STUDENT_PAGE_SIZES[0];
 
-  const query: StaffMemberQuery = { status, ...(role ? { role } : {}), ...(q.trim() ? { search: q.trim() } : {}) };
+  // Their photos beside the names (2026-12-27), only on this page.
+  const query: StaffMemberQuery = { status, photos: "1", ...(role ? { role } : {}), ...(q.trim() ? { search: q.trim() } : {}) };
   const res = useGetStaffMembersQuery(query);
   const counts = res.data?.data.counts;
   const summary = res.data?.data.summary;

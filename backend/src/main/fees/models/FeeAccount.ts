@@ -19,6 +19,8 @@ export interface IFeeLine {
   manual?: boolean;
   /** The name of whoever put that late fine on, kept so the school can see it. */
   addedBy?: string;
+  /** An earlier session's due moved in (kind "previous"): the move's key, so the same move never adds the fee twice (services/dues.ts). */
+  key?: string;
 }
 
 export interface Person {
@@ -79,6 +81,22 @@ export interface IFeePayment {
   cancelled: ICancel | null;
 }
 
+/**
+ * What this session left unpaid, moved into a later one (2026-12-27, owner): its fees count as settled here ("Moved to 2027-2028"), and the
+ * later session has a "Previous year's due" fee of the same amount. No money changed hands, so it is not a receipt. Never removed.
+ */
+export interface IFeeMove {
+  _id: Types.ObjectId;
+  /** Also on the later session's fee (services/dues.ts). */
+  key: string;
+  to: Types.ObjectId;
+  toName: string;
+  amount: number;
+  /** The fees of this session it settled, oldest first. */
+  allocations: { lineId: Types.ObjectId; amount: number }[];
+  at: Date;
+}
+
 /** Money given back to the family (caution money, an advance). Never deleted; cancelled with a reason. */
 export interface IFeeRefund {
   _id: Types.ObjectId;
@@ -116,6 +134,8 @@ export interface IFeeAccount {
   lines: IFeeLine[];
   payments: IFeePayment[];
   refunds: IFeeRefund[];
+  /** What this session left unpaid and moved into a later one. */
+  moves: IFeeMove[];
   /** Late fines the school let go: the fee whose fine is waived, why, and who (services/fines.ts). */
   waivedFines: { lineId: Types.ObjectId; reason: string; by: Person; at: Date }[];
   /** The bus fee chosen for this student (lines of kind "bus"): so much a month for some months, or once for the year (2026-12-07, owner). */
@@ -141,6 +161,7 @@ const lineSchema = new Schema<IFeeLine>({
   since: { type: Date, required: true },
   manual: { type: Boolean },
   addedBy: { type: String, trim: true, maxlength: 120 },
+  key: { type: String, maxlength: 80 },
 });
 
 const allocationSchema = new Schema<IAllocation>(
@@ -190,6 +211,15 @@ const refundSchema = new Schema<IFeeRefund>({
   cancelled: { type: cancel, default: null },
 });
 
+const moveSchema = new Schema<IFeeMove>({
+  key: { type: String, required: true, maxlength: 80 },
+  to: { type: Schema.Types.ObjectId, ref: "AcademicYear", required: true },
+  toName: { type: String, required: true, maxlength: 40 },
+  amount: { type: Number, required: true, min: 0.01 },
+  allocations: { type: [new Schema({ lineId: { type: Schema.Types.ObjectId, required: true }, amount: { type: Number, required: true, min: 0 } }, { _id: false })], default: [] },
+  at: { type: Date, required: true },
+});
+
 const accountSchema = new Schema<IFeeAccount>(
   {
     academicYearId: { type: Schema.Types.ObjectId, ref: "AcademicYear", required: true, immutable: true },
@@ -215,6 +245,7 @@ const accountSchema = new Schema<IFeeAccount>(
     lines: { type: [lineSchema], default: [] },
     payments: { type: [paymentSchema], default: [] },
     refunds: { type: [refundSchema], default: [] },
+    moves: { type: [moveSchema], default: [] },
     advance: { type: Number, default: 0, min: 0 },
     bus: {
       type: new Schema(

@@ -40,7 +40,10 @@ function ClassSheet({ klass, sections, who }: { klass: ClassFees; sections: FeeS
           const way = PLAN_TYPES.find((t) => t.value === klass.plan?.type)?.label;
           return (
             <div key={s.id}>
-              <Table title={`${title}: ${way}`} rows={klass.plan.instalments.map((i, k): [string, string, string] => [ordinal(k + 1), rupees(old ? i.oldAmount : i.amount), formatDay(i.dueDate)])} />
+              <Table
+                title={`${title}: ${way}`}
+                rows={klass.plan.instalments.map((i, k): [string, string, string] => [klass.plan?.type === "anytime" ? "Any time" : ordinal(k + 1), rupees(old ? i.oldAmount : i.amount), klass.plan?.type === "anytime" ? `Till ${formatDay(i.dueDate)}` : formatDay(i.dueDate)])}
+              />
               {klass.fullPay && <p style={{ fontSize: 12 }}>{`Pay all at once by ${formatDay(klass.fullPay.lastDay)}: ${klass.fullPay.percent}% off = ${rupees(old ? klass.fullPay.oldYearly : klass.fullPay.yearly)}`}</p>}
             </div>
           );

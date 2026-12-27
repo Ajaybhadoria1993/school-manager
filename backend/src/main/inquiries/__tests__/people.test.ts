@@ -130,14 +130,13 @@ describe("the resume (optional)", () => {
 });
 
 describe("who may use them", () => {
-  it("the school admin reads them and downloads the resume but never writes one, like the families' inquiries", async () => {
+  it("the school admin reads them, and since 2026-12-26 also adds one, changes it and gives a resume, like the families' inquiries", async () => {
     const made = await add();
     expect((await get(school.token, "?kind=teacher")).body.data.items).toHaveLength(1);
-    const refused = await post(school.token, "", teacher);
-    expect(refused.status).toBe(403);
-    expect(refused.body.code).toBe("INQUIRIES_READ_ONLY");
-    expect((await put(school.token, `/${made.id}`, { notes: "x" })).status).toBe(403);
-    expect((await request(app).put(`${api}/${made.id}/resume`).set(auth(school.token)).attach("resume", PDF, "cv.pdf")).status).toBe(403);
+    expect((await post(school.token, "", { ...teacher, mobile: "9876500077" })).status).toBe(201);
+    expect((await put(school.token, `/${made.id}`, { notes: "Met the principal" })).status).toBe(200);
+    expect((await request(app).put(`${api}/${made.id}/resume`).set(auth(school.token)).attach("resume", PDF, "cv.pdf")).status).toBe(200);
+    expect((await get(desk, "?kind=teacher")).body.data.items).toHaveLength(2);
   });
 
   it("someone without the inquiries permission gets 403, and an unknown one is 404", async () => {

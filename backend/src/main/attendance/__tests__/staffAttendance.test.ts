@@ -134,13 +134,17 @@ describe("the school's sheet of the staff", () => {
     expect((await sheet(s.token, { search: "a".repeat(61) })).status).toBe(400);
   });
 
-  it("the school only LOOKS (2026-11-22: \"admin nahi lagayenge, bas dekhega\"): there is no way for it to mark or change a staff member's day", async () => {
+  // 2026-12-26 (the owner: the reception marks the ones who do not scan; till then the school only looked): the school marks a staff member's day.
+  it("the school marks the day of a staff member who did not mark themselves, and Undo takes it back", async () => {
     const { s, ids } = await setUp();
     at(THU, "16:00");
-    const tried = await request(app).put(`${api}/${ids.asha}/day`).set(auth(s.token)).send({ date: THU, status: "present", time: "08:10" });
-    expect(tried.status).toBe(404);
-    // Asha did not mark herself: she is still Absent for the day.
-    expect(rows(await sheet(s.token)).find((r) => r.name === "Asha Rao")?.records[0]).toMatchObject({ status: "absent", checkedInTime: null });
+    const marked = await request(app).put(`${api}/${ids.asha}/day`).set(auth(s.token)).send({ date: THU, status: "present", time: "08:10" });
+    expect(marked.status, JSON.stringify(marked.body)).toBe(200);
+    expect(rows(await sheet(s.token)).find((r) => r.name === "Asha Rao")?.records[0]).toMatchObject({ status: "present", checkedInTime: "08:10", source: "school", canUndo: true });
+    const undone = await request(app).post(`${api}/${ids.asha}/day/undo`).set(auth(s.token)).send({ date: THU });
+    expect(undone.status, JSON.stringify(undone.body)).toBe(200);
+    // Asha did not mark herself: she is Absent for the day again.
+    expect(rows(await sheet(s.token)).find((r) => r.name === "Asha Rao")?.records[0]).toMatchObject({ status: "absent", checkedInTime: null, source: null });
   });
 
   it("is for the people who run the school and the staff the school allowed: the receptionist reads it from the start (the desk's list) until the school takes it away; a teacher never does", async () => {

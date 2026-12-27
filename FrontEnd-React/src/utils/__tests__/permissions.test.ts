@@ -87,11 +87,11 @@ describe("ticking and clearing a box", () => {
     expect(sameList([], [])).toBe(true);
   });
 
-  it("inquiries are written by the desk only: the school admin and the principal read them whatever the list says", () => {
+  it("inquiries are written by whoever has inquiries.manage, and since 2026-12-26 by the school admin and the principal too", () => {
     expect(canWriteInquiries(person("receptionist"))).toBe(true);
     expect(canWriteInquiries(person("receptionist", ["inquiries.view"]))).toBe(false);
-    expect(canWriteInquiries(person("school_admin"))).toBe(false);
-    expect(canWriteInquiries(person("principal", ["inquiries.manage"]))).toBe(false);
+    expect(canWriteInquiries(person("school_admin"))).toBe(true);
+    expect(canWriteInquiries(person("principal", []))).toBe(true);
     expect(canWriteInquiries(null)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { TeacherMediumService } from "./teacherMedium.service";
+import { PersonPhotoService } from "../../profile/services/personPhoto.service";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -314,7 +315,12 @@ export class TeacherService {
       // A login that works, one whose invitation is still pending, or one that is switched off: told by the login itself.
       .filter((t) => colleague || !query.login || query.login === "without" || (t.login !== null && loginState(t.login) === query.login))
       .sort(byName);
-    if (!colleague) return { items };
+    if (!colleague) {
+      if (!query.photos) return { items };
+      // The face beside each name (2026-12-27): the photo, else the page draws one of their gender.
+      const photos = await PersonPhotoService.manyOf(tenantId, "teacher", teachers.map((t) => t._id));
+      return { items: items.map((t) => ({ ...t, photo: photos.get(t.id) ?? null })) };
+    }
     const own = contactsOnlyOf ? teachers.find((t) => t.userId?.toString() === contactsOnlyOf)?._id.toString() : undefined;
     const hidden = (dto: ColleagueDto): ColleagueDto => (contactsOnlyOf && dto.id !== own ? { ...dto, mobile: null, email: null } : dto);
     return { items: items.map((t) => hidden(toColleagueDto(t))) };
