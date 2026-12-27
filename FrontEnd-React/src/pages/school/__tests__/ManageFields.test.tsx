@@ -493,7 +493,7 @@ describe("Manage fields: the form's steps, the steps a school adds, and the prev
     expect(inForm("Personal info")).toEqual(["firstName", "lastName", "gender", "dateOfBirth", "category", "addressLine1", "addressArea", "addressCity", "addressState", "addressPincode", "bloodGroup"]);
     expect(inForm("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "formNumber", "house", "aadhaarNumber", "srNumber", "pen"]);
     expect(inForm("Parents")).toEqual(["guardianName", "guardianRelation", "guardianMobile", "guardianAlternate", "guardianOccupation", "guardianEmail", "secondParent", "emergencyMobile", "rteSeat", "bpl"]);
-    expect(inForm("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
+    expect(inForm("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"]);
   });
 
   it("the Preview is a button at the top of the form card, not a section of the page: it opens the page as Add student draws it", async () => {

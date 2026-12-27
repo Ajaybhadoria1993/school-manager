@@ -192,7 +192,7 @@ describe("the Periods & time box", () => {
 
 describe("the Periods & time box: lessons in the periods that go", () => {
   const LESSONS = "Class 5 has 3 lessons in periods that would no longer be there (Class 5 - A: 2, Class 5 - B: 1).";
-  const refusal = server(409, LESSONS, "LESSONS_IN_REMOVED_PERIODS", [{ path: "lessons", message: "Class 5 - A: 2, Class 5 - B: 1", lessons: 3 }]);
+  const refusal = server(409, LESSONS, "LESSONS_IN_REMOVED_PERIODS", [{ path: "lessons", message: "Class 5 - A: Monday P7 English, P8 Mathematics", periods: 2, unit: "Class 5 - A" }, { path: "lessons", message: "Class 5 - B: Monday P7 English", periods: 1, unit: "Class 5 - B" }]);
 
   it("asks before taking lessons away, in the server's words, and saves again with removeLessons when the person agrees", async () => {
     let first = true;
@@ -201,10 +201,10 @@ describe("the Periods & time box: lessons in the periods that go", () => {
     await setHours(dialog, "08:30", "12:20");
     await user.click(save(dialog));
     expect(await within(dialog).findByText(LESSONS)).toBeInTheDocument();
-    expect(within(dialog).getByText(/those lessons are taken out of the timetable of every section of Class 5/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/these 3 periods are taken out of the timetable/)).toBeInTheDocument();
     expect(classDays(calls)).toHaveLength(1);
     expect((classDays(calls)[0].body as Sent).removeLessons).toBe(false);
-    await user.click(within(dialog).getByRole("button", { name: "Take those lessons out and save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Take these 3 periods out and save" }));
     await waitFor(() => expect(classDays(calls)).toHaveLength(2));
     expect((classDays(calls)[1].body as Sent).removeLessons).toBe(true);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Periods & time: Class 5" })).not.toBeInTheDocument());

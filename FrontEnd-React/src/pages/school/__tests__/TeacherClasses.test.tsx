@@ -81,42 +81,26 @@ describe("A teacher opened from Teacher", () => {
   it("shows the classes class by class: its subjects with their periods and how many are placed in the timetable, the class teacher post, the way to the timetable", async () => {
     openPage(FULL);
     const region = await screen.findByRole("region", { name: "Classes" });
-    const a = await within(region).findByRole("listitem", { name: "Class teacher of Class 5 - A" });
-    expect(within(a).getByText("Mathematics")).toBeInTheDocument();
-    expect(within(a).getByText("6 periods a week")).toBeInTheDocument();
+    const a = (await within(region).findByRole("rowheader", { name: "Class teacher of Class 5 - A" })).closest("tr")!;
+    expect(within(a).getAllByRole("cell").slice(0, 2).map((x) => x.textContent)).toEqual(["Mathematics", "6"]);
     expect(within(a).getByText("4 of 6 in timetable")).toBeInTheDocument();
     expect(within(a).getByText("Class teacher")).toBeInTheDocument();
-    // 2 of its periods have no lesson yet: a plain line says what that means and leads to the class's timetable (no second link in the header).
-    expect(within(a).getByText("2 periods are not in the timetable yet, so they are not in Meena Singh's week.")).toBeInTheDocument();
-    expect(within(a).getByRole("link", { name: "Put in timetable" })).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-A&teacher=meena");
-    expect(within(a).queryByRole("link", { name: "Open timetable" })).not.toBeInTheDocument();
-    const b = within(region).getByRole("listitem", { name: "Class 5 - B" });
-    expect(within(b).getByText("English")).toBeInTheDocument();
+    expect(within(a).getByRole("link", { name: "Class 5 - A" })).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-A&teacher=meena");
+    // 2 of its periods have no lesson yet: they can be put in from here.
+    expect(within(a).getByRole("button", { name: "Put in timetable" })).toBeInTheDocument();
+    const b = within(region).getByRole("rowheader", { name: "Class 5 - B" }).closest("tr")!;
+    expect(within(b).getAllByRole("cell").slice(0, 2).map((x) => x.textContent)).toEqual(["English", "5"]);
     expect(within(b).getByText("All 5 in timetable")).toBeInTheDocument();
     expect(within(b).queryByText("Class teacher")).not.toBeInTheDocument();
-    // Everything is in: no warning, only the way to the timetable.
-    expect(within(b).queryByText(/not in the timetable yet/)).not.toBeInTheDocument();
-    expect(within(b).queryByRole("link", { name: "Put in timetable" })).not.toBeInTheDocument();
-    expect(within(b).getByRole("link", { name: "Open timetable" })).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-B&teacher=meena");
-  });
-
-  it("the way to take a subject away is a button with a word on it, not a bare cross", async () => {
-    openPage(FULL);
-    const b = await within(await screen.findByRole("region", { name: "Classes" })).findByRole("listitem", { name: "Class 5 - B" });
-    expect(within(b).getByRole("button", { name: "Take English of Class 5 - B away from Meena Singh" })).toHaveTextContent("Remove");
+    // Everything is in: nothing to put in, only the way to the timetable.
+    expect(within(b).queryByRole("button", { name: "Put in timetable" })).not.toBeInTheDocument();
+    expect(within(b).getByRole("link", { name: "Class 5 - B" })).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-B&teacher=meena");
   });
 
   it("says when none of a subject's periods is in the timetable yet", async () => {
     openPage(FULL, { "GET /staff/teachers/meena/classes": () => ({ classTeacherOf: [], subjects: [{ ...CLASSES.subjects[0], placedPeriods: 0 }] }) });
     const region = await screen.findByRole("region", { name: "Classes" });
     expect(await within(region).findByText("Not in timetable yet")).toBeInTheDocument();
-    expect(within(region).getByText("6 periods are not in the timetable yet, so they are not in Meena Singh's week.")).toBeInTheDocument();
-  });
-
-  it("one period alone is said in the singular", async () => {
-    openPage(FULL, { "GET /staff/teachers/meena/classes": () => ({ classTeacherOf: [], subjects: [{ ...CLASSES.subjects[0], periodsPerWeek: 5, placedPeriods: 4 }] }) });
-    const region = await screen.findByRole("region", { name: "Classes" });
-    expect(await within(region).findByText("1 period is not in the timetable yet, so it is not in Meena Singh's week.")).toBeInTheDocument();
   });
 
   it("asks first before a subject is taken away: the window says what happens, Cancel changes nothing, the cross alone sends nothing", async () => {
@@ -150,11 +134,11 @@ describe("A teacher opened from Teacher", () => {
     expect(await within(ask).findByText("Could not save the class teacher")).toBeInTheDocument();
   });
 
-  it("Assign class opens the class timetables with this teacher: no screen of its own", async () => {
+  it("Assign class opens a window over the page and sends nothing", async () => {
     const { router, user, calls } = openPage(FULL);
     await user.click(await screen.findByRole("button", { name: "Assign class" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/school/timetable"));
-    expect(router.state.location.search).toBe("?teacher=meena");
+    expect(await screen.findByRole("dialog", { name: "Meena Singh" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/teachers/meena");
     expect(writes(calls)).toHaveLength(0);
   });
 });
