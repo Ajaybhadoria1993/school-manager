@@ -32,6 +32,7 @@ app="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.proj
 api="$(docker ps -q --filter "label=com.docker.compose.project=$app" --filter label=com.docker.compose.service=api)"
 if [ -n "$api" ] && docker exec "$api" sh -c '[ -n "$R2_BUCKET" ]'; then
   docker exec -i "$api" node dist/scripts/uploadBackup.js "$in_r2$(basename "$file")" < "$file"
+  touch "$dir/.in-r2" # backup-watch.sh reads when the last copy reached R2
 else
   echo "no copy in R2: the app is not running or has no R2 settings"
 fi

@@ -36,11 +36,16 @@ Daily backup at 02:30 (kept 14 days) and one every hour (kept 2 days, in `/var/b
 
     30 2 * * * bash /opt/educentrex/deploy/backup.sh >> /var/log/educentrex-backup.log 2>&1
     0 * * * * flock -n /run/educentrex-hourly.lock bash /opt/educentrex/deploy/backup.sh hourly >> /var/log/educentrex-backup.log 2>&1
+    20 * * * * flock -n /run/educentrex-watch.lock bash /opt/educentrex/deploy/backup-watch.sh >> /var/log/educentrex-backup.log 2>&1
+
+The last line emails when the backups, or their copies in R2, have stopped (`backup-watch.sh`): once a day while it lasts, and once when they
+are back. It writes to `BACKUP_ALERT_EMAIL` (a line `BACKUP_ALERT_EMAIL=...` at the top of the crontab), or else to the super admin.
+`bash backup-watch.sh test` sends a test email. It cannot write while the app or the whole server is down.
 
 The server's clock is UTC, so 02:30 is 08:00 in India.
 
-When the app has R2 settings, each backup is also copied to the R2 bucket under `backups/` (`docs/file-storage.md`). The copy of
-`backup.sh` that cron runs is not updated by Coolify: copy it to `/opt/educentrex/deploy` again when it changes.
+When the app has R2 settings, each backup is also copied to the R2 bucket under `backups/` (`docs/file-storage.md`). The copies of
+`backup.sh` and `backup-watch.sh` that cron runs are not updated by Coolify: copy them to `/opt/educentrex/deploy` again when they change.
 
 ### A copy off the server
 
