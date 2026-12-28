@@ -56,9 +56,13 @@ On the Windows computer that has the SSH key, once:
 It adds the task "EduCentrex backup copy": daily at 10:00 and at sign-in, it copies new backups to `%USERPROFILE%\EduCentrex-backups`
 (`pull.log` there says what happened; a notification appears if it fails). The computer must be on now and then: the server keeps 14 days.
 
-To restore one, copy it back to the server (the hourly ones are there already) and run, in `/opt/educentrex/deploy` (`--drop` replaces the data that is there):
+To restore one, copy it back to the server (the hourly ones are there already). Take a backup of what is there now, stop the app's `api`
+container so that nothing is written meanwhile, and run (`--drop` replaces the data that is there):
 
-    docker compose exec -T mongo sh -c 'mongorestore --drop --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < FILE.archive.gz
+    docker exec -i "$(docker ps -q --filter volume=educentrex_mongo_data)" sh -c 'mongorestore --drop --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < FILE.archive.gz
+
+Then start `api` again. To only see whether a backup is good, restore it into a throwaway database container without a network, never into
+the test server's (`docs/test-server.md`).
 
 ## 3. Outside the server
 
