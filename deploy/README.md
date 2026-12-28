@@ -32,11 +32,12 @@ Then on the server:
 
 To bring over the data of the old database: `bash import-data.sh`.
 
-Daily backup at 02:30: `crontab -e`, then add
+Daily backup at 02:30 (kept 14 days) and one every hour (kept 2 days, in `/var/backups/educentrex/hourly`): `crontab -e`, then add
 
     30 2 * * * bash /opt/educentrex/deploy/backup.sh >> /var/log/educentrex-backup.log 2>&1
+    0 * * * * flock -n /run/educentrex-hourly.lock bash /opt/educentrex/deploy/backup.sh hourly >> /var/log/educentrex-backup.log 2>&1
 
-The server's clock is UTC, so this is 08:00 in India.
+The server's clock is UTC, so 02:30 is 08:00 in India.
 
 When the app has R2 settings, each backup is also copied to the R2 bucket under `backups/` (`docs/file-storage.md`). The copy of
 `backup.sh` that cron runs is not updated by Coolify: copy it to `/opt/educentrex/deploy` again when it changes.
@@ -50,7 +51,7 @@ On the Windows computer that has the SSH key, once:
 It adds the task "EduCentrex backup copy": daily at 10:00 and at sign-in, it copies new backups to `%USERPROFILE%\EduCentrex-backups`
 (`pull.log` there says what happened; a notification appears if it fails). The computer must be on now and then: the server keeps 14 days.
 
-To restore one, copy it back to the server and run, in `/opt/educentrex/deploy` (`--drop` replaces the data that is there):
+To restore one, copy it back to the server (the hourly ones are there already) and run, in `/opt/educentrex/deploy` (`--drop` replaces the data that is there):
 
     docker compose exec -T mongo sh -c 'mongorestore --drop --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < FILE.archive.gz
 
