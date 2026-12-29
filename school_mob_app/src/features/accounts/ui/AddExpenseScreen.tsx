@@ -93,7 +93,7 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
 
   if (saved) {
     return (
-      <PageScreen title="Expense saved" sub={saved.number} onBack={onBack}>
+      <PageScreen key="saved" title="Expense saved" sub={saved.number} onBack={onBack}>
         <Card style={styles.card}>
           <AppText size={16} weight={700}>
             {rupees(saved.amount)} written

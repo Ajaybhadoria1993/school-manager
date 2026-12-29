@@ -49,6 +49,7 @@ import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
 import { AddTeacherScreen } from '@/features/teachers/add/ui/AddTeacherScreen';
 import { AddStaffScreen } from '@/features/staff/add/ui/AddStaffScreen';
 import { AddInquiryScreen } from '@/features/inquiries/ui/AddInquiryScreen';
+import { PickupScreen } from '@/features/office/ui/PickupScreen';
 import { AddPersonScreen } from '@/features/inquiries/ui/AddPersonScreen';
 import { AdmitStudentScreen } from '@/features/students/admit/ui/AdmitStudentScreen';
 import { FillInScreen } from '@/features/students/fillIn/ui/FillInScreen';
@@ -337,7 +338,9 @@ export function RootNavigator() {
                     })
                   }
                   onFillIn={() =>
-                    navigation.navigate('StudentFillIn', { id: route.params.id })
+                    navigation.navigate('StudentFillIn', {
+                      id: route.params.id,
+                    })
                   }
                 />
               )}
@@ -388,6 +391,14 @@ export function RootNavigator() {
                   <AddInquiryScreen onBack={() => navigation.goBack()} />
                 )
               }
+            </Stack.Screen>
+            <Stack.Screen name="Pickup">
+              {({ navigation, route }) => (
+                <PickupScreen
+                  studentId={route.params?.studentId}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
             </Stack.Screen>
             <Stack.Screen name="Page">
               {({ navigation, route }) => (

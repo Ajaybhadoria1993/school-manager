@@ -17,6 +17,7 @@ import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
 import { Segments } from '@/shared/ui/filters';
 import { Card, Note, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import {
   amountFor,
@@ -220,6 +221,7 @@ export function ClassFeesScreen({
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <>
+          <TopOn value={who} />
           <Segments items={WHO} value={who} onChange={setWho} />
           <Card style={styles.line}>
             <AppText size={13} weight={600} style={styles.flex}>

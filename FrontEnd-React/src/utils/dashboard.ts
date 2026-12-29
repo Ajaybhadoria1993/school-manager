@@ -1,4 +1,4 @@
-import { Armchair, Banknote, CalendarClock, CalendarMinus, ClipboardCheck, IndianRupee, Landmark, PhoneCall, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
+import { Armchair, Banknote, CalendarClock, CalendarMinus, ClipboardCheck, Clock4, IndianRupee, Landmark, PhoneCall, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
 import { rupees } from "./fees";
 import type { AttentionKind } from "../types";
 
@@ -33,6 +33,8 @@ export function attentionItem(kind: AttentionKind, count: number, manages: boole
       return { text: `${count} salary ${one ? "slip is" : "slips are"} not paid yet · ${rupees(amount)}`, to: "/accounts/payroll", tone: "warning" };
     case "teachers_absent":
       return { text: `${count} ${one ? "teacher is" : "teachers are"} absent today`, to: manages ? "/attendance/teachers" : null, tone: "danger" };
+    case "teachers_not_marked":
+      return { text: `${count} ${one ? "teacher has" : "teachers have"} not marked attendance today`, to: manages ? "/attendance/teachers" : null, tone: "warning" };
     case "attendance_pending":
       return { text: `${count} ${one ? "class has" : "classes have"} not taken today's attendance`, to: manages ? "/attendance/students" : null, tone: "warning" };
     case "staff_leave_pending":
@@ -78,6 +80,7 @@ export interface AttentionRow extends Attention {
 
 const ICONS: Record<AttentionKind, LucideIcon> = {
   teachers_absent: UserRoundX,
+  teachers_not_marked: Clock4,
   attendance_pending: ClipboardCheck,
   staff_leave_pending: CalendarMinus,
   leave_pending: CalendarClock,

@@ -5,7 +5,7 @@ import { Button as HeroButton } from "@heroui/react";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useSetTeacherDayMutation } from "../../redux/api/attendanceApi";
 import { getApiError } from "../../utils/apiErrors";
-import { lateText, teacherLook } from "../../utils/attendance";
+import { dayLook, lateText, markedAbsent } from "../../utils/attendance";
 import { shortDay } from "../../utils/calendar";
 import { clock12 } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
@@ -134,7 +134,7 @@ export function TeacherDaysDialog({ teacher, title, canChange = false, onClose }
       }
     >
       <p className="text-sm font-semibold text-foreground">
-        {t.present} present · {t.late} late · {t.half_day ? `${t.half_day} half day · ` : ""}{t.absent} absent{t.leave > 0 ? ` · ${t.leave} on leave` : ""}
+        {t.present} present · {t.late} late · {t.half_day ? `${t.half_day} half day · ` : ""}{markedAbsent(t)} absent{t.not_marked ? ` · ${t.not_marked} not marked` : ""}{t.leave > 0 ? ` · ${t.leave} on leave` : ""}
       </p>
       {days.length === 0 ? (
         <p className="text-sm text-foreground-muted">No working day in these days</p>
@@ -145,7 +145,7 @@ export function TeacherDaysDialog({ teacher, title, canChange = false, onClose }
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-foreground">{shortDay(r.date)}</span>
                 <span className="flex flex-wrap items-center gap-2">
-                  <Badge tone={TONE[r.status]}>{teacherLook(r.status).label}</Badge>
+                  <Badge tone={r.status === "absent" && !r.source ? "warning" : TONE[r.status]}>{dayLook(r).label}</Badge>
                   {r.checkedInTime && <span className="font-semibold text-foreground">{clock12(r.checkedInTime)}</span>}
                   {(r.status === "late" || (r.status === "half_day" && !!r.lateByMinutes)) && <span className="text-warning">{lateText(r.lateByMinutes)}</span>}
                   {mayChange && (

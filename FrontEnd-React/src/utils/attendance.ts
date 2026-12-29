@@ -1,4 +1,4 @@
-import type { AttendanceStatus, ClassItem, DateRange, RegisterDay, StudentRangeDay, StudentRangeRow, TeacherDayStatus, TeacherSheetRow } from "../types";
+import type { AttendanceStatus, ClassItem, DateRange, RegisterDay, StudentRangeDay, StudentRangeRow, TeacherDayStatus, TeacherRecord, TeacherSheetRow } from "../types";
 import { sectionedName } from "./academics";
 import { addDays, monthBounds, shiftMonth } from "./calendar";
 
@@ -189,9 +189,21 @@ const LOOKS: Record<TeacherDayStatus, Look> = {
 
 export const teacherLook = (status: TeacherDayStatus): Look => LOOKS[status];
 
-/** A day the teacher or staff member has a word for (they marked, or the school did, or school ended: Absent; a leave): counted as taken on the cards. */
+/** A day nobody marked once school ended (or that has passed): still counted as a day not come, but said as Not marked. */
+const NOT_MARKED: Look = { label: "Not marked", letter: "NM", tone: "bg-warning-soft text-warning" };
+
+/**
+ * A day of a teacher or staff member as the pages show it (2026-12-28, the owner: "absent jb mano jab kisi n mark ki ho"): Absent only when
+ * someone marked it (the school, or the person); an absence the server worked out, with no mark, is Not marked.
+ */
+export const dayLook = (record: Pick<TeacherRecord, "status" | "source">): Look => (record.status === "absent" && !record.source ? NOT_MARKED : LOOKS[record.status]);
+
+/** The absences someone marked, of a tally or a summary (`not_marked` is the part of `absent` nobody marked). */
+export const markedAbsent = (t: { absent: number; not_marked?: number }): number => t.absent - (t.not_marked ?? 0);
+
+/** A day the teacher or staff member has a word for (they marked, or the school did; a leave): counted as taken on the cards. An absence nobody marked is not (2026-12-28). */
 const MARKED: readonly TeacherDayStatus[] = ["present", "late", "half_day", "absent", "leave"];
-/** A day still without a word (school is on and they have not marked; or they have no login to mark with): not taken. Any other day is not counted. */
+/** A day still without a word (school is on and they have not marked; or they have no login to mark with; or school ended with no mark): not taken. Any other day is not counted. */
 const UNMARKED: readonly TeacherDayStatus[] = ["pending", "no_login"];
 
 /**
@@ -206,9 +218,10 @@ export function markShares(rows: readonly TeacherSheetRow[] | undefined, date: s
     out.set(key, { done: was.done + (done ? 1 : 0), total: was.total + 1 });
   };
   for (const row of rows ?? []) {
-    const status = row.records.find((r) => r.date === date)?.status;
-    if (!status || !(MARKED.includes(status) || UNMARKED.includes(status))) continue;
-    const done = MARKED.includes(status);
+    const record = row.records.find((r) => r.date === date);
+    const status = record?.status;
+    if (!record || !status || !(MARKED.includes(status) || UNMARKED.includes(status))) continue;
+    const done = MARKED.includes(status) && !(status === "absent" && !record.source);
     add("", done);
     for (const key of groupsOf(row)) add(key, done);
   }

@@ -13,6 +13,7 @@ import type { DiaryFile } from '@/features/classwork/model';
 import type { PaperRef } from '@/features/accounts/api';
 import type { SheetRef } from '@/features/exams/model';
 import type { PeriodKind } from '@/core/utils/dateRange';
+import type { PersonMarks } from '@/features/attendance/personMarks';
 
 /** One subject's class work and homework, read in full on its own screen (features/pages/ui/DiaryReadScreen). */
 export interface DiaryReading {
@@ -67,6 +68,10 @@ export interface PRow {
   photoAuthed?: boolean;
   /** Whose photo it is, when not the row's title (the person who collected a child). */
   photoName?: string;
+  /** A large photo at the top of the opened row (who collected a child): it opens full size when tapped. */
+  picture?: { photo: string; authed?: boolean; name: string };
+  /** A child waiting at the gate: tapping the row opens Pickup for them, for whoever may hand a child over (2026-12-28, the owner). */
+  pickupOf?: string;
   /** Lines shown when the row is opened. */
   details?: [label: string, value: string][];
   /** Opens a class test: its marks to enter or read (Class tests). */
@@ -144,6 +149,8 @@ export interface PRow {
   classFees?: { id: string; name: string };
   /** Opens Add student with what the family said already in it (Inquiries > Admit). */
   admit?: { inquiryId: string };
+  /** P · A · L · H · Lv under a teacher's or a staff member's name on one day (Teacher / Staff attendance, whoever has attendance.markPeople). */
+  personMarks?: PersonMarks;
   /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
   decide?: { id: string };
   /** Write or change the chapters of one of the teacher's exam papers, in the opened row (My exams > My papers). */
@@ -211,13 +218,16 @@ export interface PageAction {
   teacherOwn?: boolean;
   /** The school admin and the principal only read this (inquiries): the button is for the people who write them. */
   notHeads?: boolean;
+  /** Everyone who sees the page (their own photo on Settings): no school permission. */
+  anyone?: boolean;
   route?:
     | 'AddExpense'
     | 'AdmitStudent'
     | 'AddTeacher'
     | 'AddStaff'
     | 'AddInquiry'
-    | 'AddClassTest';
+    | 'AddClassTest'
+    | 'Pickup';
   /** What the screen is opened with (Add inquiry: which kind of person). */
   params?: Record<string, string>;
   run?: () => Promise<string>;
@@ -242,7 +252,11 @@ export interface PageDef {
   area: string;
   tabs?: { key: string; label: string }[];
   /** A day with arrows; `future` lets days to come be chosen. */
-  day?: { future?: boolean };
+  day?: {
+    future?: boolean;
+    /** Only on some of the tabs (Student pickup: the register has a day, today's students do not). */
+    on?: (tab: string) => boolean;
+  };
   /** The date filter (a day, a week, a month, a year, any days): what it starts on, and whether days to come have anything to show. */
   range?: {
     /** "all": every day until one is chosen (`from` and `to` are then empty). */

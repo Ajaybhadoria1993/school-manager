@@ -37,9 +37,11 @@ import {
   Stats,
 } from '@/shared/ui/kit';
 import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { PAGES } from '../registry';
+import { PersonMarkStrip } from './PersonMarkStrip';
 import { rupees } from '../format';
 import type { PageAction, PPick, PRow, PView, RowAction } from '../types';
 
@@ -183,10 +185,7 @@ function CollectBlock({ collect }: { collect: NonNullable<PRow['collect']> }) {
           })
         }
       />
-      <FeeAccountBlock
-        studentId={collect.studentId}
-        mobile={collect.mobile}
-      />
+      <FeeAccountBlock studentId={collect.studentId} mobile={collect.mobile} />
     </>
   );
 }
@@ -326,6 +325,23 @@ function Row({ row }: { row: PRow }) {
     /^[a-fd]{24}$/i.test(row.id)
       ? row.id
       : null;
+  // The card that opens under the row, when it has something in it (a row with only the marks opens to them alone).
+  const hasCard = !!(
+    row.picture ||
+    details.length ||
+    docs ||
+    sessionAttendance ||
+    letters ||
+    row.lazy ||
+    row.paper ||
+    collects ||
+    pays ||
+    actions.length ||
+    row.call ||
+    row.fees ||
+    admit ||
+    history
+  );
   return (
     <View style={styles.rowBox}>
       <ListRow
@@ -348,28 +364,31 @@ function Row({ row }: { row: PRow }) {
           ) : undefined
         }
         onPress={
-          details.length ||
-          docs ||
-          sessionAttendance ||
-          letters ||
-          row.lazy ||
-          row.paper ||
-          collects ||
-          pays ||
-          actions.length ||
-          row.call ||
-          row.fees ||
-          admit ||
-          history
+          row.pickupOf && user && canOnSchool(user, 'pickup.release')
+            ? () => navigation.navigate('Pickup', { studentId: row.pickupOf })
+            : hasCard || row.personMarks
             ? () => setOpen(!open)
             : undefined
         }
       />
       {row.decide && <DecideButtons id={row.decide.id} who={row.title} />}
+      {/* P · A · L · H · Lv open with the name (2026-12-28, the owner): the list stays short. */}
+      {open && row.personMarks && <PersonMarkStrip marks={row.personMarks} />}
       {under.length > 0 && <ActionButtons actions={under} />}
       {open && charts.map(c => <BarChart key={c.title} {...c} />)}
-      {open && (
+      {open && hasCard && (
         <Card style={styles.details}>
+          {row.picture && (
+            <View style={styles.picture}>
+              <FacePhoto
+                photo={row.picture.photo}
+                name={row.picture.name}
+                authed={row.picture.authed}
+                size={120}
+                fallback={null}
+              />
+            </View>
+          )}
           {details.map(([label, value], i) => (
             <View key={`${i}:${label}`} style={styles.detail}>
               <AppText size={12} color={colors.muted} style={styles.label}>
@@ -503,16 +522,22 @@ function ActionButton({
   const run = useMutation({
     mutationFn: () => action.run!(),
     onSuccess: said => {
-      showToast(said);
-      void client.invalidateQueries({ queryKey: ['page'] });
+      // '' is "they changed their mind" (a photo not taken): nothing to say or read again.
+      if (said) {
+        showToast(said);
+        void client.invalidateQueries({ queryKey: ['page'] });
+      }
     },
     onError: e => showToast(apiErrorMessage(e), true),
   });
   if (
     !user ||
-    !(action.teacherOwn
-      ? user.role === 'teacher'
-      : canOnSchool(user, ...action.needs)) ||
+    !(
+      action.anyone ||
+      (action.teacherOwn
+        ? user.role === 'teacher'
+        : canOnSchool(user, ...action.needs))
+    ) ||
     (action.notHeads && FULL_ACCESS_ROLES.includes(user.role))
   ) {
     return null;
@@ -620,7 +645,9 @@ function Body({
     <>
       {view.note ? <Note text={view.note} tone="sky" icon="file" /> : null}
       {view.stats ? <Stats items={view.stats} /> : null}
-      {view.charts?.map(c => <BarChart key={c.title} {...c} />)}
+      {view.charts?.map(c => (
+        <BarChart key={c.title} {...c} />
+      ))}
       {shown.length === 0 ? (
         <EmptyCard icon="file" text={view.none ?? 'Nothing matches.'} />
       ) : null}
@@ -742,6 +769,7 @@ export function PageViewScreen({
   const top = acts[0] && (!acts[0].run || acts[0].beside) ? acts[0] : null;
   const below = top ? acts.slice(1) : acts;
   const ranged = !!def.range && (def.range.on?.(tab) ?? true);
+  const dayed = !!def.day && (def.day.on?.(tab) ?? true);
   const picks = def.picks?.(tab) ?? [];
   // Something above the first list that keeps its title clear of the header.
   const showChoices = !!def.choices && (choices.data?.length ?? 0) > 0;
@@ -750,7 +778,7 @@ export function PageViewScreen({
   const hasTop =
     hasTabs ||
     filters.length > 0 ||
-    !!def.day ||
+    dayed ||
     ranged ||
     !!def.search ||
     showChoices ||
@@ -762,7 +790,9 @@ export function PageViewScreen({
       title={def.title}
       sub={def.sub}
       onBack={onBack}
-      action={top ? <ActionButton key={top.label} action={top} header /> : undefined}
+      action={
+        top ? <ActionButton key={top.label} action={top} header /> : undefined
+      }
       refreshing={query.isRefetching && !query.isFetchingNextPage}
       onRefresh={() => {
         void choices.refetch();
@@ -774,6 +804,7 @@ export function PageViewScreen({
         }
       }}
     >
+      <TopOn value={`${tab}-${picked ?? ''}`} />
       {/* Chips first on the page would touch the header: they get the same room as a bare list. */}
       {(!hasTop || (!hasTabs && (showChoices || filters.length > 0))) && (
         <View style={styles.top} />
@@ -798,7 +829,7 @@ export function PageViewScreen({
           onChange={id => setOnly(now => ({ ...now, [f.key]: id }))}
         />
       ))}
-      {def.day && (
+      {def.day && dayed && (
         <DayStepper
           date={date}
           today={today}
@@ -812,9 +843,7 @@ export function PageViewScreen({
           today={today}
           noFuture={def.range.noFuture}
           onChange={setPeriod}
-          onAll={
-            def.range.start === 'all' ? () => setPeriod(null) : undefined
-          }
+          onAll={def.range.start === 'all' ? () => setPeriod(null) : undefined}
         />
       )}
       {picks.map(p => (
@@ -854,7 +883,11 @@ export function PageViewScreen({
           }}
         />
       ) : view ? (
-        <Body view={view} words={def.serverSearch ? '' : find.trim().toLowerCase()} only={only} />
+        <Body
+          view={view}
+          words={def.serverSearch ? '' : find.trim().toLowerCase()}
+          only={only}
+        />
       ) : null}
       {query.isFetchingNextPage && <Skeleton />}
     </PageScreen>
@@ -873,6 +906,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   detail: { flexDirection: 'row', gap: 10 },
+  picture: { alignItems: 'center', paddingBottom: 4 },
   label: { width: 110 },
   value: { flex: 1 },
 });

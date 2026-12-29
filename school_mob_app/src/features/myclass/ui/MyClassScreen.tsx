@@ -41,6 +41,7 @@ import { ClassChips, Segments } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, ListRow, Note, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { useRootNavigation } from '@/navigation/routes';
@@ -762,6 +763,9 @@ export function MyClassScreen({
       refreshing={query.isRefetching}
       onRefresh={() => void query.refetch()}
     >
+      <TopOn
+        value={`${view}-${extraKey ?? ''}-${chosen ? unitKey(chosen) : ''}`}
+      />
       {query.isPending ? (
         <>
           <Skeleton />

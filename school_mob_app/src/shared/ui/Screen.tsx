@@ -1,8 +1,9 @@
 /** The two page shapes: a home with who is signed in, and an inner page with a title. */
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   RefreshControl,
@@ -21,6 +22,7 @@ import { Icon, type IconName } from './Icon';
 import { FocusChain } from './focusChain';
 import { GlassButton } from './GlassButton';
 import { NavArea } from './NavArea';
+import { ScrollTopProvider, VisitContext, useOnChange } from './scrollTop';
 import { HistoryButton } from '@/features/history/ui/HistoryButton';
 
 /** Room the bottom bar and its raised circle take at the foot of a tab page. */
@@ -97,6 +99,17 @@ function Frame({
 }: FrameProps) {
   const list = useRef<React.ComponentRef<typeof Animated.ScrollView>>(null);
   const atEnd = useRef<string | undefined>(undefined);
+  const toTop = useCallback(() => {
+    // The keyboard first: a box still being written in would pull the page back down to itself.
+    Keyboard.dismiss();
+    list.current?.scrollTo({ y: 0, animated: false });
+  }, []);
+  // A tab of the bottom bar opened again. A conversation keeps to its foot.
+  useOnChange(useContext(VisitContext), () => {
+    if (!endKey) {
+      toTop();
+    }
+  });
   const insets = useSafeAreaInsets();
   // The header slides up as the page scrolls, so content never ends in the middle of it.
   const [scrollY] = useState(() => new Animated.Value(0));
@@ -175,7 +188,7 @@ function Frame({
           ) : undefined
         }
       >
-        {children}
+        <ScrollTopProvider value={toTop}>{children}</ScrollTopProvider>
       </Animated.ScrollView>
       </FocusChain>
       {footer ? (

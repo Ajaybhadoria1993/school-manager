@@ -19,6 +19,7 @@ import {
 } from '@/shared/ui/filters';
 import { ListRow, Pill } from '@/shared/ui/kit';
 import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { studentsApi } from '../api';
 import {
@@ -121,6 +122,7 @@ export function StudentsScreen({
       onRefresh={reload}
       onEndReached={more}
     >
+      <TopOn value={`${which}-${classId ?? ''}`} />
       <Segments items={tabs} value={which} onChange={setWhich} />
       <SearchBox
         value={typed}

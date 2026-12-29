@@ -20,6 +20,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Card } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { showToast } from '@/shared/ui/toast';
 import { confirmWhatsApp } from '@/features/accounts/confirmWhatsApp';
 import { inquiryApi, THANKS } from '../api';
@@ -48,6 +49,8 @@ export function AddPersonScreen({
   const [values, setValues] = useState<PersonValues>(emptyPerson);
   const [problems, setProblems] = useState<PersonProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Counts the refusals: what is wrong is said at the top of the page.
+  const [refusals, setRefusals] = useState(0);
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState<{
     id: string;
@@ -93,6 +96,7 @@ export function AddPersonScreen({
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
       setFormError(WRONG);
+      setRefusals(n => n + 1);
       return;
     }
     if (resume) {
@@ -130,6 +134,7 @@ export function AddPersonScreen({
       }
       setProblems(mine);
       setFormError(Object.keys(mine).length > 0 ? WRONG : refusal.message);
+      setRefusals(n => n + 1);
     } finally {
       setSending(false);
     }
@@ -147,6 +152,7 @@ export function AddPersonScreen({
 
   return (
     <PageScreen title={words.title} onBack={onBack}>
+      <TopOn value={`${saved?.id ?? ''}-${refusals}`} />
       {saved ? (
         <>
           <Card style={styles.group}>

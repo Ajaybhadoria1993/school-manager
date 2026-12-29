@@ -1,6 +1,6 @@
 import { FeatureGate } from "../../features/FeatureGate";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Check, Search, UserCheck, UserRoundPlus } from "lucide-react";
+import { ArrowLeft, Check, Search, UserCheck, UserRound, UserRoundPlus } from "lucide-react";
 import type { PickupFamily, PickupStudent } from "../../types";
 import { useGetPickupFamilyQuery, useGetPickupStudentsQuery, useReleaseStudentMutation } from "../../redux/api/studentPickupApi";
 import { getApiError } from "../../utils/apiErrors";
@@ -32,6 +32,8 @@ const OTHER_RELATIONS = [
 
 /** "Someone else": the person is not one of the child's parents. */
 const SOMEONE_ELSE = "someone-else";
+/** Someone who came before (2026-12-28): `earlier:` and the earlier pickup's id. */
+const EARLIER = "earlier:";
 
 const placeOf = (place: { className: string; sectionName: string | null; sectionCount: number; rollNumber: number | null } | null) =>
   place ? `${sectionedName(place.className, place.sectionName, place.sectionCount)}${place.rollNumber ? ` · Roll ${place.rollNumber}` : ""}` : "Class not assigned";
@@ -139,6 +141,7 @@ function RecordPickup({ family, onBack, onSaved }: { family: PickupFamily; onBac
   const { student, guardians } = family;
   const parent = guardians.find((g) => g.id === who);
   const someoneElse = who === SOMEONE_ELSE;
+  const before = who.startsWith(EARLIER) ? family.earlier?.find((e) => EARLIER + e.id === who) : undefined;
 
   async function choosePhoto(file?: File) {
     setPhoto(null);
@@ -161,7 +164,7 @@ function RecordPickup({ family, onBack, onSaved }: { family: PickupFamily; onBac
       setError("Choose who has come for the child.");
       return;
     }
-    const relation = someoneElse ? (relationChoice === "other" ? otherRelation.trim() : relationChoice) : parent!.relation;
+    const relation = someoneElse ? (relationChoice === "other" ? otherRelation.trim() : relationChoice) : before ? before.relation : parent!.relation;
     if (someoneElse && name.trim().length < 2) {
       setError("Enter the name of the person who has come.");
       return;
@@ -171,9 +174,11 @@ function RecordPickup({ family, onBack, onSaved }: { family: PickupFamily; onBac
       return;
     }
     const body = new FormData();
-    body.append("pickedUpByName", someoneElse ? name.trim() : parent!.name);
+    body.append("pickedUpByName", someoneElse ? name.trim() : before ? before.name : parent!.name);
     body.append("relation", relation);
     if (parent) body.append("guardianId", parent.id);
+    // The server keeps their saved number and photo, unless a new photo is taken now.
+    if (before) body.append("earlierId", before.id);
     body.append("mobile", someoneElse ? mobile.replace(/\D/g, "") : "");
     body.append("note", note.trim());
     if (photo) body.append("photo", photo, "pickup-photo.jpg");
@@ -222,6 +227,16 @@ function RecordPickup({ family, onBack, onSaved }: { family: PickupFamily; onBac
                   picture={g.photo ? <ZoomPhoto src={g.photo} alt={`Photo of ${g.name}`} title={`${g.name} (${g.relation})`} /> : <ParentAvatar relation={g.relation} />}
                 />
               ))}
+              {family.earlier?.map((e) => (
+                <WhoCard
+                  key={e.id}
+                  chosen={who === EARLIER + e.id}
+                  onChoose={() => setWho(EARLIER + e.id)}
+                  title={e.name}
+                  sub={`${e.relation} · came before`}
+                  picture={e.photo ? <ZoomPhoto src={e.photo} alt={`Photo of ${e.name}`} title={`${e.name} (${e.relation})`} /> : <UserRound className="size-8 text-foreground-muted" aria-hidden />}
+                />
+              ))}
               <WhoCard
                 chosen={someoneElse}
                 onChoose={() => setWho(SOMEONE_ELSE)}
@@ -251,7 +266,7 @@ function RecordPickup({ family, onBack, onSaved }: { family: PickupFamily; onBac
           )}
           {who && (
             <>
-              <Field id="pickup-photo" label="Photo of the person, with their permission" optional>
+              <Field id="pickup-photo" label={before?.photo ? "A new photo, if the person looks different" : "Photo of the person, with their permission"} optional>
                 <FeatureGate feature="photoUpload" className="block">
                   <input
                     id="pickup-photo"

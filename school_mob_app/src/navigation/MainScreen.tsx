@@ -19,6 +19,7 @@ import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
 import { TimeTableScreen } from '@/features/timetable/ui/TimeTableScreen';
 import { useFeaturesOff } from '@/core/features/features';
 import { BottomBar } from '@/shared/ui/BottomBar';
+import { VisitContext } from '@/shared/ui/scrollTop';
 import { ComingSoon } from './ComingSoon';
 import { tabsFor, type TabKey } from './tabs';
 
@@ -41,7 +42,11 @@ export function MainScreen() {
   const [active, setActive] = useState<TabKey>('home');
   const [visited, setVisited] = useState<TabKey[]>(['home']);
 
+  // How often each page was opened: it starts at its top every time.
+  const [visits, setVisits] = useState<Partial<Record<TabKey, number>>>({});
+
   const open = useCallback((key: TabKey) => {
+    setVisits(v => ({ ...v, [key]: (v[key] ?? 0) + 1 }));
     setActive(key);
     setVisited(list => (list.includes(key) ? list : [...list, key]));
   }, []);
@@ -122,7 +127,9 @@ export function MainScreen() {
     <View style={styles.flex}>
       {visited.map(key => (
         <View key={key} style={key === active ? styles.flex : styles.hidden}>
-          {page(key)}
+          <VisitContext.Provider value={visits[key] ?? 0}>
+            {page(key)}
+          </VisitContext.Provider>
         </View>
       ))}
       <BottomBar items={tabs} active={active} onSelect={open} />

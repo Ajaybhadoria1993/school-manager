@@ -1,4 +1,4 @@
-import { dayCount, isLowPercent, isWeekRange, lateText, percentText, showsEveryDay, teacherLook, weekdayLetter } from "../../utils/attendance";
+import { dayCount, dayLook, isLowPercent, isWeekRange, lateText, markedAbsent, percentText, showsEveryDay, weekdayLetter } from "../../utils/attendance";
 import { shortDay } from "../../utils/calendar";
 import { clock12 } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
@@ -170,6 +170,9 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen, 
                   Absent
                 </th>
                 <th scope="col" className={TH}>
+                  Not marked
+                </th>
+                <th scope="col" className={TH}>
                   %
                 </th>
               </>
@@ -196,7 +199,7 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen, 
               {oneDay ? (
                 <>
                   <td className="px-3 py-2">
-                    <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold", teacherLook(t.records[0].status).tone)}>{teacherLook(t.records[0].status).label}</span>
+                    <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold", dayLook(t.records[0]).tone)}>{dayLook(t.records[0]).label}</span>
                     {/* Without the Mark column the reason is under the status. */}
                     {!marks && reasonOf(t.records[0]) && <span className="mt-0.5 block max-w-[16rem] truncate text-xs text-foreground-muted">{reasonOf(t.records[0])}</span>}
                   </td>
@@ -213,7 +216,7 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen, 
                 <>
                   {grid &&
                     t.records.map((r) => {
-                      const look = teacherLook(r.status);
+                      const look = dayLook(r);
                       const said = `${t.name}, ${shortDay(r.date)}: ${r.checkedInTime ? `${look.label} at ${clock12(r.checkedInTime)}${r.checkedOutTime ? `, left at ${clock12(r.checkedOutTime)}` : ""}` : r.status === "holiday" ? `Holiday: ${days.find((d) => d.date === r.date)?.holiday}` : look.label}${
                         r.status === "late" || r.status === "present" ? `, ${lateText(r.lateByMinutes)}` : ""
                       }`;
@@ -239,8 +242,11 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen, 
                   <td aria-label={`Half day: ${t.tally.half_day}`} className="px-3 py-2 font-semibold text-half">
                     {t.tally.half_day}
                   </td>
-                  <td aria-label={`Absent: ${t.tally.absent}`} className="px-3 py-2 font-semibold text-danger">
-                    {t.tally.absent}
+                  <td aria-label={`Absent: ${markedAbsent(t.tally)}`} className="px-3 py-2 font-semibold text-danger">
+                    {markedAbsent(t.tally)}
+                  </td>
+                  <td aria-label={`Not marked: ${t.tally.not_marked ?? 0}`} className="px-3 py-2 font-semibold text-warning">
+                    {t.tally.not_marked ?? 0}
                   </td>
                   <td aria-label="Percentage" title={isLowPercent(t.tally.percent) ? "Below 75%" : undefined} className={cn("px-3 py-2 font-bold", isLowPercent(t.tally.percent) ? "text-danger" : "text-foreground")}>
                     {percentText(t.tally.percent)}

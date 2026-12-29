@@ -106,6 +106,12 @@ export interface TeacherTally {
   /** Came, and was there for half the day. */
   half_day: number;
   absent: number;
+  /**
+   * The part of `absent` nobody marked (2026-12-28, the owner: "absent jb mano jab kisi n mark ki ho"): school ended, or the day passed, with
+   * no mark. The pages say "Not marked" for these and "Absent" for the rest; they still count in `days` and the percent (and the salary), as
+   * days the person did not come.
+   */
+  not_marked: number;
   /** Days on approved leave: not counted against the teacher, nor for them. */
   leave: number;
   /** The days that count: the ones the teacher came (half days too), or was absent. */
@@ -156,14 +162,14 @@ export function dayStatus(args: { date: string; today: string; nowMinutes: numbe
   return "upcoming";
 }
 
-export const tallyOf = (statuses: TeacherDayStatus[]): TeacherTally => {
+export const tallyOf = (statuses: TeacherDayStatus[], notMarked = 0): TeacherTally => {
   const count = (s: TeacherDayStatus) => statuses.filter((x) => x === s).length;
   const present = count("present");
   const late = count("late");
   const absent = count("absent");
   const half = count("half_day");
   const days = present + late + half + absent;
-  return { present, late, half_day: half, absent, leave: count("leave"), days, percent: days === 0 ? null : Math.round(((present + late + half) / days) * 100) };
+  return { present, late, half_day: half, absent, not_marked: notMarked, leave: count("leave"), days, percent: days === 0 ? null : Math.round(((present + late + half) / days) * 100) };
 };
 
 export function dayDto(date: string, status: TeacherDayStatus, record: DayRecord | null): TeacherRecordDto {
@@ -195,7 +201,7 @@ export function rowFor(
     const onLeave = leaves?.get(teacher._id.toString())?.has(school.date) ?? false;
     return dayDto(school.date, dayStatus({ date: school.date, today: now.date, nowMinutes: now.minutes, school, teacher, record, onLeave }), record);
   });
-  return { id: teacher._id.toString(), name: teacher.name, employeeCode: teacher.employeeCode ?? null, designation: teacher.designation ?? null, records, tally: tallyOf(records.map((r) => r.status)) };
+  return { id: teacher._id.toString(), name: teacher.name, employeeCode: teacher.employeeCode ?? null, designation: teacher.designation ?? null, records, tally: tallyOf(records.map((r) => r.status), records.filter((r) => r.status === "absent" && !r.source).length) };
 }
 
 const monthLast = (month: string) => {
@@ -569,6 +575,8 @@ export class TeacherAttendanceService {
         late: rows.reduce((n, r) => n + r.tally.late, 0),
         half_day: rows.reduce((n, r) => n + r.tally.half_day, 0),
         absent: rows.reduce((n, r) => n + r.tally.absent, 0),
+        // Of the absent, the ones nobody marked (the pages say Not marked).
+        not_marked: rows.reduce((n, r) => n + r.tally.not_marked, 0),
       },
     };
   }

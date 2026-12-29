@@ -97,6 +97,8 @@ export interface PickupFamily {
   guardians: { id: string; name: string; relation: "Father" | "Mother" | "Guardian" | "Other"; isPrimary: boolean; photo: string | null }[];
   /** Today's pickup when it is done already. */
   pickup: { pickedUpByName: string; relation: string; releasedAt: string } | null;
+  /** People who came for this child before and were not a parent (2026-12-28): each once, the latest first, with the photo taken then. */
+  earlier?: { id: string; name: string; relation: string; mobile: string | null; photo: string | null; lastAt: string }[];
 }
 
 export interface PickupListQuery {

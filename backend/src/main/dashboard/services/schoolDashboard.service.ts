@@ -34,6 +34,7 @@ const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
 export type AttentionKind =
   | "teachers_absent"
+  | "teachers_not_marked"
   | "attendance_pending"
   | "fees_late"
   | "staff_leave_pending"
@@ -208,7 +209,9 @@ export class SchoolDashboardService {
 
     const attention = (
       [
-        ["teachers_absent", sheet.summary.absent],
+        // Absent only when someone marked it; a teacher with a login who made no mark by the end of school is Not marked (2026-12-28, the owner).
+        ["teachers_absent", sheet.summary.absent - sheet.summary.not_marked],
+        ["teachers_not_marked", sheet.summary.not_marked],
         ["attendance_pending", today.pending.length],
         ["fees_late", work.feesLate.count, work.feesLate.amount],
         ["staff_leave_pending", staffLeavesWaiting],

@@ -14,6 +14,7 @@ import { Segments } from '@/shared/ui/filters';
 import { CardAction, CardActions } from '@/shared/ui/CardAction';
 import { Card, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { TargetsView } from '@/features/targets/ui/TargetsView';
@@ -220,6 +221,7 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
         void queryClient.invalidateQueries({ queryKey: ['classwork'] })
       }
     >
+      <TopOn value={picked} />
       {user.role === 'teacher' && (
         <Segments
           items={[

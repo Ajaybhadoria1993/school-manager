@@ -73,4 +73,5 @@ export interface LoginInviteInfo {
 }
 
 /** Why a session was ended for the user (shown on the sign-in page). */
-export type SessionEndReason = "expired" | "disabled" | "suspended" | "reset";
+/** "replaced": the same login was opened on another device (2026-12-28). */
+export type SessionEndReason = "expired" | "disabled" | "suspended" | "reset" | "replaced";

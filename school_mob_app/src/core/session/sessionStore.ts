@@ -33,6 +33,7 @@ const END_MESSAGES: Record<SessionEndReason, string> = {
   expired: 'Please sign in again.',
   disabled: 'Your account has been switched off. Ask your school.',
   school: 'Your school cannot use the app right now.',
+  replaced: 'You signed in on another device, so you were signed out here.',
 };
 
 interface SessionState {

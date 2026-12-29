@@ -104,7 +104,8 @@ describe("the school's sheet of the staff", () => {
       ["Ramesh Yadav", "Peon / attendant", "absent"],
       ["Ravi Kumar", "Accountant", "late"],
     ]);
-    expect(res.body.data.summary).toEqual({ staff: 4, present: 1, late: 1, half_day: 0, absent: 2, leave: 0 });
+    // Neha and Ramesh made no mark by the end of school: absent, and not marked by anyone (the pages say Not marked, 2026-12-28).
+    expect(res.body.data.summary).toEqual({ staff: 4, present: 1, late: 1, half_day: 0, absent: 2, not_marked: 2, leave: 0 });
     // In the order of the roles, with how many each has.
     expect(res.body.data.departments).toEqual([
       { key: "vice_principal", label: "Vice principal", count: 1 },

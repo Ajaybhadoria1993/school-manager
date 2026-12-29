@@ -4,6 +4,7 @@ import { dot, fullDay, plural, rupees, sentence } from '../format';
 import { read } from '../http';
 import { ownText, type OwnAnswer } from '../ownFields';
 import type { PageDef } from '../types';
+import { changePhoto, myPhotoApi } from '@/features/students/photoChange';
 
 interface Overview {
   groups: {
@@ -160,11 +161,26 @@ interface Profile {
   ownFields?: { key: string; label: string; type: string; value: OwnAnswer }[];
 }
 
+/** Whether the signed-in person has a photo now (for the button's Remove). */
+let hasMyPhoto = false;
+
 export const settings: PageDef = {
   title: 'Settings',
   area: 'profile',
+  // Their own photo (the website's Settings > Personal details): saved as soon as it is chosen (2026-12-28).
+  action: () => ({
+    label: 'My photo',
+    icon: 'camera',
+    needs: [],
+    anyone: true,
+    run: () => changePhoto('you', hasMyPhoto, myPhotoApi),
+  }),
   async load() {
-    const p = await read<Profile>('/profile');
+    const [p, photo] = await Promise.all([
+      read<Profile>('/profile'),
+      myPhotoApi.read().catch(() => null),
+    ]);
+    hasMyPhoto = !!photo;
     const tenant = useSession.getState().tenant;
     const a = p.address;
     const mine = (
@@ -206,11 +222,20 @@ export const settings: PageDef = {
         },
         {
           title: 'My details',
-          rows: mine.map(([label, value]) => ({
-            id: label,
-            title: label,
-            sub: value,
-          })),
+          rows: [
+            {
+              id: 'photo',
+              title: p.name,
+              sub: photo ? 'Your photo' : 'No photo yet',
+              lead: p.name.slice(0, 1).toUpperCase(),
+              photo,
+            },
+            ...mine.map(([label, value]) => ({
+              id: label,
+              title: label,
+              sub: value,
+            })),
+          ],
         },
       ],
     };

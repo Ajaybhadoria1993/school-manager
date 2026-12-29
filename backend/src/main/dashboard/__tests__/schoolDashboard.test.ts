@@ -165,9 +165,9 @@ describe("what needs the head's attention", () => {
       .send({ fromDate: "2026-11-06", toDate: "2026-11-06", reason: "Fever" });
     expect(leave.status, JSON.stringify(leave.body)).toBe(201);
     at(THU, "15:00");
-    // Nobody has taken attendance, no teacher came; Class 1 has no class teacher.
+    // Nobody has taken attendance, no teacher marked (not marked, not absent: nobody marked them absent, 2026-12-28); Class 1 has no class teacher.
     expect((await home(s.token)).body.data.attention).toEqual([
-      { kind: "teachers_absent", count: 3 },
+      { kind: "teachers_not_marked", count: 3 },
       { kind: "attendance_pending", count: 2 },
       { kind: "leave_pending", count: 1 },
       { kind: "no_class_teacher", count: 1 },

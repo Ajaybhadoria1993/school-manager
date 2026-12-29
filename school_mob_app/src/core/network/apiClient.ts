@@ -26,7 +26,8 @@ import { tokenStorage } from '@/core/session/tokenStorage';
 const TIMEOUT_MS = 30_000;
 
 /** Why the app signed the person out by itself. */
-export type SessionEndReason = 'expired' | 'disabled' | 'school';
+/** `replaced`: the same login was opened on another device, so this one was signed out (2026-12-28). */
+export type SessionEndReason = 'expired' | 'disabled' | 'school' | 'replaced';
 
 const baseConfig: AxiosRequestConfig = {
   baseURL: ApiEndpoints.baseUrl,
@@ -104,8 +105,8 @@ export function setTokenRefreshedHandler(
 
 export type RefreshOutcome =
   | { kind: 'ok'; accessToken: string }
-  /** The server said no: sign out. */
-  | { kind: 'refused' }
+  /** The server said no: sign out (`replaced`: they signed in on another device). */
+  | { kind: 'refused'; replaced?: boolean }
   /** No answer from the server: keep the session, try later. */
   | { kind: 'unreachable' };
 
@@ -135,7 +136,7 @@ async function exchange(): Promise<RefreshOutcome> {
   } catch (e) {
     const status = axios.isAxiosError(e) ? e.response?.status : undefined;
     return status === 401 || status === 403 || status === 400
-      ? { kind: 'refused' }
+      ? { kind: 'refused', replaced: errorCode(e) === 'SESSION_REPLACED' }
       : { kind: 'unreachable' };
   }
 }
@@ -197,7 +198,7 @@ authedApi.interceptors.response.use(undefined, async (error: unknown) => {
   }
   const outcome = await refreshSession();
   if (outcome.kind === 'refused') {
-    await endSession('expired');
+    await endSession(outcome.replaced ? 'replaced' : 'expired');
     throw error;
   }
   if (outcome.kind === 'unreachable') {

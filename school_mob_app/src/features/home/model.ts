@@ -199,6 +199,7 @@ export interface CalendarItem {
 
 export type AttentionKind =
   | 'teachers_absent'
+  | 'teachers_not_marked'
   | 'attendance_pending'
   | 'staff_leave_pending'
   | 'leave_pending'
@@ -459,6 +460,13 @@ export const ATTENTION: Record<AttentionKind, Attention> = {
     words: n => `${n} teacher${s(n)} absent`,
     icon: 'userx',
     tone: 'red',
+    page: 'Teacher attendance',
+  },
+  // A teacher with a login who made no mark by the end of school: not absent (2026-12-28, the owner).
+  teachers_not_marked: {
+    words: n => `${n} teacher${s(n)} not marked`,
+    icon: 'clock',
+    tone: 'amber',
     page: 'Teacher attendance',
   },
   attendance_pending: {
