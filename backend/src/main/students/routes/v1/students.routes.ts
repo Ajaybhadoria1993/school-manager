@@ -43,9 +43,11 @@ import {
   reactivateStudents,
   readImportFile,
   rejectPromotion,
+  reopenPromotion,
   startPromotion,
   studentExists,
   submitPromotion,
+  undoStay,
   transferOutStudent,
   addStudentGuardian,
   updateGuardian,
@@ -144,9 +146,13 @@ router.get("/promotions/pending", promoters, getPendingResults);
 router.post("/promotions/pending/promote", approvers, validate(promoteWaitingSchema), promoteWaiting);
 router.post("/promotions/:id/results", promoters, validate(idParamSchema, "params"), validate(checkResultsSchema), checkResults);
 router.post("/promotions/:id/pending/:studentId", approvers, validate(pendingResultParamSchema, "params"), validate(resolveResultSchema), resolveResult);
+// Stay pressed by mistake: the student waits again.
+router.post("/promotions/:id/pending/:studentId/undo", approvers, validate(pendingResultParamSchema, "params"), undoStay);
 router.post("/promotions/:id/submit", promoters, validate(idParamSchema, "params"), submitPromotion);
 router.post("/promotions/:id/reject", approvers, validate(idParamSchema, "params"), validate(rejectPromotionSchema), rejectPromotion);
 router.post("/promotions/:id/approve", approvers, validate(idParamSchema, "params"), validate(approvePromotionSchema), approvePromotion);
+// An approved list is opened to be changed, until the next year is on.
+router.post("/promotions/:id/reopen", approvers, validate(idParamSchema, "params"), reopenPromotion);
 router.post("/promotions/:id/cancel", promoters, validate(idParamSchema, "params"), cancelPromotion);
 // Bringing many students in at once: the sample file, reading an uploaded file, then checking and admitting its rows in parts.
 router.get("/import/template", adders, importTemplate);

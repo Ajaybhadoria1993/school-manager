@@ -76,6 +76,7 @@ const RULES: Rule[] = [
   at("DELETE", "/students/:id/files/[\\w-]+", "removed a student's document", studentPage, { studentInPath: true }),
   at("POST", "/students/promotions/:id/submit", "sent a promotion list for approval", "/school/promotion"),
   at("POST", "/students/promotions/:id/approve", "approved a promotion list", "/school/promotion"),
+  at("POST", "/students/promotions/:id/reopen", "opened an approved promotion list to change it", "/school/promotion"),
   at("POST", "/students/promotions/:id/reject", "sent back a promotion list", "/school/promotion"),
   // Teachers and staff
   at("POST", "/staff/teachers", "added a teacher", "/teachers", { detail: nameIn }),

@@ -436,9 +436,24 @@ export const studentsApi = createApi({
       providesTags: ["StudentPromotion"],
     }),
     /** The answer is the new list of who still waits, so it is put in its place; a student who moved up changes the lists of students. */
-    resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; allowOverCapacity: boolean }>({
+    resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; passedOut?: boolean; duesReason?: string }>({
       query: ({ batchId, studentId, ...body }) => ({ url: `/students/promotions/${batchId}/pending/${studentId}`, method: "POST", body }),
-      invalidatesTags: (result, _error, { studentId }) => (result ? ["StudentList", "Capacity", { type: "Student" as const, id: studentId }] : []),
+      invalidatesTags: (result, _error, { studentId, passedOut }) =>
+        result ? ["StudentList", "Capacity", { type: "Student" as const, id: studentId }, ...(passedOut ? (["StudentInactive"] as const) : [])] : [],
+      async onQueryStarted({ passedOut }, { dispatch, queryFulfilled }) {
+        // Who passed out left the school: their fees changed too, as with any student made inactive.
+        if (passedOut) void staleFees(queryFulfilled, dispatch);
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
+        } catch {
+          // Refused: whoever asked says why.
+        }
+      },
+    }),
+    /** Stay was pressed by mistake: the student waits again. No class changes. */
+    undoStay: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string }>({
+      query: ({ batchId, studentId }) => ({ url: `/students/promotions/${batchId}/pending/${studentId}/undo`, method: "POST", body: {} }),
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -449,10 +464,11 @@ export const studentsApi = createApi({
       },
     }),
     /** Everyone of one class who still waits goes up together; the answer is the new list, as above. */
-    promoteClass: build.mutation<ApiResponse<PendingResults>, { classId: string; toClassId?: string; allowOverCapacity: boolean }>({
+    promoteClass: build.mutation<ApiResponse<PendingResults>, { classId: string; toClassId?: string; passedOut?: boolean; duesReason?: string }>({
       query: (body) => ({ url: "/students/promotions/pending/promote", method: "POST", body }),
-      invalidatesTags: (result) => (result ? ["StudentList", "Capacity", "Student"] : []),
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+      invalidatesTags: (result, _error, { passedOut }) => (result ? ["StudentList", "Capacity", "Student", ...(passedOut ? (["StudentInactive"] as const) : [])] : []),
+      async onQueryStarted({ passedOut }, { dispatch, queryFulfilled }) {
+        if (passedOut) void staleFees(queryFulfilled, dispatch);
         try {
           const { data } = await queryFulfilled;
           dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
@@ -478,8 +494,13 @@ export const studentsApi = createApi({
       query: ({ id, note }) => ({ url: `/students/promotions/${id}/reject`, method: "POST", body: note ? { note } : {} }),
       invalidatesTags: ["StudentPromotion"],
     }),
-    approvePromotion: build.mutation<ApiResponse<Promotion>, { id: string; allowOverCapacity?: boolean }>({
-      query: ({ id, allowOverCapacity }) => ({ url: `/students/promotions/${id}/approve`, method: "POST", body: { allowOverCapacity: !!allowOverCapacity } }),
+    approvePromotion: build.mutation<ApiResponse<Promotion>, { id: string; duesReason?: string }>({
+      query: ({ id, duesReason }) => ({ url: `/students/promotions/${id}/approve`, method: "POST", body: duesReason ? { duesReason } : {} }),
+      invalidatesTags: ["StudentPromotion"],
+    }),
+    /** An approved list is a draft again, with everyone's decision as it was. */
+    reopenPromotion: build.mutation<ApiResponse<Promotion>, string>({
+      query: (id) => ({ url: `/students/promotions/${id}/reopen`, method: "POST", body: {} }),
       invalidatesTags: ["StudentPromotion"],
     }),
     cancelPromotion: build.mutation<ApiResponse<Promotion>, string>({
@@ -562,9 +583,11 @@ export const {
   useGetPendingResultsQuery,
   useResolveResultMutation,
   usePromoteClassMutation,
+  useUndoStayMutation,
   useUpdatePromotionMutation,
   useSubmitPromotionMutation,
   useRejectPromotionMutation,
   useApprovePromotionMutation,
+  useReopenPromotionMutation,
   useCancelPromotionMutation,
 } = studentsApi;

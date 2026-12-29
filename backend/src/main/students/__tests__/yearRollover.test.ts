@@ -237,22 +237,25 @@ describe("promoting after the new year has started", () => {
     expect((await promoteClass(s, { classId: s.c5 })).status).toBe(404);
   });
 
-  it("moves nobody of a class when the section above has no room for them, unless told to", async () => {
+  it("a whole class moves even when the section above has fewer seats: it gets the seats (2026-12-29)", async () => {
     const s = await rolled("Sunrise Public School", 2);
-    const full = await promoteClass(s, { classId: s.c5 });
-    expect(full.status).toBe(409);
-    expect(full.body.code).toBe("SECTION_FULL");
-    expect(await placeNow(s, s.asha)).toBe("Class 5 A");
-    expect((await waiting(s)).items).toHaveLength(5);
-    expect((await promoteClass(s, { classId: s.c5, allowOverCapacity: true })).status).toBe(200);
+    const res = await promoteClass(s, { classId: s.c5 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    // Divya is still in 6-A.
+    expect(res.body.message).toBe("3 students moved to Class 6. Class 6 now has 4 seats");
     expect(await placeNow(s, s.asha)).toBe("Class 6 A");
+    expect((await waiting(s)).items).toHaveLength(2);
   });
 
-  it("does not move the last class up: each of them is handled on their own", async () => {
+  it("does not move the last class up: they leave the school when they are said to have passed out", async () => {
     const s = await rolled();
     const res = await promoteClass(s, { classId: s.c7 });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("LAST_CLASS");
+    expect((await promoteClass(s, { classId: s.c5, passedOut: true })).body.code).toBe("NOT_LAST_CLASS");
+    const out = await promoteClass(s, { classId: s.c7, passedOut: true });
+    expect(out.status, JSON.stringify(out.body)).toBe(200);
+    expect((await get(s.token, `/${s.esha}`)).body.data.status).toBe("inactive");
   });
 });
 

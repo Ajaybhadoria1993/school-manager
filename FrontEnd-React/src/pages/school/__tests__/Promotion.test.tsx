@@ -33,7 +33,7 @@ const base = (status: PromotionStatus): Promotion => ({
   ],
   targets: [
     { classId: "c5", className: "Class 5", sections: [{ id: "c5-A", name: "A", capacity: 40 }, { id: "c5-B", name: "B", capacity: 40 }] },
-    { classId: "c6", className: "Class 6", sections: [{ id: "c6-A", name: "A", capacity: 40 }] },
+    { classId: "c6", className: "Class 6", sections: [{ id: "c6-A", name: "A", capacity: 40 }], last: true },
   ],
 });
 
@@ -145,17 +145,29 @@ describe("Promotion: the draft list", () => {
   });
 
   it("a class can be sent to another class as a whole (one choice, every student of it)", async () => {
-    const { calls, user } = openPage(base("draft"));
+    const p = base("draft");
+    const { calls, user } = openPage({ ...p, targets: [...p.targets, { classId: "c7", className: "Class 7", sections: [], last: true }] });
     await screen.findByRole("region", { name: "Class 5" });
-    await pickIn(user, "goes-to-c5", "Class 5");
+    await pickIn(user, "goes-to-c5", "Class 7");
     await user.click(screen.getByRole("button", { name: "Save changes (2)" }));
     await waitFor(() => expect(patches(calls)).toHaveLength(1));
     expect(patches(calls)[0].body).toEqual({
       entries: [
-        { studentId: "s1", outcome: "promote", classId: "c5" },
-        { studentId: "s2", outcome: "promote", classId: "c5" },
+        { studentId: "s1", outcome: "promote", classId: "c7" },
+        { studentId: "s2", outcome: "promote", classId: "c7" },
       ],
     });
+  });
+
+  it("sending a class to itself is asked about first, and is Stay (2026-12-29)", async () => {
+    const { calls, user } = openPage(base("draft"));
+    await screen.findByRole("region", { name: "Class 5" });
+    await pickIn(user, "goes-to-c5", "Class 5");
+    const dialog = await screen.findByRole("dialog", { name: "Keep all of Class 5 in the same class?" });
+    await user.click(within(dialog).getByRole("button", { name: "All stay" }));
+    await user.click(await screen.findByRole("button", { name: "Save changes (2)" }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0].body).toEqual({ entries: [{ studentId: "s1", outcome: "retain" }, { studentId: "s2", outcome: "retain" }] });
   });
 
   it("a whole class can stay, or nobody of it continues", async () => {
@@ -234,24 +246,14 @@ describe("Promotion: the school admin's approval", () => {
     expect(dialog).toHaveTextContent("a place in 2027-2028");
     await user.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/p1/approve")).toHaveLength(1));
-    expect(posts(calls, "/students/promotions/p1/approve")[0].body).toEqual({ allowOverCapacity: false });
+    expect(posts(calls, "/students/promotions/p1/approve")[0].body).toEqual({});
   });
 
-  it("a section that would be over its seats is said, and Approve anyway goes over with the admin's yes", async () => {
-    let tries = 0;
-    const { calls, user } = openPage(base("submitted"), "school_admin", {
-      "POST /students/promotions/p1/approve": () => {
-        tries += 1;
-        return tries === 1 ? rejectedBody("Class 6 - A would have 2 students for 1 seats.", "SECTION_FULL")() : base("approved");
-      },
-    });
+  it("says which class gets more seats: seats do not stop it (2026-12-29)", async () => {
+    const p = base("submitted");
+    const { user } = openPage({ ...p, targets: [p.targets[0], { ...p.targets[1], sections: [{ id: "c6-A", name: "A", capacity: 1 }] }] });
     await user.click(await screen.findByRole("button", { name: "Approve" }));
-    const dialog = await screen.findByRole("dialog", { name: "Approve the promotion?" });
-    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
-    expect(await within(dialog).findByText(/Class 6 - A would have 2 students for 1 seats/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Approve anyway" }));
-    await waitFor(() => expect(posts(calls, "/students/promotions/p1/approve")).toHaveLength(2));
-    expect(posts(calls, "/students/promotions/p1/approve")[1].body).toEqual({ allowOverCapacity: true });
+    expect(await screen.findByRole("dialog", { name: "Approve the promotion?" })).toHaveTextContent("Class 6 from 1 to 2");
   });
 
   it("sending back carries the admin's note", async () => {
@@ -388,7 +390,7 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     await user.type(within(box).getByRole("spinbutton", { name: "Asha Verma: percent" }), "72");
     await user.click(within(box).getByRole("button", { name: "Asha Verma: Promote" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/p1/pending/s1")).toHaveLength(1));
-    expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, percent: 72, allowOverCapacity: false });
+    expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, percent: 72 });
     await waitFor(() => expect(screen.queryByRole("region", { name: "Not promoted yet" })).not.toBeInTheDocument());
     // The answer is the new list: it is not read again.
     expect(calls.filter((c) => c.path === "/students/promotions/pending")).toHaveLength(1);
@@ -401,7 +403,7 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     });
     await user.click(within(await card()).getByRole("button", { name: "Promote all of Class 10" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
-    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", allowOverCapacity: false });
+    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10" });
   });
 
   it("with streams above, the class is chosen first, for one or for all", async () => {
@@ -418,34 +420,27 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     await pickIn(user, "moves-to-s1", "Class 11 Commerce");
     await user.click(within(box).getByRole("button", { name: "Asha Verma: Promote" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/p1/pending/s1")).toHaveLength(1));
-    expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, classId: "c11c", allowOverCapacity: false });
+    expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, classId: "c11c" });
     await pickIn(user, "all-move-to-c10", "Class 11 Science");
     await user.click(within(box).getByRole("button", { name: "Promote all of Class 10" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
-    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", toClassId: "c11s", allowOverCapacity: false });
+    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", toClassId: "c11s" });
   });
 
-  it("a full section is said, and Move anyway goes over", async () => {
-    let tries = 0;
+  it("the last class is not sent up: who passed leaves, asked about first", async () => {
     const { calls, user } = openPage(null, "school_admin", {
-      "GET /students/promotions/pending": () => waitingList([WAITING]),
-      "POST /students/promotions/pending/promote": () => {
-        tries += 1;
-        return tries === 1 ? rejectedBody("Class 11 - A would have 41 students for 40 seats.", "SECTION_FULL")() : waitingList([]);
-      },
+      "GET /students/promotions/pending": () => waitingList([{ ...WAITING, nextClassName: null }]),
+      "POST /students/promotions/pending/promote": () => waitingList([]),
     });
-    await user.click(within(await card()).getByRole("button", { name: "Promote all of Class 10" }));
-    expect(await screen.findByText("Class 11 - A would have 41 students for 40 seats.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Class 10: Move anyway" }));
-    await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(2));
-    expect(posts(calls, "/students/promotions/pending/promote")[1].body).toEqual({ classId: "c10", allowOverCapacity: true });
-  });
-
-  it("the last class has no button for all of them", async () => {
-    openPage(null, "school_admin", { "GET /students/promotions/pending": () => waitingList([{ ...WAITING, nextClassName: null }]) });
     const box = await card();
     expect(within(box).queryByRole("button", { name: /Promote all/ })).not.toBeInTheDocument();
     expect(within(box).getByRole("button", { name: "Asha Verma: Passed" })).toBeEnabled();
+    await user.click(within(box).getByRole("button", { name: "All of Class 10 passed" }));
+    const dialog = await screen.findByRole("dialog", { name: "All of Class 10 passed?" });
+    expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "All passed" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", passedOut: true });
   });
 
   it("one who only prepares sees who waits but cannot promote them", async () => {

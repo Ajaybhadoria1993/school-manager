@@ -26,6 +26,10 @@ export interface IPromotionEntry {
   resultFrom?: "exam" | "manual" | null;
   /** For a `pending` student after the next year is on: what the result that came said. */
   resolution?: "passed" | "failed" | null;
+  /** Joined the school after the list was made, and nobody has said yet what happens to them. */
+  newcomer?: boolean;
+  /** Leaves because there was no class above theirs then (not a wish of the family): if the school opens one, it is asked again. */
+  lastClass?: boolean;
 }
 
 export type PromotionPerson = { userId: Types.ObjectId; name: string; role: string };
@@ -51,6 +55,8 @@ export interface IPromotionBatch {
   /** The word of the admin: approved, or sent back with a note (kept on the draft until it is sent again). */
   decision: { outcome: "approved" | "rejected"; by: PromotionPerson; at: Date; note: string | null } | null;
   appliedAt: Date | null;
+  /** Said at the approval, when students on the list leave with fees due: why, by whom, and who owed how much then. */
+  dues?: { reason: string; by: PromotionPerson; at: Date; students: { studentId: Types.ObjectId; amount: number }[] } | null;
   /** The exam the results were last read from (its name as it was then), and the percent a subject needs. */
   resultExam?: { examId: Types.ObjectId; name: string } | null;
   passPercent?: number;
@@ -84,6 +90,8 @@ const entrySchema = new Schema<IPromotionEntry>(
     incomplete: { type: Boolean, default: false },
     resultFrom: { type: String, enum: ["exam", "manual", null], default: null },
     resolution: { type: String, enum: ["passed", "failed", null], default: null },
+    newcomer: { type: Boolean, default: false },
+    lastClass: { type: Boolean, default: false },
   },
   { _id: false }
 );
@@ -110,6 +118,18 @@ const batchSchema = new Schema<IPromotionBatch>(
       default: null,
     },
     appliedAt: { type: Date, default: null },
+    dues: {
+      type: new Schema(
+        {
+          reason: { type: String, required: true, maxlength: 200 },
+          by: person,
+          at: { type: Date, required: true },
+          students: { type: [new Schema({ studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true }, amount: { type: Number, required: true } }, { _id: false })], default: [] },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     resultExam: { type: new Schema({ examId: { type: Schema.Types.ObjectId, ref: "Exam", required: true }, name: { type: String, required: true } }, { _id: false }), default: null },
     passPercent: { type: Number, default: DEFAULT_PASS_PERCENT, min: 1, max: 100 },
   },

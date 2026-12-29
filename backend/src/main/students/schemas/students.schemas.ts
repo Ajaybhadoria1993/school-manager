@@ -745,20 +745,23 @@ export const checkResultsSchema = z.object({
   passPercent: z.number().int().min(1, "The pass percent is from 1 to 100").max(100, "The pass percent is from 1 to 100").default(DEFAULT_PASS_PERCENT),
 });
 
+/** They passed the last class and leave the school: said in so many words, so nobody is sent away because a class above was closed since. */
+const passedOutShape = { passedOut: z.boolean().optional(), duesReason: leavingShape.duesReason };
+
 /** The result of a student who was waiting for it. */
 export const resolveResultSchema = z.object({
   passed: z.boolean({ message: "Say whether they passed" }),
   percent: percent.nullable().optional(),
-  // Only where there is a stream to choose (Class 10 to Class 11 Science, Commerce...).
+  // Where the next class has to be chosen (Class 10 to Class 11 Science, Commerce...), or another stream than the one suggested.
   classId: objectId.optional(),
-  allowOverCapacity: z.boolean().default(false),
+  ...passedOutShape,
 });
 
-/** Everyone of one class who is still waiting, sent up together (`toClassId` where there is a stream to choose). */
+/** Everyone of one class who is still waiting, sent up together (`toClassId` where the class has to be chosen), or passed out. */
 export const promoteWaitingSchema = z.object({
   classId: objectId,
   toClassId: objectId.optional(),
-  allowOverCapacity: z.boolean().default(false),
+  ...passedOutShape,
 });
 
 export const pendingResultParamSchema = z.object({ id: objectId, studentId: objectId });
@@ -789,8 +792,8 @@ export const rejectPromotionSchema = z.object({
     .transform((value) => value || null),
 });
 
-/** Approving a list: `allowOverCapacity` says yes to sections that would have more students than seats. */
-export const approvePromotionSchema = z.object({ allowOverCapacity: z.boolean().default(false) });
+/** Approving a list: `duesReason` says why its students who leave may go with fees due (asked for only when somebody owes). */
+export const approvePromotionSchema = z.object({ duesReason: leavingShape.duesReason });
 
 /** The inactive students' list: a search (part of the name or of the admission number) and a page. */
 export const listInactiveQuerySchema = z.object({

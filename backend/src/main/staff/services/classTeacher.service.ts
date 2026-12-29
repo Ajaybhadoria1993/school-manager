@@ -4,6 +4,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
+import { NOT_INACTIVE } from "../../academics/models/status";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { resolveUnit, sectionedName, shownName } from "../../timetable/services/unit";
@@ -231,6 +232,45 @@ export class ClassTeacherService {
     if (years.length === 0) return;
     await ClassTeacher.deleteMany({ tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, teacherId: new Types.ObjectId(teacherId) });
     await ClassTeacher.updateMany({ tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, helperTeacherId: new Types.ObjectId(teacherId) }, { $set: { helperTeacherId: null } });
+  }
+
+  /**
+   * A new year starts with the class teachers of the year before (2026-12-29, the owner: "usse class teacher ko hi default rakho, change
+   * karna ho toh kar sake"): a teacher stays with the class, Class 6 - A's is Class 6 - A's again, and so is a Pre-Primary class's helper.
+   * They are changed afterwards like any other. One the new year has already is left alone, so this may run again; a teacher who no longer
+   * teaches, a class that is not run any more and a section the new year does not have are left out.
+   */
+  static async keepForYear(school: Types.ObjectId, fromYearId: Types.ObjectId, toYearId: Types.ObjectId): Promise<void> {
+    const posts = await ClassTeacher.find({ tenantId: school, academicYearId: fromYearId }).lean();
+    if (posts.length === 0) return;
+    const people = posts.flatMap((p) => [p.teacherId, ...(p.helperTeacherId ? [p.helperTeacherId] : [])]);
+    const [teachers, classes, before, after] = await Promise.all([
+      Teacher.find({ tenantId: school, _id: { $in: people }, isActive: true }).select("_id").lean(),
+      SchoolClass.find({ tenantId: school, _id: { $in: posts.map((p) => p.classId) }, ...NOT_INACTIVE }).select("_id").lean(),
+      Section.find({ tenantId: school, academicYearId: fromYearId }).select("nameKey").lean(),
+      Section.find({ tenantId: school, academicYearId: toYearId }).select("classId nameKey").lean(),
+    ]);
+    const teaching = new Set(teachers.map((t) => t._id.toString()));
+    const run = new Set(classes.map((c) => c._id.toString()));
+    const nameOf = new Map(before.map((s) => [s._id.toString(), s.nameKey]));
+    for (const post of posts) {
+      if (!teaching.has(post.teacherId.toString()) || !run.has(post.classId.toString())) continue;
+      const mine = after.filter((s) => s.classId.equals(post.classId));
+      const section = post.sectionId ? mine.find((s) => s.nameKey === nameOf.get(post.sectionId!.toString())) : null;
+      // The section is not there next year, or a class without sections has some now.
+      if (post.sectionId ? !section : mine.length > 0) continue;
+      const helper = post.helperTeacherId && teaching.has(post.helperTeacherId.toString()) ? post.helperTeacherId : null;
+      try {
+        await ClassTeacher.updateOne(
+          { tenantId: school, academicYearId: toYearId, classId: post.classId, sectionId: section?._id ?? null },
+          { $setOnInsert: { teacherId: post.teacherId, helperTeacherId: helper } },
+          { upsert: true }
+        );
+      } catch (err) {
+        // Set by somebody at the same moment: theirs stays.
+        if (!isDuplicateKey(err)) throw err;
+      }
+    }
   }
 
   /** The classes of one teacher go to another (Give classes): their class teacher posts too. */

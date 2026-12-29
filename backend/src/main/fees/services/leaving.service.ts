@@ -27,6 +27,8 @@ export interface LeaveInput {
   refund?: { mode: PaymentMode; reference?: string | null };
   /** Why they may leave with fees due. Only the school admin may say it. */
   duesReason?: string;
+  /** They passed the last class and were only waiting to be told so: nothing more is asked for the session that has just begun. */
+  passedOut?: boolean;
 }
 export interface Leaver {
   userId: string;
@@ -87,13 +89,20 @@ export class FeeLeavingService {
     };
   }
 
+  /** What each of these students still owes, in every session (only those who owe something). For who leaves by the promotion list. */
+  static async owing(tenantId: string, studentIds: string[]): Promise<Map<string, number>> {
+    if (studentIds.length === 0) return new Map();
+    const { dues } = await FeeLeavingService.check(tenantId, { userId: "", isAdmin: true, mayChangeFees: false }, studentIds, { duesReason: "-" });
+    return new Map([...dues].map(([id, due]) => [id, due.amount]));
+  }
+
   /**
    * Asked before students are made inactive, changing nothing: refuses (409 `FEES_DUE`, saying who owes how much) unless everyone's fees are
    * paid or the school admin says why they leave with fees due. `settle` then writes the final fee, once the student has gone.
    */
   static async check(tenantId: string, who: Leaver, studentIds: string[], input: LeaveInput) {
     const school = asId(tenantId);
-    const { finalFee, refund, duesReason } = input;
+    const { finalFee, refund, duesReason, passedOut } = input;
     if (finalFee !== undefined && !who.mayChangeFees) throw ApiError.forbidden("You may not change a student's fees. Ask the school admin or the accountant.", "FORBIDDEN");
 
     const students = await Student.find({ tenantId: school, _id: { $in: studentIds.map(asId) }, status: "active" }).select(STUDENT_FIELDS).lean<StudentLean[]>();
@@ -103,7 +112,7 @@ export class FeeLeavingService {
     const accounts = ids.length > 0 ? await FeeAccount.find({ tenantId: school, studentId: { $in: ids } }).lean<IFeeAccount[]>() : [];
 
     const owing: { studentId: string; name: string; due: number }[] = [];
-    let settling: { studentId: string; finalFee: number; giveBack: number } | null = null;
+    const settling: { studentId: string; finalFee: number; giveBack: number }[] = [];
     for (const student of students) {
       const own = accounts.filter((a) => a.studentId.equals(student._id));
       const current = year ? own.find((a) => a.academicYearId.equals(year._id)) : undefined;
@@ -117,12 +126,18 @@ export class FeeLeavingService {
         now = Math.max(0, sumOf([{ amount: finalFee }, { amount: -paid }]));
         const extra = sumOf([{ amount: paid }, { amount: -purse.refunded }, { amount: purse.fromAdvance }, { amount: -finalFee }]);
         if (refund && extra <= 0) throw problem("refund", "No more than the final fee has been paid, so there is nothing to give back");
-        settling = { studentId: student._id.toString(), finalFee, giveBack: refund ? extra : 0 };
+        settling.push({ studentId: student._id.toString(), finalFee, giveBack: refund ? extra : 0 });
+      } else if (passedOut && figured) {
+        // The session's fee is what has been paid of it.
+        if (now > 0) settling.push({ studentId: student._id.toString(), finalFee: Math.max(0, sumOf([{ amount: figured.totals.paid }, { amount: -previous.paid }])), giveBack: 0 });
+        now = 0;
       }
       const due = sumOf([{ amount: now }, { amount: previous.due }, { amount: dueOf(own.filter((a) => a !== current), student) }]);
       if (due > 0) owing.push({ studentId: student._id.toString(), name: fullName(student), due });
     }
 
+    // Asking somebody for a reason they may not give is no use: said at once.
+    if (owing.length > 0 && passedOut && !who.isAdmin) throw ApiError.forbidden("Only the school admin can let a student leave with fees due.", "DUES_NEED_ADMIN");
     if (owing.length > 0 && !duesReason) {
       const message = owing.length === 1 ? `${owing[0].name} still has ${rupees(owing[0].due)} of fees due.` : `${owing.length} students still have fees due.`;
       throw ApiError.conflict(message, "FEES_DUE", owing.map((o) => ({ path: "duesReason", message: `${o.name}: ${rupees(o.due)} due`, ...o })));
@@ -132,13 +147,14 @@ export class FeeLeavingService {
     const dues: LeftDues = new Map(owing.map((o) => [o.studentId, { amount: o.due, reason: duesReason! }]));
     return {
       dues,
-      settle: async () => {
-        if (!settling) return;
-        const { studentId, finalFee: total, giveBack } = settling;
+      /** `gone`: who did leave, when not everyone asked about did. */
+      settle: async (gone?: Set<string>) => {
+        const those = settling.filter((x) => !gone || gone.has(x.studentId));
+        if (those.length === 0) return;
         const by = await personOf(who.userId);
         const today = todayInIndia();
-        const note = `Left school: fee up to ${monthName(input.upTo ?? today)}`;
-        await changeAccount(
+        const note = passedOut ? "Passed out: nothing more is asked for this session" : `Left school: fee up to ${monthName(input.upTo ?? today)}`;
+        for (const { studentId, finalFee: total, giveBack } of those) await changeAccount(
           () => accountOf(school, studentId),
           (held) => {
             const account = held.doc.toObject<IFeeAccount>();

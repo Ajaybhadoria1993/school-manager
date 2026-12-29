@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
 import { AcademicYear } from "../../academics/models/AcademicYear";
+import { Section } from "../../academics/models/Section";
 import { Enrolment } from "../models/Enrolment";
 import { PromotionBatch } from "../models/PromotionBatch";
 import { Student } from "../models/Student";
@@ -212,17 +213,15 @@ describe("the school admin's approval", () => {
     expect((await post(s.token, `/promotions/${p.id}/approve`)).body.data.status).toBe("approved");
   });
 
-  it("a section that would be over its seats stops the approval, unless the admin says to go over", async () => {
+  it("seats do not stop the approval: they grow to the students when the year starts (2026-12-29)", async () => {
     const s = await ready("Sunrise Public School", 1);
     const p = await start(s);
-    await post(s.token, `/promotions/${p.id}/submit`);
-    const full = await post(s.token, `/promotions/${p.id}/approve`);
-    expect(full.status).toBe(409);
-    expect(full.body.code).toBe("SECTION_FULL");
-    expect(full.body.message).toContain("Class 6");
-    expect(await Enrolment.countDocuments({ tenantId: s.tenantId, academicYearId: s.nextId })).toBe(0);
-    expect((await post(s.token, `/promotions/${p.id}/approve`, { allowOverCapacity: true })).status).toBe(200);
+    expect((await post(s.token, `/promotions/${p.id}/approve`)).status).toBe(200);
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, academicYearId: s.nextId })).toBe(2);
+    const seats = async () => (await Section.findOne({ _id: sectionOfNext(p, "Class 6", "A"), tenantId: s.tenantId }).lean())?.capacity;
+    expect(await seats()).toBe(1);
+    expect((await acad(s.token, `/academic-years/${s.nextId}/activate`)).status).toBe(200);
+    expect(await seats()).toBe(2);
   });
 
   it("can be cancelled, even after approval (while the next year is not on), and then takes its enrolments back", async () => {

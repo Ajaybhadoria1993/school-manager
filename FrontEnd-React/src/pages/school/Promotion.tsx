@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { CheckCheck, CircleAlert, ClipboardList, Hourglass, Rocket, Save, Send, Undo2, X } from "lucide-react";
+import { CheckCheck, CircleAlert, ClipboardList, Hourglass, Pencil, Rocket, Save, Send, Undo2, X } from "lucide-react";
 import { useGetAcademicYearsQuery } from "../../redux/api/academicsApi";
 import {
   useCancelPromotionMutation,
   useCheckResultsMutation,
   useGetPromotionQuery,
+  useReopenPromotionMutation,
   useStartPromotionMutation,
   useSubmitPromotionMutation,
   useUpdatePromotionMutation,
@@ -20,6 +21,8 @@ import { mayApprovePromotion } from "../../utils/permissions";
 import type { Promotion, PromotionChange, PromotionEntry, PromotionOutcome } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { PendingResults } from "../../components/students/promotion/PendingResults";
+import { changesStream, mayGoOn, notUp, seatsToGrow } from "../../utils/promotion";
+import { needsStream } from "../../utils/classNumber";
 import { ApproveDialog, RejectDialog } from "../../components/students/promotion/PromotionDialogs";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
@@ -53,6 +56,11 @@ const STATUS: Record<string, { label: string; className: string }> = {
  * Results (2026-12-04): Check results reads each student's percent from the exam chosen (under the pass percent in any subject: Stay), a
  * percent can also be typed, and a student whose result has not come is marked Pending. Once the new year has started, whoever is not
  * promoted yet is listed on top.
+ *
+ * 2026-12-29: where the next class is not clear (streams, a class the school does not have, a class with a name of its own) it is chosen
+ * here first; a student of a stream may change it. Who joined since is on the list as New, to be decided. An approved list can be opened
+ * again (Edit the list) with everyone's decision kept, until the next year starts. Who was marked Leave because theirs was the last class
+ * is pointed out when the school opens a class above it.
  */
 export default function PromotionPage() {
   const user = useAppSelector((state) => state.auth.user);
@@ -141,7 +149,10 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
   const [cancel] = useCancelPromotionMutation();
   const [edits, setEdits] = useState<Record<string, PromotionChange>>({});
   const [problem, setProblem] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | "reopen" | null>(null);
+  const [reopen] = useReopenPromotionMutation();
+  /** "Send all to" the same class or a lower one, asked about before it is done. */
+  const [asking, setAsking] = useState<{ group: { classId: string; className: string; entries: PromotionEntry[] }; toId: string; why: "same" | "lower" } | null>(null);
   const [checkResults, { isLoading: checking }] = useCheckResultsMutation();
   const exams = promotion.exams ?? [];
   const [examId, setExamId] = useState(promotion.resultExam?.id ?? "");
@@ -164,7 +175,26 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
     },
     { promote: 0, retain: 0, pending: 0, leave: 0 }
   );
-  const lastClassId = promotion.targets.at(-1)?.classId;
+  const targetOf = (classId: string) => promotion.targets.find((t) => t.classId === classId);
+  const isLast = (classId: string) => !!targetOf(classId)?.last;
+  const choicesOf = (e: PromotionEntry) => targetOf(e.from.classId)?.choices ?? [];
+  /** The class of a student who goes on: the one picked and not saved yet, else the saved one, else the one suggested ("" while the school has to choose it). */
+  const classChosen = (e: PromotionEntry) => {
+    const picked = edits[e.studentId]?.classId;
+    if (picked) return picked;
+    if (e.outcome === "promote") return e.to && !needsStream(e.to.className) ? e.to.classId : "";
+    return targetOf(e.from.classId)?.nextId ?? "";
+  };
+  // Where the next class is not clear, the school says which one: the list cannot go on before.
+  const needing = promotion.entries.filter((e) => outcomeOf(e) === "promote" && !classChosen(e) && targetOf(e.from.classId)?.nextId === null && !isLast(e.from.classId));
+  const needClass = needing.length;
+  const blocked = [...new Set(needing.flatMap((e) => targetOf(e.from.classId)?.blocked ?? []))];
+  const needsClass = (e: PromotionEntry) => choicesOf(e).length > 0;
+  const undecided = promotion.entries.filter((e) => e.newcomer && outcomeOf(e) === "pending");
+  const joined = promotion.joined ?? [];
+  /** Marked Leave when theirs was the last class, and there is a class above it now. */
+  const goingOn = mayGoOn({ ...promotion, entries: promotion.entries.filter((e) => outcomeOf(e) === "leave" && !edits[e.studentId]) });
+  const growing = promotion.status === "approved" ? seatsToGrow(promotion) : [];
 
   /** The percent shown for a student: the one typed and not saved yet, else the saved one. */
   const percentOf = (e: PromotionEntry) => {
@@ -172,11 +202,17 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
     return typed !== undefined ? typed : (e.result?.percent ?? null);
   };
 
+  /** A class picked and not saved yet stays picked while a percent is typed (the "7" of "72" is a fail for a moment). */
+  const pickedFor = (e: PromotionEntry) => {
+    const classId = edits[e.studentId]?.classId;
+    return classId ? { classId } : {};
+  };
+
   /** A percent typed decides: under the pass percent stays, else goes on (from the last class: leaves). */
   function typePercent(e: PromotionEntry, text: string) {
     const percent = text === "" ? null : Math.min(100, Math.max(0, Number(text)));
-    const outcome: PromotionOutcome = percent === null ? e.outcome : percent < passPercent ? "retain" : e.from.classId === lastClassId ? "leave" : "promote";
-    change([{ entry: e, change: { studentId: e.studentId, outcome, percent } }]);
+    const outcome: PromotionOutcome = percent === null ? e.outcome : percent < passPercent ? "retain" : isLast(e.from.classId) ? "leave" : "promote";
+    change([{ entry: e, change: { studentId: e.studentId, outcome, percent, ...pickedFor(e) } }]);
   }
 
   async function check() {
@@ -216,12 +252,25 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
     });
   }
 
+  function sendAll(group: { classId: string; className: string; entries: PromotionEntry[] }, classId: string) {
+    const why = notUp(promotion.targets, group.classId, classId);
+    if (why) setAsking({ group, toId: classId, why });
+    else change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "promote", classId } })));
+  }
+
+  /** The classes to choose from, and the class chosen when it is another one ("Send all to..."). */
+  const streamOptions = (e: PromotionEntry) => {
+    const chosen = classChosen(e);
+    const options = choicesOf(e).map((c) => ({ value: c.classId, label: c.className }));
+    return !chosen || options.some((o) => o.value === chosen) ? options : [...options, { value: chosen, label: targetName(chosen) }];
+  };
+
   const placeText = (e: PromotionEntry) => {
     const c = edits[e.studentId];
     const outcome = outcomeOf(e);
     if (outcome === "leave") return "Leaves the school";
     if (outcome === "retain") return `Stays in ${e.from.className}`;
-    if (outcome === "pending") return `Stays in ${e.from.className} until the result`;
+    if (outcome === "pending") return `Stays in ${e.from.className} until ${e.newcomer ? "you decide" : "the result"}`;
     if (c && (c.classId || e.outcome !== "promote")) return c.classId ? `${targetName(c.classId)}${targetSplit(c.classId) ? " (section set on save)" : ""}` : "The next class (set on save)";
     return e.to ? sectionedName(e.to.className, e.to.sectionName, e.to.sectionCount) : "Not chosen";
   };
@@ -229,7 +278,9 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
   async function save() {
     setProblem(null);
     try {
-      const res = await update({ id: promotion.id, entries: Object.values(edits) }).unwrap();
+      // The class is only for a student who goes on.
+      const entries = Object.values(edits).map(({ classId, ...rest }) => (classId && rest.outcome === "promote" ? { ...rest, classId } : rest));
+      const res = await update({ id: promotion.id, entries }).unwrap();
       setEdits({});
       push("success", res.message ?? "Saved");
     } catch (err) {
@@ -282,13 +333,66 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
           <p className="flex items-center gap-2 rounded-xl bg-success-soft/60 px-4 py-3 text-sm text-foreground">
             <CheckCheck className="size-4 shrink-0 text-success" aria-hidden />
             Approved by {promotion.decision.by.name} on {formatDay(istDay(promotion.decision.at))}. The students move to their new classes on {formatDay(startsOn)}, when {promotion.toYear.name} starts by
-            itself; those who leave become inactive then.
+            itself; those who leave become inactive then. Every class keeps its class teacher, who can be changed on the class's page after that.
+          </p>
+        )}
+        {promotion.status === "approved" && promotion.dues && (
+          <p className="text-sm text-foreground-muted">
+            {plural(promotion.dues.students, "student")} may leave with fees due: {promotion.dues.reason} ({promotion.dues.by})
+          </p>
+        )}
+        {growing.length > 0 && (
+          <p className="text-sm text-foreground-muted">
+            More seats on {formatDay(startsOn)}: {growing.map((g) => `${g.name} from ${g.from} to ${g.to}`).join(", ")}.
+          </p>
+        )}
+        {joined.length > 0 && (
+          <p className="flex items-start gap-2 rounded-xl bg-warning-soft/60 px-4 py-3 text-sm text-foreground">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <span>
+              {plural(joined.length, "student")} joined after the approval: {joined.map((j) => `${j.name} (${j.className})`).join(", ")}. They stay in their class
+              {mayApprove ? ", unless you edit the list and promote it again." : "."}
+            </span>
           </p>
         )}
         {problem && (
           <p role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             {problem}
+          </p>
+        )}
+
+        {needClass > 0 && promotion.status !== "approved" && (
+          <p className="flex items-start gap-2 rounded-xl bg-warning-soft/60 px-4 py-3 text-sm text-foreground">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            {needClass === 1 ? "1 student needs" : `${needClass} students need`} a class for {promotion.toYear.name}.{" "}
+            {blocked.length > 0 ? `${blocked.join(" ")} Or mark these students Pending for now.` : editable ? "Choose it beside their name, or for the whole class with Send all to." : "Send the list back to choose it."}
+          </p>
+        )}
+        {goingOn.map((g) => (
+          <div key={g.classId} role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-warning-soft/60 px-4 py-3 text-sm text-foreground">
+            <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+            <span className="min-w-60 flex-1">
+              The school has {g.nextName ?? "a class above " + g.className} now, but {plural(g.entries.length, "student")} of {g.className} {g.entries.length === 1 ? "is" : "are"} still marked Leave, because {g.className} was the last class when the list was made.
+              {editable || !mayApprove ? "" : promotion.status === "submitted" ? " Send the list back to change it." : " Edit the list to send them up."}
+            </span>
+            {editable && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => change(g.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "promote", ...(g.nextId ? { classId: g.nextId } : {}) } })))}
+              >
+                {g.nextName ? `Send them to ${g.nextName}` : "Send them up"}
+              </Button>
+            )}
+          </div>
+        ))}
+        {undecided.length > 0 && promotion.status !== "approved" && (
+          <p className="flex items-start gap-2 rounded-xl bg-warning-soft/60 px-4 py-3 text-sm text-foreground">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <span>
+              {plural(undecided.length, "student")} joined after the list was made: {undecided.map((e) => e.name).join(", ")}. {editable ? "Choose Promote or Stay for each." : "Nothing is decided for them yet."}
+            </span>
           </p>
         )}
 
@@ -322,12 +426,12 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                 {changed > 0 ? `Save changes (${changed})` : "Save changes"}
               </Button>
               {mayApprove ? (
-                <Button disabled={changed > 0 || saving} onClick={() => setDialog("approve")} title={changed > 0 ? "Save your changes first" : undefined}>
+                <Button disabled={changed > 0 || saving || needClass > 0} onClick={() => setDialog("approve")} title={changed > 0 ? "Save your changes first" : needClass > 0 ? "Choose a class for every student first" : undefined}>
                   <CheckCheck className="size-4" aria-hidden />
                   Promote
                 </Button>
               ) : (
-                <Button disabled={changed > 0 || saving} loading={sending} onClick={() => void send()} title={changed > 0 ? "Save your changes first" : undefined}>
+                <Button disabled={changed > 0 || saving || needClass > 0} loading={sending} onClick={() => void send()} title={changed > 0 ? "Save your changes first" : needClass > 0 ? "Choose a class for every student first" : undefined}>
                   <Send className="size-4" aria-hidden />
                   Send for approval
                 </Button>
@@ -336,7 +440,7 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
           )}
           {promotion.status === "submitted" && mayApprove && (
             <>
-              <Button onClick={() => setDialog("approve")}>
+              <Button disabled={needClass > 0} onClick={() => setDialog("approve")}>
                 <CheckCheck className="size-4" aria-hidden />
                 Approve
               </Button>
@@ -345,6 +449,12 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                 Send back
               </Button>
             </>
+          )}
+          {promotion.status === "approved" && mayApprove && (
+            <Button variant="outline" onClick={() => setDialog("reopen")}>
+              <Pencil className="size-4" aria-hidden />
+              Edit the list
+            </Button>
           )}
           <Button variant="ghost" className="ml-auto text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setDialog("cancel")}>
             Cancel the list
@@ -365,8 +475,8 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                     aria-label={`Send all of ${group.className} to`}
                     value=""
                     placeholder="Send all to…"
-                    options={promotion.targets.map((t) => ({ value: t.classId, label: t.className }))}
-                    onChange={(classId) => change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "promote", classId } })))}
+                    options={promotion.targets.filter((t) => !needsStream(t.className)).map((t) => ({ value: t.classId, label: t.className }))}
+                    onChange={(classId) => sendAll(group, classId)}
                   />
                 </div>
                 <Button variant="outline" size="sm" onClick={() => change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "retain" } })))}>
@@ -411,7 +521,10 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                 return (
                   <tr key={e.studentId} className={cn("border-t border-surface-muted", edits[e.studentId] && "bg-warning-soft/40")}>
                     <td className="px-4 py-2.5">
-                      <span className="block font-semibold text-foreground">{e.name}</span>
+                      <span className="block font-semibold text-foreground">
+                        {e.name}
+                        {e.newcomer && <span className="ml-2 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-bold text-warning">New</span>}
+                      </span>
                       <span className="block font-mono text-xs text-foreground-muted">{e.admissionNumber}</span>
                     </td>
                     {group.entries.some((entry) => entry.from.sectionCount > 1) && <td className="hidden px-4 py-2.5 text-foreground-muted sm:table-cell">{e.from.sectionName ?? "-"}</td>}
@@ -433,9 +546,11 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                               type="button"
                               aria-pressed={outcome === o.value}
                               aria-label={`${e.name}: ${o.label}`}
-                              onClick={() => change([{ entry: e, change: { studentId: e.studentId, outcome: o.value } }])}
+                              disabled={o.value === "promote" && outcome !== "promote" && e.outcome !== "promote" && isLast(e.from.classId)}
+                              title={o.value === "promote" && isLast(e.from.classId) ? `${e.from.className} is the last class` : undefined}
+                              onClick={() => change([{ entry: e, change: { studentId: e.studentId, outcome: o.value, ...(needsClass(e) ? pickedFor(e) : {}) } }])}
                               className={cn(
-                                "h-8 cursor-pointer rounded-md px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
+                                "h-8 cursor-pointer rounded-md disabled:cursor-not-allowed disabled:opacity-40 px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
                                 outcome === o.value
                                   ? o.value === "leave"
                                     ? "bg-danger-soft text-danger"
@@ -451,7 +566,23 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                         <span className="text-sm font-semibold text-foreground">{{ promote: "Goes on", retain: "Stays", pending: "Result pending", leave: "Leaves" }[outcome]}</span>
                       )}
                     </td>
-                    <td className={cn("px-4 py-2.5 font-semibold", outcome === "leave" ? "text-danger" : "text-foreground")}>{placeText(e)}</td>
+                    <td className={cn("px-4 py-2.5 font-semibold", outcome === "leave" ? "text-danger" : "text-foreground")}>
+                      {editable && outcome === "promote" && needsClass(e) ? (
+                        <div className="w-52">
+                          <Select
+                            id={`stream-${e.studentId}`}
+                            aria-label={`${e.name}: goes to`}
+                            value={classChosen(e)}
+                            placeholder="Choose the class"
+                            options={streamOptions(e)}
+                            onChange={(classId) => change([{ entry: e, change: { studentId: e.studentId, outcome: "promote", classId } }])}
+                          />
+                        </div>
+                      ) : (
+                        placeText(e)
+                      )}
+                      {outcome === "promote" && changesStream(e, targetName(classChosen(e))) && <span className="mt-1 block text-xs font-bold text-warning">Stream change</span>}
+                    </td>
                   </tr>
                 );
               })}
@@ -464,6 +595,43 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
       <LeaveGuard when={changed > 0} />
       {dialog === "approve" && <ApproveDialog promotion={promotion} startsOn={startsOn} onClose={() => setDialog(null)} />}
       {dialog === "reject" && <RejectDialog promotion={promotion} onClose={() => setDialog(null)} />}
+      {asking && (
+        <ConfirmModal
+          title={asking.why === "same" ? `Keep all of ${asking.group.className} in the same class?` : `Send ${asking.group.className} down to ${targetName(asking.toId)}?`}
+          confirmLabel={asking.why === "same" ? "All stay" : "Send them down"}
+          icon={CircleAlert}
+          tone={asking.why === "same" ? "primary" : "danger"}
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            const to = asking.why === "same" ? { outcome: "retain" as const } : { outcome: "promote" as const, classId: asking.toId };
+            change(asking.group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, ...to } })));
+          }}
+        >
+          <p>
+            {asking.why === "same"
+              ? `${plural(asking.group.entries.length, "student")} will be marked Stay, not promoted.`
+              : `${targetName(asking.toId)} is below ${asking.group.className}. ${plural(asking.group.entries.length, "student")} would go to a lower class.`}
+          </p>
+        </ConfirmModal>
+      )}
+      {dialog === "reopen" && (
+        <ConfirmModal
+          title="Edit the approved list?"
+          confirmLabel="Edit the list"
+          icon={Pencil}
+          tone="primary"
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            const res = await reopen(promotion.id).unwrap();
+            push("success", res.message ?? "The list can be changed again");
+          }}
+        >
+          <p>The list becomes a draft again. What is decided for each student is kept.</p>
+          <p>
+            <strong className="text-foreground">Promote it again before {formatDay(startsOn)}</strong>, or nobody is promoted when {promotion.toYear.name} starts.
+          </p>
+        </ConfirmModal>
+      )}
       {dialog === "cancel" && (
         <ConfirmModal
           title="Cancel this promotion list?"

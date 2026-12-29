@@ -696,15 +696,21 @@ export interface PendingResult {
   sectionName: string | null;
   /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
   sectionCount: number;
+  /** The class suggested; null when it has to be chosen, or there is none. */
   nextClassName: string | null;
-  /** The streams to choose from when they pass; empty when the next class is the only one. */
+  nextClassId?: string | null;
+  /** The classes to choose from: another stream than the one suggested, or, with none suggested, one of them must be chosen. */
   choices?: { classId: string; className: string }[];
+  /** Why they cannot go on yet (Class 11 has no streams). */
+  blocked?: string | null;
   percent: number | null;
 }
 
 export interface PendingResults {
   year: { id: string; name: string } | null;
   items: PendingResult[];
+  /** Stay was pressed for them after the year started: it can be taken back. */
+  stayed?: Pick<PendingResult, "batchId" | "studentId" | "name" | "admissionNumber" | "className">[];
 }
 
 export interface PromotionPlace {
@@ -724,6 +730,10 @@ export interface PromotionEntry {
   outcome: PromotionOutcome;
   to: PromotionPlace | null;
   result?: PromotionResult | null;
+  /** Joined after the list was made, and nobody has said yet what happens to them. */
+  newcomer?: boolean;
+  /** Marked Leave because theirs was the last class, and the school has a class above it now. */
+  couldGoOn?: boolean;
 }
 
 /** The classes of the next year with the sections they have: where a student of the list can be put. */
@@ -731,6 +741,16 @@ export interface PromotionTarget {
   classId: string;
   className: string;
   sections: { id: string; name: string; capacity: number | null }[];
+  /** The class's own seats: they count when it has no sections. */
+  capacity?: number | null;
+  /** The class its students go to; null when the school has to choose it, or there is none. */
+  nextId?: string | null;
+  /** The classes to choose from: another stream than the one suggested, or, with none suggested, one of them must be chosen. */
+  choices?: { classId: string; className: string }[];
+  /** No class above it: a student who passes leaves. */
+  last?: boolean;
+  /** Why nobody can go on from here yet (Class 11 has no streams). */
+  blocked?: string | null;
 }
 
 type Person = { name: string; role: string };
@@ -752,6 +772,10 @@ export interface Promotion {
   decision: { outcome: "approved" | "rejected"; by: Person; at: string; note: string | null } | null;
   appliedAt: string | null;
   entries: PromotionEntry[];
+  /** Joined the school after the list was approved: not on it. */
+  joined?: { studentId: string; name: string; className: string }[];
+  /** Said when the list was approved with students who leave owing fees. */
+  dues?: { students: number; reason: string; by: string } | null;
   targets: PromotionTarget[];
 }
 

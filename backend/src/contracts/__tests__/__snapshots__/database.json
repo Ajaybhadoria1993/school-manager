@@ -7833,6 +7833,48 @@
           }
         }
       },
+      "dues": {
+        "type": "Embedded",
+        "default": null,
+        "fields": {
+          "at": {
+            "type": "Date",
+            "required": true
+          },
+          "by.name": {
+            "type": "String",
+            "required": true
+          },
+          "by.role": {
+            "type": "String",
+            "required": true
+          },
+          "by.userId": {
+            "type": "ObjectId",
+            "required": true
+          },
+          "reason": {
+            "type": "String",
+            "required": true,
+            "maxlength": 200
+          },
+          "students": {
+            "type": "Array",
+            "default": [],
+            "fields": {
+              "amount": {
+                "type": "Number",
+                "required": true
+              },
+              "studentId": {
+                "type": "ObjectId",
+                "required": true,
+                "ref": "Student"
+              }
+            }
+          }
+        }
+      },
       "entries": {
         "type": "Array",
         "default": [],
@@ -7875,9 +7917,17 @@
             "type": "Boolean",
             "default": false
           },
+          "lastClass": {
+            "type": "Boolean",
+            "default": false
+          },
           "name": {
             "type": "String",
             "required": true
+          },
+          "newcomer": {
+            "type": "Boolean",
+            "default": false
           },
           "outcome": {
             "type": "String",

@@ -174,6 +174,11 @@ export const resolveResult = asyncHandler(async (req: Request, res: Response) =>
   return sendOk(res, result.pending, result.message);
 });
 
+export const undoStay = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionService.undoStay(tenantOf(req), idOf(req), req.params.studentId as string);
+  return sendOk(res, result.pending, result.message);
+});
+
 export const promoteWaiting = asyncHandler(async (req: Request, res: Response) => {
   const result = await PromotionService.promoteWaiting(tenantOf(req), actorOf(req), body<PromoteWaitingInput>(req));
   return sendOk(res, result.pending, result.message);
@@ -188,7 +193,11 @@ export const rejectPromotion = asyncHandler(async (req: Request, res: Response) 
 });
 
 export const approvePromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.approve(tenantOf(req), actorOf(req), idOf(req), body<ApprovePromotionInput>(req).allowOverCapacity), "Approved: the students have a place in the next year");
+  return sendOk(res, await PromotionService.approve(tenantOf(req), actorOf(req), idOf(req), body<ApprovePromotionInput>(req).duesReason), "Approved: the students have a place in the next year");
+});
+
+export const reopenPromotion = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await PromotionService.reopen(tenantOf(req), idOf(req)), "The list can be changed again. Promote it again when it is ready");
 });
 
 export const cancelPromotion = asyncHandler(async (req: Request, res: Response) => {

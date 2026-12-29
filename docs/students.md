@@ -374,10 +374,12 @@ or hidden, never required.
 | `PATCH /promotions/:id` | `{ entries: [{ studentId, outcome: promote|retain|pending|leave, classId?, sectionId?, percent? }] }`: changes a draft | writers |
 | `POST /promotions/:id/results` | `{ examId, passPercent? (33) }`: reads the results of an exam of the running year into the draft | writers |
 | `GET /promotions/pending` | the students of the running year who are not promoted yet (or whose result had not come) | writers |
-| `POST /promotions/pending/promote` | `{ classId, toClassId?, allowOverCapacity? }`: everyone waiting in one class goes up | **approvers** (school admin) |
-| `POST /promotions/:id/pending/:studentId` | `{ passed, percent?, classId?, allowOverCapacity? }`: the result came | **approvers** (school admin) |
+| `POST /promotions/pending/promote` | `{ classId, toClassId? }`: everyone waiting in one class goes up (`toClassId` where the class has to be chosen), or, from the last class, leaves: `passedOut: true, duesReason?` (`409 LAST_CLASS` without it, `409 NOT_LAST_CLASS` when there is a class above) | **approvers** (school admin) |
+| `POST /promotions/:id/pending/:studentId` | `{ passed, percent?, classId?, passedOut?, duesReason? }`: the result came (`passedOut` as above) | **approvers** (school admin) |
+| `POST /promotions/:id/pending/:studentId/undo` | Stay was pressed by mistake after the year started: the student waits again | **approvers** (school admin) |
 | `POST /promotions/:id/submit` | `/cancel` | send the draft for approval; drop the list (an approved one takes its places back while the next year is not on) | writers |
-| `POST /promotions/:id/approve` | `/reject` | `{ allowOverCapacity? }` approves (makes the next-year enrolments); `{ note? }` sends it back to the draft | **approvers** (school admin) |
+| `POST /promotions/:id/approve` | `/reject` | `{ duesReason? }` approves (makes the next-year enrolments; `409 FEES_DUE` when students leave owing fees); `{ note? }` sends it back to the draft | **approvers** (school admin) |
+| `POST /promotions/:id/reopen` | an approved list is a draft again, every decision kept, its next-year places taken back (while the next year is not on) | **approvers** (school admin) |
 
 Readers: school admin, principal, accountant. Writers: school admin, principal. Approvers: school admin (`STUDENT_APPROVERS`).
 
@@ -400,7 +402,8 @@ single letter after the number is a section, a stream's name is two letters or m
 
 - **Server:** `resolvePlacement` refuses Class 11/12 as a whole with 400 `STREAM_REQUIRED` (admission, bulk import, move, reactivation
   placement). The message names the streams the school has, or says it has none and where to add them. A move that does not change the class
-  (a new roll number for a student who sits in Class 11 from before) is allowed (`allowNoStream`). Promotion approval is not checked.
+  (a new roll number for a student who sits in Class 11 from before) is allowed (`allowNoStream`). The promotion list has the same rule: nobody
+  goes on into Class 11/12 as a whole; one who sits there from before may stay.
 - **Add / Edit student:** Class 11 and 12 are one chip each; picking one asks "Stream of Class 11" (chips), the class stays empty until a stream
   is chosen (*Choose the stream*), then the stream's sections show.
 - **Bulk upload:** the Stream column (titles Stream, Group, Faculty, Subject Group) is added empty when a row names Class 11/12 without a stream;
@@ -457,21 +460,59 @@ running year ends. Students are promoted with a **promotion list** (`PromotionBa
 follows):
 
 1. **Draft** (`POST /promotions`, no body needed: the next year is made if there is none, and gets the running year's sections): a
-   suggestion for every active student of the running year: the next class in teaching order, the section of the same name (else the
-   first), and **leave** from the last class. Whoever admits changes it (`PATCH`): each student promotes to a class, stays in the class,
-   or leaves; every class and section is checked against the next year's.
+   suggestion for every active student of the running year: the next class (below), the section of the same name (else the first), and
+   **leave** from a class with none above it. Where the next class is not clear **no class is suggested**: the school chooses one beside
+   each name (or **Send all to**, which asks first when it is the same class or a lower one), and the list can be neither sent nor approved
+   before (`400 PROMOTION_INCOMPLETE`). Whoever admits changes it (`PATCH`): each student promotes to a class, stays in the class, or
+   leaves; every class and section is checked against the next year's.
 2. **Submitted** (`/submit`): for those who may prepare but not approve; nothing can be changed.
 3. **Approved** (`/approve`, school admin only; from a draft too, so the admin's **Promote** is one step): every student who goes on gets
-   an `Enrolment` in the next year (no roll number yet; `promotionBatchId` says which list made it). A section that would have more
-   students than seats stops it unless `allowOverCapacity`. The running year is not touched. `/reject` sends a submitted list back to the
-   draft with a note; `/cancel` drops it and takes its places back.
-4. **Applied** when the next year starts: the students who leave become inactive ("Passed out after 2026-2027" from the last class), and
+   an `Enrolment` in the next year (no roll number yet; `promotionBatchId` says which list made it). Seats
+   do not stop it (below); students who **leave with fees due** do (below). Students who left the school since are taken off the list. The
+   running year is not touched. `/reject` sends a submitted list back to the draft with a note; `/cancel` drops it and takes its places
+   back; **Edit the list** (`/reopen`, approvers, until the next year is on) makes it a draft again with every decision kept. It has to be
+   promoted again, or nobody is promoted when the year starts.
+4. **Applied** when the next year starts: the students who leave become inactive ("Passed out after 2026-2027" from a class with none
+   above it, "Not continuing in 2027-2028" from another), and
    the list is marked done. Every record of the closed year stays with that year.
+
+**The next class** (2026-12-29, `classAbove` in `classNumber.ts`). Classes 1 to 12 go by their number, not by their place on the list.
+The next number is missing but a higher one exists (5, then 7): the school chooses. No higher number: the last class, whatever stands after
+it ("Tuition Batch"). Class 11 and 12 as a whole are never offered: with one stream it is suggested, with several the school chooses, and
+with none the students cannot go on until a stream is added (or they are marked Pending). A student of a stream goes on in it; the same
+dropdown changes it ("Stream change" is shown to whoever approves), and if next year does not teach it the school chooses. Nursery, LKG,
+UKG go in the order of the list, the last of them to Class 1. A class with a name of its own is never guessed.
+
+**Seats grow by themselves** (2026-12-29, owner: "seat automatic badne chahiye extra students k liye"). Promotion never stops for seats.
+When the year starts, a section (or a class without sections) with more students than seats gets as many as it has students, and a class at
+least what its sections hold (`fitYear` in `seatRaise.ts`); one promoted from **Not promoted yet** raises them at once. A limit not set
+stays not set, and seats are never lowered. The approve window and the approved list say which grow, from what to what.
+
+**Leaving with fees due** (2026-12-29). Approving a list whose leavers owe fees answers `409 FEES_DUE` with each name and amount; the
+school admin writes one reason for all of them (`duesReason`). Nobody else can approve such a list (`403 DUES_NEED_ADMIN`). They stay active
+and can pay until the year starts, when what they owe is worked out again: who has paid leaves with no note, who still owes is made
+inactive with "Left with ... of fees due: reason", and dues that came after the approval are written with "no reason was given". The year
+is never held back, and no fee is waived.
+
+**Who joined since** (2026-12-29). A student admitted (or made active) after a draft or sent list was made appears on it marked **New**
+with Pending: a February admission may be for the next session, so nobody is promoted by themselves, and an exam's result only fills their
+percent. The approve window names the undecided ones and does not stop. After the approval the page names who joined, beside **Edit the list**.
+
+**A class opened above the last one** (2026-12-29: a school up to Class 8 opens Class 9). Who was marked Leave because theirs was the last
+class (`lastClass` on the entry, not a wish of the family) is pointed out on the page and in the approve window, with **Send them to Class
+9** on a draft; on an approved list, Edit the list first. Nobody is sent by themselves. A next class that got its sections after it was
+chosen gives the student one when the year starts.
+
+**The list follows the student** (2026-12-29, `PromotionService.inStep`). An open list is always shown, sent and approved as the
+running year is now: a student who changed class or section goes on from the new one (Stay and Pending: stays in the new one; a Leave
+the school chose is kept), and one who left the school is not on it (made active again before the approval, they are back). For a change
+after the approval, their place in the next year is corrected when that year starts (`followMoves`); if the next class is not clear then
+(a class to choose, or they are now in the last class) they wait under **Not promoted yet**.
 
 **Not promoted when the year starts.** Everyone the approved list does not speak for (no list, a list that was not approved, admitted
 after the approval) gets a place in the **same class** and is written on the list as `pending`. The Promotion page lists them on top
-(**Not promoted yet**), class by class: **Promote all of Class 5** (`POST /promotions/pending/promote`, seats checked for all before
-anybody is moved; not for the last class), or **Promote** / **Stay** for one student. They are in the new class at once.
+(**Not promoted yet**), class by class: **Promote all of Class 5** (`POST /promotions/pending/promote`; not for the last class), or
+**Promote** / **Stay** for one student. They are in the new class at once. A Stay pressed by mistake is taken back under "marked Stay" (**Undo**).
 
 ### Results in the promotion (2026-12-04)
 
@@ -485,14 +526,17 @@ year to run by itself, which is how it is now.)
   percent (marks over what those papers are out of; absent is 0) and the subjects under the pass percent. Fail: **Stay**. Pass: next class
   (from the last class: **Leave**). No marks, or a subject not entered yet and none failed ("Marks incomplete"): what the list said stays.
   The school can press any outcome afterwards. `exams/services/verdicts.ts`.
-- **By hand:** a percent typed in the row (board results, or no exam): under the pass percent sets Stay, else Promote; saved with Save changes.
+- **By hand:** a percent typed in the row (board results, or no exam): under the pass percent sets Stay, else Promote (Leave from a class
+  with none above it); saved with Save changes.
   A typed percent is kept when the exam is read again and has nothing for that student.
 - **Pending** (a student, or a whole class with "All result pending"): they get a place in the same class in the next year and are
   listed under **Not promoted yet** once it has started; the school admin presses **Promote** (moved to the next class, same section by
-  name, with the usual seat check, "Move anyway", and the move in their class history) or **Stay**, with the percent if wanted. A student
+  name, one more seat if it is full, and the move in their class history) or **Stay**, with the percent if wanted. A student
   already moved by hand is not moved again. Passing Class 10 with several streams above, the school chooses the stream
-  (`CLASS_CHOICE_NEEDED`). One who passed the **last class** (button **Passed**) is not made inactive automatically: leaving has its own
-  steps (fees).
+  (`CLASS_CHOICE_NEEDED`). One who passed the **last class** (2026-12-29: **Passed**,
+  or **All of Class 8 passed**; a window asks first) leaves the school: inactive, "Passed out after 2026-2027". Nothing is asked for the
+  year that has begun (what was paid of it stays); fees due from before stop all of them until the school admin says why they may leave.
+  One already moved to another class by hand is not on the list any more.
 
 A student who left in an earlier year has no place in the running year; **Make active** asks for a class and section (`placement`) and
 enrols them there (a new enrolment: the old ones stay).

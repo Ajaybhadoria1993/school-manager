@@ -1,25 +1,35 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { reportError } from "../../../utils/logger";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { toAcademicYearDto, type AcademicYearDto } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { syncRunningYear } from "../../fees/services/accountSync";
+import { FeeLeavingService, type LeftDues } from "../../fees/services/leaving.service";
+import { ClassTeacherService } from "../../staff/services/classTeacher.service";
 import { Enrolment } from "../models/Enrolment";
 import { PromotionBatch } from "../models/PromotionBatch";
 import { Student } from "../models/Student";
 import type { Actor } from "./actor";
 import { fullName } from "./shared";
+import { classAbove } from "../classNumber";
+import { PromotionService } from "./promotion.service";
+import { fitYear } from "./seatRaise";
 import { StudentStatusService } from "./status.service";
+
+/** Written where a student owes on the last day and owed nothing when the list was approved. */
+const NO_REASON = "no reason was given, the fees fell due after the promotion was approved";
 
 /**
  * Switching the next academic year on: the running year is closed and the waiting one becomes the school's year, in one guarded step
  * (the database allows one active year, so a second request cannot also win). Before anything changes it is checked that every
  * student of the running year has a place in the next one (promoted or staying: the approved promotion list) or is leaving (that same
  * list): nobody is left without a class by accident. After the switch the students who leave are made inactive ("Passed out after
- * 2026-2027" from the last class, "Not continuing in 2027-2028" from another) and the list is marked done. Nothing is deleted: every
- * record of the closed year stays with that year.
+ * 2026-2027" from a class with none above it, "Not continuing in 2027-2028" from another) and the list is marked done. One who still
+ * owes fees that day leaves with that on their record, and the reason given at the approval. Each class keeps its class teacher. A class or section with more students than
+ * seats gets the seats for them. Nothing is deleted: every record of the closed year stays with that year.
  */
 export class YearActivationService {
   static async activate(tenantId: string, actor: Actor, yearId: string): Promise<AcademicYearDto & { leftSchool: number }> {
@@ -30,9 +40,10 @@ export class YearActivationService {
     const running = await AcademicYear.findOne({ tenantId: school, status: "active" }).lean();
     if (!running) throw ApiError.conflict("Your school has no running academic year to close.", "NO_ACTIVE_YEAR");
 
-    // The approved list says who goes on and who leaves.
+    // The approved list says who goes on and who leaves, from the class each student is in today.
     const batch = await PromotionBatch.findOne({ tenantId: school, toAcademicYearId: to._id, status: "approved" }).lean();
-    const leaving = (batch?.entries ?? []).filter((e) => e.outcome === "leave");
+    const entries = batch ? await PromotionService.followMoves(school, batch, to) : [];
+    const leaving = entries.filter((e) => e.outcome === "leave");
     const leavingIds = new Set(leaving.map((e) => e.studentId.toString()));
 
     // Everyone in a class this year needs a place next year, or to be leaving.
@@ -52,6 +63,13 @@ export class YearActivationService {
 
     // Every student of the closing year has a fee account first, so what they owe stays on the record.
     await syncRunningYear(school);
+    // What those who leave owe today (not at the approval): one who paid since leaves with nothing to say.
+    const said = new Set((batch?.dues?.students ?? []).map((x) => x.studentId.toString()));
+    const owing = await FeeLeavingService.owing(tenantId, [...leavingIds]);
+    const dues: LeftDues = new Map([...owing].map(([id, amount]) => [id, { amount, reason: batch?.dues && said.has(id) ? batch.dues.reason : NO_REASON }]));
+
+    // Every class starts the new year with the class teacher it has now; the school changes them when it likes.
+    await ClassTeacherService.keepForYear(school, running._id, to._id);
 
     // The switch: close the running year, then switch the waiting one on; if the second fails, the first is taken back.
     const closed = await AcademicYear.updateOne({ _id: running._id, tenantId: school, status: "active" }, { $set: { status: "closed", closedAt: new Date() } });
@@ -73,17 +91,20 @@ export class YearActivationService {
     // The students who leave are inactive now; their place is read from the year that just closed. Then the list is done.
     let leftSchool = 0;
     if (batch) {
-      // The last class a student can reach is the last one the school still runs.
-      const classes = await SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, _id: 1 }).select("_id").lean();
-      const lastClass = classes.at(-1)?._id.toString();
-      const passedOut = leaving.filter((e) => e.fromClassId.toString() === lastClass).map((e) => e.studentId.toString());
-      const others = leaving.filter((e) => e.fromClassId.toString() !== lastClass).map((e) => e.studentId.toString());
+      // Passed out: from a class with nothing above it (each stream of Class 12), among the classes the school still runs.
+      const classes = await SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, _id: 1 }).select("name").lean();
+      const inOrder = classes.map((c) => ({ id: c._id.toString(), className: c.name }));
+      const lastOnes = new Set(inOrder.filter((_, at) => classAbove(inOrder, at).last).map((c) => c.id));
+      const passedOut = leaving.filter((e) => lastOnes.has(e.fromClassId.toString())).map((e) => e.studentId.toString());
+      const others = leaving.filter((e) => !lastOnes.has(e.fromClassId.toString())).map((e) => e.studentId.toString());
       for (const [ids, reason] of [[passedOut, `Passed out after ${running.name}`], [others, `Not continuing in ${to.name}`]] as const) {
         if (ids.length === 0) continue;
-        leftSchool += (await StudentStatusService.deactivate(tenantId, actor, ids, reason, null, running._id)).deactivated;
+        leftSchool += (await StudentStatusService.deactivate(tenantId, actor, ids, reason, null, running._id, dues)).deactivated;
       }
       await PromotionBatch.updateOne({ _id: batch._id, tenantId: school, status: "approved" }, { $set: { status: "applied", appliedAt: new Date() }, $unset: { openKey: "" } });
     }
+    // The year is on already: a failure here is told, and does not undo it.
+    await fitYear(school, to._id).catch((err) => reportError(err, { source: "promotionSeats", tenantId }));
     return { ...toAcademicYearDto(activated), leftSchool };
   }
 }
