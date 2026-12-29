@@ -21,6 +21,7 @@ const SCREEN_FEATURES: Record<string, string[]> = {
   Requests: ['requests'],
   MyBus: ['transport'],
   AddInquiry: ['inquiries'],
+  Pickup: ['studentPickup'],
   Classwork: ['classwork'],
   DiaryWrite: ['classwork'],
   DiaryRead: ['classwork'],

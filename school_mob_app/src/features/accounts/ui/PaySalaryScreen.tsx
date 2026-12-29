@@ -76,7 +76,7 @@ export function PaySalaryScreen({
 
   if (paid) {
     return (
-      <PageScreen title="Salary paid" sub={name} onBack={onBack}>
+      <PageScreen key="saved" title="Salary paid" sub={name} onBack={onBack}>
         <Card style={styles.card}>
           <AppText size={16} weight={700}>
             {rupees(net)} paid to {name}

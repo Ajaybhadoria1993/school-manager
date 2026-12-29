@@ -5,6 +5,7 @@ import { ownLines, readOwnFields, type OwnAnswers } from '../ownFields';
 import { read } from '../http';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import { askPersonBus } from '@/features/personbus/asks';
+import { loginActions, type PersonLogin } from '@/features/teachers/loginAsks';
 import type { PageDef, PRow } from '../types';
 
 interface TeacherItem {
@@ -23,7 +24,9 @@ interface TeacherItem {
   custom?: OwnAnswers;
   isActive: boolean;
   load?: { sections: number; periodsAllotted: number };
-  login: { pending: boolean; isActive: boolean } | null;
+  login: PersonLogin | null;
+  /** Also on the Staff list (a Director who teaches). */
+  onStaff?: boolean;
   classTeacherOf?: string[];
   assignments?: { label: string; subjectNames: string[] }[];
 }
@@ -98,6 +101,15 @@ export const teachers: PageDef = {
               needs: ['teachers.add', 'teachers.edit'],
               ask: () => askPersonBus('teacher', t.id, t.name),
             },
+            // Someone on the Staff list without a teacher login signs in from there (the website gives none here).
+            ...loginActions('teacher', {
+              id: t.id,
+              name: t.name,
+              email: t.login?.email ?? t.email,
+              login: t.login,
+              active: t.isActive,
+              onStaffOnly: !!t.onStaff && !t.login,
+            }),
           ]
         : undefined,
       tag: loginWord(t.login),
@@ -109,7 +121,7 @@ export const teachers: PageDef = {
         ? 'green'
         : 'red',
       details: [
-        ...[
+        ...([
           ['Mobile', t.mobile ?? ''],
           ['Email', t.email ?? ''],
           ['Qualification', t.qualification ?? ''],
@@ -131,7 +143,7 @@ export const teachers: PageDef = {
           ...(t.assignments ?? []).map(
             a => [a.label, a.subjectNames.join(', ')] as [string, string],
           ),
-        ].filter(([, v]) => v) as [string, string][],
+        ].filter(([, v]) => v) as [string, string][]),
         ...ownLines(own, t.custom),
       ],
     }));
@@ -171,10 +183,16 @@ interface StaffItem {
   joiningDate: string | null;
   gender?: string | null;
   dateOfBirth?: string | null;
-  address?: { line1: string | null; city: string | null; state: string | null; pincode: string | null };
+  address?: {
+    line1: string | null;
+    city: string | null;
+    state: string | null;
+    pincode: string | null;
+  };
   custom?: OwnAnswers;
   alsoTeacher: boolean;
   status: 'invited' | 'active' | 'inactive';
+  login?: PersonLogin | null;
 }
 
 export const staff: PageDef = {
@@ -235,9 +253,18 @@ export const staff: PageDef = {
                       needs: ['staff.add', 'staff.edit'],
                       ask: () => askPersonBus('staff', s.id, s.name),
                     },
+                    ...loginActions('staff', {
+                      id: s.id,
+                      name: s.name,
+                      email: s.login?.email ?? s.email,
+                      login: s.login ?? null,
+                      active: true,
+                    }),
                   ],
             sub: dot(
-              s.postNumber ? `${s.roleLabel} ${s.postNumber.n} of ${s.postNumber.of}` : s.roleLabel,
+              s.postNumber
+                ? `${s.roleLabel} ${s.postNumber.n} of ${s.postNumber.of}`
+                : s.roleLabel,
               s.mobile,
             ),
             tag:
@@ -253,7 +280,7 @@ export const staff: PageDef = {
                 ? 'amber'
                 : 'grey',
             details: [
-              ...[
+              ...([
                 ['Email', s.email ?? ''],
                 ['Designation', s.designation ?? ''],
                 ['Employee code', s.employeeCode ?? ''],
@@ -270,7 +297,7 @@ export const staff: PageDef = {
                     s.address?.pincode,
                   ),
                 ],
-              ].filter(([, v]) => v) as [string, string][],
+              ].filter(([, v]) => v) as [string, string][]),
               ...ownLines(own, s.custom),
             ],
           })),

@@ -1,4 +1,4 @@
-/** One student's record, to read. Changes are made on the website; only the school bus can be given, changed or taken off here. */
+/** One student's record, to read. Changes are made on the website; here the school bus can be given, changed or taken off, and the child's and the parents' photos changed. */
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,6 +30,7 @@ import { missingLabel } from '../fillIn/model';
 import { Avatar } from './Avatar';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { SchoolBusFields } from './SchoolBusFields';
+import { askPhotoSource, photoApi, pickPhoto } from '../photoChange';
 
 type Fact = [string, string | null | undefined];
 
@@ -73,8 +74,15 @@ function MissingCard({
     <Card style={styles.facts}>
       <View style={styles.missingHead}>
         <Icon name="bell" size={18} color={tones.amber[0]} />
-        <AppText size={14} weight={700} color={tones.amber[0]} style={styles.missingTitle}>
-          {`${missing.length} ${missing.length === 1 ? 'detail' : 'details'} to fill in`}
+        <AppText
+          size={14}
+          weight={700}
+          color={tones.amber[0]}
+          style={styles.missingTitle}
+        >
+          {`${missing.length} ${
+            missing.length === 1 ? 'detail' : 'details'
+          } to fill in`}
         </AppText>
       </View>
       <View style={styles.chips}>
@@ -90,6 +98,58 @@ function MissingCard({
 function call(mobile: string) {
   Linking.openURL(`tel:${mobile}`).catch(() =>
     showToast('This phone cannot make the call.', true),
+  );
+}
+
+/** A camera button: a picture from the camera or the gallery is saved at once; Remove takes it away (whoever has students.edit). */
+function PhotoButton({
+  studentId,
+  guardianId,
+  whose,
+  has,
+  onDone,
+}: {
+  studentId: string;
+  guardianId: string | null;
+  whose: string;
+  has: boolean;
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const say = (text: string) => showToast(text, true);
+  const answer = async (choice: 'camera' | 'gallery' | 'remove') => {
+    try {
+      if (choice === 'remove') {
+        setBusy(true);
+        await photoApi.remove(studentId, guardianId);
+        showToast('Photo removed');
+      } else {
+        const photo = await pickPhoto(choice, say);
+        if (!photo) {
+          return;
+        }
+        setBusy(true);
+        await photoApi.save(studentId, guardianId, photo);
+        showToast('Photo saved');
+      }
+      onDone();
+    } catch (e) {
+      say(apiErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Pressable
+      disabled={busy}
+      onPress={() => askPhotoSource(whose, has, c => void answer(c))}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={`Change the photo of ${whose}`}
+      style={[styles.call, styles.camera, busy && styles.busy]}
+    >
+      <Icon name="camera" size={18} color={tones.blue[0]} />
+    </Pressable>
   );
 }
 
@@ -110,10 +170,15 @@ function CallButton({ name, mobile }: { name: string; mobile: string }) {
 function Record({
   student,
   parentPhotos,
+  mayChangePhotos,
+  onPhotos,
 }: {
   student: StudentDetail;
   /** The parents' photos by their id: a parent with one shows it, and it opens large. */
   parentPhotos: Record<string, string>;
+  /** A camera button beside each parent (students.edit). */
+  mayChangePhotos: boolean;
+  onPhotos: () => void;
 }) {
   const { address, previousSchool } = student;
   const where = [
@@ -141,8 +206,19 @@ function Record({
           title={`${g.name} (${g.relation})`}
           sub={[g.mobile, g.alternateMobile].filter(Boolean).join(' · ')}
           right={
-            g.mobile ? (
-              <CallButton name={g.name} mobile={g.mobile} />
+            g.mobile || mayChangePhotos ? (
+              <View style={styles.rowButtons}>
+                {mayChangePhotos && (
+                  <PhotoButton
+                    studentId={student.id}
+                    guardianId={g.id}
+                    whose={g.name}
+                    has={!!parentPhotos[g.id]}
+                    onDone={onPhotos}
+                  />
+                )}
+                {g.mobile && <CallButton name={g.name} mobile={g.mobile} />}
+              </View>
             ) : undefined
           }
         />
@@ -152,7 +228,10 @@ function Record({
         facts={[
           ['Admission no.', student.admissionNumber],
           ['Admission date', longDay(student.admissionDate)],
-          ['Date of birth', student.dateOfBirth ? longDay(student.dateOfBirth) : null],
+          [
+            'Date of birth',
+            student.dateOfBirth ? longDay(student.dateOfBirth) : null,
+          ],
           ['Gender', student.gender],
           ['Blood group', student.bloodGroup],
           ['Category', student.category],
@@ -204,7 +283,12 @@ function Record({
         title="Brothers and sisters"
         facts={student.siblings.map(s => [
           s.name,
-          [s.familyRelation, classLabel(s.className, s.sectionName, s.sectionCount)].filter(Boolean).join(' · '),
+          [
+            s.familyRelation,
+            classLabel(s.className, s.sectionName, s.sectionCount),
+          ]
+            .filter(Boolean)
+            .join(' · '),
         ])}
       />
     </>
@@ -233,7 +317,9 @@ function BusCard({ student }: { student: StudentDetail }) {
     try {
       await studentsApi.setBus(student.id, bus.on ? bus.routeId : null);
       showToast(bus.on ? 'School bus saved' : 'School bus taken off');
-      void client.invalidateQueries({ queryKey: queryKeys.student(student.id) });
+      void client.invalidateQueries({
+        queryKey: queryKeys.student(student.id),
+      });
       void client.invalidateQueries({ queryKey: ['students'] });
     } catch (e) {
       showToast(apiErrorMessage(e), true);
@@ -255,7 +341,9 @@ function BusCard({ student }: { student: StudentDetail }) {
             setError(null);
           }}
         />
-        {changed && <AppButton title="Save bus" loading={saving} onPress={save} />}
+        {changed && (
+          <AppButton title="Save bus" loading={saving} onPress={save} />
+        )}
       </Card>
     </>
   );
@@ -301,6 +389,11 @@ export function StudentDetailScreen({
     void photos.refetch();
   };
   const percent = profile.data ? profilePercent(profile.data) : null;
+  // The child's and the parents' photos (the website's, 2026-12-27): whoever may change students.
+  const mayChangePhotos =
+    !!user &&
+    canOnSchool(user, 'students.edit') &&
+    student.data?.status === 'active';
 
   return (
     <PageScreen
@@ -326,6 +419,15 @@ export function StudentDetailScreen({
                 size={62}
                 fallback={<Avatar text={initialsOf(data.name)} size={62} />}
               />
+              {mayChangePhotos && (
+                <PhotoButton
+                  studentId={data.id}
+                  guardianId={null}
+                  whose={data.name}
+                  has={!!photos.data?.photo}
+                  onDone={() => void photos.refetch()}
+                />
+              )}
               <View style={styles.whoText}>
                 <AppText size={17} weight={800}>
                   {data.name}
@@ -392,13 +494,20 @@ export function StudentDetailScreen({
               missing={data.missing ?? []}
               parents={data.guardians.map(g => g.relation)}
               onFillIn={
-                onFillIn && user && canOnSchool(user, 'students.add', 'students.edit')
+                onFillIn &&
+                user &&
+                canOnSchool(user, 'students.add', 'students.edit')
                   ? onFillIn
                   : undefined
               }
             />
           )}
-          <Record student={data} parentPhotos={photos.data?.parents ?? {}} />
+          <Record
+            student={data}
+            parentPhotos={photos.data?.parents ?? {}}
+            mayChangePhotos={mayChangePhotos}
+            onPhotos={() => void photos.refetch()}
+          />
           {data.status === 'active' &&
             user &&
             canOnSchool(user, 'students.add', 'students.edit') && (
@@ -428,6 +537,9 @@ const styles = StyleSheet.create({
   fact: { flexDirection: 'row', gap: 12 },
   factLabel: { width: 112 },
   factValue: { flex: 1 },
+  rowButtons: { flexDirection: 'row', gap: 8 },
+  camera: { backgroundColor: tones.blue[1] },
+  busy: { opacity: 0.5 },
   call: {
     width: 40,
     height: 40,

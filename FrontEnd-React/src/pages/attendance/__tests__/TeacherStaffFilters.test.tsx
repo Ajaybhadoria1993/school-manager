@@ -41,7 +41,8 @@ const dept = (key: string, label: string) => ({ department: { key, label } });
 const STAFF = [
   person("m1", "Asha Rao", rec("present", "08:10", 0), dept("receptionist", "Receptionist")),
   person("m2", "Ramesh Yadav", rec("leave", null, null, "Wedding"), dept("peon", "Peon / attendant")),
-  person("m3", "Ravi Kumar", rec("absent"), dept("accountant", "Accountant")),
+  // Marked absent by the school: an absence with no mark is Not marked, and not taken (2026-12-28).
+  person("m3", "Ravi Kumar", { ...rec("absent"), source: "school" }, dept("accountant", "Accountant")),
 ];
 const DEPARTMENTS = [
   { key: "accountant", label: "Accountant", count: 1 },

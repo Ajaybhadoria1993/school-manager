@@ -11,6 +11,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { SearchBox, Segments } from '@/shared/ui/filters';
 import { ListRow } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { chatApi } from '../api';
@@ -73,6 +74,7 @@ export function ChatScreen({
       refreshing={query.isRefetching}
       onRefresh={() => void query.refetch()}
     >
+      <TopOn value={group} />
       <Segments items={CHAT_GROUPS} value={group} onChange={setGroup} />
       <SearchBox value={find} onChange={setFind} placeholder="Search people" />
       {query.isPending ? (

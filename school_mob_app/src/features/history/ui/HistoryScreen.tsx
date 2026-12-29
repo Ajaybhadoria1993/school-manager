@@ -13,6 +13,7 @@ import { Segments } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Pill } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { useHistory, type HistoryItem } from '../api';
 import { fieldLabel, type HistoryScope } from '../scope';
@@ -151,6 +152,7 @@ export function HistoryScreen({
         }
       }}
     >
+      <TopOn value={tab} />
       {ownPage && (
         <Segments
           items={[

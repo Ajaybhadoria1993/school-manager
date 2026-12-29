@@ -37,6 +37,11 @@ export const releaseStudentSchema = z.object({
   note: z.preprocess((value) => (value === "" ? null : value), z.string().trim().max(200, "Keep the note under 200 characters.").regex(...NO_ANGLE_BRACKETS).nullable().optional()),
   /** One of the child's own parents came (2026-12-27): their saved name and relation are kept, whatever was typed. */
   guardianId: z.preprocess((value) => (value === "" ? null : value), z.string().regex(OBJECT_ID, "Choose one of the child's parents.").nullable().optional()),
+  /**
+   * Someone who came for this child before (2026-12-28, the owner: "jo pehle pickup lene aaye the unki details save hongi"): the earlier pickup's
+   * name and relation are kept, its mobile number when none is typed, and its photo when no new one is taken.
+   */
+  earlierId: z.preprocess((value) => (value === "" ? null : value), z.string().regex(OBJECT_ID, "Choose one of the people who came before.").nullable().optional()),
 });
 
 /** A parent's list of their child's pickups, a page at a time. */

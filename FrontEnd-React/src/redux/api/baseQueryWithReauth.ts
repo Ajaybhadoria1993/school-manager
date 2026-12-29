@@ -36,7 +36,8 @@ const REFRESH_TIMEOUT_MS = 15_000;
 // take turns, and a tab that waited re-reads the cookie and adopts the token the other tab just got.
 // ---------------------------------------------------------------------------
 
-export type RefreshOutcome = "ok" | "rejected" | "transient";
+/** "replaced": refused because the same login was opened on another device (2026-12-28); the sign-in page says so. */
+export type RefreshOutcome = "ok" | "rejected" | "replaced" | "transient";
 
 let inFlightRefresh: Promise<RefreshOutcome> | null = null;
 
@@ -57,7 +58,10 @@ async function callRefreshEndpoint(): Promise<RefreshOutcome> {
     return "transient"; // offline, server down or too slow: not proof the session is invalid
   }
 
-  if (res.status === 401 || res.status === 403) return "rejected";
+  if (res.status === 401 || res.status === 403) {
+    const refused = (await res.json().catch(() => null)) as { code?: string } | null;
+    return refused?.code === "SESSION_REPLACED" ? "replaced" : "rejected";
+  }
   if (!res.ok) return "transient";
 
   const json = (await res.json().catch(() => null)) as ApiResponse<{ accessToken?: string; refreshToken?: string }> | null;
@@ -168,8 +172,8 @@ export const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, Fetch
     const outcome = await refreshSession(usedToken);
     if (outcome === "ok") {
       result = await rawBaseQuery(args, api, extraOptions ?? {}); // the same request, now with the new token
-    } else if (outcome === "rejected") {
-      endSession(api, "expired");
+    } else if (outcome === "rejected" || outcome === "replaced") {
+      endSession(api, outcome === "replaced" ? "replaced" : "expired");
     }
     // "transient": keep the session, surface the original error; the next request retries.
   }

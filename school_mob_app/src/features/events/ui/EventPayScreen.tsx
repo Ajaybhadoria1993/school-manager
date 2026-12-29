@@ -73,7 +73,12 @@ export function EventPayScreen({
 
   if (saved) {
     return (
-      <PageScreen title={`Receipt ${saved.number}`} sub={name} onBack={onBack}>
+      <PageScreen
+        key="saved"
+        title={`Receipt ${saved.number}`}
+        sub={name}
+        onBack={onBack}
+      >
         <Card style={styles.card}>
           <AppText size={16} weight={700}>
             {`${rupees(saved.amount)} taken from ${name}`}

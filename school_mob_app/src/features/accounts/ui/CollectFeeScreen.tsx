@@ -83,6 +83,7 @@ export function CollectFeeScreen({
   if (saved) {
     return (
       <PageScreen
+        key="saved"
         title={
           saved.waits
             ? saved.draft

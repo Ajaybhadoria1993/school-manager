@@ -54,6 +54,8 @@ export type RootRoutes = {
   AddStaff: undefined;
   /** Write down a family that asked about admission, or (kind) a teacher, a staff member or anyone else who came (features/inquiries). */
   AddInquiry: { kind?: 'teacher' | 'staff' | 'other' } | undefined;
+  /** Hand a child over at the gate: who has come, a photo, Save (features/office/ui/PickupScreen). */
+  Pickup: { studentId?: string } | undefined;
   /** Take a fee payment for a student, then send the receipt (features/accounts). */
   CollectFee: {
     studentId: string;

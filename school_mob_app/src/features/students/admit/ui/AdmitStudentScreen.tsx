@@ -26,6 +26,7 @@ import {
 } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn, useScrollTop } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { inquiryApi } from '@/features/inquiries/api';
@@ -165,6 +166,7 @@ function Form({
   onDone: (id: string) => void;
 }) {
   const client = useQueryClient();
+  const toTop = useScrollTop();
   const { settings, classes, inquiry } = setup;
   const [values, setValues] = useState<Values>(() => {
     const empty = emptyValues(settings.fields);
@@ -271,6 +273,7 @@ function Form({
     if (Object.keys(mine).length > 0) {
       setErrors(mine);
       setFormError('Some boxes need a change: see the messages in red.');
+      toTop();
       return;
     }
     setErrors({});
@@ -350,6 +353,7 @@ function Form({
           } is already in your school with this mobile number. Say whether this child is related to theirs, then press Admit again.`,
         );
         showStep('parents');
+        toTop();
       } else if (
         refusal.details.some(d => typeof d.path === 'string' && d.path)
       ) {
@@ -366,9 +370,11 @@ function Form({
         }
         setErrors(mine);
         setFormError('Some boxes need a change: see the messages in red.');
+        toTop();
         showStep(stepOfPath(Object.keys(mine)[0], placements));
       } else {
         setFormError(refusal.message);
+        toTop();
       }
     } finally {
       setSending(false);
@@ -380,6 +386,7 @@ function Form({
     if (Object.keys(all).length > 0) {
       setErrors(all);
       setFormError('Some boxes need a change: see the messages in red.');
+      toTop();
       const firstStep = steps.find(s =>
         Object.keys(all).some(p => stepOfPath(p, placements) === s.key),
       );
@@ -1055,6 +1062,7 @@ function Form({
 
   return (
     <>
+      <TopOn value={step.key} />
       <Segments
         items={steps.map(s => ({ key: s.key, label: s.label }))}
         value={step.key}

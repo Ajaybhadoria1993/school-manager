@@ -34,6 +34,11 @@ interface TokenSubject {
 }
 
 const SESSION_EXPIRED = () => ApiError.unauthorized("Session expired, please sign in again.", "SESSION_EXPIRED");
+/**
+ * The same login was opened on another device of the same kind (2026-12-28, the owner: say why they were signed out). One session per
+ * platform, so the newer sign-in replaced this one; the app and the website say it on their sign-in page.
+ */
+const SESSION_REPLACED = () => ApiError.unauthorized("You signed in on another device, so you were signed out here.", "SESSION_REPLACED");
 
 /** When a freshly signed refresh token was issued and when it expires, as stored next to its hash. */
 function tokenWindow(refreshToken: string): { issuedAt: Date; expiresAt: Date } {
@@ -148,7 +153,9 @@ export class TokenService {
       //  - the platform has since been signed in again (different family): this token is just stale,
       //    and must not touch the newer session, so the filter below matches nothing.
       await RefreshToken.deleteOne({ userId: payload.sub, platform: payload.platform, family: payload.fid });
-      throw SESSION_EXPIRED();
+      // A session of another family on this platform: they signed in again on another device, and are told so (2026-12-28).
+      const replaced = await RefreshToken.exists({ userId: payload.sub, platform: payload.platform, family: { $ne: payload.fid } });
+      throw replaced ? SESSION_REPLACED() : SESSION_EXPIRED();
     }
 
     return {

@@ -2,6 +2,8 @@
 
 export type AttentionKind =
   | "teachers_absent"
+  /** Teachers with a login who made no mark by the end of school (2026-12-28): not counted as absent here. */
+  | "teachers_not_marked"
   | "attendance_pending"
   | "fees_late"
   | "staff_leave_pending"

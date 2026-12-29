@@ -53,6 +53,9 @@ function recordDto(row: any, sectionCount: number) {
   };
 }
 
+/** How many of the people who came for a child before are offered at the gate. */
+const EARLIER_SHOWN = 4;
+
 export class StudentPickupService {
   /** Minimal class/section choices for the attendant's filters. */
   static async classes(tenantId: string) {
@@ -168,10 +171,11 @@ export class StudentPickupService {
     const academicYearId = await AcademicYearService.activeYearId(school);
     if (!academicYearId) throw noYear();
     const student = await StudentService.get(tenantId, studentId);
-    const [{ photo }, { photos }, today] = await Promise.all([
+    const [{ photo }, { photos }, today, earlier] = await Promise.all([
       PhotoService.get(tenantId, studentId),
       ParentPhotoService.list(tenantId, studentId),
       StudentPickup.findOne({ tenantId: school, academicYearId, studentId: new Types.ObjectId(studentId), pickupDate: indiaNow().date }).select("-photo").lean(),
+      StudentPickupService.earlierOf(school, studentId),
     ]);
     return {
       student: {
@@ -186,7 +190,38 @@ export class StudentPickupService {
       },
       guardians: student.guardians.map((g) => ({ id: g.id, name: g.name, relation: g.relation, isPrimary: g.isPrimary, photo: photos[g.id] ?? null })),
       pickup: today ? { pickedUpByName: today.pickedUpByName, relation: today.relation, releasedAt: today.releasedAt.toISOString() } : null,
+      // Who came before, not a parent (2026-12-28): chosen again with one tap.
+      earlier,
     };
+  }
+
+  /**
+   * The people who came for this child before and were not one of their parents (2026-12-28, the owner: next time their details are there, not
+   * typed again): each person once (by name and relation), the latest first, with the photo taken that time. Any year: a grandmother who
+   * came last session is the same grandmother.
+   */
+  private static async earlierOf(school: Types.ObjectId, studentId: string) {
+    const rows = await StudentPickup.find({ tenantId: school, studentId: new Types.ObjectId(studentId), guardianId: null })
+      .select("pickedUpByName relation mobile photoContentType releasedAt")
+      .sort({ releasedAt: -1 })
+      .limit(60)
+      .lean();
+    const seen = new Set<string>();
+    const people = rows.filter((r) => {
+      const key = `${r.pickedUpByName.trim().toLowerCase()}|${r.relation.trim().toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, EARLIER_SHOWN);
+    const withPhoto = people.filter((p) => p.photoContentType).map((p) => p._id);
+    const photos = new Map(
+      await Promise.all(
+        (withPhoto.length ? await StudentPickup.find({ _id: { $in: withPhoto }, tenantId: school }).select("+photo photoKey photoContentType").lean() : []).map(
+          async (p) => [p._id.toString(), `data:${p.photoContentType};base64,${(await fileBytes(p.photoKey, p.photo)).toString("base64")}`] as const
+        )
+      )
+    );
+    return people.map((p) => ({ id: p._id.toString(), name: p.pickedUpByName, relation: p.relation, mobile: p.mobile ?? null, photo: photos.get(p._id.toString()) ?? null, lastAt: p.releasedAt.toISOString() }));
   }
 
   static async studentExists(tenantId: string, studentId: string): Promise<boolean> {
@@ -209,6 +244,18 @@ export class StudentPickupService {
     if (!student) throw missingStudent();
     // One of the child's own parents came: their saved name and relation are what is kept (2026-12-27).
     let collector = { name: input.pickedUpByName, relation: input.relation, guardianId: null as Types.ObjectId | null };
+    let mobile = input.mobile ?? null;
+    // Someone who came for this child before (2026-12-28): their saved name and relation, their number when none is typed, their photo when none is taken.
+    let earlierPhoto: { data: Buffer; contentType: string } | null = null;
+    if (input.earlierId && !input.guardianId) {
+      const before = await StudentPickup.findOne({ _id: new Types.ObjectId(input.earlierId), tenantId: school, studentId: student._id, guardianId: null })
+        .select("+photo photoKey photoContentType pickedUpByName relation mobile")
+        .lean();
+      if (!before) throw ApiError.badRequest("This person has not come for this child before.", "PICKUP_EARLIER_NOT_FOUND", [{ path: "earlierId", message: "Choose one of the people who came before." }]);
+      collector = { name: before.pickedUpByName, relation: before.relation, guardianId: null };
+      mobile = mobile ?? before.mobile ?? null;
+      if (!photo && before.photoContentType && (before.photo || before.photoKey)) earlierPhoto = { data: await fileBytes(before.photoKey, before.photo), contentType: before.photoContentType };
+    }
     if (input.guardianId) {
       const link = student.guardians.find((g) => g.guardianId.equals(input.guardianId!));
       const guardian = link ? await Guardian.findOne({ _id: link.guardianId, tenantId: school }).select("name").lean() : null;
@@ -231,6 +278,9 @@ export class StudentPickupService {
         throw ApiError.badRequest("The pickup photo must be a JPG, PNG or WebP image.", "PICKUP_PHOTO_TYPE", [{ path: "photo", message: "Choose a JPG, PNG or WebP image." }]);
       }
       pictures.push({ data: photo.buffer, contentType: detected });
+    } else if (earlierPhoto) {
+      // A copy of its own: the register entry keeps its photo whatever happens to the earlier one.
+      pictures.push(earlierPhoto);
     }
     const now = indiaNow();
     try {
@@ -251,7 +301,7 @@ export class StudentPickupService {
         pickedUpByName: collector.name,
         relation: collector.relation,
         guardianId: collector.guardianId,
-        mobile: input.mobile ?? null,
+        mobile,
         note: input.note ?? null,
         photo: picture?.data ?? null,
         photoKey: picture?.storageKey ?? null,

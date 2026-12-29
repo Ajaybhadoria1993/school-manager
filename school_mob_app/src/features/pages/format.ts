@@ -45,8 +45,12 @@ export const dot = (...parts: (string | number | null | undefined | false)[]) =>
     .filter(p => p !== null && p !== undefined && p !== false && p !== '')
     .join(' · ');
 
-export const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
+export const plural = (
+  n: number,
+  one: string,
+  // "class" → "classes", "box" → "boxes", "day" → "days".
+  many = /(s|x|ch|sh)$/.test(one) ? `${one}es` : `${one}s`,
+) => `${n} ${n === 1 ? one : many}`;
 
 /** "half_yearly" → "Half yearly". */
 export const sentence = (key: string | null | undefined) =>

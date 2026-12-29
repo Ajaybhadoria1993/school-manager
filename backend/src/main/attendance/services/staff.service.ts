@@ -316,7 +316,7 @@ export class StaffAttendanceService {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((s) => ({ ...rowFor({ ...s, ...people.get(s._id.toString())! }, days, records, now, leaves), department: departmentOf(s), gender: s.gender ?? null, photo: photos.get(s._id.toString()) ?? null }));
     const word = searchWords(query.search);
-    const sum = (key: "present" | "late" | "half_day" | "absent" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
+    const sum = (key: "present" | "late" | "half_day" | "absent" | "not_marked" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
     return {
       from: query.from,
       to,
@@ -325,7 +325,7 @@ export class StaffAttendanceService {
       days: days.map((d) => ({ date: d.date, weekday: d.weekday, working: d.working, holiday: d.holiday, start: clockOf(d.start), end: clockOf(d.end) })),
       departments,
       staff: word ? rows.filter((r) => finds(word, r) || r.department.label.toLowerCase().includes(word)) : rows,
-      summary: { staff: rows.length, present: sum("present"), late: sum("late"), half_day: sum("half_day"), absent: sum("absent"), leave: sum("leave") },
+      summary: { staff: rows.length, present: sum("present"), late: sum("late"), half_day: sum("half_day"), absent: sum("absent"), not_marked: sum("not_marked"), leave: sum("leave") },
     };
   }
 

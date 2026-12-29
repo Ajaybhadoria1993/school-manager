@@ -471,6 +471,21 @@ const answers: Record<string, unknown> = {
       },
     ],
   },
+  // The page opens on today's students (2026-12-28, as the website's first tab); the register is the second tab.
+  '/student-pickup/students': {
+    total: 1,
+    totalPages: 1,
+    items: [
+      {
+        id: 's3',
+        name: 'Aman Gupta',
+        admissionNumber: 'A3',
+        fatherName: 'Mr Gupta',
+        place: { className: 'Class 2', sectionName: null, sectionCount: 1, rollNumber: 3 },
+        pickup: { pickedUp: true, pickedUpByName: 'Mr Gupta', releasedAt: '2026-12-06T09:30:00Z', relation: 'Father' },
+      },
+    ],
+  },
   '/student-pickup/register': {
     total: 1,
     totalPages: 1,

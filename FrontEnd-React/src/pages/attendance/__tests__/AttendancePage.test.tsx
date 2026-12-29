@@ -95,7 +95,8 @@ const TEACHERS: TeacherSheet = {
       employeeCode: "T-2",
       designation: "TGT",
       records: [rec("2026-11-02", "late", "09:00", 30, [logLine("09:00", "Dev Patel")]), rec("2026-11-03", "absent"), rec("2026-11-04", "holiday")],
-      tally: { present: 0, late: 1, half_day: 0, absent: 1, leave: 0, days: 2, percent: 50 },
+      // 3 Nov: no mark, and the day has passed: counted as a day not come, shown as Not marked (2026-12-28).
+      tally: { present: 0, late: 1, half_day: 0, absent: 1, not_marked: 1, leave: 0, days: 2, percent: 50 },
     },
     {
       id: "t2",
@@ -106,7 +107,7 @@ const TEACHERS: TeacherSheet = {
       tally: { present: 1, late: 0, half_day: 0, absent: 0, leave: 0, days: 1, percent: 100 },
     },
   ],
-  summary: { teachers: 2, present: 1, late: 1, half_day: 0, absent: 1 },
+  summary: { teachers: 2, present: 1, late: 1, half_day: 0, absent: 1, not_marked: 1 },
 };
 
 function open(path = "/attendance/students", extra: Record<string, Handler> = {}) {
@@ -948,7 +949,7 @@ describe("Teacher: who came, and when", () => {
     expect(reads(calls, "/attendance/teachers")).toHaveLength(1);
     const dev = rowOf("Dev Patel");
     expect(within(dev).getByLabelText("Dev Patel, 2 Nov: Present · Late at 9:00 AM, Late by 30 min")).toHaveTextContent("P·L");
-    expect(within(dev).getByLabelText("Dev Patel, 3 Nov: Absent")).toHaveTextContent("A");
+    expect(within(dev).getByLabelText("Dev Patel, 3 Nov: Not marked")).toHaveTextContent("NM");
     expect(within(dev).getByLabelText("Dev Patel, 4 Nov: Holiday: Diwali")).toHaveTextContent("H");
     const meena = rowOf("Meena Singh");
     expect(within(meena).getByLabelText("Meena Singh, 2 Nov: Present at 8:10 AM, On time")).toHaveTextContent("P");
@@ -956,7 +957,7 @@ describe("Teacher: who came, and when", () => {
     expect(within(table).getAllByRole("row").length).toBeGreaterThan(2);
   });
 
-  it("four numbers: the teachers, and how many came, were late and were absent", async () => {
+  it("the numbers: the teachers, and how many came, were late, were marked absent and were not marked", async () => {
     // A person who wants less motion: the numbers are shown at once instead of counting up.
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     open("/attendance/teachers");
@@ -965,7 +966,8 @@ describe("Teacher: who came, and when", () => {
       expect(tiles).toHaveTextContent(/Teachers\s*2/);
       expect(tiles).toHaveTextContent(/Present\s*1/);
       expect(tiles).toHaveTextContent(/Late\s*1/);
-      expect(tiles).toHaveTextContent(/Absent\s*1/);
+      expect(tiles).toHaveTextContent(/Absent\s*0/);
+      expect(tiles).toHaveTextContent(/Not marked\s*1/);
     });
   });
 
@@ -997,7 +999,7 @@ describe("Teacher: who came, and when", () => {
     expect(dev).toHaveTextContent("9:00 AM");
     expect(rowOf("Meena Singh")).toHaveTextContent("8:10 AM");
     // A day with no check-in has no time.
-    expect(within(rowOf("Dev Patel")).getByLabelText("Dev Patel, 3 Nov: Absent").parentElement).not.toHaveTextContent(/AM|PM/);
+    expect(within(rowOf("Dev Patel")).getByLabelText("Dev Patel, 3 Nov: Not marked").parentElement).not.toHaveTextContent(/AM|PM/);
   });
 
   it("a month keeps the marks small: the time of each day is in its hover, not written", async () => {
@@ -1015,7 +1017,7 @@ describe("Teacher: who came, and when", () => {
     await screen.findByRole("table", { name: "Attendance of the teachers" });
     await user.click(within(rowOf("Dev Patel")).getByRole("button", { name: "Dev Patel" }));
     const dialog = await screen.findByRole("dialog", { name: "Dev Patel" });
-    expect(dialog).toHaveTextContent("1 late · 1 absent");
+    expect(dialog).toHaveTextContent("1 late · 0 absent · 1 not marked");
     const days = within(dialog).getByRole("list", { name: "Days" });
     const items = within(days).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("2 Nov");
@@ -1023,7 +1025,7 @@ describe("Teacher: who came, and when", () => {
     expect(items[0]).toHaveTextContent("9:00 AM");
     expect(items[0]).toHaveTextContent("Late by 30 min");
     expect(items[0]).toHaveTextContent("Marked present at 9:00 AM by Dev Patel");
-    expect(items[1]).toHaveTextContent("Absent");
+    expect(items[1]).toHaveTextContent("Not marked");
   });
 
   it("says what the server said when it cannot read the sheet", async () => {

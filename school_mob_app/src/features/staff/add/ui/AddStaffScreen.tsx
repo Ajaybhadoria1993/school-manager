@@ -19,6 +19,7 @@ import {
 } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { useScrollTop } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { OwnFieldBox } from '@/features/teachers/add/ui/OwnFieldBox';
@@ -71,6 +72,7 @@ export function AddStaffScreen({ onBack }: { onBack: () => void }) {
 
 function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
   const client = useQueryClient();
+  const toTop = useScrollTop();
   const [values, setValues] = useState<StaffValues>(emptyStaff);
   const [problems, setProblems] = useState<StaffProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -132,10 +134,12 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
       setFormError(WRONG);
+      toTop();
       return;
     }
     if (values.role !== 'driver' && bus.on && !bus.routeId) {
       setFormError('Choose the school bus route, or switch the bus off.');
+      toTop();
       return;
     }
     if (above) {
@@ -175,6 +179,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${done.name} added`);
       setAdded(done);
+      toTop();
     } catch (e) {
       const refusal = refusalOf(e);
       const mine: StaffProblems = {};
@@ -187,8 +192,10 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       if (Object.keys(mine).length > 0) {
         setProblems(mine);
         setFormError(WRONG);
+        toTop();
       } else {
         setFormError(refusal.message);
+        toTop();
       }
     } finally {
       setSending(false);

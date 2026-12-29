@@ -20,6 +20,7 @@ import { showFirstProblem } from "../../utils/showFirstProblem";
 
 const REASON_MESSAGES: Record<string, string> = {
   expired: "Your session has expired. Please sign in again.",
+  replaced: "You signed in on another device, so you were signed out here.",
   disabled: "Your account has been disabled. Please contact your administrator.",
   suspended: `Your school has been suspended, so you were signed out. Please contact ${SUPPORT_EMAIL}.`,
   reset: "Your school reset this login. Set a new password from the invitation email.",

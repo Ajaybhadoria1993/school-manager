@@ -13,6 +13,7 @@ import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { showToast } from '@/shared/ui/toast';
 import { confirmWhatsApp } from '@/features/accounts/confirmWhatsApp';
 import { FeatureGate } from '@/shared/ui/FeatureGate';
@@ -42,6 +43,8 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
   const [values, setValues] = useState<InquiryValues>(emptyInquiry);
   const [problems, setProblems] = useState<InquiryProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Counts the refusals: what is wrong is said at the top of the page.
+  const [refusals, setRefusals] = useState(0);
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState<SavedInquiry | null>(null);
   const [thanking, setThanking] = useState(false);
@@ -59,6 +62,7 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
       setFormError(WRONG);
+      setRefusals(n => n + 1);
       return;
     }
     setProblems({});
@@ -80,6 +84,7 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
       }
       setProblems(mine);
       setFormError(Object.keys(mine).length > 0 ? WRONG : refusal.message);
+      setRefusals(n => n + 1);
     } finally {
       setSending(false);
     }
@@ -108,6 +113,7 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <PageScreen title="Add inquiry" onBack={onBack}>
+      <TopOn value={`${saved?.id ?? ''}-${refusals}`} />
       {saved ? (
         <>
           <Card style={styles.group}>

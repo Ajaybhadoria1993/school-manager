@@ -99,6 +99,8 @@ export interface TeacherTally {
   /** Came, and was there for half the day. */
   half_day: number;
   absent: number;
+  /** The part of `absent` nobody marked (school ended, or the day passed): shown as Not marked. */
+  not_marked?: number;
   /** Days on leave: not counted. */
   leave: number;
   days: number;
@@ -145,7 +147,7 @@ export interface TeacherSheet {
   workingDays: number;
   days: SheetDay[];
   teachers: TeacherSheetRow[];
-  summary: { teachers: number; present: number; late: number; half_day: number; absent: number };
+  summary: { teachers: number; present: number; late: number; half_day: number; absent: number; not_marked?: number };
 }
 
 /** A teacher's own day: what it is, and whether they can mark themselves present now (and why not, when they cannot). */
@@ -191,7 +193,7 @@ export interface StaffSheet {
   days: SheetDay[];
   departments: { key: string; label: string; count: number }[];
   staff: TeacherSheetRow[];
-  summary: { staff: number; present: number; late: number; half_day: number; absent: number; leave: number };
+  summary: { staff: number; present: number; late: number; half_day: number; absent: number; not_marked?: number; leave: number };
 }
 
 /** What the school sets for a teacher's day. */

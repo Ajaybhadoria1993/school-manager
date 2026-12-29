@@ -12,6 +12,7 @@ import { longDay } from '@/core/utils/dates';
 import { AppText } from '@/shared/ui/AppText';
 import { Card, ListRow, Note, Pill, Progress, SectionTitle, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { TopOn } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { attendanceApi } from '../api';
 import {
@@ -154,6 +155,7 @@ export function AttendanceSummaryScreen({
         <ErrorCard error={summary.error} onRetry={() => void summary.refetch()} />
       ) : (
         <>
+          <TopOn value={view} />
           <View style={styles.tabs} accessibilityRole="tablist">
             {(['year', 'month'] as const).map(key => (
               <Pressable
