@@ -398,12 +398,17 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     expect(calls.filter((c) => c.path === "/students/promotions/pending")).toHaveLength(1);
   });
 
-  it("a whole class goes up with one button", async () => {
+  it("a whole class goes up with one button, asked about first", async () => {
     const { calls, user } = openPage(null, "school_admin", {
       "GET /students/promotions/pending": () => waitingList([WAITING, SECOND]),
       "POST /students/promotions/pending/promote": () => waitingList([]),
     });
     await user.click(within(await card()).getByRole("button", { name: "Promote all of Class 10" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Promote all of Class 10?" })).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(0);
+    await user.click(within(await card()).getByRole("button", { name: "Promote all of Class 10" }));
+    await user.click(await screen.findByRole("button", { name: "Promote 2 students" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
     expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10" });
   });
@@ -425,6 +430,8 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, classId: "c11c" });
     await pickIn(user, "all-move-to-c10", "Class 11 Science");
     await user.click(within(box).getByRole("button", { name: "Promote all of Class 10" }));
+    expect(await screen.findByRole("dialog", { name: "Promote all of Class 10?" })).toHaveTextContent("moves to Class 11 Science now");
+    await user.click(screen.getByRole("button", { name: "Promote 1 student" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
     expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", toClassId: "c11s" });
   });

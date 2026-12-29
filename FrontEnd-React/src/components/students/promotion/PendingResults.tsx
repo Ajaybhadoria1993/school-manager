@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Rocket } from "lucide-react";
+import { CheckCheck, Rocket } from "lucide-react";
 import { useGetPendingResultsQuery, usePromoteClassMutation, useResolveResultMutation, useUndoStayMutation } from "../../../redux/api/studentsApi";
 import type { PendingResult, PendingResults as PendingResultsData } from "../../../types";
 import { plural, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
+import { ConfirmModal } from "../../classes/ConfirmModal";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
@@ -21,7 +22,7 @@ const mustChoose = (item: PendingResult, chosen: string) => (item.choices ?? [])
 
 /**
  * Promotion, after the new year has started: the students nobody has promoted yet (or whose result had not come) are in the same class.
- * The school admin sends the whole school up with one button (`PromoteSchoolDialog`), a whole class with one, or one student (Promote / Stay, with the percent if they like). Who
+ * The school admin sends the whole school up with one button (`PromoteSchoolDialog`), a whole class with one (both asked about first), or one student (Promote / Stay, with the percent if they like). Who
  * passed the last class leaves the school (Passed, All passed), asked about first. A Stay pressed by mistake is taken back below. Nothing to show draws nothing.
  */
 export function PendingResults({ mayEnter }: { mayEnter: boolean }) {
@@ -98,23 +99,13 @@ function Stayed({ items }: { items: NonNullable<PendingResultsData["stayed"]> })
 
 function ClassGroup({ classId, items, mayEnter }: { classId: string; items: PendingResult[]; mayEnter: boolean }) {
   const { push } = useToast();
-  const [promote, { isLoading }] = usePromoteClassMutation();
+  const [promote] = usePromoteClassMutation();
   const [toClassId, setToClassId] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
   const { className, nextClassName, blocked } = items[0];
   const choices = items[0].choices ?? [];
   const goes = goesTo(items[0], toClassId);
-  const [asking, setAsking] = useState(false);
-
-  async function promoteAll() {
-    setProblem(null);
-    try {
-      const res = await promote({ classId, ...(goes ? { toClassId: goes } : {}) }).unwrap();
-      push("success", res.message ?? "Promoted");
-    } catch (err) {
-      setProblem(problemOf(err));
-    }
-  }
+  const goesName = choices.find((c) => c.classId === goes)?.className ?? nextClassName;
+  const [asking, setAsking] = useState<"promote" | "passed" | null>(null);
 
   return (
     <div role="group" aria-label={className} className="border-t border-border first-of-type:border-t-0">
@@ -127,23 +118,36 @@ function ClassGroup({ classId, items, mayEnter }: { classId: string; items: Pend
                 <Select id={`all-move-to-${classId}`} aria-label={`All of ${className} move to`} value={goes} placeholder="Moves to…" options={choices.map((c) => ({ value: c.classId, label: c.className }))} onChange={setToClassId} />
               </div>
             )}
-            <Button size="sm" disabled={isLoading || mustChoose(items[0], toClassId)} onClick={() => void promoteAll()}>
+            <Button size="sm" disabled={mustChoose(items[0], toClassId)} onClick={() => setAsking("promote")}>
               Promote all of {className}
             </Button>
           </div>
         )}
         {mayEnter && isLast(items[0]) && (
-          <Button size="sm" className="ml-auto" onClick={() => setAsking(true)}>
+          <Button size="sm" className="ml-auto" onClick={() => setAsking("passed")}>
             All of {className} passed
           </Button>
         )}
-        {asking && <PassOutDialog students={items} whole onClose={() => setAsking(false)} />}
-        {blocked && <p className="w-full text-sm text-foreground-muted">{blocked}</p>}
-        {problem && (
-          <p role="alert" className="w-full text-sm text-danger">
-            {problem}
-          </p>
+        {asking === "passed" && <PassOutDialog students={items} whole onClose={() => setAsking(null)} />}
+        {asking === "promote" && (
+          <ConfirmModal
+            title={`Promote all of ${className}?`}
+            confirmLabel={`Promote ${plural(items.length, "student")}`}
+            icon={CheckCheck}
+            tone="primary"
+            onClose={() => setAsking(null)}
+            onConfirm={async () => {
+              const res = await promote({ classId, ...(goes ? { toClassId: goes } : {}) }).unwrap();
+              push("success", res.message ?? "Promoted");
+            }}
+          >
+            <p>
+              <strong className="text-foreground">{plural(items.length, "student")}</strong> of {className} {items.length === 1 ? "moves" : "move"} to {goesName} now.
+            </p>
+            <p>Did somebody not pass? Close this and press Stay for them first.</p>
+          </ConfirmModal>
         )}
+        {blocked && <p className="w-full text-sm text-foreground-muted">{blocked}</p>}
       </div>
       <ul className="divide-y divide-surface-muted border-t border-surface-muted">
         {items.map((item) => (

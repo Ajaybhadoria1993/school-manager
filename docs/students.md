@@ -518,7 +518,7 @@ their own section's name, else the first.
 
 **Not promoted when the year starts.** Everyone the approved list does not speak for (no list, a list that was not approved, admitted
 after the approval) gets a place in the **same class** and is written on the list as `pending`. The Promotion page lists them on top
-(**Not promoted yet**), class by class: **Promote all of Class 5** (`POST /promotions/pending/promote`; not for the last class), or
+(**Not promoted yet**), class by class: **Promote all of Class 5** (`POST /promotions/pending/promote`; asks first, with the number of students and the new class; not for the last class), or
 **Promote** / **Stay** for one student. **Promote the whole school** does every class whose next class is clear, one request for each, the
 highest first (each makes room for the one below); a window says first how many go where and who waits still (a class to choose, the last
 class, which nobody leaves by this button). They are in the new class at once. A Stay pressed by mistake is taken back under "marked Stay" (**Undo**).
