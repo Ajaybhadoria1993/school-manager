@@ -72,7 +72,7 @@ export const MESSAGES = {
   mobileMissing: "Enter the mobile number",
   mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9",
   sameMobile: "Two guardians cannot have the same mobile number",
-  alternateSame: "The alternate number must diff from the mobile number",
+  alternateSame: "The alternate number must differ from the mobile number",
   email: "Enter a valid email address",
   previousSchool: "Enter the previous school's name",
   tcInFuture: "The TC date cannot be in the future",

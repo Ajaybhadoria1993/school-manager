@@ -376,7 +376,7 @@ const guardianEntry = z
   })
   .superRefine((g, ctx) => {
     if (g.mobile && g.alternateMobile && g.mobile === g.alternateMobile) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alternateMobile"], message: "The alternate number must diff from the mobile number" });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alternateMobile"], message: "The alternate number must differ from the mobile number" });
     }
   });
 

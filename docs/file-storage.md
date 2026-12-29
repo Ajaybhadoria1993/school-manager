@@ -49,7 +49,7 @@ Set `FILE_STORAGE` to `db` and **keep the four `R2_*` values**: files already in
 ## Removed files and backups
 
 A removed or replaced file is not deleted at once: it moves to `trash/<its old name>` in the same bucket. The daily database backup
-also goes to the bucket, under `backups/` (`deploy/backup.sh`).
+also goes to the bucket, under `backups/`, and the hourly one under `backups/hourly/` (`deploy/backup.sh`).
 
 The bucket deletes both by itself. Set this up once, in Cloudflare > R2 > the bucket > Settings > Object lifecycle rules:
 

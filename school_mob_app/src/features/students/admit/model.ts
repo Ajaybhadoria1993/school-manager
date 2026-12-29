@@ -888,7 +888,7 @@ export function check(
       } else if (g.alternateMobile === g.mobile) {
         put(
           at('alternateMobile'),
-          'The alternate number must diff from the mobile number',
+          'The alternate number must differ from the mobile number',
         );
       }
     }
