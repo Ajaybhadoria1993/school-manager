@@ -21,6 +21,8 @@ interface LetterPerson {
   employeeCode: string | null;
   joiningDate: string | null;
   working: boolean;
+  /** Left here but still works on these boards / branches: no experience letter until they leave them too. */
+  worksIn?: string[];
   joining: Ref | null;
   experience: Ref | null;
 }
@@ -65,7 +67,7 @@ export const letters: PageDef = {
               personId: p.id,
               kinds: [
                 ...(p.working && !p.joining ? (['joining'] as const) : []),
-                ...(!p.working && !p.experience
+                ...(!p.working && !p.experience && !p.worksIn?.length
                   ? (['experience'] as const)
                   : []),
               ],
@@ -74,6 +76,7 @@ export const letters: PageDef = {
             tone: p.joining ? 'green' : 'grey',
             details: [
               ['Joined', fullDay(p.joiningDate)],
+              ['Still works in', p.worksIn?.join(', ') ?? ''],
               [
                 'Joining letter',
                 p.joining

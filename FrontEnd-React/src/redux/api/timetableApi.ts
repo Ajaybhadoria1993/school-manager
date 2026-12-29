@@ -1,6 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { examsApi } from "./examsApi";
-import type { ClassSubjects, TeacherMedium, OneDayWritten, TeacherPeriodsRemove,
+import type { ClassSubjects, TeacherMedium, WorksAlso, OneDayWritten, TeacherPeriodsRemove,
   ApiResponse,
   ArrangementDay,
   ArrangementInput,
@@ -141,7 +141,7 @@ export const timetableApi = createApi({
     updateTeacher: build.mutation<ApiResponse<Teacher & { emptiedPeriods?: number }>, { id: string } & TeacherInput>({
       query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}`, method: "PATCH", body }),
       // The timetables too: a teacher who leaves is taken off them.
-      invalidatesTags: ["Teacher", "Overview", "Allotment", "TeacherWeek", "Grid"],
+      invalidatesTags: (_result, _error, { isActive }) => ["Teacher", "Overview", "Allotment", "TeacherWeek", "Grid", ...(isActive === undefined ? [] : (["TeacherMediums"] as const))],
     }),
 
     // Give login access (2026-11-26): a login (the teacher's email, or `email` typed now) with an emailed invitation; for a Pending login the
@@ -158,6 +158,11 @@ export const timetableApi = createApi({
     // Where a teacher teaches, in a school with more than one medium, and adding them to another with the login they have.
     getTeacherMediums: build.query<ApiResponse<{ items: TeacherMedium[] }>, string>({
       query: (id) => `/staff/teachers/${id}/mediums`,
+      providesTags: ["TeacherMediums"],
+    }),
+    /** The other boards / branches they still work on: asked when they leave, and for one who left, before an experience letter. */
+    getTeacherWorksAlso: build.query<ApiResponse<{ items: WorksAlso[] }>, string>({
+      query: (id) => `/staff/teachers/${id}/works-also`,
       providesTags: ["TeacherMediums"],
     }),
     addTeacherToMedium: build.mutation<ApiResponse<{ items: TeacherMedium[] }>, { id: string; mediumId: string }>({
@@ -471,7 +476,7 @@ export const timetableApi = createApi({
     }),
     replaceTeacher: build.mutation<ApiResponse<{ allotments: number; lessons: number }>, { id: string } & ReplaceTeacherInput>({
       query: ({ id, ...body }) => ({ url: `/timetable/teachers/${id}/replace`, method: "POST", body }),
-      invalidatesTags: ["Teacher", "Allotment", "Overview", "TeacherWeek", "Grid"],
+      invalidatesTags: ["Teacher", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherMediums"],
     }),
     /** The days with a timing of their own (a PTM, a half day), by date (2026-11-22). */
     getSpecialDays: build.query<ApiResponse<{ items: SpecialDay[] }>, void>({
@@ -560,6 +565,7 @@ export const {
   useGiveTeacherLoginMutation,
   useResetTeacherLoginMutation,
   useGetTeacherMediumsQuery,
+  useGetTeacherWorksAlsoQuery,
   useAddTeacherToMediumMutation,
   useGetTeacherClassesQuery,
   useSetHelperTeacherMutation,

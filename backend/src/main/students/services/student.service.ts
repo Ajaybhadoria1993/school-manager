@@ -353,6 +353,19 @@ export class StudentService {
       new Map(pageRows.map((row) => [row.student._id.toString(), row.rollNumber ?? null]))
     );
     const photos = await PhotoService.manyOf(school, withPhotos ? pageRows.map((row) => row.student._id) : []);
+    // Each child's father by name (2026-12-30, the owner: "father name bhi dikhao"): many children share a name, the class and the father tell
+    // them apart. One read for the page; the child's own name for the link wins over the shared parent's.
+    const fatherLinks = new Map(pageRows.flatMap((row) => {
+      const link = (row.student.guardians ?? []).find((g) => g.relation === "Father");
+      return link ? [[row.student._id.toString(), link] as const] : [];
+    }));
+    const fathers = fatherLinks.size
+      ? new Map((await Guardian.find({ tenantId: school, _id: { $in: [...fatherLinks.values()].map((l) => l.guardianId) } }).select("name").lean()).map((g) => [g._id.toString(), g.name]))
+      : new Map<string, string>();
+    const fatherOf = (studentId: string) => {
+      const link = fatherLinks.get(studentId);
+      return link ? link.name || fathers.get(link.guardianId.toString()) || null : null;
+    };
 
     return {
       academicYear: { id: year._id.toString(), name: year.name },
@@ -361,6 +374,7 @@ export class StudentService {
         formNumber: row.student.formNumber ?? null,
         missingCount: lacking.get(row.student._id.toString())?.length ?? 0,
         photo: photos.get(row.student._id.toString()) ?? null,
+        fatherName: fatherOf(row.student._id.toString()),
         place: {
           enrolmentId: row._id.toString(),
           classId: row.classId.toString(),

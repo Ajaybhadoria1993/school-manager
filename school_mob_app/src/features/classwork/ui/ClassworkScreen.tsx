@@ -8,6 +8,7 @@ import { can } from '@/core/utils/permissions';
 import { colors } from '@/core/theme/theme';
 import { clock12, stamp, todayInIndia } from '@/core/utils/dates';
 import { useRootNavigation } from '@/navigation/routes';
+import { changedText } from '@/features/requests/model';
 import { AppText } from '@/shared/ui/AppText';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { Segments } from '@/shared/ui/filters';
@@ -21,7 +22,7 @@ import { TargetsView } from '@/features/targets/ui/TargetsView';
 import { classworkApi } from '../api';
 import {
   itemKey,
-  mayChange,
+  mayWrite,
   PART_WORD,
   type DiaryItem,
   type DiaryPart,
@@ -124,20 +125,11 @@ function SubjectCard({
               item.entry.writtenBy.name
             }`}
           </AppText>
-          {item.entry.editedAt !== item.entry.writtenAt && (
+          {item.entry.changes ? (
             <AppText size={11.5} color={colors.muted}>
-              {`Last changed ${stamp(item.entry.editedAt)}`}
-            </AppText>
-          )}
-          {item.locked ? (
-            <AppText size={11.5} weight={700} color={colors.muted}>
-              Cannot be changed now
-            </AppText>
-          ) : item.entry && item.editsLeft > 0 ? (
-            <AppText size={11.5} weight={700} color={colors.link}>
-              {`${item.editsLeft} ${
-                item.editsLeft === 1 ? 'change' : 'changes'
-              } left`}
+              {`${changedText(item.entry.changes)}, last ${stamp(
+                item.entry.editedAt,
+              )}`}
             </AppText>
           ) : null}
         </View>
@@ -199,7 +191,7 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
   const data = res.data;
 
   const write = (item: DiaryItem) =>
-    mayChange(user, item)
+    mayWrite(user, item)
       ? () => navigation.navigate('DiaryWrite', { item, date })
       : undefined;
 

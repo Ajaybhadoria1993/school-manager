@@ -62,6 +62,8 @@ export const ARRIVAL_LABEL = "Arrival";
  * The "Arrival" row: kept in the rows (it holds when school starts) but not drawn as a box or a band (2026-11-22, user: "arrival wala section hatao,
  * zaruri nahi"): the School time and Class time figures say it.
  */
+/** What the short break's row is called. */
+export const SHORT_BREAK_LABEL = "Short break";
 export const isArrival = (slot: { kind: string; label?: string | null }): boolean => slot.kind === "break" && slot.label === ARRIVAL_LABEL;
 export const withoutArrival = <T extends { kind: string; label?: string | null }>(slots: readonly T[]): T[] => slots.filter((s) => !isArrival(s));
 
@@ -73,10 +75,47 @@ export function classesStart(setup: DaySetup): string | null {
   return at < 0 || at > 1439 ? null : minutesToClock(at);
 }
 
+/**
+ * A class's or a department's day whose FIRST PERIOD starts at `clock` (2026-12-29, owner: "Class starts me period 1 wala time dikhe, assembly wala
+ * nahi"): its assembly keeps its minutes and comes before it. As it was when the assembly would then start before midnight.
+ */
+export function withClassesAt<T extends { start: string; assemblyMinutes?: number }>(day: T, clock: string): T {
+  const start = shiftClock(clock, -(day.assemblyMinutes ?? 0));
+  return start === null ? day : { ...day, start };
+}
+
+/** When the classes of a day start: its first period, not the assembly before it. */
+export const firstPeriodAt = (slots: readonly Slot[]): string | null => slots.find((s) => s.kind === "period")?.start ?? null;
+
 /** The day with this much time to come in (none kept as no key, so a day without it reads as it always did). */
 export function withArrival(setup: DaySetup, minutes: number): DaySetup {
   const next: DaySetup = { ...setup, arrivalMinutes: minutes };
   if (minutes === 0) delete next.arrivalMinutes;
+  return next;
+}
+
+/**
+ * Whose day the boxes are (2026-12-29, owner: "yaha school end nahi, class end karo"): only the Usual Timings tab sets when the SCHOOL starts and ends;
+ * a class's or a department's window sets its own, inside the school's, and says so in its names and messages.
+ */
+export type DayOf = "school" | "class" | "department";
+
+/** The names of a day's boxes, and how a message calls whose day it is ("school", "the class"). Only the school has "Classes start" beside its start. */
+export const DAY_WORDS: Record<DayOf, { starts: string; ends: string; time: string; who: string }> = {
+  school: { starts: "School starts", ends: "School ends", time: "School time", who: "school" },
+  class: { starts: "Class starts", ends: "Class ends", time: "Class time", who: "the class" },
+  department: { starts: "Department class starts", ends: "Department class ends", time: "Department time", who: "the department" },
+};
+
+/**
+ * A day with one start (2026-12-29, owner: "First period starts hatao, Class starts hi rahe"): a class's or a department's window has no time to come in,
+ * so a day that has one (the school's, or an older one of its own) starts where that time ends. Its assembly and its periods stay where they are.
+ */
+export function withoutComingIn<T extends { start: string; arrivalMinutes?: number }>(day: T): T {
+  const start = day.arrivalMinutes ? shiftClock(day.start, day.arrivalMinutes) : null;
+  if (start === null) return day;
+  const next = { ...day, start };
+  delete next.arrivalMinutes;
   return next;
 }
 
@@ -147,7 +186,7 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
   const clashes: BreakClash[] = [];
   const start = clockToMinutes(setup.start) ?? 510;
   // A break that is over before school starts is no part of the day (`setupProblems` says it): it is not put before the first period.
-  const pending = [...fixedBreak("lunch", "Lunch", "lunch", setup.lunchStart, setup.lunchEnd), ...fixedBreak("break", "Short break", "the short break", setup.breakStart, setup.breakEnd)]
+  const pending = [...fixedBreak("lunch", "Lunch", "lunch", setup.lunchStart, setup.lunchEnd), ...fixedBreak("break", SHORT_BREAK_LABEL, "the short break", setup.breakStart, setup.breakEnd)]
     .filter((b) => b.end > start)
     .sort((a, b) => a.start - b.start);
   let cursor = start;
@@ -196,7 +235,7 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
           earlier: periodNo > 1 ? { start: minutesToClock(cursor), end: minutesToClock(Math.min(cursor + breakMinutes, 1439)) } : null,
         });
       } else if (gap > 0) {
-        slots.push(row("break", "Short break", cursor, next.start));
+        slots.push(row("break", SHORT_BREAK_LABEL, cursor, next.start));
         notes.push(`The ${gap} minutes left before ${next.what} are a break.`);
       }
       cursor = next.start;
@@ -301,19 +340,25 @@ export function setupFromSlots(slots: readonly Slot[]): DaySetup {
   const own = periods.flatMap((p, i) => (lengthOf(p) !== usual ? [[i + 1, lengthOf(p)] as const] : []));
   if (own.length > 0) setup.periodLengths = Object.fromEntries(own);
   let seen = 0;
+  // A few minutes left before the lunch or the short break are a break the page made itself (`generateDay`). Beside a real short break it is not the
+  // one that was set (2026-12-29): read as that, the real one was lost and the periods after it moved when the timing was opened and saved again.
+  const isLeft = (i: number, length: number) => length < MIN_PERIOD_MINUTES && slots[i + 1] !== undefined && slots[i + 1].kind !== "period";
+  const firstPeriod = slots.findIndex((s) => s.kind === "period");
+  // Before the first period only a row that says it is the short break is one: the others are the time to come in and the assembly.
+  const breaks = minutes.flatMap((s, i) => (s.kind === "break" && (i > firstPeriod || s.label === SHORT_BREAK_LABEL) ? [{ i, left: isLeft(i, s.to - s.from) }] : []));
+  const shortBreak = (breaks.find((b) => !b.left) ?? breaks[0])?.i;
   minutes.forEach((s, i) => {
     if (s.kind === "period") seen += 1;
-    else if (s.kind === "lunch") {
+    // Only one short break is kept.
+    else if (i === shortBreak) {
+      setup.breakStart = s.start;
+      setup.breakEnd = s.end;
+    } else if (s.kind === "lunch") {
       setup.lunchStart = s.start;
       setup.lunchEnd = s.end;
     } else if (i === 0 && seen === 0 && s.label === ARRIVAL_LABEL) setup.arrivalMinutes = s.to - s.from;
     // The assembly: the first row, or the one straight after the time to come in.
-    else if (seen === 0 && (i === 0 || (i === 1 && setup.arrivalMinutes))) setup.assemblyMinutes = s.to - s.from;
-    // Only one short break is kept: the first.
-    else if (seen > 0 && setup.breakStart === null) {
-      setup.breakStart = s.start;
-      setup.breakEnd = s.end;
-    }
+    else if (seen === 0 && s.label !== SHORT_BREAK_LABEL && (i === 0 || (i === 1 && setup.arrivalMinutes))) setup.assemblyMinutes = s.to - s.from;
   });
   return setup;
 }
@@ -322,16 +367,23 @@ export function setupFromSlots(slots: readonly Slot[]): DaySetup {
  * What is wrong with a day's numbers, said before anything is sent: a lunch or a short break that is on needs both its times and the end
  * after the start, and the two cannot share time (one ending as the other starts is fine).
  */
-export function setupProblems(setup: DaySetup): string[] {
+export function setupProblems(setup: DaySetup, of: DayOf = "school"): string[] {
   const found: string[] = [];
+  const { who } = DAY_WORDS[of];
   // A day past midnight is said first (2026-12-25, owner: School starts set to PM by mistake read "Enter a time like 8:30 AM").
   const endsNextDay = generateDay(setup).endsNextDay;
-  if (endsNextDay) found.push(`The school day runs past midnight, to ${clock12(endsNextDay)}. Start school earlier or have fewer periods`);
+  if (endsNextDay) found.push(`${of === "school" ? "The school day" : "The day"} runs past midnight, to ${clock12(endsNextDay)}. Start ${who} earlier or have fewer periods`);
   // Classes typed before school starts (and its assembly): the earliest they can start, in words.
   const opens = clockToMinutes(setup.start);
   if ((setup.arrivalMinutes ?? 0) < 0 && opens !== null) {
     const earliest = minutesToClock(Math.min(opens + setup.assemblyMinutes, 1439));
-    found.push(setup.assemblyMinutes > 0 ? `Classes can start at ${clock12(earliest)} at the earliest: school starts at ${clock12(setup.start)}, then the ${formatMinutes(setup.assemblyMinutes)} assembly` : `Classes can start at ${clock12(setup.start)} at the earliest, when school starts`);
+    found.push(setup.assemblyMinutes > 0 ? `Classes can start at ${clock12(earliest)} at the earliest: ${who} starts at ${clock12(setup.start)}, then the ${formatMinutes(setup.assemblyMinutes)} assembly` : `Classes can start at ${clock12(setup.start)} at the earliest, when ${who} starts`);
+  }
+  // Too long between the start and the first period (2026-12-29, owner): "A break lasts up to 60 minutes" was said, with the short break off.
+  const firstAt = classesStart(setup);
+  if ((setup.arrivalMinutes ?? 0) > MAX_BREAK_MINUTES && opens !== null && firstAt !== null) {
+    const apart = formatMinutes((clockToMinutes(firstAt) ?? 0) - opens);
+    found.push(`Classes start at ${clock12(firstAt)}, ${apart} after ${who} starts at ${clock12(setup.start)}. Keep them within ${formatMinutes(MAX_BREAK_MINUTES + setup.assemblyMinutes)}`);
   }
   const spans: { name: string; start: number; end: number }[] = [];
   for (const [name, from, to] of [
@@ -345,7 +397,7 @@ export function setupProblems(setup: DaySetup): string[] {
     else if (end <= start) found.push(`The ${name} must end after it starts`);
     else if (name === "lunch" && end - start > MAX_LUNCH_MINUTES) found.push(`The lunch lasts up to ${MAX_LUNCH_MINUTES} minutes`);
     else if (name === "short break" && end - start > MAX_BREAK_MINUTES) found.push(`The short break lasts up to ${MAX_BREAK_MINUTES} minutes`);
-    else if (opens !== null && end <= opens) found.push(`The ${name} is before school starts at ${clock12(setup.start)}`);
+    else if (opens !== null && end <= opens) found.push(`The ${name} is before ${who} starts at ${clock12(setup.start)}`);
     else spans.push({ name, start, end });
   }
   if (spans.length === 2 && spans[0].start < spans[1].end && spans[1].start < spans[0].end) found.push("The short break and the lunch overlap");

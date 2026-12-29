@@ -103,7 +103,14 @@ side only is as before, and two separate people remain two records with two logi
 - **No second login.** A login for a mobile number that already has one on another side is refused (`TEACHER_LOGIN_IN_OTHER_MEDIUM`).
 - **Changes.** Name, mobile, email (and a staff member's role) changed on one side change on the others.
 - **Leaving.** Leaving one side keeps the login open while they work on another. If the login belonged to the side they left, it moves to one
-  where they still work. Leaving the last side closes it. To take a person off a side, open it and use Has left or make them inactive there.
+  where they still work. Leaving the last side closes it. Coming back on one side after leaving them all moves the login to that side.
+- **Leaving asks about the other sides (2026-12-29, the owner).** Has left (teacher) and Make inactive (staff) list the other sides the person
+  works on under "Also leaving", each ticked; those left ticked are left in the same step, one unticked goes on as it was. The list is
+  `GET /staff/teachers/:id/works-also` or `/staff/members/:id/works-also` (`{ items: [{ id, label, mayLeave }] }`); the choice goes as `alsoLeave`
+  (side ids) with `isActive: false` and nothing else, or with `deactivate` in `POST /timetable/teachers/:id/replace`. A side the asker cannot open,
+  or where the person is not theirs to switch off, is shown but cannot be ticked (`mayLeave: false`; 403 if sent). Everything is checked before
+  anything is changed. "Give their classes to" is for the open side only. Code: `staff/services/leaveSides.service.ts`.
+- **Experience letter:** only when they have left every side (docs/letters.md).
 
 **Not built:** choosing boards in the bulk upload; photo and documents stay on the login's own side.
 

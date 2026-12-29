@@ -1,5 +1,12 @@
 /** The two page shapes: a home with who is signed in, and an inner page with a title. */
-import React, { useCallback, useContext, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -22,7 +29,13 @@ import { Icon, type IconName } from './Icon';
 import { FocusChain } from './focusChain';
 import { GlassButton } from './GlassButton';
 import { NavArea } from './NavArea';
-import { ScrollTopProvider, VisitContext, useOnChange } from './scrollTop';
+import {
+  PageScrollProvider,
+  VisitContext,
+  firstBelow,
+  useOnChange,
+  type Spot,
+} from './scrollTop';
 import { HistoryButton } from '@/features/history/ui/HistoryButton';
 
 /** Room the bottom bar and its raised circle take at the foot of a tab page. */
@@ -78,6 +91,10 @@ interface BodyProps {
 
 /** How close to the foot counts as near. */
 const NEAR_END = 400;
+/** A box in red this near the top is in sight from there, with what the form says above it. */
+const NEAR_TOP = 160;
+/** Room left above the box in red the page goes to. */
+const WRONG_ROOM = 24;
 
 interface FrameProps extends BodyProps {
   headerHeight: number;
@@ -104,6 +121,48 @@ function Frame({
     Keyboard.dismiss();
     list.current?.scrollTo({ y: 0, animated: false });
   }, []);
+  // The boxes in red, and the refusals of the form: at each one the page goes to the first of them.
+  const start = useRef<Spot>(null);
+  const [spots] = useState(() => new Set<Spot>());
+  const [refusal, setRefusal] = useState({ count: 0, orTop: false });
+  const pageScroll = useMemo(
+    () => ({
+      toTop,
+      toWrong: (orTop = false) =>
+        setRefusal(r => ({ count: r.count + 1, orTop })),
+      join: (spot: Spot) => {
+        spots.add(spot);
+        return () => {
+          spots.delete(spot);
+        };
+      },
+    }),
+    [toTop, spots],
+  );
+  // After the drawing that turned the boxes red, so they are there to be found.
+  useEffect(() => {
+    if (refusal.count === 0 || !start.current) {
+      return undefined;
+    }
+    let live = true;
+    void firstBelow(start.current, [...spots]).then(y => {
+      if (!live) {
+        return;
+      }
+      if (y !== null) {
+        Keyboard.dismiss();
+        list.current?.scrollTo({
+          y: y < NEAR_TOP ? 0 : y - WRONG_ROOM,
+          animated: false,
+        });
+      } else if (refusal.orTop) {
+        toTop();
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [refusal, spots, toTop]);
   // A tab of the bottom bar opened again. A conversation keeps to its foot.
   useOnChange(useContext(VisitContext), () => {
     if (!endKey) {
@@ -188,7 +247,13 @@ function Frame({
           ) : undefined
         }
       >
-        <ScrollTopProvider value={toTop}>{children}</ScrollTopProvider>
+        <View
+          ref={start}
+          collapsable={false}
+          pointerEvents="none"
+          style={styles.start}
+        />
+        <PageScrollProvider value={pageScroll}>{children}</PageScrollProvider>
       </Animated.ScrollView>
       </FocusChain>
       {footer ? (
@@ -332,6 +397,7 @@ export function PageScreen({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
   flex: { flex: 1 },
+  start: { position: 'absolute', top: 0, left: 0, width: 1, height: 1 },
   headerButton: {
     flexDirection: 'row',
     alignItems: 'center',

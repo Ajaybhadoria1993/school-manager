@@ -1,6 +1,7 @@
 /** Exam (the menu's own row since 2026-11-26; it was Test & Exam under Manage school): the school's exams and tests of the year, and what each class writes on which day. */
 
 import type { ReportCard } from "./documents";
+import type { MarkLogLine } from "./requests";
 
 export type ExamType = "half_yearly" | "annual" | "quarterly" | "pre_board" | "unit_test" | "monthly_test" | "class_test" | "other";
 
@@ -208,9 +209,11 @@ export interface MarksSheet {
   canWrite: boolean;
   marked: number;
   average: number | null;
-  /** Held to the rule (docs/requests.md): a child's marks entered are `locked`, changed only with a request the school admin accepts. */
+  /** Held to the rule (docs/requests.md): a child's marks are `locked` 15 minutes after they were entered, then changed only with a request the school admin accepts. */
   limited?: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; grade?: string | null; parts?: MarkPart[]; choose?: boolean }[];
+  /** What the sheet is out of may still be changed (every mark is inside the caller's own 15 minutes, or the caller is the admin). */
+  outOfOpen?: boolean;
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; changeableUntil?: string; history?: MarkLogLine[]; grade?: string | null; parts?: MarkPart[]; choose?: boolean }[];
   /** Children of the class who do not take this subject, so are not listed. */
   skipped?: number;
   /** The boxes of each child, from the school's marksheet template ("Written", "Oral"); none: one box. */
@@ -402,8 +405,10 @@ export interface ChaptersState {
   /** The chapters; null while none were written, "" when only photos were. */
   approved: string | null;
   approvedFiles?: ChapterFile[];
-  /** How many more times a teacher may change them (the server counts); missing from an older server. */
-  changesLeft?: number;
+  /** What a request to change them names; null while none were written. */
+  id?: string | null;
+  /** Until when the reader may still change them on their own (ISO); missing: a change takes the school admin. */
+  changeableUntil?: string;
   /** When they were first written and last saved again (null: not since), and who saved them last; missing from an older server. */
   writtenAt?: string | null;
   changedAt?: string | null;

@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useChangeLock } from "../../hooks/useChangeLock";
-import { mayChangeNow } from "../../utils/changeRequests";
+import { isLocked, mayChangeNow } from "../../utils/changeRequests";
+import { ChangeTill } from "../requests/ChangeTill";
+import { MarkHistory } from "../requests/MarkHistory";
 import { LockedActions } from "../requests/LockedActions";
 import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { useSearchParams } from "react-router";
@@ -74,8 +76,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
   // Narrows the rows on screen only: Save marks still sends the whole sheet.
   const [search, setSearch] = useState("");
-  // A child's marks entered are locked (docs/requests.md): changed only with a request the school admin accepted; the out-of once marks are in.
-  const lock = useChangeLock(!!sheet?.students.some((s) => s.locked));
+  // A child's marks are their giver's to change for 15 minutes (docs/requests.md), then only with a request the school admin accepted; the out-of is not then.
+  const lock = useChangeLock(!!sheet?.students.some(isLocked));
   const confirm = useConfirmUpload();
 
   const draft = drafts[key];
@@ -115,7 +117,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
   const odd = typed.some((e) => Number.isNaN(Number(e.marks)) || !isHalfMark(Number(e.marks)));
   const over = outOk && typed.some((e) => Number(e.marks) > out);
   const editable = !!sheet?.held && sheet.canWrite;
-  const outLocked = !lock.decides && (sheet?.marked ?? 0) > 0;
+  const outLocked = !lock.decides && (sheet?.marked ?? 0) > 0 && !(sheet?.outOfOpen && !sheet.students.some(isLocked));
   const childTarget = (id: string) => ({ kind: "marks" as const, targetId: chosen.paperId, part: id });
   const dirty = (!lined && outText !== savedOutOf) || students.some((s) => JSON.stringify(entryOf(s)) !== JSON.stringify(savedOf(s)));
   // An out-of by itself has nothing to be kept on: there must be a mark or an absence, now or before.
@@ -189,7 +191,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
         {sheet && !sheet.held && <p className="pb-2.5 text-sm font-semibold text-foreground-muted">{`Marks are entered from ${weekdayDay(sheet.date)}`}</p>}
         {editable && (
           // What is wrong is said just under the button, out of the flow, so the table never moves while marks are typed.
-          <div className="relative ml-auto">
+          <div className="relative ml-auto flex items-center gap-3">
+            <ChangeTill of={students} />
             <Button onClick={send} disabled={!dirty || !something || !!wrong || saving.isLoading}>
               <Save className="size-4" aria-hidden />
               Save marks
@@ -240,7 +243,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                   const entry = entryOf(s);
                   const set = (next: Entry) => keep({ outOf: draft?.outOf, rows: { ...draft?.rows, [s.id]: next } });
                   const tooMany = !lined && !entry.absent && entry.marks !== "" && outOk && Number(entry.marks) > out;
-                  const state = lock.stateOf(childTarget(s.id), !!s.locked);
+                  const state = lock.stateOf(childTarget(s.id), isLocked(s));
                   const open = mayChangeNow(state);
                   return (
                     <tr key={s.id} className="transition-colors hover:bg-surface-muted/40">
@@ -248,6 +251,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                       <td className="px-4 py-2">
                         <span className="block font-semibold text-foreground">{s.name}</span>
                         <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
+                        <MarkHistory name={s.name} history={s.history} />
                         {editable && !open && <LockedActions state={state} target={childTarget(s.id)} label={`Marks of ${s.name}`} />}
                         {savedAsOneNumber(s, lines) && <span className="block text-xs font-semibold text-foreground-muted">{`Saved as one number: ${s.marks}`}</span>}
                       </td>

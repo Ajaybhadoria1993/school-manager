@@ -10,6 +10,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
 import { accountsApi } from '../api';
@@ -32,6 +33,7 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
   const [reference, setReference] = useState('');
   const [bill, setBill] = useState('');
   const [note, setNote] = useState('');
+  const [refusals, refuse] = useRefusals();
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
   const [saved, setSaved] = useState<{
@@ -71,6 +73,7 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
         fields[key] = String(d.message);
       }
       setProblems(fields);
+      refuse();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -84,6 +87,7 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
       found.title = 'Write the details';
     }
     setProblems(found);
+    refuse();
     setRefused(null);
     const spent = amountOf(amount);
     if (Object.keys(found).length === 0 && spent !== null) {
@@ -107,6 +111,7 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <PageScreen title="Add expense" onBack={onBack}>
+      <ToWrong refusals={refusals} />
       <Card style={styles.card}>
         <DateField
           label="Date *"

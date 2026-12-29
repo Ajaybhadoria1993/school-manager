@@ -44,3 +44,6 @@ export const PERSON_KIND_TEXT: Record<PersonKind, { tab: string; title: string; 
   staff: { tab: "Staff", title: "New staff inquiry", wants: "Work", wantsExample: "Driver", empty: "Nobody has come for a staff job yet" },
   other: { tab: "Others", title: "New inquiry", wants: "Came for", wantsExample: "Selling books", empty: "Nobody else has come yet" },
 };
+
+/** One family's inquiry names up to this many children (2026-12-29, the server's MAX_CHILDREN). */
+export const INQUIRY_MAX_CHILDREN = 5;

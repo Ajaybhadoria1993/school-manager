@@ -34,6 +34,8 @@ const END_MESSAGES: Record<SessionEndReason, string> = {
   disabled: 'Your account has been switched off. Ask your school.',
   school: 'Your school cannot use the app right now.',
   replaced: 'You signed in on another device, so you were signed out here.',
+  reset:
+    'Your school reset this login. Set a new password from the invitation email.',
 };
 
 interface SessionState {

@@ -39,6 +39,11 @@ const SESSION_EXPIRED = () => ApiError.unauthorized("Session expired, please sig
  * platform, so the newer sign-in replaced this one; the app and the website say it on their sign-in page.
  */
 const SESSION_REPLACED = () => ApiError.unauthorized("You signed in on another device, so you were signed out here.", "SESSION_REPLACED");
+/**
+ * The school used Reset login after this session began (2026-12-29, the owner: say it plainly). Said even when the device was not online at
+ * that moment (the socket's `session:ended` only reaches open lines).
+ */
+const LOGIN_RESET = () => ApiError.unauthorized("Your school reset this login. Set a new password from the invitation email.", "LOGIN_RESET");
 
 /** When a freshly signed refresh token was issued and when it expires, as stored next to its hash. */
 function tokenWindow(refreshToken: string): { issuedAt: Date; expiresAt: Date } {
@@ -104,7 +109,7 @@ export class TokenService {
       throw SESSION_EXPIRED();
     }
 
-    const user = await User.findById(payload.sub).select("role tenantId isActive").lean();
+    const user = await User.findById(payload.sub).select("role tenantId isActive loginResetAt").lean();
     const tenantActive = !user?.tenantId || (await Tenant.exists({ _id: user.tenantId, isActive: true }));
     // A parent goes on only in the app (a website session from before 2026-12-01 ends here) and while a child of theirs studies there.
     const parentShut = user?.role === "parent" && (payload.platform === "web" || !(await parentIsOpen(user.tenantId, payload.sub)));
@@ -153,6 +158,8 @@ export class TokenService {
       //  - the platform has since been signed in again (different family): this token is just stale,
       //    and must not touch the newer session, so the filter below matches nothing.
       await RefreshToken.deleteOne({ userId: payload.sub, platform: payload.platform, family: payload.fid });
+      // The login was reset after this token was given (iat is whole seconds, so the same second counts as before).
+      if (user.loginResetAt && (payload.iat ?? 0) * 1000 <= user.loginResetAt.getTime()) throw LOGIN_RESET();
       // A session of another family on this platform: they signed in again on another device, and are told so (2026-12-28).
       const replaced = await RefreshToken.exists({ userId: payload.sub, platform: payload.platform, family: { $ne: payload.fid } });
       throw replaced ? SESSION_REPLACED() : SESSION_EXPIRED();

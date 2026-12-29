@@ -21,7 +21,7 @@ let school: Awaited<ReturnType<typeof feeSchool>>;
 let student: string;
 
 async function inquiry(seq: number, status: string, extra: Record<string, unknown> = {}) {
-  return Inquiry.create({ tenantId: school.tenantId, seq, number: `INQ-${String(seq).padStart(4, "0")}`, parentName: "Ravi", mobile: `98765432${String(seq).padStart(2, "0")}`, childName: "Child", source: "walk_in", status, createdBy: person, ...extra });
+  return Inquiry.create({ tenantId: school.tenantId, seq, number: `INQ-${String(seq).padStart(4, "0")}`, parentName: "Ravi", mobile: `98765432${String(seq).padStart(2, "0")}`, children: [{ name: "Child" }], source: "walk_in", status, createdBy: person, ...extra });
 }
 
 beforeEach(async () => {
@@ -94,11 +94,19 @@ describe("inquiries", () => {
   it("counts the inquiries asked and admitted on those days, and on the days before", async () => {
     await inquiry(1, "new", { nextFollowUp: day(-1) });
     await inquiry(2, "follow_up", { nextFollowUp: day(3) });
-    await inquiry(3, "admitted", { followUps: [{ _id: new Types.ObjectId(), at: new Date(), by: person, note: "Admitted to the school", status: "admitted" }] });
+    // Admitted that day: the children are counted (2026-12-30, the owner: like New students), two of one family are 2; one still waiting is not.
+    await inquiry(3, "follow_up", {
+      children: [
+        { name: "Aarav", admittedStudentId: new Types.ObjectId(), admittedAt: new Date() },
+        { name: "Anaya", admittedStudentId: new Types.ObjectId(), admittedAt: new Date() },
+        { name: "Kabir" },
+      ],
+      followUps: [{ _id: new Types.ObjectId(), at: new Date(), by: person, note: "Admitted to the school", status: "admitted" }],
+    });
     await inquiry(4, "not_interested");
     const old = await inquiry(5, "visited");
     await Inquiry.collection.updateOne({ _id: old._id }, { $set: { createdAt: new Date(`${day(-10)}T10:00:00+05:30`) } });
-    expect((await office(school.token, RANGE())).body.data.inquiries).toEqual({ asked: 4, askedBefore: 0, admitted: 1, admittedBefore: 0 });
+    expect((await office(school.token, RANGE())).body.data.inquiries).toEqual({ asked: 4, askedBefore: 0, admitted: 2, admittedBefore: 0 });
     // Other days: the old inquiry only.
     expect((await office(school.token, RANGE(day(-11), day(-9)))).body.data.inquiries).toEqual({ asked: 1, askedBefore: 0, admitted: 0, admittedBefore: 0 });
   });

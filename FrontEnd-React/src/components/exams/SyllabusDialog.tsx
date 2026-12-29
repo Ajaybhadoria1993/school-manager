@@ -5,6 +5,7 @@ import type { ChapterFile, MyExamPaper } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { chipClass, fileWord } from "../../utils/diaryFiles";
 import { DiaryPhotoPicker } from "../classwork/DiaryPhotoPicker";
+import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/toast-context";
@@ -15,10 +16,10 @@ const areaClass =
   "w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-[#94a3b8] focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15";
 
 /**
- * Writing the syllabus of one of the teacher's papers (2026-12-10, the owner: "2 baar aur edit kar paye", "koe cheez send to admin nhi"): the
- * chapters and their photos, opened by the card's **Write syllabus** or **Change** and saved at once; the server counts the changes.
+ * Writing the syllabus of one of the teacher's papers: the chapters and their photos, opened by the card's **Write syllabus** or **Change** and saved
+ * at once, after "Are you sure?" (docs/requests.md: 15 minutes to change them, then a request). `onSaved`: an accepted request is used up now.
  */
-export function SyllabusDialog({ paper, onClose }: { paper: MyExamPaper; onClose: () => void }) {
+export function SyllabusDialog({ paper, onSaved, onClose }: { paper: MyExamPaper; onSaved: () => void; onClose: () => void }) {
   const [write, { isLoading }] = useWriteExamChaptersMutation();
   const { push } = useToast();
   const c = paper.chapters;
@@ -29,17 +30,24 @@ export function SyllabusDialog({ paper, onClose }: { paper: MyExamPaper; onClose
   const [draft, setDraft] = useState<{ text: string; kept: ChapterFile[]; added: File[] }>({ text: c.approved ?? "", kept: savedFiles, added: [] });
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirmUpload();
+
+  const text = draft.text.trim();
+
+  function submit() {
+    if (!text && draft.kept.length + draft.added.length === 0) return setError("Write the syllabus or add a photo");
+    setError(null);
+    confirm.ask("the syllabus and its photos", () => void save(), true);
+  }
 
   async function save() {
-    const text = draft.text.trim();
-    if (!text && draft.kept.length + draft.added.length === 0) return setError("Write the chapters or add a photo");
-    setError(null);
     try {
       await write({ paperId: paper.paperId, classId: paper.classId, text, ...(savedFiles.length > 0 ? { keep: draft.kept.map((f) => f.id) } : {}), files: draft.added }).unwrap();
-      push("success", "Chapters saved.");
+      push("success", "Exam syllabus saved.");
+      onSaved();
       onClose();
     } catch (err) {
-      setError(getApiError(err)?.message ?? "Could not save the chapters.");
+      setError(getApiError(err)?.message ?? "Could not save the exam syllabus.");
     }
   }
 
@@ -54,14 +62,14 @@ export function SyllabusDialog({ paper, onClose }: { paper: MyExamPaper; onClose
       footer={
         <>
           <CancelButton onClose={onClose} disabled={isLoading} />
-          <Button loading={isLoading} onClick={() => void save()}>
+          <Button loading={isLoading} onClick={submit}>
             Save
           </Button>
         </>
       }
     >
       <div className="space-y-3">
-        <label htmlFor={id} className="sr-only">{`Chapters of ${name}`}</label>
+        <label htmlFor={id} className="sr-only">{`Exam syllabus of ${name}`}</label>
         <textarea id={id} className={areaClass} rows={4} maxLength={500} placeholder="Ch 1 to Ch 4, Poem: The Brook" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} autoFocus />
         <div className="flex flex-wrap items-center gap-2">
           {draft.kept.map((f, i) => (
@@ -87,6 +95,7 @@ export function SyllabusDialog({ paper, onClose }: { paper: MyExamPaper; onClose
         )}
       </div>
       <ModalError message={error} />
+      {confirm.dialog}
     </AppModal>
   );
 }

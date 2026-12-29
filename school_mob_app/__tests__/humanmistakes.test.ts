@@ -1,7 +1,7 @@
 import { AxiosError } from 'axios';
 import { apiErrorMessage } from '../src/core/network/apiClient';
 import { amountOf } from '../src/features/accounts/model';
-import { check, checkPerson, emptyInquiry, emptyPerson, toInput } from '../src/features/inquiries/model';
+import { check, checkPerson, emptyChild, emptyInquiry, emptyPerson, toInput } from '../src/features/inquiries/model';
 import { check as checkStaff, emptyStaff } from '../src/features/staff/add/model';
 import { check as checkTeacher, emptyTeacher } from '../src/features/teachers/add/model';
 
@@ -28,7 +28,7 @@ describe('typing slips', () => {
       expect(checkTeacher({ ...emptyTeacher(), name }, undefined).name).toContain('only letters');
       expect(checkStaff({ ...emptyStaff(), name }).name).toContain('only letters');
       expect(checkPerson({ ...emptyPerson(), name, mobile: '9876543210' }).name).toContain('only letters');
-      expect(check({ ...emptyInquiry(), parentName: name, childName: name, mobile: '9876543210' }).childName).toContain('only letters');
+      expect(check({ ...emptyInquiry(), parentName: name, children: [{ ...emptyChild(), name }], mobile: '9876543210' })['children.0.name']).toContain('only letters');
     }
   });
 });

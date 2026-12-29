@@ -2,11 +2,10 @@
  * Subject targets (docs/teaching-progress.md > Targets): the subject teacher
  * writes "how many chapters, by which date, when" for each subject; the class
  * teacher reads the other subjects of their class, the school every class. A
- * saved line is locked: a change needs the school admin's yes (a request).
+ * line is changed or taken off any time.
  * The same words and rules as the website (FrontEnd-React/src/utils/targets.ts).
  */
 import { shortDay } from '@/core/utils/dates';
-import type { ChangeTarget } from '@/features/requests/model';
 
 export type TargetWhen =
   | 'before_month_end'
@@ -31,7 +30,6 @@ export interface SubjectTargets {
   teacherName: string | null;
   /** The signed-in teacher teaches it (and writes its targets). */
   mine: boolean;
-  targetId: string | null;
   setBy: { name: string; at: string } | null;
   topicsDone: number;
   topicsTotal: number;
@@ -51,14 +49,6 @@ export const WHEN_LABEL: Record<TargetWhen, string> = {
   before_annual_exam: 'Before annual exam',
 };
 export const WHEN_LIST = Object.keys(WHEN_LABEL) as TargetWhen[];
-
-export const targetLock = (
-  row: Pick<SubjectTargets, 'targetId'>,
-): ChangeTarget => ({
-  kind: 'subject_target',
-  targetId: row.targetId ?? '',
-  part: 'targets',
-});
 
 /** "4 chapters by 30 Sep". */
 export const targetText = (line: Pick<TargetLine, 'chapters' | 'by'>) =>

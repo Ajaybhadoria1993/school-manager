@@ -210,10 +210,10 @@ describe('the rules', () => {
     expect(sheetProblem('50', [e('50'), e('44.5')])).toBeNull();
   });
 
-  it('asks Are you sure: once saved, marks change only with the school admin’s leave; the admin is only asked to check', () => {
+  it('asks Are you sure: 15 minutes after they are saved, marks change only with the school admin’s leave; the admin is only asked to check', () => {
     expect(confirmWords(sheetOf()).title).toBe('Are you sure?');
     expect(confirmWords(sheetOf()).message).toContain(
-      "cannot be changed or deleted without the school admin's permission",
+      "for 15 minutes after they are first saved. After that they cannot be changed without the school admin's permission",
     );
     expect(confirmWords(sheetOf({ limited: false }))).toMatchObject({
       title: 'Save the marks?',
@@ -364,7 +364,7 @@ describe('entered once; a change takes the admin’s leave', () => {
     served = entered();
     await show();
     expect(words()).toContain('Entered 6 Dec, 10:32 am by Meena Singh');
-    expect(words()).toContain('Marks saved are locked');
+    expect(words()).toContain('Marks are locked 15 minutes after they are saved');
     expect(box('Marks of Asha Verma').props.editable).toBe(false);
     expect(box('Marks out of').props.editable).toBe(false);
     await press('Request to change the marks of Asha Verma');
@@ -415,7 +415,7 @@ describe('entered once; a change takes the admin’s leave', () => {
     });
     answer = 'Save';
     await show();
-    expect(words()).not.toContain('Marks saved are locked');
+    expect(words()).not.toContain('Marks are locked 15 minutes after they are saved');
     await type('Marks of Asha Verma', '33');
     await press('Save marks');
     expect(confirmed[0].title).toBe('Save the marks?');

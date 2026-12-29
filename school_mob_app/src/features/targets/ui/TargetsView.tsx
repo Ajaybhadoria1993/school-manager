@@ -8,24 +8,19 @@ import { StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors } from '@/core/theme/theme';
-import { mayChangeNow } from '@/features/requests/model';
-import { LockedActions } from '@/features/requests/ui/LockedActions';
-import { useChangeLock } from '@/features/requests/useChangeLock';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
-import { Card, Pill, SectionTitle } from '@/shared/ui/kit';
+import { Card, SectionTitle } from '@/shared/ui/kit';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { TARGETS, targetsApi } from '../api';
 import {
-  changesSaved,
   draftOf,
   isChanged,
   lineProblem,
   linesOf,
-  targetLock,
   targetText,
   topicsText,
   WHEN_LABEL,
@@ -101,7 +96,6 @@ function TargetCard({
   canWrite: boolean;
 }) {
   const client = useQueryClient();
-  const lock = useChangeLock(!!row.targetId);
   const [draft, setDraft] = useState<LineDraft[]>(() => draftOf(row));
   const [error, setError] = useState<string | null>(null);
   // A save (or the list read again) starts again from what is kept.
@@ -110,9 +104,6 @@ function TargetCard({
     setKept(row);
     setDraft(draftOf(row));
   }
-  const target = targetLock(row);
-  const state = lock.stateOf(target, !!row.targetId);
-  const open = mayChangeNow(state);
   const title = `${row.classLabel}, ${row.subjectName}`;
   const change = (key: string, patch: Partial<LineDraft>) =>
     setDraft(all => all.map(d => (d.key === key ? { ...d, ...patch } : d)));
@@ -127,7 +118,6 @@ function TargetCard({
       }),
     onSuccess: () => {
       showToast('Targets saved.');
-      lock.refresh();
       void client.invalidateQueries({ queryKey: TARGETS });
     },
     onError: e => showToast(apiErrorMessage(e), true),
@@ -136,42 +126,30 @@ function TargetCard({
     const problem = draft.map(lineProblem).find(Boolean) ?? null;
     setError(problem);
     if (!problem) {
-      lock.askSure('these targets', () => save.mutate(), true);
+      save.mutate();
     }
   };
   const topics = topicsText(row);
 
   return (
     <Card style={styles.card}>
-      <View style={styles.head}>
-        <View style={styles.flex}>
-          <AppText size={15} weight={700}>
-            {title}
+      <View>
+        <AppText size={15} weight={700}>
+          {title}
+        </AppText>
+        {topics && (
+          <AppText size={12} color={colors.muted}>
+            {topics}
           </AppText>
-          {topics && (
-            <AppText size={12} color={colors.muted}>
-              {topics}
-            </AppText>
-          )}
-        </View>
-        {row.targetId && !lock.decides && state === 'allowed' && (
-          <Pill text="You can change it once" tone="green" />
         )}
       </View>
-      {row.targetId && !lock.decides && !open && (
-        <LockedActions
-          state={state}
-          target={target}
-          label={`the targets of ${title}`}
-        />
-      )}
       {draft.length === 0 && (
         <AppText size={13} color={colors.muted}>
           No target yet
         </AppText>
       )}
       {draft.map(d =>
-        (d.id && !open) || !canWrite ? (
+        !canWrite ? (
           <LineText
             key={d.key}
             chapters={Number(d.chapters)}
@@ -239,7 +217,6 @@ function TargetCard({
             <AppButton
               title="Save targets"
               loading={save.isPending}
-              disabled={changesSaved(row, draft) && !open}
               onPress={trySave}
             />
           </View>
@@ -291,7 +268,6 @@ export function TargetsView({ canWrite }: { canWrite: boolean }) {
 
 const styles = StyleSheet.create({
   card: { gap: 8 },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   flex: { flex: 1 },
   line: {
     gap: 8,

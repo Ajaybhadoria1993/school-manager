@@ -1,12 +1,14 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { ClassTest, DiaryEntry } from "../../classroom/models/ClassWork";
 import { DiaryFile } from "../../classroom/models/DiaryFile";
-import { SubjectTarget } from "../../classroom/models/SubjectTarget";
+import { HOMEWORK_CLOSED, diaryOpenOn, halfGiven } from "../../classroom/services/diaryRules";
+import { resultText } from "../../exams/models/markLog";
+import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Exam } from "../../exams/models/Exam";
+import { ExamChapters } from "../../exams/models/ExamChapters";
 import { ExamMark } from "../../exams/models/ExamMark";
 import { ExamPaper } from "../../exams/models/ExamPaper";
-import { PersonInquiry } from "../../inquiries/models/PersonInquiry";
-import { TeacherResume } from "../../profile/models/TeacherResume";
 import { PersonDocument } from "../../staff/models/PersonDocument";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
@@ -35,6 +37,10 @@ const NOTHING_GIVEN = () => ApiError.conflict("Nothing was given here yet: you c
 export const sideOfPart = (part: string): { key: string; back: boolean } => (part.endsWith(":back") ? { key: part.slice(0, -5), back: true } : { key: part, back: false });
 const sideText = (back: boolean) => (back ? " (back side)" : "");
 const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The homework of a day that is over is not changed even with a request, so none is sent. */
+async function homeworkStillOpen(tenantId: string, at: { classId: Types.ObjectId; date: Date }) {
+  if (!(await diaryOpenOn(tenantId, day(at.date)))(at.classId.toString())) throw HOMEWORK_CLOSED();
+}
 
 /** The person of a teacher or staff record of this school (any of its sides). */
 async function personOf(tenantId: string, recordId: string) {
@@ -77,27 +83,48 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
       if (!(await PersonDocument.exists({ tenantId: person.side, ownerId: id, key, side: back ? "back" : { $ne: "back" } }))) throw NOTHING_GIVEN();
       return { title: `${kind.label}${sideText(back)} of ${person.name}`, detail: person.ownerType === "teacher" ? "Teacher" : "Staff" };
     }
-    case "person_resume": {
-      const person = await personOf(tenantId, target.targetId);
-      if (!(await TeacherResume.exists({ tenantId: person.side, teacherId: id }))) throw NOTHING_GIVEN();
-      return { title: `Resume of ${person.name}`, detail: "Teacher" };
-    }
-    case "inquiry_resume": {
-      const person = await PersonInquiry.findOne({ tenantId: school, _id: id }).select("name kind mobile resume").lean();
-      if (!person) throw NOT_FOUND();
-      if (!person.resume) throw NOTHING_GIVEN();
-      const kind = person.kind === "teacher" ? "Teacher" : person.kind === "staff" ? "Staff" : "Other";
-      return { title: `Resume of ${person.name}`, detail: `Inquiry · ${kind} · ${person.mobile}` };
-    }
     case "diary_photo": {
       const photo = await DiaryFile.findOne({ tenantId: school, _id: id }).select("classId sectionId subjectId date part").lean();
       if (!photo) throw NOT_FOUND();
+      if (photo.part === "homework") await homeworkStillOpen(tenantId, photo);
       const [subject, unit] = await Promise.all([
         Subject.findOne({ tenantId: school, _id: photo.subjectId }).select("name").lean(),
         resolveUnit(tenantId, photo.classId.toString(), photo.sectionId ? photo.sectionId.toString() : null).catch(() => null),
       ]);
       const part = photo.part === "homework" ? "Homework" : "Class work";
       return { title: `${part} photo of ${subject?.name ?? "a subject"}`, detail: `${unit ? await shownName(tenantId, unit) : "A class"} · ${day(photo.date)}` };
+    }
+    case "diary_entry": {
+      const half = target.part === "taught" || target.part === "homework" ? target.part : null;
+      const entry = await DiaryEntry.findOne({ tenantId: school, _id: id }).lean();
+      if (!entry || !half) throw NOT_FOUND();
+      if (!halfGiven(entry, half)) throw NOTHING_GIVEN();
+      if (half === "homework") await homeworkStillOpen(tenantId, entry);
+      const [subject, unit] = await Promise.all([
+        Subject.findOne({ tenantId: school, _id: entry.subjectId }).select("name").lean(),
+        resolveUnit(tenantId, entry.classId.toString(), entry.sectionId ? entry.sectionId.toString() : null).catch(() => null),
+      ]);
+      const words = entry[half].length > 120 ? `${entry[half].slice(0, 119)}…` : entry[half];
+      return {
+        title: `${half === "homework" ? "Homework" : "Class work"} of ${subject?.name ?? "a subject"}`,
+        detail: [unit ? await shownName(tenantId, unit) : "A class", day(entry.date), words].filter(Boolean).join(" · "),
+      };
+    }
+    case "test_marks": {
+      if (!Types.ObjectId.isValid(target.part)) throw NOT_FOUND();
+      const test = await ClassTest.findOne({ tenantId: school, _id: id }).lean();
+      if (!test) throw NOT_FOUND();
+      const given = resultText(test.marks.find((m) => m.studentId.toString() === target.part), test.maxMarks);
+      if (!given) throw NOTHING_GIVEN();
+      const [student, subject, unit] = await Promise.all([
+        Student.findOne({ tenantId: school, _id: asId(target.part) }).select("firstName lastName admissionNumber").lean(),
+        Subject.findOne({ tenantId: school, _id: test.subjectId }).select("name").lean(),
+        resolveUnit(tenantId, test.classId.toString(), test.sectionId ? test.sectionId.toString() : null).catch(() => null),
+      ]);
+      return {
+        title: `Marks of ${student ? fullName(student) : "a student"} in the class test of ${subject?.name ?? "a subject"}`,
+        detail: `${unit ? await shownName(tenantId, unit) : "A class"} · ${day(test.date)} · Adm. no. ${student?.admissionNumber ?? "-"} · Entered: ${given}`,
+      };
     }
     case "marks": {
       if (!Types.ObjectId.isValid(target.part)) throw NOT_FOUND();
@@ -118,19 +145,24 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
         detail: `${unit ? await shownName(tenantId, unit) : "A class"} · Adm. no. ${student?.admissionNumber ?? "-"} · Entered: ${given}`,
       };
     }
-    case "exam_chapters":
-      // Exam chapters need no approval: they are written on the Exams page (exams chapters.service).
-      throw ApiError.conflict("Write the chapters on the Exams page.", "SEND_FROM_EXAMS");
-    case "subject_target": {
-      const target = await SubjectTarget.findOne({ tenantId: school, _id: id }).select("classId sectionId subjectId lines").lean();
-      if (!target) throw NOT_FOUND();
-      if (target.lines.length === 0) throw NOTHING_GIVEN();
-      const [subject, unit] = await Promise.all([
-        Subject.findOne({ tenantId: school, _id: target.subjectId }).select("name").lean(),
-        resolveUnit(tenantId, target.classId.toString(), target.sectionId ? target.sectionId.toString() : null).catch(() => null),
+    case "exam_chapters": {
+      const chapters = target.part === "chapters" ? await ExamChapters.findOne({ tenantId: school, _id: id }).lean() : null;
+      if (!chapters?.approved) throw NOT_FOUND();
+      const [exam, subject, unit] = await Promise.all([
+        Exam.findOne({ tenantId: school, _id: chapters.examId }).select("name").lean(),
+        Subject.findOne({ tenantId: school, _id: chapters.subjectId }).select("name").lean(),
+        SchoolClass.findOne({ tenantId: school, _id: chapters.classId }).select("name").lean(),
       ]);
-      const lines = target.lines.length === 1 ? "1 target" : `${target.lines.length} targets`;
-      return { title: `Targets of ${subject?.name ?? "a subject"}`, detail: `${unit ? await shownName(tenantId, unit) : "A class"} · ${lines}` };
+      const words = chapters.approved.text.length > 120 ? `${chapters.approved.text.slice(0, 119)}…` : chapters.approved.text;
+      return {
+        title: `Syllabus of ${subject?.name ?? "a subject"} in ${exam?.name ?? "an exam"}`,
+        detail: [unit?.name ?? "A class", words || "Photos only"].join(" · "),
+      };
     }
+    // Not locked any more (2026-12-29): whoever may write them changes them any time.
+    case "person_resume":
+    case "inquiry_resume":
+    case "subject_target":
+      throw ApiError.conflict("You can change this yourself: no request is needed.", "NO_REQUEST_NEEDED");
   }
 }

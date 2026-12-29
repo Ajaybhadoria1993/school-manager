@@ -1,10 +1,11 @@
 /** The school's timings by class and department: who follows which hours, and what each day is made of. */
 import {
-  classesTitle,
+  classHours,
   dayLines,
   groupClasses,
-  groupDetails,
-  groupSummary,
+  periodLengths,
+  schoolHours,
+  timingCards,
   timingOn,
   type TimingClass,
   type TimingSchedule,
@@ -97,29 +98,52 @@ describe('groupClasses', () => {
   });
 });
 
-describe('what a group reads', () => {
-  const [one, many, all] = groupClasses(schedules, classes);
+describe('the cards of the page', () => {
+  const departments = [
+    { id: 'dp', name: 'Pre-Primary' },
+    { id: 'dm', name: 'Primary' },
+  ];
 
-  it('names its classes: one class, the classes, or all of a department', () => {
-    expect(classesTitle(one.classes, 3)).toBe('Pre-Nursery');
-    expect(classesTitle(many.classes, 3)).toBe('Nursery, LKG');
-    expect(classesTitle(all.classes, 2)).toBe('All 2 classes');
-    expect(classesTitle([...classes], 9)).toBe('Pre-Nursery, Nursery, +3 more');
+  it('the whole school first with the classes that follow it, then only the timings that differ', () => {
+    const { school, own } = timingCards(schedules, departments, classes);
+    expect(school).toMatchObject({ title: 'Whole school', count: '2 of 5 classes', classes: [{ department: 'Primary', names: 'Class 1, Class 2' }] });
+    expect(own.map(c => [c.title, c.count])).toEqual([['Pre-Nursery', '1 class'], ['Nursery, LKG', '2 classes']]);
   });
 
-  it('says days, periods and hours in one line', () => {
-    expect(groupSummary(all)).toBe('Mon – Sat · 3 periods · 8:15 AM – 11:00 AM');
+  it('a department whose classes all keep its timing is one card under its name, with its classes', () => {
+    const { own } = timingCards([regular, prePrimary], departments, classes);
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatchObject({ title: 'Pre-Primary', count: '3 classes', classes: [{ department: null, names: 'Pre-Nursery, Nursery, LKG' }] });
   });
 
-  it("opens to the day's rows named Assembly, Period 1, Period 2, Lunch with their times", () => {
-    expect(dayLines(regular)).toEqual([
-      ['Assembly', '8:15 AM – 8:30 AM'],
-      ['Period 1', '8:30 AM – 9:10 AM'],
-      ['Period 2', '9:10 AM – 9:50 AM'],
-      ['Lunch', '9:50 AM – 10:20 AM'],
-      ['Period 3', '10:20 AM – 11:00 AM'],
+  it('a class whose own timing has the same rows as the school’s is not different', () => {
+    const same = { ...regular, id: 'h-same', name: 'Class 1', scope: 'only' as const, classIds: ['c1'] };
+    const { school, own } = timingCards([regular, same], departments, classes);
+    expect(school.count).toBe('All 5 classes');
+    expect(own).toEqual([]);
+  });
+
+  it('with no timing at all the school’s card has no day', () => {
+    expect(timingCards([], departments, classes)).toMatchObject({ school: { days: [], count: 'All 5 classes' }, own: [] });
+  });
+
+  it('says the hours, and how many minutes the periods are', () => {
+    expect(schoolHours(regular)).toBe('8:15 AM – 11:00 AM');
+    // A class's own card runs from Period 1, not the assembly.
+    expect(classHours(regular)).toBe('8:30 AM – 11:00 AM');
+    expect(periodLengths(regular)).toBe('40 min each');
+    const long = { ...regular, slots: [...regular.slots, slot('period', '', '11:00', '11:50')] };
+    expect(periodLengths(long)).toBe('3 × 40 min, 1 × 50 min');
+    expect(periodLengths({ ...long, slots: [...long.slots, slot('period', '', '11:50', '12:25')] })).toBe('35 to 50 min');
+  });
+
+  it("a day's rows are named Assembly, Period 1, Period 2, Lunch with their times and minutes", () => {
+    expect(dayLines(regular).map(l => [l.label, l.time, l.minutes])).toEqual([
+      ['Assembly', '8:15 AM – 8:30 AM', 15],
+      ['Period 1', '8:30 AM – 9:10 AM', 40],
+      ['Period 2', '9:10 AM – 9:50 AM', 40],
+      ['Lunch', '9:50 AM – 10:20 AM', 30],
+      ['Period 3', '10:20 AM – 11:00 AM', 40],
     ]);
-    expect(groupDetails(all)[0]).toEqual(['Classes', 'Class 1, Class 2']);
-    expect(groupDetails(all)[1]).toEqual(['Mon – Sat', 'Regular']);
   });
 });

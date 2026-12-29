@@ -49,6 +49,11 @@ export interface IUser {
    * password to sign in with until they choose one from the link (LoginInviteService). Absent for everyone else.
    */
   invitePending?: boolean;
+  /**
+   * When the school last used Reset login (2026-12-29, the owner: say so to the device it signed out). A session from before it that comes
+   * back is told LOGIN_RESET, not that it expired.
+   */
+  loginResetAt?: Date;
   lastLoginAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -73,6 +78,7 @@ const userSchema = new Schema<IUser>(
     emailVerifiedAt: { type: Date },
     passwordChangedAt: { type: Date },
     invitePending: { type: Boolean },
+    loginResetAt: { type: Date },
     lastLoginAt: { type: Date },
   },
   { timestamps: true }

@@ -2,7 +2,7 @@ import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { MAX_BREAK_MINUTES, MAX_LUNCH_MINUTES, MAX_PERIOD_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../../constants/timetable";
 import { TriangleAlert } from "lucide-react";
-import { breakClash, clashMessage, classesStart, clockToMinutes, describeDay, formatMinutes, generateDay, minutesToClock, setupProblems, shiftBreaks, shiftClock, visibleClash, withArrival, withPeriodLength, type DaySetup } from "../../utils/timings";
+import { DAY_WORDS, breakClash, clashMessage, classesStart, clockToMinutes, describeDay, formatMinutes, generateDay, minutesToClock, setupProblems, shiftBreaks, shiftClock, visibleClash, withArrival, withClassesAt, withPeriodLength, type DayOf, type DaySetup } from "../../utils/timings";
 import { endMessage, hoursClash, hoursRows, withHoursPeriodLength, type Hours } from "../../utils/departmentDay";
 import type { Slot } from "../../types";
 import { cn } from "../../utils/helpers";
@@ -79,10 +79,13 @@ function firstBreak(value: DaySetup): Pick<DaySetup, "breakStart" | "breakEnd"> 
  * (apart, so everyone is in before the first period: the time between is an "Arrival" row, then the assembly), how long a period is and how many
  * periods (each a number with − and + on its sides), then a row a switch turns on for the assembly (before the first period, in minutes), the
  * lunch and a short break (each from when to when, with how long it is; the lunch says after which period it falls). `idPrefix`
- * keeps the boxes of two days apart; `name` ("Usual day", "Saturday") is said to a screen reader with each box. `showEnd` adds when school ends,
- * worked out from the numbers (a window). `adaptive` lays the boxes out by the width of the card they are in, not by the width of the screen.
+ * keeps the boxes of two days apart; `name` ("Usual day", "Saturday") is said to a screen reader with each box. `showEnd` adds when the day ends,
+ * worked out from the numbers (a window). `of`: whose day it is, so a class's window says "Class starts" and "Class ends", not the school's (2026-12-29). `adaptive` lays the boxes out by the width of the card they are in, not by the width of the screen.
  */
-export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = false, onChange }: { idPrefix: string; name: string; value: DaySetup; adaptive?: boolean; showEnd?: boolean; onChange: (next: DaySetup) => void }) {
+export function DayFields({ idPrefix, name, value, of = "school", adaptive = false, showEnd = false, onChange }: { idPrefix: string; name: string; value: DaySetup; of?: DayOf; adaptive?: boolean; showEnd?: boolean; onChange: (next: DaySetup) => void }) {
+  const words = DAY_WORDS[of];
+  // The school starts, and its classes start; a class or a department has the one start (2026-12-29, owner).
+  const boxes = 2 + Number(of === "school") + Number(showEnd);
   const change = (patch: Partial<DaySetup>) => onChange({ ...value, ...patch });
   const ends = describeDay(generateDay(value).slots).end;
   const arrival = value.arrivalMinutes ?? 0;
@@ -125,21 +128,23 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
         className={cn(
           // Their names in bold, as "Period 1" (2026-12-25, owner): the label each box's Field draws first.
           "grid grid-cols-1 gap-3 rounded-xl border border-primary/20 bg-primary-soft/50 p-3 [&>*]:rounded-lg [&>*]:border [&>*]:border-border [&>*]:bg-surface [&>*]:p-3 [&>*]:shadow-sm [&>*>label]:font-bold [&>*>label]:text-foreground [&>*>p:first-child]:font-bold [&>*>p:first-child]:text-foreground",
-          showEnd ? (adaptive ? "@xl:grid-cols-2" : "md:grid-cols-2") : adaptive ? "@xl:grid-cols-3" : "md:grid-cols-3"
+          boxes === 3 ? (adaptive ? "@xl:grid-cols-3" : "md:grid-cols-3") : adaptive ? "@xl:grid-cols-2" : "md:grid-cols-2"
         )}
       >
-        <Field quiet id={`${idPrefix}-start`} label="School starts">
-          <TimeBox id={`${idPrefix}-start`} label={`${name}: school starts`} value={value.start} onChange={(start) => change({ start })} />
+        <Field quiet id={`${idPrefix}-start`} label={words.starts}>
+          <TimeBox id={`${idPrefix}-start`} label={`${name}: ${words.starts.toLowerCase()}`} value={of === "school" ? value.start : (classes ?? "")} onChange={(clock) => (of === "school" ? change({ start: clock }) : onChange(withClassesAt(value, clock)))} />
         </Field>
-        <Field quiet id={`${idPrefix}-classes`} label="Classes start">
-          <TimeBox id={`${idPrefix}-classes`} label={`${name}: classes start`} value={classes ?? ""} onChange={setClasses} />
-        </Field>
+        {of === "school" && (
+          <Field quiet id={`${idPrefix}-classes`} label="Classes start">
+            <TimeBox id={`${idPrefix}-classes`} label={`${name}: classes start`} value={classes ?? ""} onChange={setClasses} />
+          </Field>
+        )}
         {showEnd && (
           <div>
             <p className="mb-1.5 flex items-center gap-2 text-body-label">
-              School ends <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-bold text-primary-deep">auto</span>
+              {words.ends} <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-bold text-primary-deep">auto</span>
             </p>
-            <p aria-label={`${name}: school ends`} className="flex h-10 items-center rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm font-semibold tabular-nums text-foreground-muted">
+            <p aria-label={`${name}: ${words.ends.toLowerCase()}`} className="flex h-10 items-center rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm font-semibold tabular-nums text-foreground-muted">
               {ends ? clock12(ends) : "–"}
             </p>
           </div>
@@ -306,41 +311,34 @@ function firstLunch(hours: Hours): Pick<Hours, "lunchStart" | "lunchEnd"> {
 }
 
 /**
- * A day as hours (Pre-Primary): when school starts, when it ends, how long a period is (the school's to start with, `schoolPeriod`; its own when
+ * A department's day as hours (Pre-Primary): when it starts, when it ends, how long a period is (the school's to start with, `schoolPeriod`; its own when
  * changed, 2026-11-22) and a lunch if there is one. The same look as `DayFields`; the periods are made from these by the page. Every period is that
  * length: a lunch that starts inside a period, or an end inside one, is said with the minutes either way and a button for each.
  */
 export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: { idPrefix: string; name: string; value: Hours; schoolPeriod: number; onChange: (next: Hours) => void }) {
+  const words = DAY_WORDS.department;
   const change = (patch: Partial<Hours>) => onChange({ ...value, ...patch });
-  // School time and class time apart, as on the school's day (2026-11-22): the time between is the time to come in; the lunch moves with the periods.
-  const opens = clockToMinutes(value.start);
-  const classesAt = opens === null ? null : opens + (value.arrivalMinutes ?? 0);
-  const classes = classesAt === null || classesAt < 0 || classesAt > 1439 ? null : minutesToClock(classesAt);
-  const setClasses = (clock: string) => {
-    const at = clockToMinutes(clock);
-    if (at === null || opens === null) return;
-    const next: Hours = { ...value, arrivalMinutes: at - opens };
-    if (at === opens) delete next.arrivalMinutes;
-    const delta = classesAt === null ? 0 : at - classesAt;
-    const lunchFrom = value.lunchStart ? shiftClock(value.lunchStart, delta) : null;
-    const lunchTo = value.lunchEnd ? shiftClock(value.lunchEnd, delta) : null;
-    onChange(delta !== 0 && lunchFrom && lunchTo ? { ...next, lunchStart: lunchFrom, lunchEnd: lunchTo } : next);
+  const assembly = value.assemblyMinutes ?? 0;
+  const setAssembly = (minutes: number) => {
+    const next: Hours = { ...value, assemblyMinutes: minutes };
+    if (minutes === 0) delete next.assemblyMinutes;
+    onChange(next);
   };
+  // The row stays open while its box is cleared to type a new number.
+  const [assemblyOpen, setAssemblyOpen] = useState(assembly > 0);
+  const assemblyTo = assembly > 0 ? shiftClock(value.start, assembly) : null;
   const clash = hoursClash(value, schoolPeriod);
   const lunch = clash.lunch;
   const end = clash.end;
   return (
     <div className="@container space-y-3">
       {/* No "Each period" box here either (2026-12-25, owner): the periods start at the school's length and each is changed below. */}
-      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
-        <Field quiet id={`${idPrefix}-start`} label="School starts">
-          <TimeBox id={`${idPrefix}-start`} label={`${name}: school starts`} value={value.start} onChange={(start) => change({ start })} />
+      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+        <Field quiet id={`${idPrefix}-start`} label={words.starts}>
+          <TimeBox id={`${idPrefix}-start`} label={`${name}: ${words.starts.toLowerCase()}`} value={shiftClock(value.start, (value.arrivalMinutes ?? 0) + assembly) ?? ""} onChange={(clock) => onChange(withClassesAt(value, clock))} />
         </Field>
-        <Field quiet id={`${idPrefix}-classes`} label="Classes start">
-          <TimeBox id={`${idPrefix}-classes`} label={`${name}: classes start`} value={classes ?? ""} onChange={setClasses} />
-        </Field>
-        <Field quiet id={`${idPrefix}-end`} label="School ends">
-          <TimeBox id={`${idPrefix}-end`} label={`${name}: school ends`} value={value.end} onChange={(end) => change({ end })} />
+        <Field quiet id={`${idPrefix}-end`} label={words.ends}>
+          <TimeBox id={`${idPrefix}-end`} label={`${name}: ${words.ends.toLowerCase()}`} value={value.end} onChange={(end) => change({ end })} />
         </Field>
       </div>
       <PeriodTimes
@@ -350,7 +348,27 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
         own={value.periodLengths}
         onSet={(period, minutes) => onChange(withHoursPeriodLength(value, schoolPeriod, period, minutes))}
       />
+      {/* As in a class's timing (2026-12-29, owner): the assembly comes first, then the first period. */}
       <ToggleRow
+        slim
+        tone="break"
+        title="Assembly"
+        sub={assemblyTo ? `${clock12(value.start)}–${clock12(assemblyTo)}` : "Before first period"}
+        switchLabel={`${name}: assembly`}
+        on={assemblyOpen || assembly > 0}
+        onToggle={(on) => {
+          setAssemblyOpen(on);
+          setAssembly(on ? 15 : 0);
+        }}
+        offText="No assembly"
+      >
+        <div className="w-40">
+          <Stepper id={`${idPrefix}-assembly`} label={`${name}: assembly minutes`} min={0} max={MAX_BREAK_MINUTES} unit="min" step={5} value={assembly} onChange={setAssembly} />
+        </div>
+        <InWords minutes={assembly} />
+      </ToggleRow>
+      <ToggleRow
+        slim
         title="Lunch"
         switchLabel={`${name}: lunch break`}
         on={value.lunchStart !== null}

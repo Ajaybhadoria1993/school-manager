@@ -107,10 +107,10 @@ describe("teacher timings", () => {
     const leaves = await set(junior, { start: "08:15", end: "09:30", days: WEEKDAYS });
     expect(leaves.status).toBe(409);
     expect(leaves.body.code).toBe("TEACHER_HAS_LESSONS");
-    expect(leaves.body.message).toMatch(/ has .* on Tuesday till 9:50 AM: set the leaving time after 9:50 AM, or take that period out of the timetable$/);
+    expect(leaves.body.message).toMatch(/ has .* till 9:50 AM on Tuesday: set the leaving time after 9:50 AM, or take that period out of the timetable$/);
     const comes = await set(junior, { start: "09:30", end: "14:20", days: WEEKDAYS });
     expect(comes.status).toBe(409);
-    expect(comes.body.message).toMatch(/ on Tuesday from 9:10 AM: set the coming time before 9:10 AM, or take that period out of the timetable$/);
+    expect(comes.body.message).toMatch(/ from 9:10 AM on Tuesday: set the coming time before 9:10 AM, or take that period out of the timetable$/);
     // Nothing was saved; a day without the lesson, or hours that hold it, are fine.
     expect((await list()).departments.find((d: { departmentId: string }) => d.departmentId === junior).timing).toBeNull();
     expect((await set(junior, { start: "08:15", end: "09:30", days: [1, 3, 4, 5] })).status).toBe(200);

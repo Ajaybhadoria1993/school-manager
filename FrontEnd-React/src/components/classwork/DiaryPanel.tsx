@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useChangeLock } from "../../hooks/useChangeLock";
-import { mayChangeNow } from "../../utils/changeRequests";
+import { GRACE_MINUTES, isFresh, mayChangeNow } from "../../utils/changeRequests";
+import { ChangeTill } from "../requests/ChangeTill";
 import { LockedActions } from "../requests/LockedActions";
 import { BookOpenText, ImagePlus, ListOrdered, NotebookPen } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
@@ -8,8 +9,7 @@ import { useGetDiaryQuery, useSaveDiaryMutation } from "../../redux/api/classroo
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
-import type { DiaryDay, DiaryFile, DiaryPart } from "../../types";
-import { confirmWords } from "../../utils/diaryEdits";
+import type { ChangeTarget, DiaryDay, DiaryFile, DiaryHalf, DiaryPart, LockState } from "../../types";
 import { PART_WORD } from "../../utils/diaryFiles";
 import { useSave } from "../classes/useSave";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
@@ -37,6 +37,12 @@ type Subject = DiaryDay["subjects"][number];
 /** The "no chapter" row of the Chapter list. */
 const NO_CHAPTER = "none";
 
+/** Under the words of one half: until when they can be changed, or the Request button once they are locked. */
+function HalfLock({ half, target, state, open, label }: { half?: DiaryHalf; target: ChangeTarget; state: LockState; open: boolean; label: string }) {
+  if (!half?.given || (open && !isFresh(half))) return null;
+  return <div className="flex items-center gap-2">{open ? <ChangeTill of={[half]} /> : <LockedActions state={state} target={target} label={label} />}</div>;
+}
+
 /** Write one subject's day: the chapter, the class work and the homework (the class's Diary tab, and CW & Homework). */
 export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { day: Pick<DiaryDay, "label" | "date">; subject: Omit<Subject, "canWrite">; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
   const [save] = useSaveDiaryMutation();
@@ -54,17 +60,26 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
   const [added, setAdded] = useState<Record<DiaryPart, File[]>>({ taught: [], homework: [] });
   const [picking, setPicking] = useState<DiaryPart | null>(null);
   const [viewing, setViewing] = useState<DiaryFile | null>(null);
-  // Before saving: one more look, and whether it can be changed after (the server keeps that rule; this says it).
+  // Before saving: one more look, and until when it can be changed after (the server keeps that rule; this says it). The admin is never locked, so not asked.
   const [confirming, setConfirming] = useState(false);
-  // A photo saved is locked (docs/requests.md): taking it off takes the school admin, or a request the admin accepted.
-  const lock = useChangeLock((subject.entry?.files ?? []).length > 0);
+  // Each half and each photo is its giver's to change for 15 minutes (docs/requests.md); then it takes the school admin, or a request the admin accepted.
+  const lock = useChangeLock(!!subject.entry);
+  const halfOf = (part: DiaryPart) => {
+    const half = subject.entry?.halves?.[part];
+    const target = { kind: "diary_entry" as const, targetId: subject.entry?.id ?? "", part };
+    const state = lock.stateOf(target, !!half?.given && !isFresh(half));
+    return { half, target, state, open: mayChangeNow(state) };
+  };
+  const cw = halfOf("taught");
+  const hw = halfOf("homework");
   const saved = (subject.entry?.files ?? []).filter((f) => !removed.includes(f.id));
   const empty = taught.trim() === "" && homework.trim() === "" && !chapter && saved.length + added.taught.length + added.homework.length === 0;
 
   function send() {
     setTried(true);
     if (empty) return;
-    setConfirming(true);
+    if (lock.decides) saveNow();
+    else setConfirming(true);
   }
 
   function saveNow() {
@@ -75,7 +90,7 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       const photos = added.taught.length + added.homework.length > 0 ? { files: added } : {};
       const taken = removed.length > 0 ? { removeFileIds: removed } : {};
       await save({ classId, sectionId, date: day.date, subjectId: subject.subjectId, taught: taught.trim(), homework: homework.trim(), ...about, ...photos, ...taken }).unwrap();
-      if (removed.length > 0) lock.refresh();
+      lock.refresh();
       onSaved();
     });
   }
@@ -94,18 +109,17 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       onRemoveAdded={(f) => setAdded((all) => ({ ...all, [part]: all[part].filter((x) => x !== f) }))}
       lockOf={(f) => {
         const target = { kind: "diary_photo" as const, targetId: f.id, part: "photo" };
-        const state = lock.stateOf(target, true);
+        const state = lock.stateOf(target, !isFresh(f));
         return mayChangeNow(state) ? null : <LockedActions state={state} target={target} label={`the ${part === "homework" ? "homework" : "class work"} photo`} />;
       }}
     />
   );
 
   if (confirming) {
-    const words = confirmWords(subject.entry, subject.editsLeft);
     return (
       <AppModal
         key="confirm"
-        title={words.title}
+        title="Save this?"
         icon={NotebookPen}
         onClose={() => setConfirming(false)}
         footer={
@@ -119,10 +133,9 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
           </>
         }
       >
-        <p className="text-sm text-foreground">{words.message}</p>
-        {!lock.decides && added.taught.length + added.homework.length > 0 && (
-          <p className="text-sm font-semibold text-foreground">Once saved, a photo cannot be removed without the school admin&apos;s permission.</p>
-        )}
+        <p className="text-sm text-foreground">
+          You can change it for <span className="font-semibold">{GRACE_MINUTES} minutes</span> after it is first saved. After that it cannot be changed without the school admin&apos;s permission.
+        </p>
       </AppModal>
     );
   }
@@ -182,6 +195,7 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
             <Select
               id="diary-chapter"
               value={chapterId}
+              disabled={!cw.open}
               placeholder="Choose the chapter"
               options={[{ value: NO_CHAPTER, label: "No chapter" }, ...subject.chapters.map((c, i) => ({ value: c.id, label: `${i + 1}. ${c.name}` }))]}
               onChange={(v) => {
@@ -199,13 +213,15 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
         </div>
       )}
       <Field id="diary-taught" label="Class work (CW)" error={tried && empty ? "Write what was taught or the homework" : undefined}>
-        <textarea id="diary-taught" className={areaClass} rows={3} maxLength={500} placeholder="Fractions: adding and subtracting" value={taught} onChange={(e) => setTaught(e.target.value)} />
+        <textarea id="diary-taught" className={areaClass} rows={3} maxLength={500} placeholder="Fractions: adding and subtracting" value={taught} disabled={!cw.open} onChange={(e) => setTaught(e.target.value)} />
       </Field>
+      <HalfLock label="the class work" {...cw} />
       {attachments("taught")}
       <Field id="diary-homework" label="Homework (HW)" optional>
-        <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} disabled={!homeworkOpen} onChange={(e) => setHomework(e.target.value)} />
+        <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} disabled={!homeworkOpen || !hw.open} onChange={(e) => setHomework(e.target.value)} />
         {!homeworkOpen && <p className="mt-1 text-xs text-foreground-muted">Homework is given on the day, or before the next school day. Class work can still be written.</p>}
       </Field>
+      {homeworkOpen && <HalfLock label="the homework" {...hw} />}
       {attachments("homework")}
       <ModalError message={error?.message ?? null} />
     </AppModal>
@@ -259,7 +275,7 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                 </h3>
                 <div className="flex shrink-0 flex-wrap justify-end gap-2">
                   <DiaryPreview item={s} classLabel={day.label} name={s.subjectName} />
-                  {s.canWrite && !s.locked && (
+                  {s.canWrite && (
                     <Button variant="outline" size="sm" aria-label={`Write ${s.subjectName}`} onClick={() => setWriting(s)}>
                       <NotebookPen className="size-4" aria-hidden />
                       {s.entry ? "Change" : "Write"}

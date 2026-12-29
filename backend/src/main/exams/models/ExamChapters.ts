@@ -3,14 +3,12 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
 
 export const MAX_EXAM_CHAPTERS = 500;
 export const MAX_CHAPTER_FILES = 3;
-/** How many times a teacher may change what they sent (2026-12-10, the owner: "2 baar aur edit kar paye"). */
-export const MAX_CHAPTER_CHANGES = 2;
 
 /**
  * `ExamChapters` (2026-12-09, the owner): the chapters that come in one paper of an exam for one class, written by the teacher who teaches
  * that subject there ("English, Class 5: Ch 1 to 4"). They are the paper's, and show in the exam timetable everywhere, as soon as they are
- * saved (2026-12-10: no request to the school admin any more); the teacher cannot take them off and may change them twice. Photos of the
- * syllabus go with the words, or alone (`ExamChapterFile`). docs/exams.md > Chapters of a paper.
+ * saved. Who wrote them changes them for 15 minutes, then with a request the school admin accepted (2026-12-29, the owner; before, twice).
+ * Photos of the syllabus go with the words, or alone (`ExamChapterFile`). docs/exams.md > Chapters of a paper.
  */
 interface Version {
   /** "" when only photos were saved. */
@@ -30,8 +28,8 @@ export interface IExamChapters {
   subjectId: Types.ObjectId;
   /** The chapters as saved: shown in the timetable. */
   approved: Version | null;
-  /** How many times teachers have saved them. Missing on chapters made before it was counted. */
-  sends?: number;
+  /** When they were first written: the start of the 15 minutes. Null on chapters written before 2026-12-29 (they are locked). */
+  givenAt?: Date | null;
   /** When saved chapters were last saved again; missing while they are as first written. */
   changedAt?: Date;
   createdAt: Date;
@@ -49,7 +47,7 @@ const examChaptersSchema = new Schema<IExamChapters>(
     classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", required: true },
     subjectId: { type: Schema.Types.ObjectId, ref: "Subject", required: true },
     approved: { type: new Schema(version, { _id: false }), default: null },
-    sends: { type: Number },
+    givenAt: { type: Date, default: null },
     changedAt: { type: Date },
   },
   { timestamps: true }

@@ -155,16 +155,19 @@ export function slotProblems(slots: readonly Slot[]): SlotProblem[] {
   return found;
 }
 
-/** One day of a class's or a department's own timing that goes outside the school's hours (2026-12-24, owner: "school time ke andar hi class timing"). */
+/** One day of a class's or a department's own timing that goes outside the school's hours (2026-12-24, owner: "school time ke andar hi class timing"). A later
+ * end is not one since 2026-12-29 (owner: "school end time class ke end period ke hisaab se rahe"): the school ends with its last class (`schoolSpan`). */
 export interface OutsideSchool {
   /** The timing (rule) it is in. */
   id: string;
   name: string;
   day: number;
-  /** Starts before the school does, ends after the school does, or has school on a day the school is closed. */
-  kind: "start" | "end" | "closed";
-  /** The minute the timing starts (kind "start"), ends (kind "end"). */
-  at: number;
+  /** Starts before the school does, or has school on a day the school is closed. */
+  kind: "start" | "closed";
+  /** The timing's own hours. */
+  own: { start: number; end: number };
+  /** When its first period starts (an assembly may come before it). */
+  classes: number;
   /** The school's hours that day; null when the school is closed. */
   school: { start: number; end: number } | null;
 }
@@ -172,7 +175,7 @@ export interface OutsideSchool {
 const spanOfRows = (slots: readonly Slot[]) => ({ start: Math.min(...slots.map((s) => s.start)), end: Math.max(...slots.map((s) => s.end)) });
 
 /**
- * Every day of a timing made for named classes (a class's own, a department's) that is not inside the school's own day: the school's day is the
+ * Every day of a timing made for named classes (a class's own, a department's) that starts before the school's own day or is on none of its days: the school's day is the
  * timing for all classes on that weekday (`FUTURE_CLASS`). A holiday (no periods) is never outside. The school's own timings, and a timing for all
  * but some classes, are the school's day and are not checked.
  */
@@ -181,21 +184,36 @@ export function outsideSchool(rules: readonly ScheduleRule[]): OutsideSchool[] {
   for (const rule of rules) {
     if (rule.scope !== "only" || !rule.slots.some((s) => s.kind === "period")) continue;
     const mine = spanOfRows(rule.slots);
+    const classes = Math.min(...rule.slots.filter((s) => s.kind === "period").map((s) => s.start));
     for (const day of rule.days) {
       const school = resolveSchedule(rules, FUTURE_CLASS, day);
       const hours = school ? spanOfRows(school.slots) : null;
-      if (!hours) found.push({ id: rule.id, name: rule.name, day, kind: "closed", at: mine.start, school: null });
-      else if (mine.start < hours.start) found.push({ id: rule.id, name: rule.name, day, kind: "start", at: mine.start, school: hours });
-      else if (mine.end > hours.end) found.push({ id: rule.id, name: rule.name, day, kind: "end", at: mine.end, school: hours });
+      if (!hours) found.push({ id: rule.id, name: rule.name, day, kind: "closed", own: mine, classes, school: null });
+      else if (mine.start < hours.start) found.push({ id: rule.id, name: rule.name, day, kind: "start", own: mine, classes, school: hours });
     }
   }
   return found;
 }
 
-/** The words for one of them, said of `who` ("Class 5", "Pre-Primary"). The day is named only when the school's hours differ from day to day. */
+/**
+ * When the school runs on a weekday: from the first start to the LAST end of its own day and of every class's (`classIds`, the active ones), so a class
+ * with more periods makes the school end later (2026-12-29, owner). Null when nobody has school.
+ */
+export function schoolSpan(rules: readonly ScheduleRule[], classIds: readonly string[], day: number): { start: number; end: number } | null {
+  const spans = [FUTURE_CLASS, ...classIds].flatMap((id) => {
+    const schedule = resolveSchedule(rules, id, day);
+    return schedule ? [spanOfRows(schedule.slots)] : [];
+  });
+  return spans.length > 0 ? { start: Math.min(...spans.map((s) => s.start)), end: Math.max(...spans.map((s) => s.end)) } : null;
+}
+
+/**
+ * The words for one of them, said of `who` ("Class 5", "Pre-Primary"). The day is named only when the school's hours differ from day to day. The
+ * browser says the same (`outsideSchoolProblem`).
+ */
 export function outsideSchoolMessage(o: OutsideSchool, who: string, dayNames: readonly string[], varies: boolean): string {
-  const on = varies ? ` on ${dayNames[o.day]}` : "";
   if (!o.school) return `${who} has school on ${dayNames[o.day]}, but the school is closed that day`;
-  if (o.kind === "start") return `${who} cannot start at ${clock12(o.at)}${on}: the school starts at ${clock12(o.school.start)}`;
-  return `${who} cannot go on till ${clock12(o.at)}${on}: the school ends at ${clock12(o.school.end)}`;
+  // The page's box says when the first period starts, so an assembly that alone is too early is named.
+  const early = o.classes < o.school.start ? `${who} starts at ${clock12(o.classes)}` : `${who}'s assembly starts at ${clock12(o.own.start)}`;
+  return `${early}, but ${varies ? `on ${dayNames[o.day]} ` : ""}the school starts at ${clock12(o.school.start)}. Change ${who}'s time, or the school's time in Usual Timings`;
 }

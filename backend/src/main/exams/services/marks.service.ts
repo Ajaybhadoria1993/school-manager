@@ -17,6 +17,8 @@ import type { MarksSheetQuery, SaveExamMarksInput } from "../schemas/exams.schem
 import { PAPER_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
 import { EXAM_INACTIVE, LIVE, refuseClosedYear } from "./live";
 import { mayEnterMarks, writesMarks } from "./markers";
+import { changeableUntil } from "../../requests/constants";
+import { logByChild, logOf, pushLog, resultText, type MarkLogDto } from "../models/markLog";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
 import { gradingOf, type IGradeRange } from "./grading";
@@ -29,6 +31,9 @@ import { ExamRelease } from "../models/ExamRelease";
 import { ExamPublish } from "../models/ExamPublish";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
+
+/** Until when `userId` may still change this result on their own (they entered it, within 15 minutes), or null. */
+const markUntil = (r: Pick<IExamMark, "createdAt" | "enteredBy"> | undefined, userId: string) => changeableUntil(r && { createdAt: r.createdAt, uploadedBy: r.enteredBy?.userId }, userId);
 
 const percentOf = (marks: number, max: number) => Math.round((marks / max) * 100);
 const averageOf = (values: number[]) => (values.length === 0 ? null : Math.round(values.reduce((a, b) => a + b, 0) / values.length));
@@ -77,7 +82,9 @@ export interface MarksSheetDto {
    * the school admin accepts. The school admin (and the principal when allowed) is not held to it.
    */
   limited: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked: boolean; grade: string | null; parts: { name: string; marks: number | null; grade: string | null }[]; choose?: true }[];
+  /** What the sheet is out of may be changed by the caller now (no marks in, their own minutes, or the school admin). */
+  outOfOpen: boolean;
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked: boolean; changeableUntil?: string; history: MarkLogDto[]; grade: string | null; parts: { name: string; marks: number | null; grade: string | null }[]; choose?: true }[];
   /** How many children of the class are not listed because they do not take this subject (2026-12-22). */
   skipped: number;
   /** The boxes of each child, from the school's marksheet template ("Written", "Oral"); empty: one box. */
@@ -122,12 +129,14 @@ export class MarksService {
     const takers = await takersOf(school, paper.academicYearId, children.map((c) => c.id));
     const subjectId = paper.subjectId.toString();
     const listed = children.filter((c) => onPaper(takers, c.id, subjectId, byChild.get(c.id)));
+    const logs = logByChild(record?.markLog);
     const students = listed.map((c) => {
       const row = byChild.get(c.id);
+      const until = markUntil(row, caller.userId);
       const parts = (row?.parts ?? []).map((p) => ({ name: p.name, marks: p.marks ?? null, grade: p.grade ?? null }));
       // The choice this subject is one of is not made for this child: the screen says so, the school sets it.
       const choose = takers.undecided(c.id, subjectId) ? { choose: true as const } : {};
-      return { ...c, ...choose, marks: row?.marks ?? null, absent: row?.absent ?? false, locked: limited && !!row, grade: row?.grade ?? null, parts };
+      return { ...c, ...choose, marks: row?.marks ?? null, absent: row?.absent ?? false, locked: limited && !!row && !until, ...(limited && until ? { changeableUntil: until.toISOString() } : {}), history: logs.get(c.id) ?? [], grade: row?.grade ?? null, parts };
     });
     const entered = students.filter((c) => c.absent || c.marks !== null);
     const here = new Set(listed.map((c) => c.id));
@@ -155,6 +164,7 @@ export class MarksService {
       canWrite,
       entry,
       limited,
+      outOfOpen: !limited || rows.every((r) => !!markUntil(r, caller.userId)),
       lines,
       scale,
       give,
@@ -179,7 +189,7 @@ export class MarksService {
 
     const children = await childrenOf(tenantId, unit);
     const inClass = new Set(children.map((c) => c.id));
-    // The rule is the server’s: a teacher enters the marks once and changes them once (services/marksRules.ts).
+    // The rule is the server’s: a teacher enters the marks once and puts them right for 15 minutes (services/marksRules.ts).
     const sheetPlace = { tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const record = await ExamMarkSheet.findOne(sheetPlace).lean();
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
@@ -210,7 +220,7 @@ export class MarksService {
     }
     const limited = !(await ChangeRequestService.mayDecide(tenantId, caller));
     // A sheet with only absences on it has no marks to be out of anything yet when the lines are first filled.
-    if (limited && sheetRows.length > 0 && outOf !== outOfBefore && !(parted && sheetRows.every((r) => r.absent))) throw OUT_OF_LOCKED();
+    if (limited && sheetRows.length > 0 && outOf !== outOfBefore && !(parted && sheetRows.every((r) => r.absent)) && !sheetRows.every((r) => !!markUntil(r, caller.userId))) throw OUT_OF_LOCKED();
     if (outOf === null) throw NO_MAX_MARKS();
     if (toDay(paper.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the paper is held.", "PAPER_NOT_HELD");
     if (given.some((m) => !m.absent && m.marks !== null && m.marks > outOf)) throw invalid("marks", `Marks are out of ${outOf}`);
@@ -228,8 +238,8 @@ export class MarksService {
     const top = Math.max(0, ...staying.map((r) => r.marks ?? 0));
     if (top > outOf) throw invalid("maxMarks", `Marks up to ${top} are entered: it cannot be out of less than ${top}`);
 
-    // A child's marks entered are locked (docs/requests.md): each one changed takes a request the school admin accepted, used up by this save.
-    const relocked = given.filter((m) => changesResult(m, before.get(m.studentId)));
+    // A child's marks entered are locked after the 15 minutes of who entered them (docs/requests.md): each one changed takes a request the school admin accepted, used up by this save.
+    const relocked = given.filter((m) => changesResult(m, before.get(m.studentId)) && !markUntil(before.get(m.studentId), caller.userId));
     if (limited && relocked.length > 0) {
       const names = new Map(children.map((c) => [c.id, c.name]));
       const what = relocked.length === 1 ? `The marks of ${names.get(relocked[0].studentId) ?? "this child"}` : "The marks of these children";
@@ -237,6 +247,7 @@ export class MarksService {
     }
     const user = await User.findById(caller.userId).select("name").lean();
     const by = { name: user?.name ?? "The school", role: caller.role };
+    const entrant = { userId: asId(caller.userId), ...by };
     // Kept only where it differs from the paper's, so a sheet that agrees with the paper follows it when the school changes it.
     // A sheet entered line by line always keeps its own: the paper's marks changed later must not move what the lines add up to.
     const own = lines.length === 0 && outOf === paperMax ? null : outOf;
@@ -245,13 +256,25 @@ export class MarksService {
       const filter = { tenantId: school, paperId: paper._id, studentId: asId(m.studentId) };
       const { marks, absent, grade, parts } = m;
       if (!absent && marks === null) return { deleteOne: { filter } };
-      return { updateOne: { filter, update: { $set: { academicYearId: paper.academicYearId, examId: paper.examId, ...place, marks, absent, grade, parts, outOf: own, enteredBy: by } }, upsert: true } };
+      // Sent again as it was: it stays the one's who entered it.
+      if (before.has(m.studentId) && !changesResult(m, before.get(m.studentId))) return { updateOne: { filter, update: { $set: { ...place, outOf: own } } } };
+      return { updateOne: { filter, update: { $set: { academicYearId: paper.academicYearId, examId: paper.examId, ...place, marks, absent, grade, parts, outOf: own, enteredBy: entrant } }, upsert: true } };
     });
     if (operations.length > 0) await ExamMark.bulkWrite(operations);
+    const wordsBefore = (id: string) => resultText(before.get(id), before.get(id)?.outOf ?? paperMax);
+    const log = logOf(
+      [
+        ...given.map((m) => ({ studentId: m.studentId, from: wordsBefore(m.studentId), to: resultText(m, outOf) })),
+        // The marks not sent are out of the new total too.
+        ...staying.map((r) => ({ studentId: r.studentId.toString(), from: wordsBefore(r.studentId.toString()), to: resultText(r, outOf) })),
+      ],
+      caller,
+      by.name
+    );
     // One more save of this sheet; a sheet entered before the rule has no record yet and starts from the one save it had.
     await ExamMarkSheet.findOneAndUpdate(
       sheetPlace,
-      { $inc: { saves: record ? 1 : savesBefore + 1 }, $set: { academicYearId: paper.academicYearId, examId: paper.examId, lastBy: by }, $setOnInsert: { firstBy: by } },
+      { $inc: { saves: record ? 1 : savesBefore + 1 }, $set: { academicYearId: paper.academicYearId, examId: paper.examId, lastBy: by }, $setOnInsert: { firstBy: by }, ...pushLog(log) },
       { upsert: true }
     );
     if (staying.length > 0) await ExamMark.updateMany({ tenantId: school, paperId: paper._id, studentId: { $in: staying.map((r) => r.studentId) } }, { $set: { outOf: own } });

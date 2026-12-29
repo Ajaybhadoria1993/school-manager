@@ -30,8 +30,6 @@ const ITEM: DayDiaryItem = {
   over: true,
   canWrite: true,
   chapters: [],
-  editsLeft: 2,
-  locked: false,
   entry: null,
 };
 const WRITTEN: DayDiaryItem = {
@@ -116,7 +114,7 @@ describe("CW & Homework", () => {
     await user.type(within(dialog).getByLabelText(/^Class work/), "Surdas ke pad");
     await user.type(within(dialog).getByLabelText(/^Homework/), "Page 12");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await user.click(within(await screen.findByRole("dialog", { name: /Save this|Save once|last change/ })).getByRole("button", { name: "Save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Save this?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ classId: "c8", sectionId: null, date: today, subjectId: "hindi", taught: "Surdas ke pad", homework: "Page 12" });
     expect(await screen.findByRole("dialog", { name: "Diary saved" })).toBeInTheDocument();
@@ -258,7 +256,6 @@ describe("CW & Homework: Target", () => {
     subjectName: "Hindi",
     teacherName: "Amit Pandey",
     mine: true,
-    targetId: "t1",
     setBy: { name: "Amit Pandey", at: "2026-12-01T05:00:00.000Z" },
     topicsDone: 1,
     topicsTotal: 6,
@@ -267,42 +264,39 @@ describe("CW & Homework: Target", () => {
   });
   const LIST = {
     classes: [],
-    rows: [row({}), row({ subjectId: "english", subjectName: "English", teacherName: "Dev Patel", mine: false, targetId: null, lines: [] })],
+    rows: [row({}), row({ subjectId: "english", subjectName: "English", teacherName: "Dev Patel", mine: false, lines: [] })],
   };
-  const extra = (requests: unknown[] = []) => ({
+  const extra = () => ({
     "GET /classroom/targets": () => LIST,
     "PUT /classroom/targets": () => ({ saved: true }),
-    "GET /requests/mine": () => ({ items: requests }),
   });
   const card = () => screen.findByRole("region", { name: "Targets of Class 8, Hindi" });
   const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT").map((c) => c.body);
 
-  it("shows the teacher's own subject with its saved target locked, and, for a class teacher, the other subjects of the class to read", async () => {
+  it("shows the teacher's own subject with its saved target open to change (2026-12-29: no lock), and, for a class teacher, the other subjects of the class to read", async () => {
     const { calls } = openPage({ at: "/class-diary?view=targets", holdsClass: true, extra: extra() });
     const hindi = await card();
     expect(hindi).toHaveTextContent("1 of 6 topics done");
-    expect(hindi).toHaveTextContent("4 chapters by 30 Sep· Month end");
-    expect(within(hindi).queryByRole("textbox", { name: "Chapters" })).not.toBeInTheDocument();
-    expect(within(hindi).getByRole("button", { name: "Request to change the targets of Class 8, Hindi" })).toBeInTheDocument();
+    expect(within(hindi).getByRole("textbox", { name: "Chapters" })).toHaveValue("4");
+    expect(within(hindi).queryByRole("button", { name: /^Request/ })).not.toBeInTheDocument();
+    expect(asked(calls).some((a) => a.startsWith("/requests"))).toBe(false);
     const myClass = screen.getByRole("region", { name: "Targets of Class 8" });
     expect(within(myClass).getByRole("group", { name: "Class 8 English" })).toHaveTextContent("No target yet");
     expect(asked(calls).some((a) => a.startsWith("/classroom/day-diary"))).toBe(false);
   });
 
-  it("Add target: chapters, date and when; saved with the others after Are you sure", async () => {
+  it("Add target: chapters, date and when; saved with the others at once", async () => {
     const { calls, user } = openPage({ at: "/class-diary?view=targets", extra: extra() });
     const hindi = await card();
     await user.click(within(hindi).getByRole("button", { name: "Add target" }));
     await user.click(within(hindi).getByRole("button", { name: "Save targets" }));
     expect(within(hindi).getByRole("alert")).toHaveTextContent("Enter 1 to 60 chapters");
-    await user.type(within(hindi).getByRole("textbox", { name: "Chapters" }), "3");
-    await user.click(within(hindi).getAllByRole("spinbutton")[0]);
+    await user.type(within(hindi).getAllByRole("textbox", { name: "Chapters" })[1], "3");
+    await user.click(within(hindi).getAllByRole("spinbutton")[3]);
     await user.keyboard("31102026");
-    await user.click(within(hindi).getByRole("button", { name: /When/ }));
+    await user.click(within(hindi).getAllByRole("button", { name: /When/ })[1]);
     await user.click(await screen.findByRole("option", { name: "Before half-yearly exam" }));
     await user.click(within(hindi).getByRole("button", { name: "Save targets" }));
-    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
-    await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0]).toEqual({
       classId: "c8",
@@ -315,11 +309,11 @@ describe("CW & Homework: Target", () => {
     });
   });
 
-  it("with the admin's yes a saved target can be changed once", async () => {
-    const approved = { id: "r1", kind: "subject_target", targetId: "t1", part: "targets", status: "approved", createdAt: "2026-12-08T05:00:00.000Z" };
-    openPage({ at: "/class-diary?view=targets", extra: extra([approved]) });
+  it("a saved target is taken off without a request", async () => {
+    const { calls, user } = openPage({ at: "/class-diary?view=targets", extra: extra() });
     const hindi = await card();
-    expect(await within(hindi).findByRole("textbox", { name: "Chapters" })).toHaveValue("4");
-    expect(hindi).toHaveTextContent("You can change it once");
+    await user.click(within(hindi).getByRole("button", { name: "Remove this target" }));
+    await user.click(within(hindi).getByRole("button", { name: "Save targets" }));
+    await waitFor(() => expect(puts(calls)).toEqual([{ classId: "c8", sectionId: null, subjectId: "hindi", lines: [] }]));
   });
 });

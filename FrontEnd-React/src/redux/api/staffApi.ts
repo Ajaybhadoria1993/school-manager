@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, LeaderOptions, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, StaffSettings, TeacherMedium, UpdateStaffSettingsInput } from "../../types";
+import type { ApiResponse, LeaderOptions, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, StaffSettings, TeacherMedium, UpdateStaffSettingsInput, WorksAlso } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -32,9 +32,9 @@ export const staffApi = createApi({
       query: (body) => ({ url: "/staff/members", method: "POST", body }),
       invalidatesTags: ["StaffMember"],
     }),
-    updateStaffMember: build.mutation<ApiResponse<StaffMember>, { id: string } & Partial<Omit<StaffMemberInput, "giveLogin">> & { isActive?: boolean }>({
+    updateStaffMember: build.mutation<ApiResponse<StaffMember>, { id: string } & Partial<Omit<StaffMemberInput, "giveLogin">> & { isActive?: boolean; alsoLeave?: string[] }>({
       query: ({ id, ...body }) => ({ url: `/staff/members/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["StaffMember"],
+      invalidatesTags: (_result, _error, { isActive }) => (isActive === undefined ? ["StaffMember"] : ["StaffMember", "StaffMediums"]),
     }),
     // The school's own fields for its staff (one read, kept until they are changed).
     getStaffSettings: build.query<ApiResponse<StaffSettings>, void>({
@@ -56,6 +56,11 @@ export const staffApi = createApi({
     // Where a staff member works, in a school with more than one medium, and adding them to another with the login they have.
     getStaffMediums: build.query<ApiResponse<{ items: TeacherMedium[] }>, string>({
       query: (id) => `/staff/members/${id}/mediums`,
+      providesTags: ["StaffMediums"],
+    }),
+    /** The other boards / branches they still work on: asked when they are made inactive. */
+    getStaffWorksAlso: build.query<ApiResponse<{ items: WorksAlso[] }>, string>({
+      query: (id) => `/staff/members/${id}/works-also`,
       providesTags: ["StaffMediums"],
     }),
     addStaffToMedium: build.mutation<ApiResponse<{ items: TeacherMedium[] }>, { id: string; mediumId: string }>({
@@ -88,6 +93,7 @@ export const {
   useGetStaffMemberQuery,
   useCreateStaffMemberMutation,
   useGetStaffMediumsQuery,
+  useGetStaffWorksAlsoQuery,
   useAddStaffToMediumMutation,
   useUpdateStaffMemberMutation,
   useGiveStaffLoginMutation,

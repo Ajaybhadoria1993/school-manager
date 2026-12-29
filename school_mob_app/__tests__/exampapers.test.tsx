@@ -123,8 +123,8 @@ describe('the exam time table', () => {
       },
     ]);
     expect(days.map(d => d.papers[0].chapters)).toEqual([
-      'Chapters: Ch 1 to 4',
-      'Chapters\nClass 5: Ch 1\nClass 6: Ch 2',
+      'Syllabus: Ch 1 to 4',
+      'Syllabus\nClass 5: Ch 1\nClass 6: Ch 2',
       '',
     ]);
   });
@@ -176,7 +176,7 @@ beforeEach(() => {
   asked.length = 0;
   papers = [
     mine('p1', 'English', '2027-02-15'),
-    mine('p2', 'Maths', '2027-02-16', { approved: 'Ch 1 to 6' }),
+    mine('p2', 'Maths', '2027-02-16', { approved: 'Ch 1 to 6', id: 'ch2', changeableUntil: '2099-01-01T05:00:00.000Z' }),
   ];
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
@@ -256,7 +256,7 @@ describe('My exams > My papers', () => {
   const box = () =>
     tree.root.find(
       n =>
-        n.props.accessibilityLabel === 'Chapters of English · Class 5' &&
+        n.props.accessibilityLabel === 'Exam syllabus of English · Class 5' &&
         typeof n.props.onChangeText === 'function',
     );
   const buttons = (title: string) =>
@@ -273,9 +273,20 @@ describe('My exams > My papers', () => {
       )
       .map(n => n.props.accessibilityLabel as string)
       .filter((label, i, all) => all.indexOf(label) === i);
+  /** Save, then Yes on "Are you sure?". */
+  const saveAndSayYes = async () => {
+    const question = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation((_t, _m, given) => {
+        given?.find(b => b.text === 'Yes, save')?.onPress?.();
+      });
+    await press('Save');
+    question.mockRestore();
+  };
   const written: ChaptersState = {
+    id: 'ch1',
     approved: 'Ch 1 to 4',
-    changesLeft: 2,
+    changeableUntil: new Date(Date.now() + 5 * 60_000).toISOString(),
     writtenAt: '2026-12-10T09:56:00.000Z',
     changedAt: null,
     writtenBy: 'Anjali Gupta',
@@ -298,11 +309,11 @@ describe('My exams > My papers', () => {
     await press('Write syllabus of English · Class 5');
     expect(words()).not.toMatch(/admin/i);
     await press('Save');
-    expect(words()).toContain('Write the chapters or add a photo');
+    expect(words()).toContain('Write the syllabus or add a photo');
     await act(async () => box().props.onChangeText('  Ch 1 to 4 '));
     // What the server will say once it is saved.
     papers = [mine('p1', 'English', '2027-02-15', written)];
-    await press('Save');
+    await saveAndSayYes();
     expect(asked.find(a => a.method === 'put')).toEqual({
       method: 'put',
       url: '/exams/papers/p1/chapters',
@@ -315,24 +326,24 @@ describe('My exams > My papers', () => {
     ]);
   });
 
-  it('a written one says when, by whom and how many changes are left; Change opens ready to write', async () => {
+  it('a written one says when, by whom and until when it changes; Change opens ready to write', async () => {
     papers = [mine('p1', 'English', '2027-02-15', written)];
     await open();
     await press('My papers');
     expect(words()).toMatch(/Written .*10 Dec.* by Anjali Gupta/);
-    expect(words()).toContain('2 changes left');
+    expect(words()).toContain('Change till ');
     expect(words()).not.toContain('Last changed');
     await press('Change English · Class 5');
     expect(box().props.value).toBe('Ch 1 to 4');
     await act(async () => box().props.onChangeText('Ch 1 to 5'));
-    await press('Save');
+    await saveAndSayYes();
     expect(asked.find(a => a.method === 'put')?.data).toEqual({
       classId: 'c5',
       text: 'Ch 1 to 5',
     });
   });
 
-  it('after the changes are used up there is only Preview, with the saved photos to open', async () => {
+  it('after the 15 minutes there is Request to change in place of Change, with the saved photos to open', async () => {
     papers = [
       mine('p1', 'English', '2027-02-15', {
         ...written,
@@ -340,14 +351,21 @@ describe('My exams > My papers', () => {
           { id: 'f1', name: 'page.jpg', contentType: 'image/jpeg' },
         ],
         changedAt: '2026-12-10T11:02:00.000Z',
-        changesLeft: 0,
+        changeableUntil: undefined,
       }),
     ];
     await open();
     await press('My papers');
     expect(words()).toMatch(/Last changed .*10 Dec.* by Anjali Gupta/);
-    expect(words()).toContain('Cannot be changed now');
+    expect(words()).not.toContain('Change till');
     expect(labels()).toEqual(['Preview English · Class 5']);
+    expect(
+      tree.root.findAll(
+        n =>
+          n.props.accessibilityLabel ===
+          'Request to change the exam syllabus of English · Class 5',
+      ).length,
+    ).toBeGreaterThan(0);
     await press('Preview English · Class 5');
     await press('Open saved syllabus photo 1');
     expect(asked.map(a => a.url)).toContain('/exams/chapter-files/f1');
@@ -361,7 +379,7 @@ describe('My exams > My papers', () => {
     await open();
     await press('My papers');
     expect(labels()).toEqual(['Preview English · Class 5']);
-    expect(words()).not.toContain('changes left');
+    expect(words()).not.toContain('Change till');
   });
 
   it('a photo can be taken for the syllabus and goes with what is kept', async () => {
@@ -371,7 +389,8 @@ describe('My exams > My papers', () => {
         approvedFiles: [
           { id: 'f1', name: 'page.jpg', contentType: 'image/jpeg' },
         ],
-        changesLeft: 2,
+        id: 'ch1',
+        changeableUntil: written.changeableUntil,
       }),
     ];
     const { launchImageLibrary } = jest.requireMock(
@@ -386,7 +405,7 @@ describe('My exams > My papers', () => {
     await press('My papers');
     await press('Change English · Class 5');
     await press('Choose syllabus photo');
-    await press('Save');
+    await saveAndSayYes();
     const sent = asked.find(a => a.method === 'put');
     expect(sent?.data).toBeInstanceOf(FormData);
   });
@@ -863,10 +882,14 @@ describe('Class test marks screen', () => {
         n.props.accessibilityLabel === 'Save marks' &&
         typeof n.props.onPress === 'function',
     )[0];
+    const question = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find(b => b.text === 'Yes, save')?.onPress?.();
+    });
     await act(async () => save.props.onPress());
     await act(async () => {
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     });
+    question.mockRestore();
     const put = sent.find(c => c.method === 'put');
     expect(put?.url).toBe('/classroom/tests/t1/marks');
     expect(put?.data).toEqual({
@@ -1317,58 +1340,52 @@ describe('A day with an event or an exam, and marks that change twice (2026-12-1
     expect(sent.filter(c => c.method === 'post')).toHaveLength(0);
   });
 
-  it('a test with marks in says how many changes are left and has no Change this test', async () => {
-    sheet = held({ editsLeft: 2, locked: false, detailsOpen: false }, [15, 12]);
+  it('marks in are open for 15 minutes, with the record of their changes, and there is no Change this test', async () => {
+    const till = new Date(Date.now() + 5 * 60_000).toISOString();
+    const line = (from: string | null, to: string, at: string) => ({ from, to, at, by: 'Meena Singh', role: 'teacher' });
+    sheet = held({ canMark: true, detailsOpen: false }, [15, 12]);
+    sheet.students = (sheet.students as object[]).map((c, i) => ({
+      ...c,
+      locked: false,
+      changeableUntil: till,
+      history: i === 0 ? [line(null, '14 / 20', '2026-12-06T05:02:00.000Z'), line('14 / 20', '15 / 20', '2026-12-06T05:10:00.000Z')] : [],
+    }));
     const screen = await show(marksScreen());
-    expect(shownText(screen)).toContain('2 changes left');
+    expect(shownText(screen)).toContain('Change till ');
+    expect(boxOf(screen, 'Asha Verma').props.editable).toBe(true);
+    await act(async () => button(screen, 'Changed once: marks of Asha Verma')[0].props.onPress());
+    for (const part of ['Entered 14 / 20', '14 / 20 → 15 / 20', '6 Dec, 10:40 am by Meena Singh']) expect(shownText(screen)).toContain(part);
     expect(button(screen, 'Change this test')).toHaveLength(0);
     sheet = held({ detailsOpen: true }, [null, null]);
     const again = await show(marksScreen());
-    expect(shownText(again)).not.toContain('changes left');
+    expect(shownText(again)).not.toContain('Change till');
     expect(button(again, 'Change this test').length).toBeGreaterThan(0);
   });
 
-  it('changing a mark already in is said before it is saved, and then it is saved', async () => {
-    sheet = held({ editsLeft: 2, locked: false, detailsOpen: false }, [15, 12]);
+  it('Save asks first, then sends only the child whose mark was typed', async () => {
+    sheet = held({ canMark: true, detailsOpen: false }, [15, 12]);
     const question = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
-      buttons?.find(b => b.text === 'Save')?.onPress?.();
+      buttons?.find(b => b.text === 'Yes, save')?.onPress?.();
     });
+    question.mockClear();
     const screen = await show(marksScreen());
+    await act(async () => button(screen, 'Save marks')[0].props.onPress());
+    expect(question).not.toHaveBeenCalled();
     await act(async () => boxOf(screen, 'Asha Verma').props.onChangeText('16'));
     await act(async () => button(screen, 'Save marks')[0].props.onPress());
     await settled();
-    expect(question).toHaveBeenCalledWith(
-      'This changes marks that are already in',
-      'After this, 1 more change.',
-      expect.anything(),
-    );
+    expect(question).toHaveBeenCalledWith('Are you sure?', expect.stringContaining('15 minutes'), expect.anything());
     expect(sent.find(c => c.method === 'put')?.data).toEqual({
-      marks: [
-        { studentId: 'a', marks: 16, absent: false },
-        { studentId: 'k', marks: 12, absent: false },
-      ],
+      marks: [{ studentId: 'a', marks: 16, absent: false }],
     });
     question.mockRestore();
   });
 
-  it('filling a child with no mark yet is not a change: the usual question is asked', async () => {
-    sheet = held({ editsLeft: 2, locked: false, detailsOpen: false }, [15, null]);
-    const question = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  it('marks past their 15 minutes are shut and have a Request; a child with no mark yet can still be filled in', async () => {
+    sheet = held({ canMark: true, detailsOpen: false }, [15, null]);
+    sheet.students = (sheet.students as object[]).map((c, i) => ({ ...c, locked: i === 0 }));
     const screen = await show(marksScreen());
-    await act(async () => boxOf(screen, 'Kabir Rao').props.onChangeText('12'));
-    await act(async () => button(screen, 'Save marks')[0].props.onPress());
-    expect(question).toHaveBeenCalledWith(
-      'Save the marks?',
-      'Please check every child once.',
-      expect.anything(),
-    );
-    question.mockRestore();
-  });
-
-  it('final marks are shut; a child with no mark yet can still be filled in', async () => {
-    sheet = held({ editsLeft: 0, locked: true, detailsOpen: false }, [15, null]);
-    const screen = await show(marksScreen());
-    expect(shownText(screen)).toContain('The marks are final');
+    expect(button(screen, 'Request to change the marks of Asha Verma').length).toBeGreaterThan(0);
     expect(boxOf(screen, 'Asha Verma').props.editable).toBe(false);
     expect(boxOf(screen, 'Kabir Rao').props.editable).toBe(true);
     const absentOf = (name: string) =>

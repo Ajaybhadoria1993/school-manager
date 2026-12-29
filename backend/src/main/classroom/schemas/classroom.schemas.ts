@@ -81,9 +81,16 @@ export type RecordLeaveInput = z.infer<typeof recordLeaveSchema>;
 export const studentIdParamSchema = z.object({ studentId: objectId });
 
 /** A note about a child (docs/feedback.md): words, trimmed, not endless. */
+const feedbackText = z.string({ required_error: "Write the feedback" }).trim().min(1, "Write the feedback").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`);
 export const addFeedbackSchema = z.object({
   studentId: objectId,
-  text: z.string({ required_error: "Write the feedback" }).trim().min(1, "Write the feedback").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`),
+  text: feedbackText,
+  /** The school's note may also go to some of the child's subject teachers (2026-12-30): their teacher ids. A teacher's own note sends none. */
+  alsoTeachers: z.array(objectId).max(30, "Choose up to 30 teachers").optional(),
+});
+/** An answer under a note (2026-12-30). */
+export const feedbackReplySchema = z.object({
+  text: z.string({ required_error: "Write the reply" }).trim().min(1, "Write the reply").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`),
 });
 export type AddFeedbackInput = z.infer<typeof addFeedbackSchema>;
 /** The school's list of all feedback: a page of `limit` notes older than the one at `before` (its time) and `beforeId` (its id). */
@@ -93,6 +100,10 @@ export const feedbackInboxQuerySchema = z
     /** The id of the last note read: with `before` it is the cursor, so notes of the same millisecond are not skipped. */
     beforeId: objectId.optional(),
     limit: z.coerce.number().int().min(1).max(100).default(30),
+    /** Only the notes about the children of this class (2026-12-30). */
+    classId: objectId.optional(),
+    /** Who wrote them: "school", or a teacher's id. */
+    by: z.union([z.literal("school"), objectId]).optional(),
   })
   .refine((v) => !v.beforeId || !!v.before, { message: "Give the time with the id", path: ["before"] });
 export type FeedbackInboxQuery = z.infer<typeof feedbackInboxQuerySchema>;

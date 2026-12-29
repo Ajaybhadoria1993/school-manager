@@ -1,10 +1,6 @@
 import { isPersonName, nameLettersMessage } from "../../utils/personName";
 import { nationalNumber } from "../../utils/teachers";
 import { useMemo, useState } from "react";
-import { useChangeLock } from "../../hooks/useChangeLock";
-import { mayChangeNow } from "../../utils/changeRequests";
-import { LockedActions } from "../requests/LockedActions";
-import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { UserPlus } from "lucide-react";
 import { INQUIRY_MOBILE_MESSAGE, PERSON_KIND_TEXT } from "../../constants/inquiries";
 import { useCreatePersonMutation, useRemovePersonResumeMutation, useSavePersonResumeMutation, useUpdatePersonMutation } from "../../redux/api/inquiriesApi";
@@ -32,8 +28,8 @@ const bodyOf = (kind: PersonKind, p?: PersonInquiry): PersonBody => ({
 
 /**
  * A teacher or a staff member who came looking for work, or anyone who came for something else (2026-12-08): the name, the mobile number, what
- * they came for and a note, with a resume if they left one. A new person's resume is sent once they are saved; a saved person's at once. A resume
- * given is locked (docs/requests.md): asked first, and replaced or removed only with a request the school admin accepted.
+ * they came for and a note, with a resume if they left one. A new person's resume is sent once they are saved; a saved person's at once, and
+ * is replaced or removed any time.
  */
 export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKind; person?: PersonInquiry; onClose: () => void }) {
   const text = PERSON_KIND_TEXT[kind];
@@ -53,20 +49,10 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
   /** Which button is saving, and the saved person whose thank-you is asked about. */
   const [sending, setSending] = useState(false);
   const [thanks, setThanks] = useState<Thanked | null>(null);
-  const lock = useChangeLock(!!person?.resume);
-  const confirm = useConfirmUpload();
-  const target = { kind: "inquiry_resume" as const, targetId: person?.id ?? "", part: "resume" };
-  const resumeState = person ? lock.stateOf(target, !!resume) : "free";
   const busy = creating.isLoading || updating.isLoading || (!person && savingResume.isLoading);
   const set = (key: keyof PersonBody, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
-  /** A new person's resume is asked about before they are saved with it. */
-  function save(send = false) {
-    if (!person && file) confirm.ask("the resume", () => void saveNow(send));
-    else void saveNow(send);
-  }
-
-  async function saveNow(send: boolean) {
+  async function save(send = false) {
     setProblem(null);
     setSending(send);
     const local: Record<string, string> = {};
@@ -118,8 +104,8 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <CancelButton onClose={onClose} disabled={busy} />
-          {!person && <SaveAndSend onClick={() => save(true)} loading={busy && sending} disabled={busy} />}
-          <Button onClick={() => save()} loading={busy && !sending} disabled={busy}>
+          {!person && <SaveAndSend onClick={() => void save(true)} loading={busy && sending} disabled={busy} />}
+          <Button onClick={() => void save()} loading={busy && !sending} disabled={busy}>
             Save
           </Button>
         </div>
@@ -148,14 +134,10 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
           saving={!!person && savingResume.isLoading}
           removing={removingResume.isLoading}
           downloading={downloading.isLoading}
-          changeOpen={mayChangeNow(resumeState)}
-          lockSlot={person && <LockedActions state={resumeState} target={target} label={`Resume of ${person.name}`} />}
-          confirmPick={person ? (go) => confirm.ask("the resume", go) : undefined}
           onPick={
             person
               ? async (chosen) => {
                   setResume((await saveResume({ id: person.id, body: resumeForm(chosen) }).unwrap()).data.resume);
-                  lock.refresh();
                 }
               : (chosen) => setFile(chosen)
           }
@@ -163,7 +145,6 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
             person
               ? async () => {
                   setResume((await removeResume(person.id).unwrap()).data.resume);
-                  lock.refresh();
                 }
               : () => setFile(null)
           }
@@ -171,7 +152,6 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
         />
       </div>
       <ModalError message={problem} />
-      {confirm.dialog}
     </AppModal>
   );
 }

@@ -1,7 +1,11 @@
 import { Types } from "mongoose";
 import { CalendarService } from "../../classroom/services/calendar.service";
-import { BellSchedule } from "../../timetable/models/BellSchedule";
+import { NOT_INACTIVE } from "../../academics/models/status";
+import { SchoolClass } from "../../academics/models/SchoolClass";
+import { DAYS } from "../../timetable/constants";
+import { loadRules } from "../../timetable/services/schedule.service";
 import { timingHistory, timingsOn } from "../../timetable/services/scheduleHistory";
+import { resolveSchedule } from "../../timetable/services/scheduleRules";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 
 /**
@@ -19,6 +23,16 @@ export interface SchoolDay {
   end: number | null;
   /** The school's own holiday or a standard one it has not taken off. */
   holiday: string | null;
+}
+
+/**
+ * The school's timings now, each class's or department's one only on the days an active class follows it (2026-12-29: the school ends with its last
+ * class, and a timing nobody follows must not keep it open).
+ */
+async function timingsInUse(tenantId: string) {
+  const [timings, classes] = await Promise.all([loadRules(tenantId), SchoolClass.find({ tenantId: new Types.ObjectId(tenantId), ...NOT_INACTIVE }).select("_id").lean()]);
+  const followed = new Set(classes.flatMap((c) => DAYS.map((day) => `${resolveSchedule(timings, c._id.toString(), day)?.id}:${day}`)));
+  return timings.map((t) => (t.scope === "only" ? { ...t, days: t.days.filter((day) => followed.has(`${t.id}:${day}`)) } : t));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,7 +63,7 @@ export async function schoolDays(tenantId: string, from: string, to: string): Pr
   if (days.length === 0) return [];
   const school = new Types.ObjectId(tenantId);
   const [current, history, holidays, specials] = await Promise.all([
-    BellSchedule.find({ tenantId: school }).select("days slots").lean(),
+    timingsInUse(tenantId),
     timingHistory(tenantId, from),
     CalendarService.holidaysBetween(school, from, to),
     SpecialDayService.between(school, from, to),

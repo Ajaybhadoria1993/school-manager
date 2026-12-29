@@ -48,8 +48,10 @@ what today; the class teacher sees which teacher taught what in their class." Bo
 
 The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) so the website and the phone agree; the screens only say it.
 
-* **Changes**: written, then changed **twice** (`EDITS_TODAY = 2`; the owner said "1-2 times", two is our reading). The third change is
-  refused (`409 DIARY_LOCKED`). Photos count as a change too.
+* **Changes (2026-12-29**, the owner: "har cheez 15 min tk hi rhe"; before, two changes a day): the class work (with its chapter), the homework and each photo
+  are changed or taken off by who gave them for **15 minutes**, as often as needed; then with a request the school admin accepted (`409 CHANGE_NEEDS_REQUEST`,
+  `diary_entry` / `diary_photo`, docs/requests.md). Each half has its own 15 minutes; filling the empty one is giving. Two saves at the same moment: the second is
+  `409 DIARY_SAVED_MEANWHILE`.
 * **Class work (CW) any time (2026-12-08**, the owner: "CW to kabhi bhi upload, jaise 2-3 din ka ek saath kar diya, time nahi mila"): a day
   gone by takes its class work, its CW photos and its chapter whenever the teacher writes them.
 * **Homework (HW) until the next school day (2026-12-08**, the owner: "HW usi din, ya agar next day off ya koi function hai to agle din"):
@@ -58,15 +60,12 @@ The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) 
   with a function (activity). Saturday's homework can be given on Sunday morning; on Monday it is closed (`409 HOMEWORK_CLOSED`), even
   with an accepted photo request (docs/requests.md). A break longer than 62 days closes it. Reads carry `homeworkOpen`; the write window
   greys the Homework box and its photos then. `diaryOpenOn` in `diaryRules.ts`; "today" is the school's clock (`utils/clock.ts`).
-* The rule is the same for every writer (the subject’s teacher, the school). An entry saved before this rule has no
-  `editCount` and counts as 0.
+* The school admin is not held to the 15 minutes, but is to the homework's day. An entry from before the rule does not say who gave it: it is locked.
 * `DiaryEntry.editCount`; `createdAt` is when it was first written, `updatedAt` when it was last changed. Both are returned as
   `entry.writtenAt` and `entry.editedAt` by `GET /diary` and `GET /day-diary`, so the admin sees when it was entered (Teacher Daily Report,
-  the class’s Diary, the phone). Each subject / item also carries `editsLeft` and `locked` (written with none left; no entry yet: what is
-  left after the first save, which is free).
-* **Before Save** the website and the phone show a window: "Save once" (cannot be edited after), "Save this?" (n more edits today) or "This is the
-  last change". "Check again" goes back.
-* Decision (not confirmed): the school admin is held to the same rule, so a typo in a gone-by day cannot be mended by anyone.
+  the class’s Diary, the phone). `entry.halves` says of each half whether it is
+  given and until when the caller may change it (`changeableUntil`). `editsLeft` and `locked` are sent only for the phone app from before 2026-12-29.
+* **Before Save** the website and the phone say that it can be changed for 15 minutes and then not without the school admin (the admin is not asked).
 
 ## Topics tabs (asked 2026-12-05)
 
@@ -96,18 +95,17 @@ before half year exam ... simple, zyada extra nahi."
   and the principal may write too.
 * **Who reads**: the teacher their own subjects; the **class teacher** every subject of her class (under "My class: Class 8"); the
   school every class. Beside each subject: its teacher and the topics done ("3 of 10 topics done", from the Topics tab).
-* **Lock**: saving asks "Are you sure?". A new line is free; changing or taking off a saved line needs a request (`subject_target`,
-  docs/requests.md) the school admin accepts: one save. The admin needs none.
+* **No lock** (2026-12-29, the owner: "approval ki koi zarurat nahi"): a line is added, changed or taken off any time, with nothing asked and no request.
 
 | Where | What |
 | --- | --- |
-| **CW & Homework > Target** (web `?view=targets`, app CW & HW > **Target**) | a card per subject the teacher teaches: the saved lines (locked, **Request**), **Add target** (Chapters, Target date, When), **Save targets**; for a class teacher, "My class" with the other subjects to read |
+| **CW & Homework > Target** (web `?view=targets`, app CW & HW > **Target**) | a card per subject the teacher teaches: the saved lines, changed or taken off there, **Add target** (Chapters, Target date, When), **Save targets**; for a class teacher, "My class" with the other subjects to read |
 | **Teacher Daily Report > Targets** (web) and app Academics > **Teacher targets** | every subject (class, subject, teacher, topics done, its targets); a Class filter on the web |
 
 API (`/api/v1/classroom`):
 
 * `GET /targets?classId&sectionId` (`classwork.view` or `progress.view`): `{ classes, rows: [{ classId, sectionId, classLabel,
-  subjectId, subjectName, teacherName, mine, targetId, setBy, topicsDone, topicsTotal, lines: [{ id, chapters, by, when }] }] }`; the
+  subjectId, subjectName, teacherName, mine, setBy, topicsDone, topicsTotal, lines: [{ id, chapters, by, when }] }] }`; the
   rows teaching progress shows the caller.
 * `PUT /targets` `{ classId, sectionId, subjectId, lines: [{ id?, chapters 1-60, by, when }] }` (`classwork.manage`): the whole list,
   up to 24. `404 TARGET_NOT_FOUND`, `409 CHANGE_NEEDS_REQUEST`.

@@ -1,4 +1,5 @@
 import type { TeacherDayStatus } from "./attendance";
+import type { MarkLogLine } from "./requests";
 import type { StudentAddress, StudentGuardian, StudentRow } from "./students";
 import type { SpecialDay } from "./timetable";
 /** The daily flow of parents and teachers (docs/parent-teacher-flow.md). */
@@ -299,6 +300,13 @@ export interface DiaryFile {
   name: string;
   contentType: string;
   size: number;
+  /** Theirs to take off until then (ISO): who added it, for 15 minutes. */
+  changeableUntil?: string;
+}
+/** One half of a written day: something is given in it, and until when the person looking may still change it on their own. */
+export interface DiaryHalf {
+  given: boolean;
+  changeableUntil?: string;
 }
 /** "Scan from phone": the code the computer shows, and what has come to it. */
 export interface PhoneUploadCode {
@@ -328,13 +336,10 @@ export interface DiaryDay {
     subjectName: string;
     canWrite: boolean;
     chapters: Chapter[];
-    /** Changes of this page still allowed, and whether it is written with none left (the server keeps the rule). */
-    editsLeft: number;
-    locked: boolean;
     /** The homework can still be written (2026-12-08: until the next school day begins; class work any time). Missing from an older server: yes. */
     homeworkOpen?: boolean;
     /** `writtenAt` is when it was first written, `editedAt` when it was last changed (ISO). */
-    entry: { taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string }; writtenAt: string; editedAt: string; files?: DiaryFile[] } | null;
+    entry: { id?: string; /** How many times it was changed. */ changes?: number; halves?: Record<DiaryPart, DiaryHalf>; taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string }; writtenAt: string; editedAt: string; files?: DiaryFile[] } | null;
   }[];
 }
 
@@ -359,8 +364,6 @@ export interface DayDiaryItem {
   over: boolean;
   canWrite: boolean;
   chapters: Chapter[];
-  editsLeft: number;
-  locked: boolean;
   homeworkOpen?: boolean;
   entry: DiaryDay["subjects"][number]["entry"];
 }
@@ -387,10 +390,6 @@ export interface ClassTestItem {
   /** A test still to be held whose day is no longer a school day: the holiday's name, or "Weekly off". */
   holiday?: string | null;
   canWrite: boolean;
-  /** Changes left for marks already in (2026-12-18: marks go in once, then change twice, then they are final). Missing from an older server. */
-  editsLeft?: number;
-  /** Marks are in and no change is left: they are final. */
-  locked?: boolean;
   /** The day, topic and size may still be changed: no marks in and the day has not passed. */
   detailsOpen?: boolean;
 }
@@ -414,7 +413,10 @@ export interface TestUnit {
 
 export interface ClassTestDetail extends ClassTestItem {
   label: string;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean }[];
+  /** The caller writes marks here: the subject's teacher, or the school admin once marks are in. Missing from an older server: `canWrite`. */
+  canMark?: boolean;
+  /** `locked`: marks given more than 15 minutes ago, or by someone else (docs/requests.md). */
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; changeableUntil?: string; history?: MarkLogLine[] }[];
 }
 
 export interface ChildDiary {
@@ -494,20 +496,36 @@ export interface SubjectTargets {
   subjectName: string;
   teacherName: string | null;
   mine: boolean;
-  /** What a request to change the targets names; null while none was saved. */
-  targetId: string | null;
   setBy: { name: string; at: string } | null;
   topicsDone: number;
   topicsTotal: number;
   lines: TargetLine[];
 }
 
-/** A teacher's note about a child (docs/feedback.md): the school reads it on the student's page. */
+/** Who wrote a note: a teacher (`role` null), or the school ("School admin", "Principal", 2026-12-30). */
+export interface FeedbackAuthor {
+  name: string;
+  role?: string | null;
+}
+
+/** An answer under a note (2026-12-30): the class teacher's, the school's, a teacher's it went to. */
+export interface FeedbackReply {
+  id: string;
+  text: string;
+  createdAt: string;
+  author: FeedbackAuthor;
+  mine: boolean;
+}
+
+/** A note about a child (docs/feedback.md): a teacher's or the school's; the school reads it on the student's page. */
 export interface FeedbackNote {
   id: string;
   text: string;
   createdAt: string;
-  author: { name: string };
+  author: FeedbackAuthor;
+  /** The subject teachers the school's note also went to. */
+  sharedWith?: string[];
+  replies?: FeedbackReply[];
   /** Written by the signed-in person. */
   mine: boolean;
 }
@@ -517,14 +535,33 @@ export interface FeedbackInboxItem {
   id: string;
   text: string;
   createdAt: string;
-  author: { name: string };
+  author: FeedbackAuthor;
   student: { id: string; name: string };
   classLabel: string;
+  sharedWith?: string[];
+  replies?: FeedbackReply[];
 }
 
 export interface FeedbackInboxPage {
   items: FeedbackInboxItem[];
   more: boolean;
+}
+
+/** The school's note, saved: with the class teachers it went to (none: only the school reads it until the class has one). */
+export interface SavedSchoolFeedback extends FeedbackNote {
+  classTeachers: string[];
+}
+
+/** The teachers of a child's class, for the school to choose whom its note also goes to. */
+export interface FeedbackTeachers {
+  classTeacher: { id: string; name: string } | null;
+  teachers: { id: string; name: string; subjects: string[] }[];
+}
+
+/** The Feedback Inbox's filters: one class, and who wrote it ("school" or a teacher's id). */
+export interface FeedbackInboxFilter {
+  classId?: string;
+  by?: string;
 }
 
 export interface FeedbackList {

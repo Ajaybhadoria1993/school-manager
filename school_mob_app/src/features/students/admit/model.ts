@@ -363,49 +363,95 @@ export function emptyValues(rules: Record<string, FieldMode>): Values {
   };
 }
 
-/** What a family said when they inquired (the website's Admit): the child, the class when the school still has it, and the parent who came. */
+/** One child of an inquiry (2026-12-29: an inquiry may name several, each admitted on their own). */
+export interface FromInquiryChild {
+  id: string;
+  name: string;
+  dob: string | null;
+  gender: 'male' | 'female' | 'other' | null;
+  classId: string | null;
+  previousSchool: string | null;
+  admittedStudentId: string | null;
+}
+
+/**
+ * What a family said when they inquired (the website's Admit): each child, the class when the school still has it, the parent who came, and
+ * once one of the children is admitted, that child's parents and address (`family`), so the next child's are not typed again.
+ */
 export interface FromInquiry {
   id: string;
   parentName: string;
   mobile: string;
   email: string | null;
-  childName: string;
-  childDob: string | null;
-  childGender: 'male' | 'female' | 'other' | null;
-  classId: string | null;
-  previousSchool: string | null;
+  children: FromInquiryChild[];
+  family: {
+    guardians: { mobile: string; relation: string; isPrimary: boolean }[];
+    address: { line1: string | null; line2: string | null; city: string | null; state: string | null; pincode: string | null };
+  } | null;
 }
+
+/** The child being admitted: the one whose Admit was pressed, else the first still waiting. */
+export const inquiryChildOf = (i: FromInquiry, childId?: string) =>
+  i.children.find(c => c.id === childId) ??
+  i.children.find(c => !c.admittedStudentId) ??
+  i.children[0];
 
 export function valuesFromInquiry(
   empty: Values,
   i: FromInquiry,
   classes: PlaceClass[],
+  childId?: string,
 ): Values {
-  const words = i.childName.trim().split(/\s+/);
-  const klass = classes.find(c => c.id === i.classId);
+  const child = inquiryChildOf(i, childId);
+  const words = (child?.name ?? '').trim().split(/\s+/);
+  const klass = classes.find(c => c.id === child?.classId);
+  // A brother or sister of theirs is admitted already: their parents (looked up by number as the form opens) and their address.
+  const family = i.family?.guardians.length ? i.family : null;
+  const guardians: Draft[] = family
+    ? family.guardians.map((g, n) => ({
+        ...newGuardian(g.isPrimary, g.relation as Relation),
+        mobile: g.mobile,
+        ...(n === 0 ? { sibling: true } : {}),
+      }))
+    : [
+        // The parent who came: the father until the desk says otherwise.
+        {
+          ...empty.guardians[0],
+          name: i.parentName,
+          mobile: i.mobile,
+          email: i.email ?? '',
+        },
+        ...empty.guardians.slice(1),
+      ];
+  if (family && !guardians.some(g => g.isPrimary)) {
+    guardians[0].isPrimary = true;
+  }
   return {
     ...empty,
     firstName: words.length > 1 ? words.slice(0, -1).join(' ') : words[0] ?? '',
     lastName: words.length > 1 ? words[words.length - 1] : '',
-    gender: i.childGender
-      ? { male: 'Male', female: 'Female', other: 'Other' }[i.childGender]
+    gender: child?.gender
+      ? { male: 'Male', female: 'Female', other: 'Other' }[child.gender]
       : empty.gender,
-    dateOfBirth: i.childDob ?? '',
+    dateOfBirth: child?.dob ?? '',
     classId: klass?.id ?? '',
     sectionId: klass?.sections.length === 1 ? klass.sections[0].id : '',
-    // The parent who came: the father until the desk says otherwise.
-    guardians: [
-      {
-        ...empty.guardians[0],
-        name: i.parentName,
-        mobile: i.mobile,
-        email: i.email ?? '',
-      },
-      ...empty.guardians.slice(1),
-    ],
+    guardians,
+    ...(family
+      ? {
+          address: {
+            ...empty.address,
+            line1: family.address.line1 ?? '',
+            line2: family.address.line2 ?? '',
+            city: family.address.city ?? '',
+            state: family.address.state ?? '',
+            pincode: family.address.pincode ?? '',
+          },
+        }
+      : {}),
     previousSchool: {
       ...empty.previousSchool,
-      name: i.previousSchool ?? '',
+      name: child?.previousSchool ?? '',
     },
   };
 }

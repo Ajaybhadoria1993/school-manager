@@ -142,7 +142,7 @@ export const mayGiveDocument = asyncHandler(async (req: Request, _res: Response,
 export const listChildDocuments = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   await ParentService.childOf(tenantId, userId, idOf(req));
-  return sendOk(res, await StudentFileService.forParent(tenantId, idOf(req)));
+  return sendOk(res, await StudentFileService.forParent(tenantId, idOf(req), userId));
 });
 
 export const getChildDocument = asyncHandler(async (req: Request, res: Response) => {
@@ -155,6 +155,13 @@ export const saveChildDocument = asyncHandler(async (req: Request, res: Response
   const { tenantId, userId } = who(req);
   await ParentService.childOf(tenantId, userId, idOf(req));
   return sendOk(res, await StudentFileService.saveByParent(tenantId, userId, idOf(req), String(req.params.key), req.file?.buffer, sideOf(req)), "Uploaded");
+});
+
+/** The parent takes off a paper they gave, within 15 minutes of giving it (2026-12-30). */
+export const removeChildDocument = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  return sendOk(res, await StudentFileService.removeByParent(tenantId, userId, idOf(req), String(req.params.key), sideOf(req)), "Removed");
 });
 
 // ---- Pickup (2026-12-27): who took the child home from school, and when, with the photo the school took ---------------------------------

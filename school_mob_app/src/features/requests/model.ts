@@ -1,6 +1,7 @@
 /**
- * Change requests (docs/requests.md; mirrors FrontEnd-React/src/utils/changeRequests.ts). What is given once (a document, a resume, a CW/HW
- * photo, a child's marks) is changed again only after the school admin accepts a request; one accepted request is one change.
+ * Change requests (docs/requests.md; mirrors FrontEnd-React/src/utils/changeRequests.ts). What is given once (a document, a CW/HW
+ * photo, the words of a day, a child's marks, an exam's syllabus) is its giver's to change for 15 minutes, then only after the school admin accepts a request;
+ * one accepted request is one change.
  */
 import type { AuthUser } from '@/core/session/types';
 
@@ -10,13 +11,15 @@ export type ChangeKind =
   | 'person_resume'
   | 'inquiry_resume'
   | 'diary_photo'
+  | 'diary_entry'
   | 'marks'
+  | 'test_marks'
   | 'subject_target'
   | 'exam_chapters';
 
 export type RequestStatus = 'pending' | 'approved' | 'declined' | 'used';
 
-/** The thing a request is about: a document side ("panCard", "panCard:back"), "resume", "photo", or a child's id for marks. */
+/** The thing a request is about: a document side ("panCard", "panCard:back"), "photo", "taught" / "homework", or a child's id for marks. */
 export interface ChangeTarget {
   kind: ChangeKind;
   targetId: string;
@@ -42,15 +45,18 @@ export interface ChangeRequest extends ChangeTarget {
  */
 export type LockState = 'free' | 'locked' | 'asked' | 'allowed' | 'declined';
 
+/** A resume and the targets are not locked since 2026-12-29: their words are for the requests sent before. */
 export const KIND_WORD: Record<ChangeKind, string> = {
   student_document: 'Student document',
   person_document: 'Document',
   person_resume: 'Resume',
   inquiry_resume: 'Inquiry resume',
   diary_photo: 'CW/HW photo',
+  diary_entry: 'CW/HW',
   marks: 'Marks',
+  test_marks: 'Class test marks',
   subject_target: 'Targets',
-  exam_chapters: 'Exam chapters',
+  exam_chapters: 'Exam syllabus',
 };
 
 export const ROLE_WORD: Record<string, string> = {
@@ -107,10 +113,56 @@ export function lockStateOf(
 export const mayChangeNow = (state: LockState) =>
   state === 'free' || state === 'allowed';
 
-/** The words of "Are you sure?" before giving something that is then locked. */
+/** How long a person changes what they gave on their own (2026-12-30; since 2026-12-29 everything given): the server's CHANGE_GRACE_MINUTES. */
+export const GRACE_MINUTES = 15;
+
+/** What was given, with until when the person looking may still change it on their own (ISO; the server says it). */
+export interface Given {
+  changeableUntil?: string;
+}
+
+/** Still inside the minutes the person who gave it may change it on their own. */
+export const isFresh = (given: Given | null | undefined, now = Date.now()) =>
+  !!given?.changeableUntil && Date.parse(given.changeableUntil) > now;
+
+/** Given, and its minutes are over (or someone else gave it): the server said so, or the time has passed since the screen was read. */
+export const isLocked = (thing: Given & { locked?: boolean }) =>
+  !!thing.locked || (!!thing.changeableUntil && !isFresh(thing));
+
+/** The soonest end of the minutes still running among these, or null. */
+export const freshTill = (
+  things: readonly (Given | null | undefined)[],
+): string | null =>
+  things.flatMap(t => (isFresh(t) ? [t!.changeableUntil!] : [])).sort()[0] ??
+  null;
+
+/** The words of "Are you sure?" before giving something: its giver may change it for a few minutes, then only with the admin's permission. */
 export const sureWords = (what: string, saving = false) =>
-  `Check that ${what} ${saving ? 'are' : 'is'} right. Once ${
-    saving ? 'saved' : 'uploaded'
-  }, ${
-    saving ? 'they' : 'it'
-  } cannot be changed or deleted without the school admin's permission.`;
+  saving
+    ? `Check that ${what} are right before you save. You can change them for ${GRACE_MINUTES} minutes after they are first saved. After that they cannot be changed without the school admin's permission.`
+    : `Check that ${what} is right before you upload it. You can change or remove it for ${GRACE_MINUTES} minutes after uploading. After that it cannot be changed or deleted without the school admin's permission.`;
+
+/** One line of the record of a child's marks: what it was (null: the first entry), what it became (null: taken away), when and by whom. */
+export interface MarkLogLine {
+  from: string | null;
+  to: string | null;
+  at: string;
+  by: string;
+  role: string;
+}
+
+/** How many times a child's marks were changed after they were first entered. */
+export const timesChanged = (history: readonly MarkLogLine[] | undefined) =>
+  (history ?? []).filter(h => h.from !== null).length;
+
+/** "Entered 15 / 20", "15 / 20 → 16 / 20", "16 / 20 taken away". */
+export const historyWords = (h: Pick<MarkLogLine, 'from' | 'to'>) =>
+  h.from === null
+    ? `Entered ${h.to ?? ''}`
+    : h.to === null
+    ? `${h.from} taken away`
+    : `${h.from} → ${h.to}`;
+
+/** "Changed once", "Changed 3 times". */
+export const changedText = (times: number) =>
+  times === 1 ? 'Changed once' : `Changed ${times} times`;

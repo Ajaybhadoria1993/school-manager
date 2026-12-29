@@ -118,10 +118,8 @@ describe("the resume (optional)", () => {
     expect(png.status).toBe(400);
     expect(png.body.code).toBe("RESUME_NOT_DOCUMENT");
 
-    // A resume given is locked (docs/requests.md): taken away once the school admin accepts the desk's request.
-    expect((await request(app).delete(`${api}/${made.id}/resume`).set(auth(desk))).body.code).toBe("CHANGE_NEEDS_REQUEST");
-    const asked = await request(app).post("/api/v1/requests").set(auth(desk)).send({ kind: "inquiry_resume", targetId: made.id, part: "resume", reason: "Wrong person's resume" });
-    await request(app).post(`/api/v1/requests/${asked.body.data.id}/decide`).set(auth(school.token)).send({ approve: true });
+    // Replaced or taken away any time, whoever gave it (2026-12-29: no lock, no request).
+    expect((await request(app).put(`${api}/${made.id}/resume`).set(auth(school.token)).attach("resume", PDF, "new cv.pdf")).body.data.resume.name).toBe("new cv.pdf");
     const gone = await request(app).delete(`${api}/${made.id}/resume`).set(auth(desk));
     expect(gone.status).toBe(200);
     expect(gone.body.data.resume).toBeNull();

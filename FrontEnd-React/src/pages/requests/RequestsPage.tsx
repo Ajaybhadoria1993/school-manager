@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Camera, Check, ClipboardCheck, FileText, FolderOpen, Inbox, ScrollText, Target, UserSearch, X, type LucideIcon } from "lucide-react";
+import { BookOpen, Camera, Check, ClipboardCheck, ClipboardList, FileText, FolderOpen, Inbox, X, type LucideIcon } from "lucide-react";
 import { ROLE_LABELS } from "../../components/layout/nav-config";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
@@ -15,27 +15,28 @@ import { getApiError } from "../../utils/apiErrors";
 import { decidesRequests } from "../../utils/changeRequests";
 import { cn } from "../../utils/helpers";
 
+/** A resume and the targets are not locked since 2026-12-29: their words are for the requests sent before. */
 const KIND_WORD: Record<ChangeKind, string> = {
   student_document: "Student document",
   person_document: "Staff document",
   person_resume: "Resume",
   inquiry_resume: "Inquiry resume",
   diary_photo: "CW/HW photo",
+  diary_entry: "CW/HW",
   marks: "Marks",
+  test_marks: "Class test marks",
   subject_target: "Targets",
-  exam_chapters: "Exam chapters",
+  exam_chapters: "Exam syllabus",
 };
 
 /** What a request can be about, as the top of the page lists it (2026-12-27, owner: "upar batao kis cheez ki request aati hai"). */
 const WHAT_COMES: { kind: ChangeKind; label: string; icon: LucideIcon }[] = [
   { kind: "student_document", label: "Student documents", icon: FileText },
   { kind: "person_document", label: "Teacher and staff documents", icon: FolderOpen },
-  { kind: "person_resume", label: "Resumes", icon: ScrollText },
-  { kind: "inquiry_resume", label: "Inquiry resumes", icon: UserSearch },
   { kind: "diary_photo", label: "CW/HW photos", icon: Camera },
   { kind: "marks", label: "Exam marks", icon: ClipboardCheck },
-  { kind: "subject_target", label: "Targets", icon: Target },
-  { kind: "exam_chapters", label: "Exam chapters", icon: BookOpen },
+  { kind: "test_marks", label: "Class test marks", icon: ClipboardList },
+  { kind: "exam_chapters", label: "Exam syllabus", icon: BookOpen },
 ];
 
 const STATUS_LOOK: Record<RequestStatus, { label: string; tone: "warning" | "success" | "danger" | "neutral" }> = {
@@ -76,7 +77,7 @@ export default function RequestsPage() {
           <div className="min-w-0">
             <p className="font-bold text-foreground">Requests to change something already given</p>
             <p className="mt-0.5 text-sm text-foreground-muted">
-              A teacher or staff member gives these once, then they are locked. To change one, they send a request with a reason.{" "}
+              A teacher or staff member can change these for 15 minutes, then they are locked. To change one after that, they send a request with a reason.{" "}
               <span className="font-semibold text-foreground">Accept</span> lets them change it one time; <span className="font-semibold text-foreground">Decline</span> keeps it as it is.
             </p>
           </div>

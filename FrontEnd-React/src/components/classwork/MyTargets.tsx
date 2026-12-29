@@ -1,16 +1,11 @@
 import { useState } from "react";
-import { Lock, Plus, Target, X } from "lucide-react";
-import { useChangeLock } from "../../hooks/useChangeLock";
+import { Plus, Target, X } from "lucide-react";
 import { useGetTargetsQuery, useSaveTargetsMutation } from "../../redux/api/classroomApi";
 import type { SubjectTargets, TargetWhen } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { mayChangeNow } from "../../utils/changeRequests";
 import { classKey } from "../../utils/teachingProgress";
-import { changesSaved, draftOf, isChanged, lineProblem, linesOf, targetLock, targetText, topicsText, WHEN_LABEL, WHEN_OPTIONS, type LineDraft } from "../../utils/targets";
+import { draftOf, isChanged, lineProblem, linesOf, targetText, topicsText, WHEN_LABEL, WHEN_OPTIONS, type LineDraft } from "../../utils/targets";
 import { TargetRow } from "../progress/ClassTargets";
-import { LockedActions } from "../requests/LockedActions";
-import { useConfirmUpload } from "../requests/useConfirmUpload";
-import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { DateBox } from "../ui/DateBox";
@@ -22,11 +17,9 @@ import { LeaveGuard } from "../ui/LeaveGuard";
 let made = 0;
 const newLine = (): LineDraft => ({ key: `new-${(made += 1)}`, chapters: "", by: "", when: "" });
 
-/** One subject the teacher teaches: its targets, each "how many chapters, by which date, when"; a saved one is locked. */
+/** One subject the teacher teaches: its targets, each "how many chapters, by which date, when"; changed or taken off any time. */
 function TargetCard({ row, canWrite }: { row: SubjectTargets; canWrite: boolean }) {
   const [save, { isLoading }] = useSaveTargetsMutation();
-  const lock = useChangeLock(!!row.targetId);
-  const confirm = useConfirmUpload();
   const [draft, setDraft] = useState<LineDraft[]>(() => draftOf(row));
   const [error, setError] = useState<string | null>(null);
   // A save (or the list read again) starts again from what is kept.
@@ -36,46 +29,35 @@ function TargetCard({ row, canWrite }: { row: SubjectTargets; canWrite: boolean 
     setDraft(draftOf(row));
   }
 
-  const target = targetLock(row);
-  const state = lock.stateOf(target, !!row.targetId);
-  const open = mayChangeNow(state);
   const title = `${row.classLabel}, ${row.subjectName}`;
   const change = (key: string, patch: Partial<LineDraft>) => setDraft((all) => all.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
-  async function saveNow() {
+  async function trySave() {
+    const problem = draft.map(lineProblem).find(Boolean);
+    setError(problem ?? null);
+    if (problem) return;
     try {
       await save({ classId: row.classId, sectionId: row.sectionId, subjectId: row.subjectId, lines: linesOf(draft) }).unwrap();
-      lock.refresh();
     } catch (e) {
       setError(getApiError(e)?.message ?? "Could not save the targets.");
     }
-  }
-  function trySave() {
-    const problem = draft.map(lineProblem).find(Boolean);
-    setError(problem ?? null);
-    if (!problem) confirm.ask("these targets", () => void saveNow(), true);
   }
 
   const topics = topicsText(row);
   return (
     <Card role="region" aria-label={`Targets of ${title}`} className="flex min-w-0 flex-col gap-3 p-4">
       <LeaveGuard when={canWrite && isChanged(row, draft)} params={["tab", "view"]} />
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="font-bold text-foreground">{title}</h3>
-          {topics && <p className="text-sm text-foreground-muted">{topics}</p>}
-        </div>
-        {row.targetId && !lock.decides && (open ? state === "allowed" && <Badge tone="success">You can change it once</Badge> : <LockedActions state={state} target={target} label={`the targets of ${title}`} />)}
+      <div className="min-w-0">
+        <h3 className="font-bold text-foreground">{title}</h3>
+        {topics && <p className="text-sm text-foreground-muted">{topics}</p>}
       </div>
 
       {draft.length === 0 && <p className="text-sm text-foreground-muted">No target yet</p>}
       <ul className="space-y-2">
         {draft.map((d) => {
-          const fixed = (!!d.id && !open) || !canWrite;
-          if (fixed) {
+          if (!canWrite) {
             return (
               <li key={d.key} className="flex items-center gap-1.5 text-sm">
-                {d.id && <Lock className="size-3.5 shrink-0 text-foreground-muted" aria-hidden />}
                 <span className="font-semibold text-foreground">{targetText({ chapters: Number(d.chapters), by: d.by })}</span>
                 {d.when && <span className="text-foreground-muted">{`· ${WHEN_LABEL[d.when]}`}</span>}
               </li>
@@ -111,7 +93,7 @@ function TargetCard({ row, canWrite }: { row: SubjectTargets; canWrite: boolean 
               <Button variant="ghost" disabled={isLoading} onClick={() => (setDraft(draftOf(row)), setError(null))}>
                 Cancel
               </Button>
-              <Button disabled={isLoading || (changesSaved(row, draft) && !open)} onClick={trySave}>
+              <Button disabled={isLoading} onClick={() => void trySave()}>
                 <Target className="size-4" aria-hidden />
                 Save targets
               </Button>
@@ -124,7 +106,6 @@ function TargetCard({ row, canWrite }: { row: SubjectTargets; canWrite: boolean 
           {error}
         </p>
       )}
-      {confirm.dialog}
     </Card>
   );
 }

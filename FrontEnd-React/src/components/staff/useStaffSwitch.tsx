@@ -10,6 +10,7 @@ import { canOnSchool } from "../../utils/permissions";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { Button } from "../ui/Button";
 import { useResultModal } from "../ui/ResultModal";
+import { MakeInactiveModal } from "./MakeInactiveModal";
 
 /**
  * Make inactive / Make active, on a staff member's page and on their change form: the button for the header and the windows it opens. The
@@ -25,11 +26,11 @@ export function useStaffSwitch(member: StaffMember) {
   const maySwitch = user?.role === "school_admin" || (!LEADER_ROLES.includes(member.role) && canOnSchool(user, "staff.status"));
   const inactive = member.status === "inactive";
 
-  async function turn(on: boolean) {
+  async function turn(on: boolean, sides?: { alsoLeave?: string[]; stayingNames: string }) {
     setAsking(null);
     try {
-      await update({ id: member.id, isActive: on }).unwrap();
-      const said = on ? (member.login ? "They can sign in again." : "They are on the staff list again.") : member.login ? "Their login is closed: they cannot sign in until they are made active again." : "They stay on the list as inactive.";
+      await update({ id: member.id, isActive: on, ...(sides?.alsoLeave ? { alsoLeave: sides.alsoLeave } : {}) }).unwrap();
+      const said = sides?.stayingNames ? `They still work in ${sides.stayingNames}.` : on ? (member.login ? "They can sign in again." : "They are on the staff list again.") : member.login ? "Their login is closed: they cannot sign in until they are made active again." : "They stay on the list as inactive.";
       result.done(on ? `${member.name} is active again` : `${member.name} is inactive`, said);
     } catch (err) {
       result.failed(on ? "Not made active" : "Not made inactive", getApiError(err)?.message ?? "Could not save. Please try again.");
@@ -60,9 +61,7 @@ export function useStaffSwitch(member: StaffMember) {
         </ConfirmModal>
       )}
       {asking === "off" && (
-        <ConfirmModal title={`Make ${member.name} inactive?`} confirmLabel="Make inactive" onClose={() => setAsking(null)} onConfirm={() => turn(false)}>
-          <p>{member.login ? "Their login is closed at once: they cannot sign in until you make them active again. Nothing they did is lost." : "They stay on the list as inactive. Nothing they did is lost."}</p>
-        </ConfirmModal>
+        <MakeInactiveModal member={member} onClose={() => setAsking(null)} onConfirm={(sides) => turn(false, sides)} />
       )}
       {result.modal}
     </>

@@ -91,7 +91,7 @@ describe("the teachers and the staff of the day", () => {
 describe("the desk's own work", () => {
   it("lists the follow-up calls due (today or missed), not the later ones, and counts the families who asked today", async () => {
     const make = (seq: number, nextFollowUp: string | null, status = "follow_up") =>
-      Inquiry.create({ tenantId: s.tenantId, seq, number: `INQ-000${seq}`, parentName: `Parent ${seq}`, mobile: `987654321${seq}`, childName: `Child ${seq}`, source: "walk_in", status, nextFollowUp, createdBy: person });
+      Inquiry.create({ tenantId: s.tenantId, seq, number: `INQ-000${seq}`, parentName: `Parent ${seq}`, mobile: `987654321${seq}`, children: [{ name: `Child ${seq}` }], source: "walk_in", status, nextFollowUp, createdBy: person });
     await make(1, date);
     await make(2, "2020-01-01");
     await make(3, "2099-01-01");

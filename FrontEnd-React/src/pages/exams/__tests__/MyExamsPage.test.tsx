@@ -143,7 +143,7 @@ describe("a teacher's Exams page", () => {
     expect(within(picker).getByRole("radio", { name: "Class 5" })).toBeChecked();
     expect(rowsOf("Class 5")).toEqual([
       ["No.", "Day", "Date", "Subject", "Marks"],
-      ["1", "MondayToday", "15.02.2027", "EnglishYou teachTopic", "50"],
+      ["1", "MondayToday", "15.02.2027", "EnglishYou teachSyllabus", "50"],
       ["2", "Tuesday", "16.02.2027", "Mathematics", "50"],
     ]);
 
@@ -151,7 +151,7 @@ describe("a teacher's Exams page", () => {
     expect(router.state.location.search).toBe("?class=c8");
     // The teacher teaches English in Class 5 only: nothing of Class 8's is theirs.
     expect(rowsOf("Class 8").slice(1)).toEqual([
-      ["1", "MondayToday", "15.02.2027", "EnglishTopic", "50"],
+      ["1", "MondayToday", "15.02.2027", "EnglishSyllabus", "50"],
       ["2", "Wednesday", "17.02.2027", "Science", "50"],
     ]);
 
@@ -167,7 +167,7 @@ describe("a teacher's Exams page", () => {
     for (const words of ["Sunrise Public School", "Half-Yearly Exam", "Examination Schedule", "Time: 9:00 AM to 12:00 PM · Come by 8:30 AM"]) expect(sheet("All classes")).toHaveTextContent(words);
     expect(rowsOf("All classes")).toEqual([
       ["No.", "Day", "Date", "Subject", "Class", "Marks"],
-      ["1", "MondayToday", "15.02.2027", "EnglishYou teachTopic", "Class 5, Class 8", "50"],
+      ["1", "MondayToday", "15.02.2027", "EnglishYou teachSyllabus", "Class 5, Class 8", "50"],
       ["2", "Tuesday", "16.02.2027", "Mathematics", "Class 5", "50"],
       ["3", "Wednesday", "17.02.2027", "Science", "Class 8", "50"],
     ]);
@@ -195,7 +195,7 @@ describe("a teacher's Exams page", () => {
     expect(router.state.location.search).toBe("?tab=class");
     expect(rowsOf("Class 5")).toEqual([
       ["No.", "Day", "Date", "Subject", "Marks"],
-      ["1", "MondayToday", "15.02.2027", "EnglishYou teachTopic", "50"],
+      ["1", "MondayToday", "15.02.2027", "EnglishYou teachSyllabus", "50"],
       ["2", "Tuesday", "16.02.2027", "Mathematics", "50"],
     ]);
     const english = within(sheet("Class 5")).getByRole("row", { name: /English/ });
@@ -264,7 +264,13 @@ describe("My papers: the teacher's own papers and their chapters", () => {
       .map((b) => b.getAttribute("aria-label"));
   const papersPage = (papers: () => MyExamPaper[], extra: Record<string, Handler> = {}) =>
     openPage({ at: "/my-exams?tab=mine", extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, myPapers: papers() } }), ...extra } });
-  const WRITTEN: ChaptersState = { approved: "Ch 1 to 4", changesLeft: 2, writtenAt: "2026-12-10T09:56:00.000Z", changedAt: null, writtenBy: "Anjali Gupta" };
+  const FRESH = "2099-01-01T05:00:00.000Z"; // Still running on the page's own clock.
+  const yesSave = async (user: ReturnType<typeof userEvent.setup>) => {
+    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    expect(ask).toHaveTextContent("change them for 15 minutes");
+    await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
+  };
+  const WRITTEN: ChaptersState = { id: "ch1", approved: "Ch 1 to 4", changeableUntil: FRESH, writtenAt: "2026-12-10T09:56:00.000Z", changedAt: null, writtenBy: "Anjali Gupta" };
 
   it("shows each paper with its date, time and room; Write syllabus saves at once and the card then has Preview and Change", async () => {
     let papers = [mine("p1", "English", "2027-02-15")];
@@ -280,22 +286,23 @@ describe("My papers: the teacher's own papers and their chapters", () => {
     const dialog = await open(user, "English · Class 5", "Write syllabus of");
     expect(dialog).not.toHaveTextContent(/admin/i);
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(within(dialog).getByText("Write the chapters or add a photo")).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("Chapters of English · Class 5"), "  Ch 1 to 4 ");
+    expect(within(dialog).getByText("Write the syllabus or add a photo")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Exam syllabus of English · Class 5"), "  Ch 1 to 4 ");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await yesSave(user);
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(calls.find((c) => c.method === "PUT")).toMatchObject({ path: "/exams/papers/p1/chapters", body: { classId: "c5", text: "Ch 1 to 4" } });
-    expect(screen.getByText("Chapters saved.")).toBeInTheDocument();
+    expect(screen.getByText("Exam syllabus saved.")).toBeInTheDocument();
     // The list is read again after saving.
     await vi.waitFor(() => expect(buttonsOf("English · Class 5")).toEqual(["Preview English · Class 5", "Change English · Class 5"]));
   });
 
-  it("a written card says when, by whom and the changes left; Preview reads, Change writes; the cards can be filtered", async () => {
+  it("a written card says when, by whom and until when it changes; Preview reads, Change writes; the cards can be filtered", async () => {
     const papers = [mine("p1", "English", "2027-02-15", WRITTEN), mine("p2", "Mathematics", "2027-02-16", NONE, { rooms: [] })];
     const { user, calls } = papersPage(() => papers, { "PUT /exams/papers/p1/chapters": () => papers[0].chapters });
     const written = await screen.findByRole("region", { name: "English · Class 5" });
     expect(written).toHaveTextContent(/Written .+ by Anjali Gupta/);
-    expect(written).toHaveTextContent("2 changes left");
+    expect(written).toHaveTextContent(/Change till \d/);
     expect(written).not.toHaveTextContent("Last changed");
     expect(written).not.toHaveTextContent("Ch 1 to 4");
     expect(card("Mathematics · Class 5")).not.toHaveTextContent("Room");
@@ -305,28 +312,48 @@ describe("My papers: the teacher's own papers and their chapters", () => {
     expect(within(preview).queryByRole("textbox")).toBeNull();
     await close(user, preview);
     const change = await open(user, "English · Class 5", "Change");
-    const box = within(change).getByLabelText("Chapters of English · Class 5");
+    const box = within(change).getByLabelText("Exam syllabus of English · Class 5");
     expect(box).toHaveValue("Ch 1 to 4");
     await user.clear(box);
     await user.type(box, "Ch 1 to 5");
     await user.click(within(change).getByRole("button", { name: "Save" }));
+    await yesSave(user);
     await vi.waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ classId: "c5", text: "Ch 1 to 5" }));
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     const cards = () => screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
     expect(cards()).toEqual(["English · Class 5", "Mathematics · Class 5"]);
-    await user.click(screen.getByRole("button", { name: /Chapters status/ }));
+    await user.click(screen.getByRole("button", { name: /Syllabus status/ }));
     await user.click(await screen.findByRole("option", { name: "Not written" }));
     expect(cards()).toEqual(["Mathematics · Class 5"]);
   });
 
-  it("only Preview: after two changes, or for a subject whose chapters are another teacher's (nothing while unwritten)", async () => {
-    const used = mine("p1", "English", "2027-02-15", { ...WRITTEN, approved: "Ch 1 to 6", changesLeft: 0, changedAt: "2026-12-10T11:02:00.000Z" });
+  it("after the 15 minutes there is Request in place of Change, and Change again once it is accepted (2026-12-29)", async () => {
+    const shut = mine("p1", "English", "2027-02-15", { ...WRITTEN, changeableUntil: undefined });
+    const asked = (status: string) => ({ items: [{ id: "r1", kind: "exam_chapters", targetId: "ch1", part: "chapters", status }], pending: 0 });
+    let status: string | null = null;
+    const { user, calls } = papersPage(() => [shut], {
+      "GET /requests/mine": () => (status ? asked(status) : { items: [], pending: 0 }),
+      "POST /requests": () => {
+        status = "approved";
+        return { id: "r1" };
+      },
+    });
+    await screen.findByRole("region", { name: "English · Class 5" });
+    await user.click(await screen.findByRole("button", { name: "Request to change Exam syllabus of English · Class 5" }));
+    const dialog = await screen.findByRole("dialog", { name: "Send request to admin" });
+    await user.type(within(dialog).getByRole("textbox"), "One chapter was left out");
+    await user.click(within(dialog).getByRole("button", { name: "Send request" }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ kind: "exam_chapters", targetId: "ch1", part: "chapters", reason: "One chapter was left out" }));
+    await vi.waitFor(() => expect(buttonsOf("English · Class 5")).toEqual(["Preview English · Class 5", "Change English · Class 5"]));
+  });
+
+  it("only Preview for a subject whose chapters are another teacher's (nothing while unwritten)", async () => {
+    const used = mine("p1", "English", "2027-02-15", { ...WRITTEN, approved: "Ch 1 to 6", changeableUntil: undefined, changedAt: "2026-12-10T11:02:00.000Z" }, { canWriteChapters: false });
     const others = mine("p2", "Mathematics", "2027-02-16", NONE, { canWriteChapters: false });
     const { user } = papersPage(() => [used, others]);
     const english = await screen.findByRole("region", { name: "English · Class 5" });
     expect(english).toHaveTextContent(/Last changed .+ by Anjali Gupta/);
-    expect(english).toHaveTextContent("Cannot be changed now");
     expect(buttonsOf("English · Class 5")).toEqual(["Preview English · Class 5"]);
     const preview = await open(user, "English · Class 5", "Preview");
     expect(preview).toHaveTextContent("Ch 1 to 6");
@@ -336,7 +363,7 @@ describe("My papers: the teacher's own papers and their chapters", () => {
 
   it("takes photos of the syllabus, shows the saved ones and sends what is kept with the new", async () => {
     const saved = { id: "f1", name: "old.pdf", contentType: "application/pdf", size: 10 };
-    const english = mine("p1", "English", "2027-02-15", { approved: "Ch 1", approvedFiles: [saved], changesLeft: 2 });
+    const english = mine("p1", "English", "2027-02-15", { approved: "Ch 1", approvedFiles: [saved], id: "ch1", changeableUntil: FRESH });
     URL.createObjectURL = vi.fn(() => "blob:page");
     URL.revokeObjectURL = vi.fn();
     const { user, calls } = papersPage(() => [english], {
@@ -351,18 +378,19 @@ describe("My papers: the teacher's own papers and their chapters", () => {
     await user.upload(within(dialog).getByLabelText("Choose a photo or PDF"), new File(["%PDF new"], "new.pdf", { type: "application/pdf" }));
     expect(await within(dialog).findByRole("button", { name: "Remove new.pdf" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await yesSave(user);
     // A photo makes it a form, which the pretend server only names.
     await vi.waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toBe("(a file)"));
   });
 
-  it("the time tables have a Topic button: the topic and the written chapters are behind it", async () => {
+  it("the time tables have a Syllabus button: the topic and the written chapters are behind it", async () => {
     const english = { ...ENGLISH, chapters: [{ classId: "c5", text: "Ch 1 to 4" }] };
     const { user } = openPage({ at: "/my-exams?class=all", extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, papers: [english, MATHS], myClasses: [{ id: "c5", name: "Class 5", papers: [{ ...english, classIds: ["c5"], classes: [C5] }, MATHS] }] } }) } });
     await screen.findByRole("region", { name: "Date sheet: All classes" });
-    expect(rowsOf("All classes")[1][3]).toBe("EnglishYou teachTopic");
+    expect(rowsOf("All classes")[1][3]).toBe("EnglishYou teachSyllabus");
     await user.click(screen.getByRole("tab", { name: "My class exams" }));
-    await user.click(within(sheet("Class 5")).getByRole("button", { name: "Topic" }));
-    const window = await screen.findByRole("dialog", { name: "Topic: English" });
+    await user.click(within(sheet("Class 5")).getByRole("button", { name: "Syllabus" }));
+    const window = await screen.findByRole("dialog", { name: "Syllabus: English" });
     expect(window).toHaveTextContent("Chapters 1 to 4");
     expect(window).toHaveTextContent("Ch 1 to 4");
   });

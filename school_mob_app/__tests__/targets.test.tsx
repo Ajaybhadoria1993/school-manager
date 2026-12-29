@@ -1,6 +1,6 @@
 /** Targets on the phone (docs/teaching-progress.md > Targets): the teacher's Target tab in CW & Homework, and the school's Teacher targets page. */
 import React from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -29,7 +29,6 @@ const row = (over: Partial<SubjectTargets>): SubjectTargets => ({
   subjectName: 'Hindi',
   teacherName: 'Poonam',
   mine: true,
-  targetId: 't1',
   setBy: { name: 'Poonam', at: '2026-12-01T05:00:00.000Z' },
   topicsDone: 1,
   topicsTotal: 6,
@@ -42,7 +41,6 @@ const ENGLISH = row({
   subjectName: 'English',
   teacherName: 'Dev Patel',
   mine: false,
-  targetId: null,
   lines: [],
 });
 
@@ -52,7 +50,6 @@ const asked: {
   params: Record<string, unknown>;
   body: unknown;
 }[] = [];
-let myRequests: object[] = [];
 
 function serve() {
   authedApi.defaults.adapter = async config => {
@@ -65,9 +62,7 @@ function serve() {
       body: config.data,
     });
     let data: unknown = {};
-    if (url === '/requests/mine') {
-      data = { items: myRequests };
-    } else if (url === '/classroom/targets') {
+    if (url === '/classroom/targets') {
       data = { classes: [], rows: [HINDI, ENGLISH] };
     } else if (url === '/classroom/day-diary') {
       data = { date: params.date, holiday: null, items: [] };
@@ -158,10 +153,6 @@ async function show() {
 
 beforeEach(() => {
   asked.length = 0;
-  myRequests = [];
-  jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-    buttons?.find(b => b.text === 'Yes, save')?.onPress?.();
-  });
   serve();
   useSession.setState({
     user: {
@@ -201,19 +192,19 @@ describe('targets: the rules', () => {
 });
 
 describe('CW & Homework > Target', () => {
-  it('shows my subject with its saved target locked, and the other subjects of my class to read', async () => {
+  it('shows my subject with its saved target open to change (no lock), and the other subjects of my class to read', async () => {
     await show();
     expect(words()).toContain('1 of 6 topics done');
-    expect(words()).toContain('4 chapters by 30 Sep');
     expect(words()).toContain('My class: Class 8');
     expect(words()).toContain('No target yet');
-    expect(labelled('Chapters', 'onChangeText')).toHaveLength(0);
     expect(
-      labelled('Request to change the targets of Class 8, Hindi').length,
-    ).toBeGreaterThan(0);
+      labelled('Chapters', 'onChangeText').map(n => n.props.value),
+    ).toContain('4');
+    expect(words()).not.toMatch(/Request/);
+    expect(asked.some(a => a.url === '/requests/mine')).toBe(false);
   });
 
-  it('Add target: a new line is checked, then saved after Are you sure', async () => {
+  it('Add target: a new line is checked, then saved at once', async () => {
     await show();
     await press('Add target');
     await press('Save targets');
@@ -239,20 +230,12 @@ describe('CW & Homework > Target', () => {
     });
   });
 
-  it("with the admin's yes a saved target can be changed once", async () => {
-    myRequests = [
-      {
-        id: 'r1',
-        kind: 'subject_target',
-        targetId: 't1',
-        part: 'targets',
-        status: 'approved',
-        createdAt: '2026-12-08T05:00:00.000Z',
-      },
-    ];
+  it('a saved target is taken off without a request', async () => {
     await show();
-    expect(words()).toContain('You can change it once');
-    expect(labelled('Chapters', 'onChangeText').length).toBeGreaterThan(0);
+    await press('Remove this target');
+    await press('Save targets');
+    const put = asked.find(a => a.method === 'put');
+    expect(JSON.parse(String(put?.body)).lines).toEqual([]);
   });
 });
 

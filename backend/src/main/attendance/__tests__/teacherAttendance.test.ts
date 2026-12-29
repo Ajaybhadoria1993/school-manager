@@ -374,9 +374,9 @@ describe("real school days (2026-11-06)", () => {
     expect((await mine(s.tokens.meena)).body.data.log).toHaveLength(1);
   });
 
-  it("two timings that run the same day: school starts with the earliest and ends with the last", async () => {
+  it("two timings that run the same day: the school ends with its last class (2026-12-29)", async () => {
     const { s, mine } = await setUp();
-    // Class 1 keeps its own hours (07:45 to 14:30) beside the school's usual 08:30 to 14:20. Saved before the days looked at below: a timing
+    // Class 1 keeps its own hours (08:45 to 14:45) beside the school's usual 08:30 to 14:20. Saved before the days looked at below: a timing
     // reads for the days from the day it is saved (the days before keep the timing they had).
     at(THU, "07:00");
     const early = await addTiming(s.token, {
@@ -385,17 +385,17 @@ describe("real school days (2026-11-06)", () => {
       scope: "only",
       classIds: [s.class1.id],
       slots: [
-        { kind: "period", start: "07:45", end: "08:45" },
         { kind: "period", start: "08:45", end: "09:45" },
         { kind: "period", start: "09:45", end: "10:45" },
         { kind: "lunch", start: "10:45", end: "11:15" },
         { kind: "period", start: "11:15", end: "12:15" },
         { kind: "period", start: "12:15", end: "13:15" },
-        { kind: "period", start: "13:15", end: "14:30" },
+        { kind: "period", start: "13:15", end: "14:00" },
+        { kind: "period", start: "14:00", end: "14:45" },
       ],
     });
     expect(early).toBeTruthy();
     at(THU, "07:50");
-    expect((await mine(s.tokens.meena)).body.data.school).toEqual({ start: "07:45", end: "14:30" });
+    expect((await mine(s.tokens.meena)).body.data.school).toEqual({ start: "08:30", end: "14:45" });
   });
 });

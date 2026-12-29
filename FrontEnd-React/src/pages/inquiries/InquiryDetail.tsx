@@ -17,7 +17,7 @@ import { INQUIRY_STATUS_OPTIONS, INQUIRY_TONE, isOpenInquiry } from "../../const
 import { useCan, useCanWriteInquiries } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useAddFollowUpMutation, useGetInquiryQuery } from "../../redux/api/inquiriesApi";
-import type { Inquiry, InquiryStatus } from "../../types";
+import type { Inquiry, InquiryChild, InquiryStatus } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
@@ -95,9 +95,40 @@ function FollowUpForm({ inquiry }: { inquiry: Inquiry }) {
   );
 }
 
+const GENDER_WORD = { male: "Boy", female: "Girl", other: "Other" } as const;
+
+/** One child the family asked about, with their own Admit (or "Admitted" once they are). */
+function ChildCard({ child, title, onAdmit }: { child: InquiryChild; title: string; onAdmit?: () => void }) {
+  return (
+    <Card className="p-5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-section-heading">{title}</h2>
+        {child.admittedStudentId ? (
+          <Badge tone="success">Admitted</Badge>
+        ) : (
+          onAdmit && (
+            <Button variant="secondary" size="sm" onClick={onAdmit}>
+              <GraduationCap className="size-4" aria-hidden />
+              Admit
+            </Button>
+          )
+        )}
+      </div>
+      <dl>
+        <Row label="Name" value={child.name} />
+        <Row label="Class wanted" value={child.className} />
+        <Row label="Date of birth" value={child.dob && formatDay(child.dob)} />
+        <Row label="Boy or girl" value={child.gender && GENDER_WORD[child.gender]} />
+        <Row label="Present school" value={child.previousSchool} />
+      </dl>
+    </Card>
+  );
+}
+
 /**
- * One inquiry (`/inquiries/:id`): the family and the child on the left, the talks with them (newest first) and the form for the next one on the right.
- * Admit starts Add student with what the family said already in it, and closes the inquiry once the child is admitted.
+ * One inquiry (`/inquiries/:id`): the family on the left with each child below it, the talks with them (newest first) and the form for the next
+ * one on the right. Each child has an Admit (2026-12-29): it starts Add student with what the family said about that child (and, once a child
+ * of theirs is admitted, with that child's parents and address), and the inquiry is closed once every child is admitted.
  */
 export default function InquiryDetailPage() {
   const { id = "" } = useParams();
@@ -134,12 +165,6 @@ export default function InquiryDetailPage() {
         current={i.number}
         actions={
           <>
-            {mayAdmit && open && (
-              <Button variant="secondary" onClick={() => navigate("/school/students/new", { state: { fromInquiry: i } })}>
-                <GraduationCap className="size-4" aria-hidden />
-                Admit
-              </Button>
-            )}
             {mayWrite && open && <ThankButton to={{ id: i.id, name: i.parentName, mobile: i.mobile }} />}
             {mayWrite && (
               <Button variant="outline" onClick={() => setEditing(true)}>
@@ -152,44 +177,50 @@ export default function InquiryDetailPage() {
       />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <Card className="space-y-1 p-5">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge tone={INQUIRY_TONE[i.status]}>{i.statusLabel}</Badge>
-            {i.overdue && <Badge tone="danger">Ring now</Badge>}
-          </div>
-          <dl>
-            <Row label="Parent" value={i.parentName} />
-            <Row
-              label="Mobile"
-              value={
-                <a href={`tel:${i.mobile}`} className="inline-flex items-center gap-1 hover:text-primary">
-                  <Phone className="size-3.5" aria-hidden />
-                  {i.mobile}
-                </a>
-              }
-            />
-            <Row
-              label="Email"
-              value={
-                i.email && (
-                  <a href={`mailto:${i.email}`} className="inline-flex items-center gap-1 hover:text-primary">
-                    <Mail className="size-3.5" aria-hidden />
-                    {i.email}
+        <div className="space-y-5">
+          <Card className="space-y-1 p-5">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <Badge tone={INQUIRY_TONE[i.status]}>{i.statusLabel}</Badge>
+              {i.overdue && <Badge tone="danger">Ring now</Badge>}
+            </div>
+            <dl>
+              <Row label="Parent" value={i.parentName} />
+              <Row
+                label="Mobile"
+                value={
+                  <a href={`tel:${i.mobile}`} className="inline-flex items-center gap-1 hover:text-primary">
+                    <Phone className="size-3.5" aria-hidden />
+                    {i.mobile}
                   </a>
-                )
-              }
+                }
+              />
+              <Row
+                label="Email"
+                value={
+                  i.email && (
+                    <a href={`mailto:${i.email}`} className="inline-flex items-center gap-1 hover:text-primary">
+                      <Mail className="size-3.5" aria-hidden />
+                      {i.email}
+                    </a>
+                  )
+                }
+              />
+              <Row label="Session" value={i.session} />
+              <Row label="Heard from" value={i.sourceLabel} />
+              <Row label="Ring again on" value={i.nextFollowUp && formatDay(i.nextFollowUp)} />
+              <Row label="Written by" value={`${i.createdBy}, ${formatDay(i.createdAt.slice(0, 10))}`} />
+            </dl>
+            {i.notes && <p className="whitespace-pre-line border-t border-surface-muted pt-3 text-sm text-foreground-secondary">{i.notes}</p>}
+          </Card>
+          {i.children.map((c, n) => (
+            <ChildCard
+              key={c.id}
+              child={c}
+              title={i.children.length > 1 ? `Child ${n + 1}` : "Child"}
+              onAdmit={mayAdmit && open ? () => navigate("/school/students/new", { state: { fromInquiry: i, inquiryChildId: c.id } }) : undefined}
             />
-            <Row label="Class wanted" value={i.className} />
-            <Row label="Session" value={i.session} />
-            <Row label="Date of birth" value={i.childDob && formatDay(i.childDob)} />
-            <Row label="Boy or girl" value={i.childGender && { male: "Boy", female: "Girl", other: "Other" }[i.childGender]} />
-            <Row label="Present school" value={i.previousSchool} />
-            <Row label="Heard from" value={i.sourceLabel} />
-            <Row label="Ring again on" value={i.nextFollowUp && formatDay(i.nextFollowUp)} />
-            <Row label="Written by" value={`${i.createdBy}, ${formatDay(i.createdAt.slice(0, 10))}`} />
-          </dl>
-          {i.notes && <p className="whitespace-pre-line border-t border-surface-muted pt-3 text-sm text-foreground-secondary">{i.notes}</p>}
-        </Card>
+          ))}
+        </div>
 
         <div className="space-y-5">
           {mayWrite && <FollowUpForm key={`${i.status}-${i.followUps.length}`} inquiry={i} />}

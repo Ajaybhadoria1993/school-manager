@@ -1,5 +1,7 @@
 /** Class tests on the phone (2026-12-09): a teacher's own test of a class, set from the app, its marks entered and read (docs/exams.md, Round 13). */
 
+import type { MarkLogLine } from '@/features/requests/model';
+
 export interface TestUnit {
   classId: string;
   sectionId: string | null;
@@ -14,6 +16,10 @@ export interface TestStudent {
   rollNumber?: number | null;
   marks: number | null;
   absent: boolean;
+  /** Given more than 15 minutes ago, or by someone else (docs/requests.md): a change takes a request the school admin accepts. */
+  locked?: boolean;
+  changeableUntil?: string;
+  history?: MarkLogLine[];
 }
 
 /** One test with its children, as `GET /classroom/tests/:id` sends it. */
@@ -26,6 +32,8 @@ export interface TestSheet {
   label: string;
   /** The person may enter this test's marks (its subject's teacher, the class teacher, the school). */
   canWrite: boolean;
+  /** The person writes marks here: the subject's teacher, or the school admin once marks are in. An older server leaves it out: `canWrite`. */
+  canMark?: boolean;
   classId?: string;
   /** Marks entered for the children in the class now. */
   marked: number;
@@ -34,10 +42,6 @@ export interface TestSheet {
   /** Its day is no longer a school day: the holiday's name. */
   holiday?: string | null;
   average: number | null;
-  /** Changes left for marks already in (2026-12-18: they go in once, change twice, then are final). Missing from an older server. */
-  editsLeft?: number;
-  /** Marks are in and no change is left. */
-  locked?: boolean;
   /** The day, topic and size may still be changed: no marks in and the day has not passed. */
   detailsOpen?: boolean;
   students: TestStudent[];
@@ -119,49 +123,11 @@ export function newTestProblems(form: {
   return found;
 }
 
-const entered = (s: TestStudent) => s.absent || s.marks !== null;
-
-/** Whether any child has a mark (or absent) in already: the marks have changes to count. */
-export const hasEnteredMarks = (students: TestStudent[]) =>
-  students.some(entered);
-
-/** Under the marks of a test that has some: how many changes are left, or that they are final. Nothing from an older server. */
-export function editsLine(t: {
-  editsLeft?: number;
-  locked?: boolean;
-}): string | null {
-  if (t.locked) {
-    return 'The marks are final';
-  }
-  if (t.editsLeft === undefined) {
-    return null;
-  }
-  return `${t.editsLeft} ${t.editsLeft === 1 ? 'change' : 'changes'} left`;
-}
-
-/** Whether Save would change a mark that is already in (a number, or absent): it uses one of the changes. */
-export function changesMarksIn(
-  students: TestStudent[],
-  typed: (s: TestStudent) => TestEntry,
-): boolean {
-  return students.some(s => {
-    if (!entered(s)) {
-      return false;
-    }
-    const e = typed(s);
-    const was = savedTestEntry(s);
-    return e.absent !== was.absent || (!e.absent && e.marks !== was.marks);
-  });
-}
-
-/** What a change to marks already in leaves after it: the question before Save. */
-export function changeAfter(editsLeft: number | undefined): string {
-  const after = (editsLeft ?? 2) - 1;
-  if (after <= 0) {
-    return 'After this the marks are final.';
-  }
-  return `After this, ${after} more ${after === 1 ? 'change' : 'changes'}.`;
-}
+/** What is typed for a child is not what the school has: only these are sent, so a mark changed elsewhere meanwhile is not put back. */
+export const typedAnew = (s: TestStudent, e: TestEntry): boolean => {
+  const was = savedTestEntry(s);
+  return e.absent !== was.absent || (!e.absent && e.marks !== was.marks);
+};
 
 /** What is wrong with the marks as typed, in words; null when they can be saved. */
 export function testMarksProblem(

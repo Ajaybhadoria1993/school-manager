@@ -1,4 +1,8 @@
-/** One child's feedback: write a note, and read the notes I may (my own; the class teacher reads every teacher's). */
+/**
+ * One child's feedback: write a note, and read the notes I may (my own and the school's sent to me; the class teacher reads every one), each with
+ * its replies and a Reply (2026-12-30). The school (admin, principal) writes here too: it goes to the class teacher, and to the subject teachers
+ * picked under "Also send to".
+ */
 import React, { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,12 +12,16 @@ import { colors, font } from '@/core/theme/theme';
 import { stamp } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { ChipsField } from '@/shared/ui/forms';
+import { useSession } from '@/core/session/sessionStore';
+import { FULL_ACCESS_ROLES } from '@/core/utils/permissions';
+import { NoteReplies } from './NoteReplies';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { feedbackApi } from '../api';
-import { NEEDS_TEXT } from '../model';
+import { feedbackBy, NEEDS_TEXT, sentTo } from '../model';
 
 export function StudentFeedbackScreen({
   studentId,
@@ -25,6 +33,15 @@ export function StudentFeedbackScreen({
   onBack?: () => void;
 }) {
   const client = useQueryClient();
+  const role = useSession(s => s.user?.role);
+  const bySchool = !!role && FULL_ACCESS_ROLES.includes(role);
+  // The school's note: whom it goes to (the class teacher), and the subject teachers it may also go to.
+  const crew = useQuery({
+    queryKey: ['classroom', 'feedback', 'teachers', studentId],
+    queryFn: () => feedbackApi.teachers(studentId),
+    enabled: bySchool,
+  });
+  const [also, setAlso] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const query = useQuery({
@@ -32,13 +49,20 @@ export function StudentFeedbackScreen({
     queryFn: () => feedbackApi.list(studentId),
   });
   const save = useMutation({
-    mutationFn: (words: string) => feedbackApi.add(studentId, words),
-    onSuccess: () => {
-      showToast('Feedback saved.');
+    mutationFn: (words: string) => feedbackApi.add(studentId, words, also),
+    onSuccess: saved => {
+      // The school's note says whom it reached (2026-12-30).
+      showToast(
+        saved.classTeachers
+          ? sentTo(saved.classTeachers, saved.sharedWith ?? [])
+          : 'Feedback saved.',
+      );
       setText('');
+      setAlso([]);
       void client.invalidateQueries({
         queryKey: queryKeys.feedback(studentId),
       });
+      void client.invalidateQueries({ queryKey: queryKeys.feedbackInbox });
     },
     onError: e => setError(apiErrorMessage(e)),
   });
@@ -71,6 +95,28 @@ export function StudentFeedbackScreen({
             {error}
           </AppText>
         ) : null}
+        {bySchool && crew.data ? (
+          <>
+            <AppText size={12.5} color={colors.muted}>
+              {crew.data.classTeacher
+                ? `Goes to ${crew.data.classTeacher.name} (class teacher).`
+                : 'This class has no class teacher yet.'}
+            </AppText>
+            {crew.data.teachers.length > 0 ? (
+              <ChipsField
+                label="Also send to"
+                options={crew.data.teachers.map(t => ({
+                  id: t.id,
+                  label: t.subjects.length
+                    ? `${t.name} (${t.subjects.join(', ')})`
+                    : t.name,
+                }))}
+                values={also}
+                onChange={setAlso}
+              />
+            ) : null}
+          </>
+        ) : null}
         <AppButton
           title="Save feedback"
           loading={save.isPending}
@@ -102,9 +148,14 @@ export function StudentFeedbackScreen({
                 <AppText size={14}>{note.text}</AppText>
                 <View>
                   <AppText size={11.5} color={colors.muted}>
-                    {`${note.author.name} · ${stamp(note.createdAt)}`}
+                    {`${feedbackBy(note.author)} · ${stamp(note.createdAt)}`}
                   </AppText>
                 </View>
+                <NoteReplies
+                  noteId={note.id}
+                  replies={note.replies}
+                  sharedWith={note.sharedWith}
+                />
               </Card>
             ))
           )}

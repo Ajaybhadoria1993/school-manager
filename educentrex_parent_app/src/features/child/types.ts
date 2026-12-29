@@ -52,6 +52,8 @@ export interface ChildDocumentFile {
   uploadedAt: string;
   /** The school's staff, or the parent from this app. */
   uploadedBy?: 'school' | 'parent';
+  /** I gave it less than 15 minutes ago: until when I may still change or remove it (2026-12-30). */
+  changeableUntil?: string;
 }
 
 /** A paper the school asks of the child: its front, and its optional back side. */

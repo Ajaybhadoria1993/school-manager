@@ -29,6 +29,7 @@ import { NotificationsScreen } from '@/features/notifications/ui/NotificationsSc
 import { ChatThreadScreen } from '@/features/chat/ui/ChatThreadScreen';
 import { FeedbackInboxScreen } from '@/features/feedback/ui/FeedbackInboxScreen';
 import { FeedbackScreen } from '@/features/feedback/ui/FeedbackScreen';
+import { PickChildScreen } from '@/features/feedback/ui/PickChildScreen';
 import { StudentFeedbackScreen } from '@/features/feedback/ui/StudentFeedbackScreen';
 import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { LetterScreen } from '@/features/office/ui/LetterScreen';
@@ -165,7 +166,24 @@ export function RootNavigator() {
             </Stack.Screen>
             <Stack.Screen name="FeedbackInbox">
               {({ navigation }) => (
-                <FeedbackInboxScreen onBack={() => navigation.goBack()} />
+                <FeedbackInboxScreen
+                  onBack={() => navigation.goBack()}
+                  onWrite={() => navigation.navigate('PickFeedbackChild')}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="PickFeedbackChild">
+              {({ navigation }) => (
+                <PickChildScreen
+                  onBack={() => navigation.goBack()}
+                  onPick={child =>
+                    // The child's feedback page in its place: Back from it returns to the Inbox.
+                    navigation.replace('StudentFeedback', {
+                      studentId: child.id,
+                      name: child.name,
+                    })
+                  }
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="StudentFeedback">
@@ -365,6 +383,7 @@ export function RootNavigator() {
               {({ navigation, route }) => (
                 <AdmitStudentScreen
                   inquiryId={route.params?.inquiryId}
+                  inquiryChildId={route.params?.inquiryChildId}
                   onBack={() => navigation.goBack()}
                   onDone={id => navigation.replace('Student', { id })}
                 />
@@ -388,7 +407,10 @@ export function RootNavigator() {
                     onBack={() => navigation.goBack()}
                   />
                 ) : (
-                  <AddInquiryScreen onBack={() => navigation.goBack()} />
+                  <AddInquiryScreen
+                    inquiryId={route.params?.inquiryId}
+                    onBack={() => navigation.goBack()}
+                  />
                 )
               }
             </Stack.Screen>

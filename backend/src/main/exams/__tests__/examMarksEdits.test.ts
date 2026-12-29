@@ -4,10 +4,11 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { graceOver } from "../../../test/grace";
 
 /**
  * When marks can be changed (2026-12-08, the owner: "teacher kisi bacche k number d to 1 baar daal paye, dusri baar m admin ki permission"): a
- * child's marks are entered once; changing them takes the school admin, or a request for that child the admin accepted, which allows one
+ * child's marks are changed for 15 minutes by who entered them (2026-12-29); then changing them takes the school admin, or a request for that child the admin accepted, which allows one
  * change. The server keeps the rule so the website and the phone agree. The sheet says when the marks were entered and last saved, by whom.
  */
 
@@ -52,13 +53,19 @@ beforeEach(async () => {
   await seedSuperAdmin();
 });
 
-describe("a child's marks: entered once, changed only with the school admin's leave", () => {
-  it("is open before anything is entered, and locked for the teacher once entered", async () => {
+describe("a child's marks: changed for 15 minutes, then only with the school admin's leave", () => {
+  it("is open before anything is entered and for 15 minutes after, then locked for the teacher; each change is on the record", async () => {
     const { s, sheet, save, asha } = await setUp();
     expect(await sheet(s.tokens.meena)).toMatchObject({ entry: null, limited: true });
     expect((await asha(s.tokens.meena)).locked).toBe(false);
-    expect((await save(s.tokens.meena, 40)).status).toBe(200);
-    expect(await asha(s.tokens.meena)).toMatchObject({ marks: 40, locked: true });
+    for (const marks of [38, 39, 40]) expect((await save(s.tokens.meena, marks)).status).toBe(200);
+    expect(await asha(s.tokens.meena)).toMatchObject({ marks: 40, locked: false, changeableUntil: expect.any(String) });
+    await graceOver();
+    expect(await asha(s.tokens.meena)).toMatchObject({
+      marks: 40,
+      locked: true,
+      history: [{ from: null, to: "38 / 50", by: "Meena Singh", at: expect.any(String) }, { from: "38 / 50", to: "39 / 50" }, { from: "39 / 50", to: "40 / 50" }],
+    });
     const again = await save(s.tokens.meena, 42);
     expect(again.status).toBe(409);
     expect(again.body.code).toBe("CHANGE_NEEDS_REQUEST");
@@ -69,15 +76,17 @@ describe("a child's marks: entered once, changed only with the school admin's le
   it("a child with no marks yet is entered freely beside a locked one; clearing a child's marks is a change too", async () => {
     const { s, save, sheet } = await setUp();
     await save(s.tokens.meena, 40);
+    await graceOver();
     // Asha's 40 sent again unchanged, Kabir new: fine.
     expect((await save(s.tokens.meena, 40, undefined, 35)).status).toBe(200);
-    expect((await sheet(s.tokens.meena)).students.find((c) => c.name === "Kabir Rao")).toMatchObject({ marks: 35, locked: true });
+    expect((await sheet(s.tokens.meena)).students.find((c) => c.name === "Kabir Rao")).toMatchObject({ marks: 35, locked: false });
     expect((await save(s.tokens.meena, null)).body.code).toBe("CHANGE_NEEDS_REQUEST");
   });
 
   it("a request the admin accepts allows one change of that child, then the marks are locked again", async () => {
     const { s, save, ask, decide, asha } = await setUp();
     await save(s.tokens.meena, 40);
+    await graceOver();
     const asked = await ask(s.tokens.meena);
     expect(asked.status, JSON.stringify(asked.body)).toBe(201);
     expect(asked.body.data).toMatchObject({ kind: "marks", status: "pending", requestedBy: { name: "Meena Singh", role: "teacher" } });
@@ -99,6 +108,7 @@ describe("a child's marks: entered once, changed only with the school admin's le
   it("a declined request changes nothing; a request for one child does not open another's marks", async () => {
     const { s, save, ask, decide } = await setUp();
     await save(s.tokens.meena, 40, undefined, 30);
+    await graceOver();
     const asked = (await ask(s.tokens.meena, s.kabir.id)).body.data;
     expect((await decide(asked.id)).status).toBe(200);
     expect((await save(s.tokens.meena, 41)).body.code).toBe("CHANGE_NEEDS_REQUEST");
@@ -107,9 +117,11 @@ describe("a child's marks: entered once, changed only with the school admin's le
     expect((await save(s.tokens.meena, 41)).body.code).toBe("CHANGE_NEEDS_REQUEST");
   });
 
-  it("what the sheet is out of is not changed by a teacher once marks are entered", async () => {
+  it("what the sheet is out of is not changed by a teacher once the 15 minutes are over", async () => {
     const { s, save } = await setUp();
     await save(s.tokens.meena, 40);
+    expect((await save(s.tokens.meena, 40, 80)).status).toBe(200);
+    await graceOver();
     const res = await save(s.tokens.meena, 40, 60);
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("MARKS_LOCKED");

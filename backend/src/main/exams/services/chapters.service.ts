@@ -7,28 +7,32 @@ import { chapterSubjects } from "../../timetable/services/mainTeacher";
 import { User } from "../../users/models/User";
 import { Exam } from "../models/Exam";
 import { ExamChapterFile } from "../models/ExamChapterFile";
-import { ExamChapters, MAX_CHAPTER_CHANGES, MAX_CHAPTER_FILES, type IExamChapters } from "../models/ExamChapters";
+import { ExamChapters, MAX_CHAPTER_FILES, type IExamChapters } from "../models/ExamChapters";
 import { ExamPaper } from "../models/ExamPaper";
 import type { ExamChaptersInput } from "../schemas/exams.schemas";
 import { chapterFileInfos, dropFiles, pickFiles, TOO_MANY_CHAPTER_FILES, type ChapterFileInfo } from "./chapterFiles";
 import { asId } from "./dto";
 import { LIVE, refuseClosedYear } from "./live";
 import { deleteFileRecords, fileBytes, withKeptFiles } from "../../storage/storedFiles";
+import { changeableUntil } from "../../requests/constants";
+import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 
 /**
  * The chapters of a paper for one class (2026-12-09, the owner; docs/exams.md > Chapters of a paper): the subject's teacher in that class
  * writes them on their Exams page, with photos of the syllabus if they like. They are the paper's, and show in the timetable, as soon as they
- * are saved (2026-12-10, "koi cheez send to admin nahi": no request to the school admin any more). A teacher may change them twice; the school
- * (admin, principal) as often as needed.
+ * are saved. Who wrote them changes them for 15 minutes; then a change takes a request the school admin accepted (2026-12-29, the owner:
+ * "15 min k baad request jaye admin pr, fir accept hone per hi chapter change ho"; `exam_chapters`, docs/requests.md). The admin always may.
  */
 
 /** One class's chapters of a paper as the people who write them read them. */
 export interface ChaptersDto {
+  /** What a request to change them names; null while none were written. */
+  id: string | null;
   /** The chapters; null while none were written, "" when only photos were. */
   approved: string | null;
   approvedFiles: ChapterFileInfo[];
-  /** How many more times a teacher may change them; 0: no more (the school still can). */
-  changesLeft: number;
+  /** Until when the reader may still change them on their own; missing: a change takes the school admin. */
+  changeableUntil?: string;
   /** When they were first written, and when they were last saved again (null: not since); null while none were written. */
   writtenAt: string | null;
   changedAt: string | null;
@@ -40,27 +44,34 @@ export interface ChaptersDto {
 }
 
 const PAPER_NOT_FOUND = () => ApiError.notFound("Paper not found", "PAPER_NOT_FOUND");
-const NOT_THEIR_PAPER = () => ApiError.forbidden("Only the teacher of this subject in this class writes its chapters.", "NOT_THEIR_SUBJECT");
-const SAME = () => ApiError.conflict("These are already the chapters of this paper.", "NOTHING_CHANGED");
-const LOCKED = () => ApiError.conflict(`You have changed these chapters ${MAX_CHAPTER_CHANGES} times already. Ask the school admin.`, "CHAPTERS_LOCKED");
-const EMPTY = () => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "text", message: "Write the chapters or add a photo" }]);
+const NOT_THEIR_PAPER = () => ApiError.forbidden("Only the teacher of this subject in this class writes its exam syllabus.", "NOT_THEIR_SUBJECT");
+const SAME = () => ApiError.conflict("This is already the syllabus of this paper.", "NOTHING_CHANGED");
+/** Two saves at the same moment: the second was made looking at what is no longer there. */
+const SAVED_MEANWHILE = () => ApiError.conflict("The syllabus was saved from another place a moment ago. Open it again and check.", "CHAPTERS_SAVED_MEANWHILE");
+const EMPTY = () => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "text", message: "Write the syllabus or add a photo" }]);
 const FILE_NOT_FOUND = () => ApiError.notFound("This photo is not there any more", "CHAPTER_FILE_NOT_FOUND");
 
-type Doc = Pick<IExamChapters, "approved" | "sends" | "createdAt" | "changedAt">;
-/** How many times teachers have saved them; chapters made before this was counted were saved once. */
-const savedTimes = (doc: Doc | null | undefined) => (doc ? (doc.sends ?? (doc.approved ? 1 : 0)) : 0);
-const changesLeft = (doc: Doc | undefined) => Math.max(0, MAX_CHAPTER_CHANGES - Math.max(0, savedTimes(doc) - 1));
+type Doc = Pick<IExamChapters, "_id" | "approved" | "givenAt" | "createdAt" | "changedAt">;
+/** Until when `userId` may still change these chapters on their own (they wrote them, within 15 minutes), or null. */
+const chaptersUntil = (doc: Doc | null | undefined, userId: string) => (doc?.approved ? changeableUntil({ createdAt: doc.givenAt, uploadedBy: doc.approved.by.userId }, userId) : null);
 
-export const chaptersDto = (doc: Doc | undefined, files: Map<string, ChapterFileInfo> = new Map()): ChaptersDto => ({
-  approved: doc?.approved?.text ?? null,
-  approvedFiles: pickFiles(files, doc?.approved?.files),
-  changesLeft: changesLeft(doc),
-  writtenAt: doc?.approved ? doc.createdAt.toISOString() : null,
-  changedAt: doc?.changedAt?.toISOString() ?? null,
-  writtenBy: doc?.approved?.by.name ?? null,
-  waiting: null,
-  declined: null,
-});
+export const chaptersDto = (doc: Doc | undefined, files: Map<string, ChapterFileInfo>, viewerId: string): ChaptersDto => {
+  const until = chaptersUntil(doc, viewerId);
+  return {
+    id: doc?.approved ? doc._id.toString() : null,
+    approved: doc?.approved?.text ?? null,
+    approvedFiles: pickFiles(files, doc?.approved?.files),
+    ...(until ? { changeableUntil: until.toISOString() } : {}),
+    writtenAt: doc?.approved ? doc.createdAt.toISOString() : null,
+    changedAt: doc?.changedAt?.toISOString() ?? null,
+    writtenBy: doc?.approved?.by.name ?? null,
+    waiting: null,
+    declined: null,
+  };
+};
+
+/** The part a request about chapters names (there is only one). */
+export const CHAPTERS_PART = "chapters";
 
 const key = (paperId: unknown, classId: unknown) => `${String(paperId)}:${String(classId)}`;
 
@@ -98,7 +109,6 @@ export class ExamChaptersService {
 
     const filter = { tenantId: school, paperId: paper._id, classId: asId(classId) };
     const doc = await ExamChapters.findOne(filter).lean();
-    if (!runs && savedTimes(doc) > MAX_CHAPTER_CHANGES) throw LOCKED();
 
     const previous = doc?.approved ?? null;
     const named = previous?.files ?? [];
@@ -113,12 +123,21 @@ export class ExamChaptersService {
       stored.length > 0 ? ExamChapterFile.insertMany(stored.map((f) => ({ ...f, tenantId: school, academicYearId: paper.academicYearId, paperId: paper._id, classId: asId(classId) }))) : []
     );
     try {
+      // Checked last, so that nothing refused for another reason uses up the accepted request.
+      if (previous && !chaptersUntil(doc, caller.userId)) {
+        await ChangeRequestService.unlock(tenantId, caller, { kind: "exam_chapters", targetId: doc!._id.toString(), part: CHAPTERS_PART }, "This exam syllabus");
+      }
       const user = await User.findById(caller.userId).select("name").lean();
       const version = { text, files: [...kept, ...added.map((a) => a._id)], by: { userId: asId(caller.userId), name: user?.name ?? "The school" }, at: new Date() };
-      const set = { academicYearId: paper.academicYearId, examId: paper.examId, subjectId: paper.subjectId, approved: version, ...(previous ? { changedAt: version.at } : {}), ...(runs ? {} : { sends: savedTimes(doc) + 1 }) };
-      const saved = await ExamChapters.findOneAndUpdate(filter, { $set: set }, { upsert: true, new: true }).lean();
+      const set = { academicYearId: paper.academicYearId, examId: paper.examId, subjectId: paper.subjectId, approved: version, ...(previous ? { changedAt: version.at } : { givenAt: version.at }) };
+      // Only onto what this save was checked against (two saves at once cannot both go in).
+      const saved = await ExamChapters.findOneAndUpdate({ ...filter, updatedAt: doc ? { $eq: doc.updatedAt } : { $exists: false } }, { $set: set }, { upsert: true, new: true })
+        .lean()
+        .catch((e: { code?: number }) => {
+          throw e.code === 11000 ? SAVED_MEANWHILE() : e;
+        });
       await dropFiles(school, named, saved!.approved?.files ?? []);
-      return chaptersDto(saved!, await ExamChaptersService.filesOf(school, [saved!]));
+      return chaptersDto(saved!, await ExamChaptersService.filesOf(school, [saved!]), caller.userId);
     } catch (err) {
       await dropFiles(school, added.map((a) => a._id), []);
       throw err;

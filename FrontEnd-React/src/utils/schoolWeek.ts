@@ -1,5 +1,5 @@
 import { clock12 } from "./clock";
-import { ARRIVAL_LABEL, DEFAULT_SETUP, classesStart, clockToMinutes, generateDay, setupFromSlots, setupProblems, shiftBreaks, slotProblems, type DaySetup } from "./timings";
+import { DEFAULT_SETUP, classesStart, clockToMinutes, firstPeriodAt, generateDay, setupFromSlots, setupProblems, shiftBreaks, slotProblems, type DayOf, type DaySetup } from "./timings";
 import type { Schedule, SchoolDayInput, Slot } from "../types";
 
 /**
@@ -147,7 +147,7 @@ export interface WeekProblem {
  * The first thing wrong with a day's numbers: the lunch and the short break first, then what the rows made from them would be refused for.
  * A break that cuts a period short is not wrong (2026-12-19: fully custom timing); the boxes say it.
  */
-export const dayProblem = (setup: DaySetup): string | undefined => setupProblems(setup)[0] ?? slotProblems(generateDay(setup).slots)[0]?.message;
+export const dayProblem = (setup: DaySetup, of: DayOf = "school"): string | undefined => setupProblems(setup, of)[0] ?? slotProblems(generateDay(setup).slots)[0]?.message;
 
 /** What the server would refuse, said before anything is sent: no day with school, or a day whose numbers do not make a day. */
 export function weekProblems(plan: WeekPlan): WeekProblem[] {
@@ -159,16 +159,14 @@ export function weekProblems(plan: WeekPlan): WeekProblem[] {
   return found;
 }
 
-/** A day's rows in a few words ("08:30 to 14:20 · 8 periods · lunch 10:30 to 11:00"); rows made by hand read as they are. */
+/** A class's or a department's rows in a few words, from its first period, as "Class starts" says it (2026-12-29) ("08:30 to 14:20 · 8 periods · lunch 10:30 to 11:00"); rows made by hand read as they are. */
 export function rowsSummary(rows: readonly Slot[]): string {
   const periods = rows.filter((s) => s.kind === "period").length;
   if (periods === 0) return "No periods";
   const lunch = rows.find((s) => s.kind === "lunch");
   const rest = rows.find((s) => s.kind === "break" && s.label === "Short break");
-  const firstPeriod = rows.find((s) => s.kind === "period");
   return [
-    `${clock12(rows[0].start)} to ${clock12(rows[rows.length - 1].end)}`,
-    rows[0].label === ARRIVAL_LABEL && firstPeriod ? `classes from ${clock12(firstPeriod.start)}` : null,
+    `${clock12(firstPeriodAt(rows)!)} to ${clock12(rows[rows.length - 1].end)}`,
     `${periods} period${periods === 1 ? "" : "s"}`,
     lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : "no lunch",
     rest ? `short break ${clock12(rest.start)} to ${clock12(rest.end)}` : null,

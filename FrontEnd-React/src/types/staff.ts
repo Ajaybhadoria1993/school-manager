@@ -65,6 +65,13 @@ export interface TeacherMedium {
   teaches: boolean;
 }
 
+/** Another board or branch a person works on, in the question asked when they leave; `mayLeave`: the one asking may take them off it. */
+export interface WorksAlso {
+  id: string;
+  label: string;
+  mayLeave: boolean;
+}
+
 export interface Teacher {
   /** Only in the answer to adding them. */
   notAdded?: NotAdded[];
@@ -134,6 +141,8 @@ export interface TeacherInput {
   maxPeriodsPerWeek?: number | null;
   offDays?: number[];
   isActive?: boolean;
+  /** Only with `isActive: false`: the other boards / branches they leave with it. */
+  alsoLeave?: string[];
   gender?: TeacherGender | null;
   dateOfBirth?: string | null;
   address?: Partial<TeacherAddress>;

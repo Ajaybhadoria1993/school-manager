@@ -9,9 +9,7 @@ import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
 import { toBase64 } from '@/features/classwork/api';
 import {
-  confirmWords,
   diaryBody,
-  mayChange,
   mayWrite,
   type DiaryItem,
 } from '@/features/classwork/model';
@@ -35,8 +33,6 @@ const item = (over: Partial<DiaryItem>): DiaryItem => ({
   due: true,
   canWrite: true,
   chapters: [],
-  editsLeft: 2,
-  locked: false,
   entry: null,
   ...over,
 });
@@ -50,8 +46,8 @@ const mine = [
       { id: 'ch1', name: 'Plants', done: false },
       { id: 'ch2', name: 'Water', done: true },
     ],
-    editsLeft: 1,
     entry: {
+      changes: 1,
       taught: 'Roots and stems',
       homework: 'Draw a plant',
       chapterId: 'ch1',
@@ -74,8 +70,6 @@ const mine = [
 const closed = item({
   subjectId: 'hin',
   subjectName: 'Hindi',
-  editsLeft: 0,
-  locked: true,
   entry: {
     taught: 'Vowels',
     homework: '',
@@ -250,42 +244,16 @@ describe('the rules', () => {
   });
 });
 
-describe('the rule of changing', () => {
-  it('says what is left after this save', () => {
-    // A new page of today: two changes still after it.
-    expect(confirmWords(item({}))).toMatchObject({ title: 'Save this?' });
-    expect(confirmWords(item({})).message).toContain('2 more times');
-    // Written once, two left: this change leaves one.
-    expect(
-      confirmWords(item({ editsLeft: 2, entry: mine[1].entry })).message,
-    ).toContain('once more');
-    // The last change, or a day gone by (no change after the first save).
-    expect(
-      confirmWords(item({ editsLeft: 1, entry: mine[1].entry })).title,
-    ).toBe('This is the last change');
-    const past = confirmWords(item({ editsLeft: 0 }));
-    expect(past.title).toBe('Save once');
-    expect(past.message).toContain('cannot be edited');
-  });
-
-  it('does not let a locked page be changed', () => {
-    const user = { role: 'teacher' } as AuthUser;
-    expect(mayChange(user, item({}))).toBe(true);
-    expect(mayChange(user, closed)).toBe(false);
-  });
-});
 
 describe('the day', () => {
-  it('shows when it was written and changed, and what is left', async () => {
+  it('shows when it was written, how often it was changed and when last', async () => {
     mineItems = [mine[1], closed];
     await show(<ClassworkScreen />);
     const text = words();
     // 05:02 UTC is 10:32 am in India.
     expect(text).toContain('Written 6 Dec, 10:32 am by Poonam Jain');
-    expect(text).toContain('Last changed 6 Dec, 11:00 am');
-    expect(text).toContain('1 change left');
+    expect(text).toContain('Changed once, last 6 Dec, 11:00 am');
     expect(text).toContain('Written 5 Dec, 10:32 am by Poonam Jain');
-    expect(text).toContain('Cannot be changed now');
   });
 
   it('a day the teacher was absent says so and has no Write button (QA 2026-12-12)', async () => {
@@ -303,7 +271,7 @@ describe('the day', () => {
     expect(buttons).toHaveLength(0);
   });
 
-  it('has no Change button on a locked page', async () => {
+  it('has a Change button on every written page of theirs (what is locked is said inside)', async () => {
     mineItems = [mine[1], closed];
     await show(<ClassworkScreen />);
     const buttons = tree.root
@@ -314,7 +282,7 @@ describe('the day', () => {
           typeof n.props.onPress === 'function',
       )
       .map(n => n.props.accessibilityLabel);
-    expect(buttons).toEqual(['Change Class 5 Science']);
+    expect(buttons).toEqual(['Change Class 5 Science', 'Change Class 5 Hindi']);
   });
 
   it('lists my subjects with what was written, and the ones with no class today after', async () => {
@@ -435,11 +403,11 @@ describe('writing', () => {
 
   it('asks to cross-check before saving, and saves only when told to', async () => {
     answer = 'Check again';
-    await open({ editsLeft: 0 });
+    await open();
     await type('Class work', 'Fractions');
     await press('Save');
     expect(confirmed).toHaveLength(1);
-    expect(confirmed[0].title).toBe('Save once');
+    expect(confirmed[0]).toMatchObject({ title: 'Save this?', message: expect.stringContaining('15 minutes') });
     expect(saved()).toBeUndefined();
     answer = 'Save';
     await press('Save');

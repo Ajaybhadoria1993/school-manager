@@ -30,8 +30,6 @@ const item = (classId: string, subjectName: string, teacher: [string, string] | 
   over: true,
   canWrite: false,
   chapters: [],
-  editsLeft: 2,
-  locked: false,
   entry: null,
   ...over,
 });
@@ -286,7 +284,6 @@ describe("Teacher Daily Report: Targets", () => {
     subjectName,
     teacherName,
     mine: false,
-    targetId: lines.length ? "t" : null,
     setBy: null,
     topicsDone: 2,
     topicsTotal: 10,

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useChangeLock } from "../../hooks/useChangeLock";
-import { mayChangeNow } from "../../utils/changeRequests";
+import { isLocked, mayChangeNow } from "../../utils/changeRequests";
+import { ChangeTill } from "../requests/ChangeTill";
+import { MarkHistory } from "../requests/MarkHistory";
 import { LockedActions } from "../requests/LockedActions";
 import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { ClipboardCheck } from "lucide-react";
@@ -59,10 +61,9 @@ function MarksDialog({
   const changed = (sheet?.students ?? []).flatMap((s) => (marks[s.id] && sendOf(s, marks[s.id], lines) ? [marks[s.id]] : []));
   const lineProblem = lined ? linesProblem(lines, changed) : null;
   const editable = !!sheet?.canWrite;
-  // A child's marks entered are locked (docs/requests.md): changed only with a request the school admin accepted.
-  const lock = useChangeLock(!!sheet?.students.some((s) => s.locked));
+  // A child's marks are their giver's to change for 15 minutes (docs/requests.md): then changed only with a request the school admin accepted.
+  const lock = useChangeLock(!!sheet?.students.some(isLocked));
   const confirm = useConfirmUpload();
-  const openFor = (s: { id: string; locked?: boolean }) => mayChangeNow(lock.stateOf({ kind: "marks", targetId: paper.id, part: s.id }, !!s.locked));
 
   function send() {
     if (!sheet || over || odd || lineProblem) return;
@@ -124,15 +125,22 @@ function MarksDialog({
             </div>
           )}
           <NotListedNote sheet={sheet} />
+          {editable && <ChangeTill of={sheet.students} />}
           <ul className="divide-y divide-border rounded-xl border border-border">
             {sheet.students.map((s) => {
               const m = marks[s.id] ?? savedEntry(s, lines);
               const target = { kind: "marks" as const, targetId: paper.id, part: s.id };
-              const open = openFor(s);
+              const state = lock.stateOf(target, isLocked(s));
+              const open = mayChangeNow(state);
               return (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-                  <span className="min-w-0 truncate text-sm font-semibold text-foreground">{s.name}</span>
-                  {editable && !open && <LockedActions state={lock.stateOf(target, true)} target={target} label={`Marks of ${s.name}`} />}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <MarkHistory name={s.name} history={s.history} />
+                      {editable && !open && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} />}
+                    </span>
+                  </span>
                   <span className="flex flex-wrap items-center justify-end gap-3">
                     {savedAsOneNumber(s, lines) && <span className="text-xs font-semibold text-foreground-muted">{`Saved as one number: ${s.marks}`}</span>}
                     {lines.map((line, i) => (
@@ -262,7 +270,7 @@ export function ExamsPanel({ classId, sectionId }: { classId: string; sectionId:
                         {p.subject.name}
                         {p.topic && <span className="ml-2 font-normal text-foreground-muted">{p.topic}</span>}
                       </p>
-                      {p.chapters && <span className="block whitespace-pre-line text-sm text-foreground"><span className="text-foreground-muted">Chapters: </span>{p.chapters}</span>}
+                      {p.chapters && <span className="block whitespace-pre-line text-sm text-foreground"><span className="text-foreground-muted">Syllabus: </span>{p.chapters}</span>}
                       <p className="text-sm text-foreground-muted">
                         {weekdayDay(p.date)} · {clock12(p.startTime)} to {clock12(p.endTime)} · {durationText(p.durationMinutes)}
                         {p.maxMarks !== null && ` · out of ${p.maxMarks}`}

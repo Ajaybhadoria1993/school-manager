@@ -1,5 +1,9 @@
 /** Entering the marks of an exam paper, class by class (docs/exams.md, "Marks and results"; the lock: docs/requests.md). */
-import { sureWords } from '@/features/requests/model';
+import {
+  isLocked,
+  sureWords,
+  type MarkLogLine,
+} from '@/features/requests/model';
 
 export interface MarksStudent {
   id: string;
@@ -10,6 +14,10 @@ export interface MarksStudent {
   absent: boolean;
   /** Entered, and the person is held to the rule: changing this child's marks takes a request the school admin accepts (2026-12-08). */
   locked?: boolean;
+  /** Mine to change until then (ISO): I entered them, within 15 minutes. */
+  changeableUntil?: string;
+  /** Every change of this child's marks, the first entry first. */
+  history?: MarkLogLine[];
   /** The grade given instead of a number (2026-12-20); `marks` is then what it counts as. An older server leaves it and `parts` out. */
   grade?: string | null;
   parts?: { name: string; marks: number | null; grade: string | null }[];
@@ -51,6 +59,8 @@ export interface MarksSheet {
   } | null;
   /** The server keeps the rule: marks are entered once, and a change takes the school admin's leave; the admin is not held to it. */
   limited: boolean;
+  /** What the sheet is out of may still be changed (every mark is inside my own 15 minutes). An older server leaves it out. */
+  outOfOpen?: boolean;
   marked: number;
   average: number | null;
   students: MarksStudent[];
@@ -304,8 +314,8 @@ export function sheetProblem(outText: string, entries: Entry[]): string | null {
 }
 
 /**
- * What Save says first, so the marks are checked once more (2026-12-08, the owner: "1 baar daal paye dusri baar m admins permission"): once
- * saved, a child's marks are changed only with the school admin's leave. The admin is only asked to check.
+ * What Save says first, so the marks are checked once more (2026-12-08, the owner: "1 baar daal paye dusri baar m admins permission"; since
+ * 2026-12-29 free for 15 minutes): then a child's marks are changed only with the school admin's leave. The admin is only asked to check.
  */
 export function confirmWords(sheet: Pick<MarksSheet, 'limited'>): {
   title: string;
@@ -319,9 +329,11 @@ export function confirmWords(sheet: Pick<MarksSheet, 'limited'>): {
       };
 }
 
-/** The out-of stays as it is once a child's marks are in, for whoever is held to the rule (the server: MARKS_LOCKED). */
-export const outOfLocked = (sheet: Pick<MarksSheet, 'limited' | 'students'>) =>
-  sheet.limited && sheet.students.some(s => s.locked);
+/** The out-of stays as it is once a child's marks are past their 15 minutes, for whoever is held to the rule (the server: MARKS_LOCKED). */
+export const outOfLocked = (
+  sheet: Pick<MarksSheet, 'limited' | 'students' | 'outOfOpen'>,
+) =>
+  sheet.limited && (sheet.outOfOpen === false || sheet.students.some(isLocked));
 
 /**
  * Nothing typed differs from the saved sheet (2026-12-08, the owner chose this): Save then says so instead of asking. The server does not

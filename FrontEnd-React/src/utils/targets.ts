@@ -1,9 +1,9 @@
-import type { ChangeTarget, SubjectTargets, TargetLine, TargetWhen } from "../types";
+import type { SubjectTargets, TargetLine, TargetWhen } from "../types";
 import { shortDay } from "./calendar";
 
 /**
- * Subject targets (docs/teaching-progress.md > Targets): the subject teacher writes "how many chapters, by which date, when". A line once
- * saved is locked: the request that opens it names the subject's targets as one thing.
+ * Subject targets (docs/teaching-progress.md > Targets): the subject teacher writes "how many chapters, by which date, when". It is
+ * changed or taken off any time.
  */
 export const WHEN_LABEL: Record<TargetWhen, string> = {
   before_month_end: "Before month end",
@@ -13,8 +13,6 @@ export const WHEN_LABEL: Record<TargetWhen, string> = {
   before_annual_exam: "Before annual exam",
 };
 export const WHEN_OPTIONS = (Object.keys(WHEN_LABEL) as TargetWhen[]).map((value) => ({ value, label: WHEN_LABEL[value] }));
-
-export const targetLock = (row: Pick<SubjectTargets, "targetId">): ChangeTarget => ({ kind: "subject_target", targetId: row.targetId ?? "", part: "targets" });
 
 /** "4 chapters by 30 Sep". */
 export const targetText = (line: Pick<TargetLine, "chapters" | "by">) => `${line.chapters} ${line.chapters === 1 ? "chapter" : "chapters"} by ${shortDay(line.by)}`;
@@ -33,7 +31,7 @@ export interface LineDraft {
 
 export const draftOf = (row: Pick<SubjectTargets, "lines">): LineDraft[] => row.lines.map((l) => ({ key: l.id, id: l.id, chapters: String(l.chapters), by: l.by, when: l.when }));
 
-/** Whether the draft changes or takes off a line saved before (that needs the admin's yes). */
+/** Whether the draft changes or takes off a line saved before. */
 export function changesSaved(row: Pick<SubjectTargets, "lines">, draft: LineDraft[]): boolean {
   return row.lines.some((l) => {
     const now = draft.find((d) => d.id === l.id);

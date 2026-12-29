@@ -25,6 +25,8 @@ export interface IDiaryFile {
   /** The bytes, or null when they are in object storage under storageKey. */
   data: Buffer | null;
   storageKey: string | null;
+  /** Who added it: they may take it off for 15 minutes (docs/requests.md). Missing: before 2026-12-29. */
+  uploadedBy?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +43,7 @@ const diaryFileSchema = new Schema<IDiaryFile>(
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
     ...storedFileFields,
+    uploadedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }
 );

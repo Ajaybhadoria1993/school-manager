@@ -10,6 +10,7 @@ import { colors, font } from '@/core/theme/theme';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { useChainLink } from './focusChain';
+import { WrongSpot } from './scrollTop';
 
 interface Props extends TextInputProps {
   label: string;
@@ -30,6 +31,7 @@ export const AppTextInput = forwardRef<TextInputRef, Props>(
     const [focused, setFocused] = useState(false);
     return (
       <View style={styles.wrap}>
+        <WrongSpot on={!!error} />
         <AppText size={12.5} weight={700}>
           {label}
         </AppText>

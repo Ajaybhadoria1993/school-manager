@@ -11,6 +11,7 @@ export const AARAV: InquirySummary = {
   mobile: "9876500001",
   childName: "Aarav Sharma",
   className: "Class 1",
+  children: [{ id: "k1", name: "Aarav Sharma", className: "Class 1", admitted: false }],
   session: "2027-2028",
   source: "walk_in",
   sourceLabel: "Walk-in",
@@ -22,19 +23,16 @@ export const AARAV: InquirySummary = {
   lastTalk: null,
   createdAt: "2026-12-06T10:00:00.000Z",
 };
-export const IRA: InquirySummary = { ...AARAV, id: "i2", number: "INQ-0001", parentName: "Neha Jain", mobile: "9876500002", childName: "Ira Jain", className: null, status: "follow_up", statusLabel: "Follow-up", nextFollowUp: null, followUpCount: 1, lastTalk: { at: "2026-12-05T10:00:00.000Z", note: "Will visit" } };
+export const IRA: InquirySummary = { ...AARAV, id: "i2", number: "INQ-0001", parentName: "Neha Jain", mobile: "9876500002", childName: "Ira Jain", className: null, children: [{ id: "k2", name: "Ira Jain", className: null, admitted: false }], status: "follow_up", statusLabel: "Follow-up", nextFollowUp: null, followUpCount: 1, lastTalk: { at: "2026-12-05T10:00:00.000Z", note: "Will visit" } };
 
 export const list = (items: InquirySummary[] = [AARAV, IRA], counts: InquiryCounts = COUNTS): InquiryList => ({ items, total: items.length, page: 1, hasMore: false, counts });
 
 export const detail = (extra: Partial<Inquiry> = {}): Inquiry => ({
   ...AARAV,
   email: "rohit@mail.test",
-  childDob: "2021-05-04",
-  childGender: "male",
-  classId: "c1",
-  previousSchool: "Little Stars",
+  children: [{ id: "k1", name: "Aarav Sharma", dob: "2021-05-04", gender: "male", classId: "c1", className: "Class 1", previousSchool: "Little Stars", admittedStudentId: null }],
+  family: null,
   notes: "Wants a bus",
-  admittedStudentId: null,
   createdBy: "Asha Verma",
   followUps: [{ id: "f1", at: "2026-12-06T11:00:00.000Z", by: "Asha Verma", note: "Rang them, will visit", status: "follow_up", statusLabel: "Follow-up" }],
   ...extra,

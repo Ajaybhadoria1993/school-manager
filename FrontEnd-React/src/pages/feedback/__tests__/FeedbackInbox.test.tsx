@@ -8,6 +8,7 @@ import store from "../../../redux/store";
 import { fakeApi } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
 import FeedbackInboxPage from "../FeedbackInbox";
+import { ToastProvider } from "../../../components/ui/toast-context";
 
 /** Feedback Inbox (2026-12-18): the school's list of all the notes teachers wrote about children, newest first, a page at a time. */
 
@@ -29,7 +30,9 @@ function open(answer: (query: URLSearchParams) => unknown) {
   const router = createMemoryRouter([{ path: "/feedback-inbox", element: <FeedbackInboxPage /> }], { initialEntries: ["/feedback-inbox"] });
   render(
     <Provider store={store}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </Provider>
   );
   return { calls, user: userEvent.setup() };

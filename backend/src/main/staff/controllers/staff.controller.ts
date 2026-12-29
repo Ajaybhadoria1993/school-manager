@@ -12,6 +12,7 @@ import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, Import
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
 import { Leaders } from "../services/leaders.service";
+import { LeaveSides } from "../services/leaveSides.service";
 import { TeacherExportService } from "../services/teacherExport.service";
 import { TeacherImportService } from "../services/teacherImport.service";
 import { TeacherService } from "../services/teacher.service";
@@ -72,7 +73,9 @@ export const createTeacher = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const updateTeacher = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await TeacherService.update(tenantOf(req), idOf(req), body<UpdateTeacherInput>(req), req.user), "Teacher saved");
+  const { alsoLeave, ...input } = body<UpdateTeacherInput>(req);
+  if (alsoLeave?.length) await LeaveSides.apply(await LeaveSides.plan(tenantOf(req), "teacher", idOf(req), alsoLeave, req.user!));
+  return sendOk(res, await TeacherService.update(tenantOf(req), idOf(req), input, req.user), "Teacher saved");
 });
 
 export const getTeacherClasses = asyncHandler(async (req: Request, res: Response) => {
@@ -87,6 +90,15 @@ export const setClassTeacher = asyncHandler(async (req: Request, res: Response) 
   return sendOk(res, await ClassTeacherService.set(tenantOf(req), body<SetClassTeacherInput>(req), req.user!.userId), "Class teacher saved");
 });
 
+
+/** The other boards / branches a person works on: asked when they leave, and before an experience letter. */
+export const teacherWorksAlso = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await LeaveSides.list(tenantOf(req), "teacher", idOf(req), req.user!));
+});
+
+export const staffWorksAlso = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await LeaveSides.list(tenantOf(req), "staff", idOf(req), req.user!));
+});
 
 export const listTeacherMediums = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await TeacherMediumService.list(tenantOf(req), idOf(req)));
@@ -185,7 +197,9 @@ export const createStaffMember = asyncHandler(async (req: Request, res: Response
 });
 
 export const updateStaffMember = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StaffMemberService.update(tenantOf(req), idOf(req), body<UpdateStaffMemberInput>(req), req.user), "Staff member saved");
+  const { alsoLeave, ...input } = body<UpdateStaffMemberInput>(req);
+  if (alsoLeave?.length) await LeaveSides.apply(await LeaveSides.plan(tenantOf(req), "staff", idOf(req), alsoLeave, req.user!));
+  return sendOk(res, await StaffMemberService.update(tenantOf(req), idOf(req), input, req.user), "Staff member saved");
 });
 
 /** Give login access to a staff member (as for a teacher). */

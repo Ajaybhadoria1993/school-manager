@@ -36,6 +36,16 @@ const sideParams = (side: DocumentSide) =>
 export const isPhoto = (contentType: string) =>
   contentType.startsWith('image/');
 
+/** How long a parent changes a paper they gave (2026-12-30): the server's CHANGE_GRACE_MINUTES. */
+export const GRACE_MINUTES = 15;
+
+/** My own paper, given less than 15 minutes ago: still mine to change or remove. */
+export const isFresh = (file: ChildDocumentFile | null, now = Date.now()) =>
+  !!file?.changeableUntil && Date.parse(file.changeableUntil) > now;
+
+/** "4:15 pm": until when. */
+export const tillTime = (iso: string) => chatTime(iso);
+
 /** "Uploaded by school staff · 27 Dec 2026, 1:24 pm". */
 export function givenLine(file: ChildDocumentFile): string {
   const at = `${longDay(todayInIndia(new Date(file.uploadedAt)))}, ${chatTime(
@@ -76,7 +86,26 @@ export const useDocumentFile = (
     enabled: !!file,
   });
 
-/** Gives one side of a paper that is still missing. */
+/** Takes off a paper I gave, within 15 minutes of giving it (2026-12-30). */
+export function useRemoveDocument(childId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { key: string; side: DocumentSide }) => {
+      const res = await authedApi.delete(
+        ApiEndpoints.document(childId, input.key),
+        { params: sideParams(input.side) },
+      );
+      return unwrap<{ documents: ChildDocument[] }>(res.data).documents;
+    },
+    onSuccess: documents => {
+      client.setQueryData(['documents', childId], documents);
+      showToast('Removed.');
+    },
+    onError: e => showToast(apiErrorMessage(e), true),
+  });
+}
+
+/** Gives one side of a paper that is still missing (or my own again, within 15 minutes). */
 export function useGiveDocument(childId: string) {
   const client = useQueryClient();
   return useMutation({

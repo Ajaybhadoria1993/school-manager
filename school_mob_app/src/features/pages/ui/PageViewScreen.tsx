@@ -18,6 +18,7 @@ import { canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
 import { useRootNavigation } from '@/navigation/routes';
 import { FeeAccountBlock } from '@/features/accounts/ui/FeeAccountParts';
 import { PaperCard } from '@/features/exams/ui/PaperCard';
+import { TimingCard } from '@/features/timetable/ui/TimingCard';
 import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
@@ -216,6 +217,7 @@ function useAsking() {
 /** The buttons that change the opened record, for whoever may. */
 function ActionButtons({ actions }: { actions: RowAction[] }) {
   const { open, opening, window } = useAsking();
+  const navigation = useRootNavigation();
   const off = useFeaturesOff();
   const client = useQueryClient();
   const run = useMutation({
@@ -240,7 +242,13 @@ function ActionButtons({ actions }: { actions: RowAction[] }) {
             opening || run.isPending || !!a.features?.some(f => off.includes(f))
           }
           loading={run.isPending && run.variables?.label === a.label}
-          onPress={() => (a.ask ? void open(a.ask) : run.mutate(a))}
+          onPress={() =>
+            a.go
+              ? navigation.navigate(a.go.route, a.go.params)
+              : a.ask
+              ? void open(a.ask)
+              : run.mutate(a)
+          }
         />
       ))}
       {window}
@@ -276,6 +284,9 @@ function Row({ row }: { row: PRow }) {
   // A teacher's own paper is a card with its buttons on it, nothing to open first.
   if (row.chapters) {
     return <PaperCard row={row} chapters={row.chapters} />;
+  }
+  if (row.timing) {
+    return <TimingCard card={row.timing} />;
   }
   // What is read on opening: lines, or lines with charts above them.
   const read = lazy.data ?? [];
@@ -434,13 +445,34 @@ function Row({ row }: { row: PRow }) {
               onPress={() => ring(row.call!)}
             />
           )}
-          {admit && (
-            <AppButton
-              title="Admit"
-              icon="userplus"
-              onPress={() => navigation.navigate('AdmitStudent', admit)}
-            />
-          )}
+          {admit &&
+            // One Admit for each child still to be admitted, by name when the family asked about more than one.
+            ((admit.children?.length ?? 0) > 1 ? (
+              admit.children!.map(c => (
+                <AppButton
+                  key={c.id}
+                  title={`Admit ${c.name}`}
+                  icon="userplus"
+                  onPress={() =>
+                    navigation.navigate('AdmitStudent', {
+                      inquiryId: admit.inquiryId,
+                      inquiryChildId: c.id,
+                    })
+                  }
+                />
+              ))
+            ) : (
+              <AppButton
+                title="Admit"
+                icon="userplus"
+                onPress={() =>
+                  navigation.navigate('AdmitStudent', {
+                    inquiryId: admit.inquiryId,
+                    inquiryChildId: admit.children?.[0]?.id,
+                  })
+                }
+              />
+            ))}
           {actions.length > 0 && <ActionButtons actions={actions} />}
           {row.fees && (
             <AppButton

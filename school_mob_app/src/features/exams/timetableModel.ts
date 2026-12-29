@@ -120,9 +120,9 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
         chapters.length === 0
           ? ''
           : classes.length === 1
-          ? `Chapters: ${chapters[0].text}`
+          ? `Syllabus: ${chapters[0].text}`
           : [
-              'Chapters',
+              'Syllabus',
               ...chapters
                 .sort((x, y) => x.order - y.order)
                 .map(c => `${c.name}: ${c.text}`),

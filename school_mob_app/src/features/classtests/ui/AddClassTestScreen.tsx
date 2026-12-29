@@ -11,6 +11,7 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
@@ -45,6 +46,7 @@ export function AddClassTestScreen({
   const topic = typedTopic ?? saved.data?.topic ?? '';
   const out =
     typedOut ?? (saved.data ? String(saved.data.maxMarks) : '');
+  const [refusals, refuse] = useRefusals();
   const [problems, setProblems] = useState<NewTestProblems>({});
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -105,6 +107,7 @@ export function AddClassTestScreen({
         fields[mine as keyof NewTestProblems] = String(d.message);
       }
       setProblems(fields);
+      refuse();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -123,6 +126,7 @@ export function AddClassTestScreen({
       offWords: words.get(date),
     });
     setProblems(found);
+    refuse();
     setRefused(null);
     if (Object.keys(found).length === 0) {
       save.mutate();
@@ -131,6 +135,7 @@ export function AddClassTestScreen({
 
   return (
     <PageScreen title={testId ? 'Change test' : 'Add a test'} onBack={onBack}>
+      <ToWrong refusals={refusals} />
       {(testId ? saved.isPending : units.isPending) ? (
         <Skeleton />
       ) : testId && !saved.data ? (

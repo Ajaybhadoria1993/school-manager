@@ -174,7 +174,7 @@ export const MENU: MenuEntry[] = [
   entry(
     'Academics',
     'School timings',
-    'Timings',
+    'School timing',
     'clock',
     'sky',
     HEADS,

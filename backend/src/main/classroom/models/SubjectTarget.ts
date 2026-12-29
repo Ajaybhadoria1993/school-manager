@@ -4,8 +4,8 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
 /**
  * `SubjectTarget` (2026-12-08, the owner): the subject teacher writes how far the course of a subject will go and by when, in plain lines:
  * "5 chapters, by 30 Sep, Before month end". The class teacher sees the targets of their class, the school sees all. Not tied to the exam
- * timetable: the "When" is just words the teacher picks. One per subject of a class (or section) in a year. A line once saved is locked:
- * adding a line is free, changing or taking one off needs a request the school admin accepts (requests module, kind `subject_target`).
+ * timetable: the "When" is just words the teacher picks. One per subject of a class (or section) in a year. Its
+ * teacher adds, changes and takes off lines any time: no lock and no request (2026-12-29, the owner).
  * docs/teaching-progress.md > Targets.
  */
 export const TARGET_WHEN = ["before_month_end", "month_end", "before_quarterly_exam", "before_half_yearly_exam", "before_annual_exam"] as const;

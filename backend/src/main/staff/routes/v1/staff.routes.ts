@@ -32,6 +32,8 @@ import {
   importTeachers,
   listStaffMembers,
   listTeacherMediums,
+  staffWorksAlso,
+  teacherWorksAlso,
   listTeachers,
   readTeachersFile,
   removeStaffMember,
@@ -111,6 +113,9 @@ router.post("/members/:id/login", editStaff, validate(idParamSchema, "params"), 
 // Another email for a login: the admin's, the principal's, and whoever was given it (never over someone who can do more than them).
 const resetLogins = requireSchoolPermission("logins.reset");
 router.post("/members/:id/login/reset", resetLogins, validate(idParamSchema, "params"), staffMemberExists, validate(resetLoginSchema), resetStaffLogin);
+// The other boards / branches they still work on: asked when they leave (the ones ticked are left too), and before an experience letter.
+router.get("/members/:id/works-also", requirePermission("staff.edit", "letters.view"), validate(idParamSchema, "params"), staffMemberExists, staffWorksAlso);
+router.get("/teachers/:id/works-also", requirePermission("teachers.edit", "letters.view"), validate(idParamSchema, "params"), teacherExists, teacherWorksAlso);
 // A staff member's other boards / branches: like a teacher's, the school admin's to give.
 router.get("/members/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), listStaffMediums);
 router.post("/members/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), staffMemberExists, validate(addTeacherMediumSchema), addStaffToMedium);

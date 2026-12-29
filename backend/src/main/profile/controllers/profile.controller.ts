@@ -58,8 +58,8 @@ export const myTeacherRecords = asyncHandler(async (req: Request, res: Response,
 });
 export const getResume = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await ResumeService.info(res.locals.photoOwners)));
 export const downloadResume = asyncHandler(async (_req: Request, res: Response) => sendFile(res, await ResumeService.file(res.locals.photoOwners)));
-export const removeResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.remove(res.locals.photoOwners, whoOf(req)), "Resume removed"));
-export const saveOwnResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file, whoOf(req)), "Resume saved"));
+export const removeResume = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await ResumeService.remove(res.locals.photoOwners), "Resume removed"));
+export const saveOwnResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file), "Resume saved"));
 
 /** Replacing takes the `edit` permission; someone who may only add gives one where there is none. */
 async function mayGive(req: Request, editKey: string, exists: () => Promise<boolean>) {
@@ -68,7 +68,7 @@ async function mayGive(req: Request, editKey: string, exists: () => Promise<bool
   if (!mayReplace && (await exists())) throw ApiError.forbidden("You do not have permission to change this", "FORBIDDEN");
 }
 // ---- A teacher's and a staff member's joining documents (2026-12-05): from the school's pages, and the person's own --------------------
-export const getDocuments = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await PersonDocumentService.list(res.locals.photoOwners)));
+export const getDocuments = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PersonDocumentService.list(res.locals.photoOwners, req.user?.userId)));
 export const getDocument = asyncHandler(async (req: Request, res: Response) => sendFile(res, await PersonDocumentService.file(res.locals.photoOwners, req.params.key, sideOf(req))));
 /** On the school's pages. A side given is locked: replacing it takes the school admin or a request the admin accepted (docs/requests.md). */
 export const saveDocument = asyncHandler(async (req: Request, res: Response) =>
@@ -93,8 +93,8 @@ export const saveOwnDocument = asyncHandler(async (req: Request, res: Response) 
   return sendOk(res, { ...saved, person: { kind: record.ownerType, id: String(record.ownerId) } }, "Document saved");
 });
 
-/** A resume given is locked as a document is. */
-export const saveResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file, whoOf(req)), "Resume saved"));
+/** A resume is replaced any time: it is not locked as a document is. */
+export const saveResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file), "Resume saved"));
 
 /**
  * Giving a photo is part of adding a person, so the `add` permission is enough for someone who has none yet; replacing one takes the `edit`

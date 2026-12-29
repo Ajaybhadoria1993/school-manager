@@ -172,10 +172,10 @@ describe('ExamTimetableScreen', () => {
     expect(words()).not.toContain('Ch 1 to 4');
     const buttons = (label: string) => tree.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
     // Only a paper with something to read has the button.
-    expect(buttons('Topic of Science')).toHaveLength(0);
-    await act(async () => buttons('Topic of Economics')[0].props.onPress());
+    expect(buttons('Syllabus of Science')).toHaveLength(0);
+    await act(async () => buttons('Syllabus of Economics')[0].props.onPress());
     expect(words()).toContain('Demand, supply, money, banking');
-    expect(words()).toContain('Chapters: Ch 1 to 4');
+    expect(words()).toContain('Syllabus: Ch 1 to 4');
     await act(async () => buttons('Close')[0].props.onPress());
     expect(words()).not.toContain('Demand, supply');
   });

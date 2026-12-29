@@ -8,11 +8,7 @@ import {
 } from '@/features/targets/model';
 import { dot, plural, timeRange } from '../format';
 import {
-  classesTitle,
-  groupClasses,
-  groupDetails,
-  groupSummary,
-  type TimingClass,
+  timingCards,
   type TimingSchedule,
 } from '@/features/timetable/timingModel';
 import { read } from '../http';
@@ -30,8 +26,8 @@ interface Structure {
 }
 
 /**
- * Which hours each class or department keeps, and what a day is made of (Assembly, Period 1, Period 2 ...). Classes that follow the same timing
- * on every day are one row; the school's usual timing is the rows of the classes that have no timing of their own.
+ * The whole school's timing on top with the classes that follow it, and under it only the departments and classes whose timing is different
+ * (2026-12-29, the owner). Each card says how many periods and how many minutes each, and opens to the day's rows.
  */
 export const timings: PageDef = {
   title: 'School timings',
@@ -41,35 +37,29 @@ export const timings: PageDef = {
       read<{ items: TimingSchedule[] }>('/timetable/schedules'),
       read<Structure>('/academics/structure'),
     ]);
-    const departments = [
-      ...structure.departments,
-      { id: '', name: 'Other classes' },
-    ];
-    const sections = departments.flatMap(dep => {
-      const mine: TimingClass[] = structure.classes.filter(c =>
-        dep.id
-          ? c.departmentId === dep.id
-          : !structure.departments.some(d => d.id === c.departmentId),
-      );
-      if (mine.length === 0) {
-        return [];
-      }
-      return [
-        {
-          title: dot(dep.name, plural(mine.length, 'class', 'classes')),
-          rows: groupClasses(list.items, mine).map(group => ({
-            id: `${dep.id}:${group.classes.map(c => c.id).join(',')}`,
-            title: classesTitle(group.classes, mine.length),
-            sub: groupSummary(group),
-            details: groupDetails(group),
-          })),
-        },
-      ];
-    });
+    const { school, own } = timingCards(
+      list.items,
+      structure.departments,
+      structure.classes,
+    );
     return {
-      sections: sections.length
-        ? sections
-        : [{ empty: 'No timing is set yet.', rows: [] }],
+      sections: [
+        {
+          rows: [{ id: 'school', title: school.title, timing: school }],
+        },
+        ...(own.length
+          ? [
+              {
+                title: 'Different timing',
+                rows: own.map(card => ({
+                  id: card.id,
+                  title: card.title,
+                  timing: card,
+                })),
+              },
+            ]
+          : []),
+      ],
     };
   },
 };

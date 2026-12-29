@@ -20,7 +20,7 @@ let accountant: string;
 const post = (token: string, path: string, body: object = {}) => request(app).post(`${api}${path}`).set(auth(token)).send(body);
 const put = (token: string, path: string, body: object = {}) => request(app).put(`${api}${path}`).set(auth(token)).send(body);
 const get = (token: string, path = "") => request(app).get(`${api}${path}`).set(auth(token));
-const write = async (token: string, body: object = family) => (await post(token, "", body)).body.data as { id: string; number: string };
+const write = async (token: string, body: object = family) => (await post(token, "", body)).body.data as { id: string; number: string; children: { id: string; name: string }[] };
 
 beforeEach(async () => {
   await seedSuperAdmin();
@@ -80,7 +80,7 @@ describe("the admin writes too (2026-12-26, the owner: Add inquiry on the admin 
   it("the school admin admits a family's child, and the inquiry is closed", async () => {
     const made = await write(reception);
     const done = await post(school.token, `/${made.id}/admitted`, { studentId: school.asha.id });
-    expect(done.body.data).toMatchObject({ status: "admitted", admittedStudentId: school.asha.id });
+    expect(done.body.data).toMatchObject({ status: "admitted", children: [{ admittedStudentId: school.asha.id }] });
   });
 });
 
@@ -105,15 +105,17 @@ describe("writing an inquiry", () => {
     expect(first.number).toBe("INQ-0001");
     expect(second.number).toBe("INQ-0002");
     const seen = (await get(school.token, `/${first.id}`)).body.data;
-    expect(seen).toMatchObject({ parentName: "Rohit Sharma", mobile: "9876500001", email: "rohit@mail.test", childName: "Aarav Sharma", childDob: "2021-05-04", session: "2027-2028", status: "new", createdBy: "Colleague", followUps: [] });
+    // A body of the older apps (one child, its boxes on the inquiry) is kept as a list of one (2026-12-29).
+    expect(seen).toMatchObject({ parentName: "Rohit Sharma", mobile: "9876500001", email: "rohit@mail.test", childName: "Aarav Sharma", session: "2027-2028", status: "new", createdBy: "Colleague", followUps: [] });
+    expect(seen.children).toEqual([{ id: expect.any(String), name: "Aarav Sharma", dob: "2021-05-04", gender: "male", classId: null, className: null, previousSchool: "Little Stars", admittedStudentId: null }]);
     expect((await get(school.token)).body.data.items).toHaveLength(2);
   });
 
   it("the class asked for is the school's own class by its name, or a name typed when the school has no such class", async () => {
     const asked = await write(reception, { ...family, classId: school.class5.id });
-    expect((await get(reception, `/${asked.id}`)).body.data).toMatchObject({ classId: school.class5.id, className: "Class 5" });
+    expect((await get(reception, `/${asked.id}`)).body.data.children[0]).toMatchObject({ classId: school.class5.id, className: "Class 5" });
     const typed = await write(reception, { ...family, childName: "Tara", className: "Nursery" });
-    expect((await get(reception, `/${typed.id}`)).body.data).toMatchObject({ classId: null, className: "Nursery" });
+    expect((await get(reception, `/${typed.id}`)).body.data.children[0]).toMatchObject({ classId: null, className: "Nursery" });
     const bad = await post(reception, "", { ...family, childName: "Zoya", classId: "6af2b7c87fdf3025aeb6d521" });
     expect(bad.status).toBe(400);
     expect(bad.body.code).toBe("CLASS_NOT_FOUND");
@@ -176,8 +178,9 @@ describe("the list", () => {
 describe("changing an inquiry and following it up", () => {
   it("a change keeps what was not sent, and takes a box away when null is sent", async () => {
     const made = await write(reception, { ...family, notes: "Wants a bus", nextFollowUp: tomorrow() });
-    const changed = (await put(reception, `/${made.id}`, { previousSchool: "Little Stars", notes: null, nextFollowUp: null })).body.data;
-    expect(changed).toMatchObject({ previousSchool: "Little Stars", notes: null, nextFollowUp: null, parentName: "Rohit Sharma" });
+    const child = made.children[0];
+    const changed = (await put(reception, `/${made.id}`, { children: [{ id: child.id, name: child.name, previousSchool: "Little Stars" }], notes: null, nextFollowUp: null })).body.data;
+    expect(changed).toMatchObject({ notes: null, nextFollowUp: null, parentName: "Rohit Sharma", children: [{ id: child.id, previousSchool: "Little Stars" }] });
     expect((await put(reception, `/${made.id}`, {})).status).toBe(400);
   });
 
@@ -211,7 +214,7 @@ describe("changing an inquiry and following it up", () => {
   it("admitting the child points the inquiry at the student and closes it, with a line in its history", async () => {
     const made = await write(reception);
     const done = (await post(reception, `/${made.id}/admitted`, { studentId: school.asha.id })).body.data;
-    expect(done).toMatchObject({ status: "admitted", admittedStudentId: school.asha.id, nextFollowUp: null });
+    expect(done).toMatchObject({ status: "admitted", children: [{ admittedStudentId: school.asha.id }], nextFollowUp: null });
     expect(done.followUps[0]).toMatchObject({ note: "Admitted to the school", status: "admitted" });
     const wrong = await post(reception, `/${made.id}/admitted`, { studentId: "6af2b7c87fdf3025aeb6d521" });
     expect(wrong.status).toBe(400);
@@ -233,11 +236,12 @@ describe("far-off days (QA 2026-12-12)", () => {
   it("a child's date of birth more than 25 years back is refused (a typed 1990), on writing and on changing", async () => {
     const res = await post(reception, "", { ...family, childDob: "1990-01-01" });
     expect(res.status).toBe(400);
-    expect(res.body.details[0]).toMatchObject({ path: "childDob", message: "The child cannot be more than 25 years old" });
+    expect(res.body.details[0]).toMatchObject({ path: "children.0.dob", message: "The child cannot be more than 25 years old" });
     const made = await write(reception);
-    const changed = await put(reception, `/${made.id}`, { childDob: "1990-01-01" });
+    const child = { id: made.children[0].id, name: made.children[0].name };
+    const changed = await put(reception, `/${made.id}`, { children: [{ ...child, dob: "1990-01-01" }] });
     expect(changed.status).toBe(400);
-    expect((await put(reception, `/${made.id}`, { childDob: "2021-05-10" })).status).toBe(200);
+    expect((await put(reception, `/${made.id}`, { children: [{ ...child, dob: "2021-05-10" }] })).status).toBe(200);
   });
 
   it("a follow-up day more than a year ahead is refused, on writing, changing and a follow-up", async () => {

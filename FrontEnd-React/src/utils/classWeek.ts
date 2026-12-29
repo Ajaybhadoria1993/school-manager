@@ -2,7 +2,7 @@ import { clock12 } from "./clock";
 import { DAY_NAMES } from "../constants/timetable";
 import { MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
 import type { ClassDayInput, Schedule, Slot } from "../types";
-import { DEFAULT_SETUP, clockToMinutes, generateDay, setupFromSlots, withArrival, type DaySetup } from "./timings";
+import { DEFAULT_SETUP, clockToMinutes, firstPeriodAt, generateDay, minutesToClock, setupFromSlots, withArrival, type DaySetup } from "./timings";
 
 /**
  * A class's own hours, as the "Class timing" box of its timetable thinks of them. A class has the school's times (the school's one day:
@@ -70,7 +70,7 @@ export function referenceDay(days: readonly ClassDay[]): Slot[] {
 export function classHours(days: readonly ClassDay[]): { start: string; end: string } {
   const own = days.find((d) => d.own && d.current.length > 0);
   const rows = own ? own.current : referenceDay(days);
-  return { start: rows[0].start, end: rows[rows.length - 1].end };
+  return { start: firstPeriodAt(rows) ?? rows[0].start, end: rows[rows.length - 1].end };
 }
 
 /**
@@ -239,7 +239,7 @@ export function usualRows(days: readonly ClassDay[]): Slot[] {
 export function daySummaryOf(rows: readonly Slot[]): string {
   if (rows.length === 0) return "No school";
   const lunch = rows.find((s) => s.kind === "lunch");
-  return [`${clock12(rows[0].start)} to ${clock12(rows[rows.length - 1].end)}`, lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : null].filter(Boolean).join(" · ");
+  return [`${clock12(firstPeriodAt(rows) ?? rows[0].start)} to ${clock12(rows[rows.length - 1].end)}`, lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : null].filter(Boolean).join(" · ");
 }
 
 /** The school's own hours on a weekday (the timing for all classes; "*" is a class nobody has yet): null when the school is closed that day. */
@@ -249,9 +249,34 @@ export function schoolHours(schedules: readonly Schedule[], day: number): { star
 }
 
 /**
- * What a class's or a department's own hours may not be (2026-12-24, owner: "school time ke andar hi class timing"): before the school starts, after it
- * ends, or on a day it is closed. The first day that is outside, in the words the server uses when it refuses; null when every day is inside. The
- * day is named only when the school's hours are not the same every day.
+ * When the school ends on a weekday: with its last class (2026-12-29, owner: "school end time class ke end period ke hisaab se rahe"), and the classes
+ * that end then (none: the school's own day is the last). `classIds` are the active classes. Null when the school is closed.
+ */
+export function schoolEnd(schedules: readonly Schedule[], classIds: readonly string[], day: number): { end: string; last: string[] } | null {
+  const usual = schoolHours(schedules, day);
+  if (!usual) return null;
+  const ends = classIds.flatMap((id) => {
+    const rows = resolveSlots(schedules, id, day);
+    return rows ? [{ id, end: rows[rows.length - 1].end }] : [];
+  });
+  const end = ends.reduce((late, e) => (e.end > late ? e.end : late), usual.end);
+  return { end, last: end > usual.end ? ends.filter((e) => e.end === end).map((e) => e.id) : [] };
+}
+
+/** When the school will end because of the rows a window is about to give some classes ("18:20"); null when it ends with another class, or its own day. `others` are the active classes that keep their timing. */
+export function newSchoolEnd(schedules: readonly Schedule[], others: readonly string[], sent: readonly { day: number; slots: readonly Slot[] }[]): string | null {
+  const later = sent.flatMap(({ day, slots }) => {
+    const now = schoolEnd(schedules, others, day);
+    const end = periodCount(slots) > 0 ? slots[slots.length - 1].end : null;
+    return now && end && end > now.end ? [end] : [];
+  });
+  return later.sort().at(-1) ?? null;
+}
+
+/**
+ * What a class's or a department's own hours may not be (2026-12-24, owner: "school time ke andar hi class timing"): before the school starts, or on a
+ * day it is closed. A later end is fine since 2026-12-29: the school ends with its last class (`schoolEnd`). The first day that is wrong, in the
+ * words the server uses when it refuses; null when none is. The day is named only when the school's hours are not the same every day.
  */
 export function outsideSchoolProblem(days: readonly { day: number; slots: readonly Slot[] }[], schedules: readonly Schedule[], who: string): string | null {
   const school = [1, 2, 3, 4, 5, 6, 7].map((d) => schoolHours(schedules, d));
@@ -261,10 +286,11 @@ export function outsideSchoolProblem(days: readonly { day: number; slots: readon
     const hours = school[day - 1];
     if (!hours) return `${who} has school on ${DAY_NAMES[day]}, but the school is closed that day`;
     const start = Math.min(...slots.map((s) => clockToMinutes(s.start) ?? Infinity));
-    const end = Math.max(...slots.map((s) => clockToMinutes(s.end) ?? -Infinity));
-    const on = varies ? ` on ${DAY_NAMES[day]}` : "";
-    if (start < clockToMinutes(hours.start)!) return `${who} cannot start at ${clock12(slots.reduce((a, s) => ((clockToMinutes(s.start) ?? Infinity) < (clockToMinutes(a) ?? Infinity) ? s.start : a), slots[0].start))}${on}: the school starts at ${clock12(hours.start)}`;
-    if (end > clockToMinutes(hours.end)!) return `${who} cannot go on till ${clock12(slots.reduce((a, s) => ((clockToMinutes(s.end) ?? -Infinity) > (clockToMinutes(a) ?? -Infinity) ? s.end : a), slots[0].end))}${on}: the school ends at ${clock12(hours.end)}`;
+    const opens = clockToMinutes(hours.start)!;
+    if (start >= opens) continue;
+    // The box says when the first period starts, so an assembly that alone is too early is named.
+    const classes = clockToMinutes(firstPeriodAt(slots) ?? "") ?? start;
+    return `${classes < opens ? `${who} starts at ${clock12(minutesToClock(classes))}` : `${who}'s assembly starts at ${clock12(minutesToClock(start))}`}, but ${varies ? `on ${DAY_NAMES[day]} ` : ""}the school starts at ${clock12(hours.start)}. Change ${who}'s time, or the school's time in Usual Timings`;
   }
   return null;
 }

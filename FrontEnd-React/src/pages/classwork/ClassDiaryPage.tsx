@@ -94,7 +94,7 @@ export default function ClassDiaryPage() {
     setParams({ ...(tab !== "mine" || (holds && noSubjects) ? { view: tab } : {}), ...(day === today ? {} : { date: day }) }, { replace: true });
   }
 
-  const write = (item: DayDiaryItem) => (may && item.canWrite && !item.locked ?() => setWriting(item) : undefined);
+  const write = (item: DayDiaryItem) => (may && item.canWrite ? () => setWriting(item) : undefined);
   const due = data?.items.filter((i) => i.due) ?? [];
   const other = data?.items.filter((i) => !i.due) ?? [];
   const ofClass = data?.items.filter((i) => i.due || i.entry) ?? [];

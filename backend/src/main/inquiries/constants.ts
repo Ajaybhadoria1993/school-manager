@@ -35,6 +35,8 @@ export const MAX_NOTE = 500;
 export const MAX_SHORT = 80;
 /** A follow-up is a note each time the school talked to the family; an inquiry keeps this many. */
 export const MAX_FOLLOW_UPS = 200;
+/** One family's inquiry may be about several children (2026-12-29, the owner: "1 s jda bacche h unh ki deatils bhi"): at most this many. */
+export const MAX_CHILDREN = 5;
 
 /**
  * Inquiries of people who are not families (2026-12-08, the owner): a teacher or a staff member who came looking for work, or anyone who came for

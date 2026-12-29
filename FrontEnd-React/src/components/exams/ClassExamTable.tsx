@@ -516,7 +516,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
               <th scope="col" className="w-44">Teacher</th>
               {showTime && <th scope="col">Time</th>}
               <th scope="col" className="w-20">Marks</th>
-              <th scope="col">Topic</th>
+              <th scope="col">Syllabus</th>
               <th scope="col" className="w-24">
                 <span className="sr-only">Change</span>
               </th>

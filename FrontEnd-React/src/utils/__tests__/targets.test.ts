@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { changesSaved, draftOf, isChanged, lineProblem, linesOf, targetLock, targetText, topicsText } from "../targets";
+import { changesSaved, draftOf, isChanged, lineProblem, linesOf, targetText, topicsText } from "../targets";
 
 /** Subject targets (docs/teaching-progress.md > Targets): the words of a target and what a save changes. */
 
 const ROW = {
-  targetId: "t1",
   lines: [
     { id: "a", chapters: 4, by: "2026-09-30", when: "month_end" as const },
     { id: "b", chapters: 1, by: "2026-11-30", when: "before_half_yearly_exam" as const },
@@ -37,6 +36,5 @@ describe("subject targets", () => {
       { id: "a", chapters: 4, by: "2026-09-30", when: "month_end" },
       { chapters: 2, by: "2027-01-31", when: "month_end" },
     ]);
-    expect(targetLock(ROW)).toEqual({ kind: "subject_target", targetId: "t1", part: "targets" });
   });
 });

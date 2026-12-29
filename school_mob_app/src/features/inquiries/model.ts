@@ -22,33 +22,54 @@ export const CHILD_GENDERS = [
   { id: 'other', label: 'Other' },
 ];
 
+/** One child the family asks about (2026-12-29, the owner: a parent with more than one child writes them all in one inquiry). */
+export interface ChildValues {
+  /** Keeps a child's boxes in place when one before them is taken off. */
+  key: string;
+  /** For a child the inquiry already has. */
+  id?: string;
+  name: string;
+  dob: string;
+  gender: string;
+  classId: string;
+  previousSchool: string;
+  /** Admitted already: they stay on the inquiry. */
+  admitted?: boolean;
+}
+
+/** An inquiry names at most this many children (the server's MAX_CHILDREN). */
+export const MAX_CHILDREN = 5;
+
 export interface InquiryValues {
   parentName: string;
   mobile: string;
   email: string;
-  childName: string;
-  childDob: string;
-  childGender: string;
-  classId: string;
+  children: ChildValues[];
   session: string;
-  previousSchool: string;
   source: string;
   notes: string;
   nextFollowUp: string;
 }
 
-export type InquiryProblems = Partial<Record<keyof InquiryValues, string>>;
+/** A message by box: `parentName`, `mobile`, ... and `children.0.name` for the first child's name. */
+export type InquiryProblems = Record<string, string>;
+
+let childCount = 0;
+export const emptyChild = (): ChildValues => ({
+  key: `c${++childCount}`,
+  name: '',
+  dob: '',
+  gender: '',
+  classId: '',
+  previousSchool: '',
+});
 
 export const emptyInquiry = (): InquiryValues => ({
   parentName: '',
   mobile: '',
   email: '',
-  childName: '',
-  childDob: '',
-  childGender: '',
-  classId: '',
+  children: [emptyChild()],
   session: '',
-  previousSchool: '',
   source: 'walk_in',
   notes: '',
   nextFollowUp: '',
@@ -78,16 +99,23 @@ export function check(
     problems.mobile =
       'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
-  if (!v.childName.trim()) {
-    problems.childName = "Write the child's name";
-  } else if (!isPersonName(v.childName)) {
-    problems.childName = nameLettersMessage("child's name");
-  }
+  const seen = new Set<string>();
+  v.children.forEach((c, i) => {
+    const name = c.name.trim().toLowerCase();
+    if (!name) {
+      problems[`children.${i}.name`] = "Write the child's name";
+    } else if (!isPersonName(c.name)) {
+      problems[`children.${i}.name`] = nameLettersMessage("child's name");
+    } else if (seen.has(name)) {
+      problems[`children.${i}.name`] = 'Two children have the same name';
+    }
+    seen.add(name);
+    if (c.dob && c.dob >= today) {
+      problems[`children.${i}.dob`] = 'The date of birth must be before today';
+    }
+  });
   if (v.email.trim() && !isEmail(v.email)) {
     problems.email = 'Enter a valid email';
-  }
-  if (v.childDob && v.childDob >= today) {
-    problems.childDob = 'The date of birth must be before today';
   }
   if (v.nextFollowUp && v.nextFollowUp < today) {
     problems.nextFollowUp = 'The follow-up day cannot be before today';
@@ -95,17 +123,14 @@ export function check(
   return problems;
 }
 
-/** What is sent (POST /inquiries): an empty box is left out. */
-export function toInput(v: InquiryValues): Record<string, string> {
+/** A child as sent: an empty box is left out; a child the inquiry has keeps its id. */
+export function childInput(c: ChildValues): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(v)) {
-    // A mobile typed with spaces, +91 or a 0 in front is sent as its 10 digits.
-    const text =
-      key === 'email'
-        ? value.trim().toLowerCase()
-        : key === 'mobile'
-        ? nationalNumber(value)
-        : value.trim();
+  if (c.id) {
+    out.id = c.id;
+  }
+  for (const key of ['name', 'dob', 'gender', 'classId', 'previousSchool'] as const) {
+    const text = c[key].trim();
     if (text) {
       out[key] = text;
     }
@@ -113,8 +138,36 @@ export function toInput(v: InquiryValues): Record<string, string> {
   return out;
 }
 
-export const keyOfPath = (path: string): keyof InquiryValues | null =>
-  path in emptyInquiry() ? (path as keyof InquiryValues) : null;
+export type InquiryInput = { [key: string]: string | Record<string, string>[] };
+
+/** What is sent (POST /inquiries): an empty box is left out; the children go as a list. */
+export function toInput(v: InquiryValues): InquiryInput {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(v)) {
+    if (key === 'children') {
+      continue;
+    }
+    // A mobile typed with spaces, +91 or a 0 in front is sent as its 10 digits.
+    const raw = String(value);
+    const text =
+      key === 'email'
+        ? raw.trim().toLowerCase()
+        : key === 'mobile'
+        ? nationalNumber(raw)
+        : raw.trim();
+    if (text) {
+      out[key] = text;
+    }
+  }
+  return { ...out, children: v.children.map(childInput) };
+}
+
+const CHILD_PATH = /^children\.\d+\.(name|dob|gender|classId|className|previousSchool)$/;
+/** The box a server's message is about, by the path it names. */
+export const keyOfPath = (path: string): string | null =>
+  path === 'children' || CHILD_PATH.test(path) || (path in emptyInquiry() && path !== 'children')
+    ? path
+    : null;
 
 /**
  * A teacher or a staff member who came looking for work, or anyone who came for something else (2026-12-08): the same boxes as the website's
