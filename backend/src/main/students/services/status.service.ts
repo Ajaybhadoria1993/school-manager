@@ -30,6 +30,8 @@ export interface InactiveStudentDto {
   className: string | null;
   sectionName: string | null;
   sectionCount: number;
+  /** For one with no place in the running year (they left when it began, or before): the last class they studied in, and the year. */
+  last: { className: string; sectionName: string | null; sectionCount: number; year: string } | null;
   rollNumber: number | null;
   /** An active student of the same class (and section) who has `rollNumber` now (given by hand while this one is away); null when it is free. */
   rollNumberTakenBy: string | null;
@@ -200,6 +202,22 @@ export class StudentStatusService {
     return out;
   }
 
+  /** The last class of each of these students, by student id: their place in the latest year they have one in. */
+  private static async lastPlaces(school: Types.ObjectId, studentIds: Types.ObjectId[]): Promise<Map<string, NonNullable<InactiveStudentDto["last"]>>> {
+    const out = new Map<string, NonNullable<InactiveStudentDto["last"]>>();
+    if (studentIds.length === 0) return out;
+    const yearIds = await Enrolment.distinct("academicYearId", { tenantId: school, studentId: { $in: studentIds } });
+    const years = await AcademicYear.find({ tenantId: school, _id: { $in: yearIds }, status: "closed" }).sort({ startDate: -1 }).select("name").lean();
+    for (const year of years) {
+      const left = studentIds.filter((id) => !out.has(id.toString()));
+      if (left.length === 0) break;
+      for (const [id, p] of await placesOf(school, year._id, left)) {
+        out.set(id, { className: p.className, sectionName: p.sectionName, sectionCount: p.sectionCount, year: year.name });
+      }
+    }
+    return out;
+  }
+
   /** The inactive students, the most recently made inactive first. */
   static async list(tenantId: string, query: ListInactiveQuery): Promise<InactivePage> {
     const school = new Types.ObjectId(tenantId);
@@ -220,6 +238,7 @@ export class StudentStatusService {
     ]);
     const { yearId, places } = await StudentStatusService.placesFor(school, students.map((s) => s._id));
     const takenBy = yearId ? await StudentStatusService.rollHolders(school, yearId, students, places) : new Map<string, string>();
+    const last = await StudentStatusService.lastPlaces(school, students.map((s) => s._id).filter((id) => !places.has(id.toString())));
     const primaryIds = students.flatMap((s) => s.guardians.filter((g) => g.isPrimary).map((g) => g.guardianId));
     const parents = new Map((await Guardian.find({ tenantId: school, _id: { $in: primaryIds } }).select("name mobile").lean()).map((g) => [g._id.toString(), g]));
     const photos = await PhotoService.manyOf(school, students.map((s) => s._id));
@@ -240,6 +259,7 @@ export class StudentStatusService {
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
           sectionCount: place?.sectionCount ?? 0,
+          last: last.get(s._id.toString()) ?? null,
           rollNumber: s.inactive?.rollNumber ?? null,
           rollNumberTakenBy: takenBy.get(s._id.toString()) ?? null,
           parentName: parent?.name ?? null,

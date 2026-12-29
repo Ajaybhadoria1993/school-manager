@@ -111,12 +111,17 @@ export function requireAdminOrGranted(...keys: string[]) {
   return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
     const user = req.user;
     if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
-    if (user.role === "school_admin") return next();
-    if (user.role === "principal") throw FORBIDDEN();
-    const { schoolPermissions } = await loadAccess(user);
-    if (!keys.some((k) => schoolPermissions.includes(k))) throw FORBIDDEN();
+    if (!(await isAdminOrGranted(user, ...keys))) throw FORBIDDEN();
     next();
   });
+}
+
+/** The same question for a service, where it depends on the record (cancelling a promotion list that is approved already). */
+export async function isAdminOrGranted(user: AccessTokenPayload, ...keys: string[]): Promise<boolean> {
+  if (user.role === "school_admin") return true;
+  if (user.role === "principal") return false;
+  const { schoolPermissions } = await loadAccess(user);
+  return keys.some((k) => schoolPermissions.includes(k));
 }
 
 /**

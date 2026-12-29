@@ -21,7 +21,7 @@ import { mayApprovePromotion } from "../../utils/permissions";
 import type { Promotion, PromotionChange, PromotionEntry, PromotionOutcome } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { PendingResults } from "../../components/students/promotion/PendingResults";
-import { changesStream, mayGoOn, notUp, seatsToGrow } from "../../utils/promotion";
+import { changesStream, mayGoOn, oddMove, seatsToGrow, type OddMove } from "../../utils/promotion";
 import { needsStream } from "../../utils/classNumber";
 import { ApproveDialog, RejectDialog } from "../../components/students/promotion/PromotionDialogs";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -59,7 +59,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
  *
  * 2026-12-29: where the next class is not clear (streams, a class the school does not have, a class with a name of its own) it is chosen
  * here first; a student of a stream may change it. Who joined since is on the list as New, to be decided. An approved list can be opened
- * again (Edit the list) with everyone's decision kept, until the next year starts. Who was marked Leave because theirs was the last class
+ * again (Edit the list), or cancelled by whoever may approve, with everyone's decision kept, until the next year starts. Who was marked Leave because theirs was the last class
  * is pointed out when the school opens a class above it.
  */
 export default function PromotionPage() {
@@ -151,8 +151,8 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | "reopen" | null>(null);
   const [reopen] = useReopenPromotionMutation();
-  /** "Send all to" the same class or a lower one, asked about before it is done. */
-  const [asking, setAsking] = useState<{ group: { classId: string; className: string; entries: PromotionEntry[] }; toId: string; why: "same" | "lower" } | null>(null);
+  /** "Send all to" the same class, a lower one or one past others, asked about before it is done. */
+  const [asking, setAsking] = useState<{ group: { classId: string; className: string; entries: PromotionEntry[] }; toId: string; odd: OddMove } | null>(null);
   const [checkResults, { isLoading: checking }] = useCheckResultsMutation();
   const exams = promotion.exams ?? [];
   const [examId, setExamId] = useState(promotion.resultExam?.id ?? "");
@@ -253,8 +253,8 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
   }
 
   function sendAll(group: { classId: string; className: string; entries: PromotionEntry[] }, classId: string) {
-    const why = notUp(promotion.targets, group.classId, classId);
-    if (why) setAsking({ group, toId: classId, why });
+    const odd = oddMove(promotion.targets, group.classId, classId);
+    if (odd) setAsking({ group, toId: classId, odd });
     else change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "promote", classId } })));
   }
 
@@ -456,9 +456,12 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
               Edit the list
             </Button>
           )}
-          <Button variant="ghost" className="ml-auto text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setDialog("cancel")}>
-            Cancel the list
-          </Button>
+          {/* An approved list is the approver's decision: only they take it back. */}
+          {(promotion.status !== "approved" || mayApprove) && (
+            <Button variant="ghost" className="ml-auto text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setDialog("cancel")}>
+              Cancel the list
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -492,7 +495,8 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
             )}
           </div>
           <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm" aria-label={`Students of ${group.className}`}>
+          {/* Fixed widths: a column that grew with its words would move the buttons from under the pointer. */}
+          <table className="w-full min-w-[52rem] table-fixed border-collapse text-sm" aria-label={`Students of ${group.className}`}>
             <thead>
               <tr className="border-b border-border text-left text-xs font-bold uppercase tracking-wider text-foreground-muted">
                 <th scope="col" className="px-4 py-2">
@@ -500,17 +504,17 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                 </th>
                 {/* A class with one section is just the class: no Section column. */}
                 {group.entries.some((entry) => entry.from.sectionCount > 1) && (
-                  <th scope="col" className="hidden px-4 py-2 sm:table-cell">
+                  <th scope="col" className="hidden w-28 px-4 py-2 sm:table-cell">
                     Section
                   </th>
                 )}
-                <th scope="col" className="px-4 py-2">
+                <th scope="col" className="w-36 px-4 py-2">
                   Result %
                 </th>
-                <th scope="col" className="px-4 py-2">
+                <th scope="col" className="w-[19.5rem] px-4 py-2">
                   What happens
                 </th>
-                <th scope="col" className="px-4 py-2">
+                <th scope="col" className="w-60 px-4 py-2">
                   In {promotion.toYear.name}
                 </th>
               </tr>
@@ -518,6 +522,7 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
             <tbody>
               {group.entries.map((e) => {
                 const outcome = outcomeOf(e);
+                const odd = outcome === "promote" ? oddMove(promotion.targets, e.from.classId, classChosen(e)) : null;
                 return (
                   <tr key={e.studentId} className={cn("border-t border-surface-muted", edits[e.studentId] && "bg-warning-soft/40")}>
                     <td className="px-4 py-2.5">
@@ -582,6 +587,7 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
                         placeText(e)
                       )}
                       {outcome === "promote" && changesStream(e, targetName(classChosen(e))) && <span className="mt-1 block text-xs font-bold text-warning">Stream change</span>}
+                      {odd && <span className={cn("mt-1 block text-xs font-bold", odd.why === "lower" ? "text-danger" : "text-warning")}>{odd.why === "lower" ? "Lower class" : odd.why === "same" ? "Same class" : `Skips ${odd.skipped.join(", ")}`}</span>}
                     </td>
                   </tr>
                 );
@@ -597,20 +603,28 @@ function PromotionList({ promotion, startsOn, mayApprove }: { promotion: Promoti
       {dialog === "reject" && <RejectDialog promotion={promotion} onClose={() => setDialog(null)} />}
       {asking && (
         <ConfirmModal
-          title={asking.why === "same" ? `Keep all of ${asking.group.className} in the same class?` : `Send ${asking.group.className} down to ${targetName(asking.toId)}?`}
-          confirmLabel={asking.why === "same" ? "All stay" : "Send them down"}
+          title={
+            asking.odd.why === "same"
+              ? `Keep all of ${asking.group.className} in the same class?`
+              : asking.odd.why === "lower"
+                ? `Send ${asking.group.className} down to ${targetName(asking.toId)}?`
+                : `Skip ${asking.odd.skipped.join(", ")}?`
+          }
+          confirmLabel={asking.odd.why === "same" ? "All stay" : asking.odd.why === "lower" ? "Send them down" : `Send them to ${targetName(asking.toId)}`}
           icon={CircleAlert}
-          tone={asking.why === "same" ? "primary" : "danger"}
+          tone={asking.odd.why === "lower" ? "danger" : "primary"}
           onClose={() => setAsking(null)}
           onConfirm={async () => {
-            const to = asking.why === "same" ? { outcome: "retain" as const } : { outcome: "promote" as const, classId: asking.toId };
+            const to = asking.odd.why === "same" ? { outcome: "retain" as const } : { outcome: "promote" as const, classId: asking.toId };
             change(asking.group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, ...to } })));
           }}
         >
           <p>
-            {asking.why === "same"
+            {asking.odd.why === "same"
               ? `${plural(asking.group.entries.length, "student")} will be marked Stay, not promoted.`
-              : `${targetName(asking.toId)} is below ${asking.group.className}. ${plural(asking.group.entries.length, "student")} would go to a lower class.`}
+              : asking.odd.why === "skips"
+                ? `${plural(asking.group.entries.length, "student")} of ${asking.group.className} would go straight to ${targetName(asking.toId)} without studying in ${asking.odd.skipped.join(", ")}.`
+                : `${targetName(asking.toId)} is below ${asking.group.className}. ${plural(asking.group.entries.length, "student")} would go to a lower class.`}
           </p>
         </ConfirmModal>
       )}

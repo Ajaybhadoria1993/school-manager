@@ -634,6 +634,8 @@ export interface InactiveStudent {
   sectionName: string | null;
   /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
   sectionCount: number;
+  /** One with no place in the running year: the last class they studied in, and the year. */
+  last?: { className: string; sectionName: string | null; sectionCount: number; year: string } | null;
   rollNumber: number | null;
   /** The active student of the same class who has `rollNumber` now (given by hand while this one is away); null when it is free. */
   rollNumberTakenBy?: string | null;
@@ -747,6 +749,8 @@ export interface PromotionTarget {
   nextId?: string | null;
   /** The classes to choose from: another stream than the one suggested, or, with none suggested, one of them must be chosen. */
   choices?: { classId: string; className: string }[];
+  /** How high the class stands, to tell a lower class or one left out; null for a class with a name of its own (neither above nor below). */
+  rank?: number | null;
   /** No class above it: a student who passes leaves. */
   last?: boolean;
   /** Why nobody can go on from here yet (Class 11 has no streams). */

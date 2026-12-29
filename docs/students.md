@@ -366,7 +366,7 @@ or hidden, never required.
 | `POST /import` | `{ dryRun, allowOverCapacity, rows: [{ row, admissionNumber?, student }] }`, 1 to 100 rows: `{ dryRun, results: [{ row, ok, errors, warnings, student? }], ok, failed, seatsRaised }`. With `allowOverCapacity` (not a check) a section left with more students than seats gets as many seats as it has students, and its class as many as its sections hold when they no longer fit: `seatsRaised: [{ classId, className, sectionId, sectionName, from, to, classFrom, classTo }]` (`classFrom/classTo` null when the class was not changed; empty otherwise) | writers |
 | `GET /:id/leaving?upTo=2026-11` | the fees of a student who is leaving: the months, what they come to, paid and due (docs/fees.md) | `students.status` |
 | `POST /deactivate` | `{ ids, reason?, finalFee?, upTo?, refund?: { mode, reference? }, duesReason? }` (1 to 200; the reason up to 200 letters): makes active students inactive. With fees due: 409 `FEES_DUE` unless the school admin sends `duesReason`; `finalFee` is for one student and needs `fees.manage` (docs/fees.md). `{ deactivated, skipped }` | writers |
-| `GET /inactive` | the inactive students: `q`, `page`, `limit` (1 to 50, default 20); A to Z by name. A row has the student, the class and section they were in, the roll number they had, the primary parent, `reason`, `inactiveAt` and `inactiveBy: { name, role }` | writers |
+| `GET /inactive` | the inactive students: `q`, `page`, `limit` (1 to 50, default 20); A to Z by name. A row has the student, the class and section they were in, the roll number they had, `last` (for one with no place in the running year: the last class they studied in, and the year), the primary parent, `reason`, `inactiveAt` and `inactiveBy: { name, role }` | writers |
 | `POST /reactivate` | `{ ids, placement?: { classId, sectionId? } }`: active again, in their class and section. A student with no place in the running year (they left in an earlier year) needs the `placement`; without it they are left as they are and counted in `needsPlacement`. `{ reactivated, skipped, rollNumbersLost, needsPlacement? }` | writers |
 | `POST /:id/transfer-out` | `{ schoolName, tcNumber?, tcDate?, remarks? }` and the same fee fields as `/deactivate`: the student leaves for another school: inactive (reason "Transferred to ...") with the certificate kept on them and in their moves. The only thing needed is the school's name; `tcDate` is a real day, not in the future | writers |
 | `GET /promotions` | `?toAcademicYearId=`: the open promotion list for the year that waits, or null | writers |
@@ -462,7 +462,7 @@ follows):
 1. **Draft** (`POST /promotions`, no body needed: the next year is made if there is none, and gets the running year's sections): a
    suggestion for every active student of the running year: the next class (below), the section of the same name (else the first), and
    **leave** from a class with none above it. Where the next class is not clear **no class is suggested**: the school chooses one beside
-   each name (or **Send all to**, which asks first when it is the same class or a lower one), and the list can be neither sent nor approved
+   each name (or **Send all to**, which asks first when it is the same class, a lower one, or one that skips a class), and the list can be neither sent nor approved
    before (`400 PROMOTION_INCOMPLETE`). Whoever admits changes it (`PATCH`): each student promotes to a class, stays in the class, or
    leaves; every class and section is checked against the next year's.
 2. **Submitted** (`/submit`): for those who may prepare but not approve; nothing can be changed.
@@ -470,7 +470,7 @@ follows):
    an `Enrolment` in the next year (no roll number yet; `promotionBatchId` says which list made it). Seats
    do not stop it (below); students who **leave with fees due** do (below). Students who left the school since are taken off the list. The
    running year is not touched. `/reject` sends a submitted list back to the draft with a note; `/cancel` drops it and takes its places
-   back; **Edit the list** (`/reopen`, approvers, until the next year is on) makes it a draft again with every decision kept. It has to be
+   back (an approved list only for who may approve one, `403` for others); **Edit the list** (`/reopen`, approvers, until the next year is on) makes it a draft again with every decision kept. It has to be
    promoted again, or nobody is promoted when the year starts.
 4. **Applied** when the next year starts: the students who leave become inactive ("Passed out after 2026-2027" from a class with none
    above it, "Not continuing in 2027-2028" from another), and
@@ -481,7 +481,12 @@ The next number is missing but a higher one exists (5, then 7): the school choos
 it ("Tuition Batch"). Class 11 and 12 as a whole are never offered: with one stream it is suggested, with several the school chooses, and
 with none the students cannot go on until a stream is added (or they are marked Pending). A student of a stream goes on in it; the same
 dropdown changes it ("Stream change" is shown to whoever approves), and if next year does not teach it the school chooses. Nursery, LKG,
-UKG go in the order of the list, the last of them to Class 1. A class with a name of its own is never guessed.
+UKG go in that order even when the list has them mixed up, others before Class 1 (Prep, Montessori) in the order of the list, the last of
+them to Class 1. A class with a name of its own is never guessed.
+
+**A lower class, or one left out** (2026-12-29). `classRanks` says how high each class stands (`targets[].rank`; the screens do not work it
+out again). A student who goes to a lower class has a red **Lower class** beside their name, one who passes over a class a yellow **Skips
+LKG**, and the approve window says it again ("1 student of Class 2 goes down to Nursery"). It is never refused: a school may mean it.
 
 **Seats grow by themselves** (2026-12-29, owner: "seat automatic badne chahiye extra students k liye"). Promotion never stops for seats.
 When the year starts, a section (or a class without sections) with more students than seats gets as many as it has students, and a class at
@@ -507,12 +512,16 @@ chosen gives the student one when the year starts.
 running year is now: a student who changed class or section goes on from the new one (Stay and Pending: stays in the new one; a Leave
 the school chose is kept), and one who left the school is not on it (made active again before the approval, they are back). For a change
 after the approval, their place in the next year is corrected when that year starts (`followMoves`); if the next class is not clear then
-(a class to choose, or they are now in the last class) they wait under **Not promoted yet**.
+(a class to choose, or they are now in the last class) they wait under **Not promoted yet**. The next year's sections follow the running
+year's (`academics/services/nextYearSections.ts`): renamed, the copy has the new name; deleted, it goes, and its students get the section of
+their own section's name, else the first.
 
 **Not promoted when the year starts.** Everyone the approved list does not speak for (no list, a list that was not approved, admitted
 after the approval) gets a place in the **same class** and is written on the list as `pending`. The Promotion page lists them on top
 (**Not promoted yet**), class by class: **Promote all of Class 5** (`POST /promotions/pending/promote`; not for the last class), or
-**Promote** / **Stay** for one student. They are in the new class at once. A Stay pressed by mistake is taken back under "marked Stay" (**Undo**).
+**Promote** / **Stay** for one student. **Promote the whole school** does every class whose next class is clear, one request for each, the
+highest first (each makes room for the one below); a window says first how many go where and who waits still (a class to choose, the last
+class, which nobody leaves by this button). They are in the new class at once. A Stay pressed by mistake is taken back under "marked Stay" (**Undo**).
 
 ### Results in the promotion (2026-12-04)
 

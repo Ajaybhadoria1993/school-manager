@@ -13,6 +13,7 @@ import { AcademicSettingsService } from "./academicSettings.service";
 import { AcademicYearService } from "./academicYear.service";
 import { classInactive } from "./guards";
 import { assertSeatsHold, classGrowsTo, seatsFollowSections, seatsHeldBySections } from "./seats";
+import { removeInNextYear, renameInNextYear } from "./nextYearSections";
 import { isDuplicateKey, toSectionDto, type SectionDto } from "./shared";
 import { studentCountsBySection, studentsInClassItself } from "./usage";
 
@@ -96,7 +97,7 @@ export class SectionService {
   static async update(tenantId: string, actor: Actor, id: string, input: UpdateSectionInput): Promise<SectionDto> {
     // The section as it will be after this change must have what the school requires; a section that never had its seats or
     // room (made before the rule, or in bulk with its class) is completed the first time it is changed.
-    const current = await Section.findOne({ _id: id, tenantId }).select("name capacity room academicYearId classId").lean();
+    const current = await Section.findOne({ _id: id, tenantId }).select("name nameKey capacity room academicYearId classId").lean();
     if (!current) throw NOT_FOUND();
     const klass = await SchoolClass.findOne({ _id: current.classId, tenantId }).select("name capacity status").lean();
     if (klass && isInactive(klass)) throw classInactive(klass.name);
@@ -148,6 +149,8 @@ export class SectionService {
     try {
       const section = await Section.findOneAndUpdate({ _id: id, tenantId }, { $set: changes }, { new: true });
       if (!section) throw NOT_FOUND();
+      // The next year's copy of it is the same section: it takes the new name too, so a promotion list made before still says where.
+      if (section.nameKey !== current.nameKey || section.name !== current.name) await renameInNextYear(tenantId, current, section);
       if (input.capacity !== undefined) await seatsFollowSections(tenantId, current.classId.toString(), current.academicYearId);
       return toSectionDto(section);
     } catch (err) {
@@ -163,7 +166,7 @@ export class SectionService {
    * (students/services/sectionMove.ts). Without it such a section stays (the students module reports them, see usage.ts).
    */
   static async remove(tenantId: string, actor: Actor, id: string, moveTo?: string): Promise<{ moved: number }> {
-    const section = await Section.findOne({ _id: id, tenantId }).select("name academicYearId classId").lean();
+    const section = await Section.findOne({ _id: id, tenantId }).select("name nameKey academicYearId classId").lean();
     if (!section) throw NOT_FOUND();
     const klass = await SchoolClass.findOne({ _id: section.classId, tenantId }).select("name status").lean();
     if (klass && isInactive(klass)) throw classInactive(klass.name);
@@ -199,6 +202,8 @@ export class SectionService {
       await moved?.undo();
       throw err;
     }
+    // Its copy in the next year goes with it: a promotion list that sends students there sends them to another section of the class.
+    await removeInNextYear(tenantId, section);
     await seatsFollowSections(tenantId, section.classId.toString(), section.academicYearId);
     // What it studied and its timetable go with it.
     await TimetableCleanup.forSection(tenantId, id);

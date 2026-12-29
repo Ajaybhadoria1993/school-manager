@@ -24,8 +24,11 @@ const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
-/** The class the student was in, as the list writes it ("Class 5 - A"). */
-const where = (s: InactiveStudent) => (s.className ? placeLabel({ className: s.className, sectionName: s.sectionName, sectionCount: s.sectionCount }) : "No class");
+/** The class the student was in, as the list writes it ("Class 5 - A"); of an earlier year, with that year ("Class 8 - A, 2026-2027"). */
+const where = (s: InactiveStudent) => {
+  if (s.className) return placeLabel({ className: s.className, sectionName: s.sectionName, sectionCount: s.sectionCount });
+  return s.last ? `${placeLabel(s.last)}, ${s.last.year}` : "No class";
+};
 
 /**
  * The Inactive tab of the Students page (`/school/students?tab=inactive`; it was a page of its own until 2026-11-22): the students who left the school (or were taken out by

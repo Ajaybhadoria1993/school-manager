@@ -32,8 +32,8 @@ const base = (status: PromotionStatus): Promotion => ({
     { studentId: "s3", name: "Chitra Joshi", admissionNumber: "ADM-2026-0003", from: place("c6", "Class 6", "A"), outcome: "leave", to: null },
   ],
   targets: [
-    { classId: "c5", className: "Class 5", sections: [{ id: "c5-A", name: "A", capacity: 40 }, { id: "c5-B", name: "B", capacity: 40 }] },
-    { classId: "c6", className: "Class 6", sections: [{ id: "c6-A", name: "A", capacity: 40 }], last: true },
+    { classId: "c5", className: "Class 5", rank: 5, sections: [{ id: "c5-A", name: "A", capacity: 40 }, { id: "c5-B", name: "B", capacity: 40 }] },
+    { classId: "c6", className: "Class 6", rank: 6, sections: [{ id: "c6-A", name: "A", capacity: 40 }], last: true },
   ],
 });
 
@@ -146,10 +146,12 @@ describe("Promotion: the draft list", () => {
 
   it("a class can be sent to another class as a whole (one choice, every student of it)", async () => {
     const p = base("draft");
-    const { calls, user } = openPage({ ...p, targets: [...p.targets, { classId: "c7", className: "Class 7", sections: [], last: true }] });
+    const { calls, user } = openPage({ ...p, targets: [...p.targets, { classId: "c7", className: "Class 7", rank: 7, sections: [], last: true }] });
     await screen.findByRole("region", { name: "Class 5" });
     await pickIn(user, "goes-to-c5", "Class 7");
-    await user.click(screen.getByRole("button", { name: "Save changes (2)" }));
+    // Class 6 is left out: asked first.
+    await user.click(await screen.findByRole("button", { name: "Send them to Class 7" }));
+    await user.click(await screen.findByRole("button", { name: "Save changes (2)" }));
     await waitFor(() => expect(patches(calls)).toHaveLength(1));
     expect(patches(calls)[0].body).toEqual({
       entries: [

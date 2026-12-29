@@ -13,12 +13,10 @@ import { copyTimetableToYear } from "../../timetable/services/yearCopy";
 import { Enrolment } from "../models/Enrolment";
 import { PromotionBatch, type IPromotionEntry } from "../models/PromotionBatch";
 import { Student } from "../models/Student";
-import type { Actor } from "./actor";
+import { SYSTEM, type Actor } from "./actor";
+import { PromotionService } from "./promotion.service";
 import { fullName } from "./shared";
 import { YearActivationService } from "./yearActivation.service";
-
-/** Written where a list needs a person and nobody pressed anything. */
-const SYSTEM = { userId: new Types.ObjectId("000000000000000000000000"), name: "Automatic", role: "system" };
 
 /**
  * The academic year runs by itself (2026-12-04): once the running year's last day is over, the next one (made here if nobody's
@@ -43,13 +41,17 @@ export class YearRolloverService {
     }
   }
 
-  /** One year forward for one school, only when its running year is over. */
+  /** One year forward for one school, only when its running year is over; a switch the server did not finish the last time is finished first. */
   static async rollOver(tenantId: string): Promise<void> {
     const school = new Types.ObjectId(tenantId);
+    if (await YearActivationService.recover(tenantId)) publishChange({ tenantId, area: "academics" });
     const over = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("endDate").lean();
     if (!over || calendarDayOf(over.endDate) >= indiaNow().date) return;
 
     const { running, next, sectionMap } = await AcademicYearService.ensureNext(tenantId);
+    // Whoever the approved list speaks for goes where it says, from where they are today; only the others wait.
+    const list = await PromotionBatch.findOne({ tenantId: school, toAcademicYearId: next._id, status: "approved" }).lean();
+    if (list) await PromotionService.followMoves(school, list, next);
     await YearRolloverService.keepWaiting(school, running, next);
     // What each class studies and its timetable go along (as drafts), unless the next year has some already.
     const there = { tenantId: school, academicYearId: next._id };

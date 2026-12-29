@@ -67,6 +67,51 @@ const isBeforeClass1 = (name: string) =>
       .trim()
   );
 
+/** The usual classes before Class 1, by name, lowest first. The rest (Prep, Montessori) have no fixed place: the school's list says. */
+const EARLY_LEVELS: RegExp[] = [
+  /^(play ?(group|school|way)|toddlers?)\b/,
+  /^pre ?nursery\b/,
+  /^(nursery|nur)\b/,
+  /^(l ?k ?g|(jr|junior) k ?g|k ?g ?(1|i))\b/,
+  /^(k ?g|kindergarten)$/,
+  /^(u ?k ?g|(sr|senior) k ?g|k ?g ?(2|ii))\b/,
+];
+function earlyLevel(name: string): number | null {
+  const plain = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^class /, "");
+  const at = EARLY_LEVELS.findIndex((level) => level.test(plain));
+  return at < 0 ? null : at;
+}
+
+/**
+ * The classes before Class 1 in the order they are studied in: the list's, except that Nursery, LKG and UKG stand in their own order even
+ * when the list has them mixed up (LKG above Nursery), so that nobody is sent down.
+ */
+function earlyClasses<T extends { className: string }>(classes: readonly T[]): T[] {
+  const firstNumbered = classes.findIndex((c) => classNumber(c.className) !== null);
+  const early = classes.filter((c, i) => classNumber(c.className) === null && (isBeforeClass1(c.className) || i < firstNumbered));
+  const levelOf = (c: T) => earlyLevel(c.className);
+  // The usual ones share out the places they hold on the list by their level; one with a name of its own keeps its place.
+  const usual = early.filter((c) => levelOf(c) !== null).sort((a, b) => levelOf(a)! - levelOf(b)!);
+  return early.map((c) => (levelOf(c) === null ? c : usual.shift()!));
+}
+
+/**
+ * How high each class stands, to tell a class below or a class left out: 1 to 12 by its number, the ones before Class 1 below that, in
+ * order; null for a class with a name of its own ("Tuition Batch"), which is neither above nor below. The streams of a class stand equal.
+ */
+export function classRanks<T extends { className: string }>(classes: readonly T[]): (number | null)[] {
+  const early = earlyClasses(classes);
+  return classes.map((c) => {
+    const number = classNumber(c.className);
+    if (number !== null) return number;
+    const at = early.indexOf(c);
+    if (at < 0) return null;
+    // Two classes of one level (Nursery A, Nursery B) stand equal.
+    const level = earlyLevel(c.className);
+    return (level === null ? at : early.findIndex((x) => earlyLevel(x.className) === level)) - early.length;
+  });
+}
+
 /** Where the students of a class go when they pass. */
 export interface ClassAbove<T> {
   /** The class suggested; undefined when the school has to choose it, or there is none. */
@@ -85,7 +130,7 @@ export interface ClassAbove<T> {
  *    chooses. No higher number: the last class, whatever stands after it on the list ("Tuition Batch").
  *  - Class 11 and 12 as a whole are never an answer, only their streams. With one stream it is suggested, with several the school chooses.
  *    A student of a stream goes on in it, and may change to another; if the next year does not teach it, the school chooses.
- *  - Nursery, LKG, UKG go in the order of the list, the last of them to Class 1.
+ *  - Nursery, LKG, UKG go in their order (`earlyClasses`), the last of them to Class 1.
  *  - A class with a name of its own ("Tuition Batch") says nothing about what follows: the school chooses.
  */
 export function classAbove<T extends { className: string }>(classes: readonly T[], at: number): ClassAbove<T> {
@@ -114,12 +159,11 @@ export function classAbove<T extends { className: string }>(classes: readonly T[
     return choices.length > 0 ? { choices, last: false } : { choices, last: false, withoutStreams: higher[0].className };
   }
 
-  const firstNumbered = classes.findIndex((c) => numberOf(c) !== null);
-  const early = (c: T, i: number) => numberOf(c) === null && (isBeforeClass1(c.className) || i < firstNumbered);
-  if (early(here, at)) {
-    const next = classes.find((c, i) => i > at && early(c, i));
+  const early = earlyClasses(classes);
+  if (early.includes(here)) {
+    const next = early[early.indexOf(here) + 1];
     if (next) return { next, choices: [], last: false };
-    if (firstNumbered < 0) return { choices: [], last: true };
+    if (!classes.some((c) => numberOf(c) !== null)) return { choices: [], last: true };
     const ones = classes.filter((c) => numberOf(c) === 1);
     if (ones.length > 0) return oneOf(ones);
     return { choices: open.filter((c) => numberOf(c) !== null), last: false };

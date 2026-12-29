@@ -7,7 +7,8 @@ import { formatDay } from "../../../utils/academicYear";
 import { plural } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { rupees } from "../../../utils/fees";
-import { mayGoOn, seatsToGrow } from "../../../utils/promotion";
+import { cn } from "../../../utils/helpers";
+import { mayGoOn, oddMoves, seatsToGrow } from "../../../utils/promotion";
 import { useSave } from "../../classes/useSave";
 import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
@@ -128,7 +129,7 @@ export function PassOutDialog({ students, whole, percent, onClose }: { students:
 /**
  * The school admin promotes (a draft of their own) or approves (a list that was sent to them): the same step. It gives every student
  * who goes on a place in the next year, which they move to when that year starts (`startsOn`); the running year is not touched. Said
- * before it is done: who leaves though there is a class above theirs now, who joined and is not decided yet, which classes get more
+ * before it is done: who goes to a lower class or past one (`oddMoves`), who leaves though there is a class above theirs now, who joined and is not decided yet, which classes get more
  * seats, and who leaves with fees due (`useDues`).
  */
 export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Promotion; startsOn: string; onClose: () => void }) {
@@ -140,6 +141,8 @@ export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Pro
   const above = mayGoOn(promotion);
   const undecided = promotion.entries.filter((e) => e.newcomer && e.outcome === "pending");
   const growing = seatsToGrow(promotion);
+  const { promote, retain, pending, leave } = promotion.summary;
+  const placed = promote + retain + (pending ?? 0);
 
   function send() {
     if (!dues.ready()) return clearError();
@@ -169,10 +172,16 @@ export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Pro
     >
       <div className="space-y-2 text-sm text-foreground-muted">
         <p>
-          {promotion.summary.promote + promotion.summary.retain + (promotion.summary.pending ?? 0)} students get a place in {promotion.toYear.name}, in the class and section on the list, from {formatDay(startsOn)}. {promotion.summary.leave > 0 ? `${promotion.summary.leave} students who leave become inactive then. ` : ""}
+          {plural(placed, "student")} {placed === 1 ? "gets" : "get"} a place in {promotion.toYear.name}, in the class and section on the list, from {formatDay(startsOn)}.{" "}
+          {leave > 0 ? `${plural(leave, "student")} ${leave === 1 ? "leaves and becomes" : "leave and become"} inactive then. ` : ""}
           {promotion.fromYear.name} is not changed.
         </p>
         <p>You can still edit or cancel the list until {formatDay(startsOn)}.</p>
+        {oddMoves(promotion).map((m) => (
+          <p key={m.key} className={cn("font-semibold", m.why === "lower" ? "text-danger" : "text-warning")}>
+            {m.text}
+          </p>
+        ))}
         {above.map((g) => (
           <p key={g.classId} className="font-semibold text-danger">
             {plural(g.entries.length, "student")} of {g.className} will leave, though the school has {g.nextName ?? "a class above it"} now.

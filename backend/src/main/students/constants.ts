@@ -23,8 +23,8 @@ export const DEFAULT_PASS_PERCENT = 33;
 export type PromotionOutcome = (typeof PROMOTION_OUTCOMES)[number];
 /** The most students one promotion list holds (a school is far smaller; the list is one record). */
 export const MAX_PROMOTION_ENTRIES = 5000;
-/** The most changes one request makes to a promotion list. */
-export const MAX_PROMOTION_CHANGES = 1000;
+/** The most changes one request makes to a promotion list: a whole list ("Send all to" in every class, saved once). */
+export const MAX_PROMOTION_CHANGES = MAX_PROMOTION_ENTRIES;
 
 /** The most students one request makes inactive or active again, and the longest a reason may be. */
 export const MAX_STATUS_BATCH = 200;

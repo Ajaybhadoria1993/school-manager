@@ -3,7 +3,7 @@ import { RiderService } from "../../transport/services/rider.service";
 import { staffChoices } from "../services/staffWard";
 import { NextFunction, Request, Response } from "express";
 import type { ZodTypeAny } from "zod";
-import { loadAccess } from "../../../middleware/permission";
+import { isAdminOrGranted, loadAccess } from "../../../middleware/permission";
 import { validate } from "../../../middleware/validate";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -201,7 +201,7 @@ export const reopenPromotion = asyncHandler(async (req: Request, res: Response) 
 });
 
 export const cancelPromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.cancel(tenantOf(req), idOf(req)), "Promotion list cancelled");
+  return sendOk(res, await PromotionService.cancel(tenantOf(req), idOf(req), await isAdminOrGranted(req.user!, "promotion.approve")), "Promotion list cancelled");
 });
 
 export const listInactive = asyncHandler(async (req: Request, res: Response) => {

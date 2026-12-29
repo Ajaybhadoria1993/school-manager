@@ -92,6 +92,10 @@ The school asked not to make years by hand: when one ends the next should start,
   class and waits to be promoted; what each class studies (with its teachers) and its timetable are copied, live like any saved one; the year is closed and the next one
   started (the same step as `activate`). One year per run; suspended schools wait until they are active again. It runs only while the
   server runs, and catches up when it comes back.
+- **A switch that was cut short** (2026-12-29: the server went down in the middle) is finished by itself: `YearActivationService.recover`,
+  first thing in every run. The old year closed and the next one not on yet: it is switched on (`resumeSwitch`; opening the dashboard does
+  this too). The approved list stays `approved` until the students who leave are inactive and the seats are raised, so whatever is left of
+  it is done then. An approval that was cut short (approved, places not made) is completed when the year starts (`followMoves`).
 - **Class teachers stay with their class** (2026-12-29, owner: "usse class teacher ko hi default rakho, change karna ho toh kar sake"):
   Class 6 - A's class teacher is Class 6 - A's again next year, and so is a Pre-Primary class's helper (`ClassTeacherService.keepForYear`,
   called by `activate`). They are changed afterwards like any other, which leaves the closed year as it was. A teacher who left, an inactive

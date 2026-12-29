@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Rocket } from "lucide-react";
 import { useGetPendingResultsQuery, usePromoteClassMutation, useResolveResultMutation, useUndoStayMutation } from "../../../redux/api/studentsApi";
 import type { PendingResult, PendingResults as PendingResultsData } from "../../../types";
 import { plural, sectionedName } from "../../../utils/academics";
@@ -7,7 +8,9 @@ import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { useToast } from "../../ui/toast-context";
+import { wholeSchool } from "../../../utils/promotion";
 import { PassOutDialog } from "./PromotionDialogs";
+import { PromoteSchoolDialog } from "./PromoteSchoolDialog";
 
 const problemOf = (err: unknown) => getApiError(err)?.message ?? "Could not save. Please try again.";
 /** The class chosen, else the one suggested ("" while one has to be chosen); said to the server only where there is a choice. */
@@ -18,14 +21,15 @@ const mustChoose = (item: PendingResult, chosen: string) => (item.choices ?? [])
 
 /**
  * Promotion, after the new year has started: the students nobody has promoted yet (or whose result had not come) are in the same class.
- * The school admin sends a whole class up with one button, or one student (Promote / Stay, with the percent if they like). Who
+ * The school admin sends the whole school up with one button (`PromoteSchoolDialog`), a whole class with one, or one student (Promote / Stay, with the percent if they like). Who
  * passed the last class leaves the school (Passed, All passed), asked about first. A Stay pressed by mistake is taken back below. Nothing to show draws nothing.
  */
 export function PendingResults({ mayEnter }: { mayEnter: boolean }) {
+  const [asking, setAsking] = useState(false);
   const data = useGetPendingResultsQuery().data?.data;
   const items = data?.items ?? [];
   const stayed = data?.stayed ?? [];
-  if (items.length === 0 && (stayed.length === 0 || !mayEnter)) return null;
+  if (items.length === 0 && (stayed.length === 0 || !mayEnter) && !asking) return null;
   const classes = new Map<string, PendingResult[]>();
   for (const item of items) classes.set(item.classId, [...(classes.get(item.classId) ?? []), item]);
   return (
@@ -33,7 +37,15 @@ export function PendingResults({ mayEnter }: { mayEnter: boolean }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-background px-4 py-3">
         <h2 className="text-section-heading">Not promoted yet</h2>
         {items.length > 0 && <p className="text-xs font-semibold text-foreground-muted">{plural(items.length, "student")}</p>}
+        {/* With one class to send up, its own button does it. */}
+        {mayEnter && wholeSchool(items).going.length > 1 && (
+          <Button size="sm" className="ml-auto" onClick={() => setAsking(true)}>
+            <Rocket className="size-4" aria-hidden />
+            Promote the whole school
+          </Button>
+        )}
       </div>
+      {asking && <PromoteSchoolDialog items={items} onClose={() => setAsking(false)} />}
       {[...classes.entries()].map(([classId, mine]) => (
         <ClassGroup key={classId} classId={classId} items={mine} mayEnter={mayEnter} />
       ))}

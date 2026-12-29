@@ -17,7 +17,7 @@ import { Enrolment } from "../models/Enrolment";
 import { PromotionBatch, type IPromotionBatch, type IPromotionEntry } from "../models/PromotionBatch";
 import { Student } from "../models/Student";
 import type { CheckResultsInput, PromoteWaitingInput, ResolveResultInput, UpdatePromotionInput } from "../schemas/students.schemas";
-import { classAbove, needsStream } from "../classNumber";
+import { classAbove, classRanks, needsStream } from "../classNumber";
 import { actorRecord, type Actor } from "./actor";
 import { fitClasses, fitSections } from "./seatRaise";
 import { fullName } from "./shared";
@@ -41,6 +41,8 @@ export interface PromotionTargetDto extends PromotionTarget {
   nextId: string | null;
   /** The classes to choose from: another stream than the one suggested, or, with none suggested, one of them must be chosen. */
   choices: ClassChoice[];
+  /** How high the class stands (`classRanks`), to point out a student sent to a lower class or past one; null: neither above nor below. */
+  rank: number | null;
   /** Nothing above it: who passes leaves. */
   last: boolean;
   /** Why nobody can go on from here yet (Class 11 has no streams); null when they can. */
@@ -125,6 +127,9 @@ const NO_PLACE = { toClassId: null, toClassName: null, toSectionId: null, toSect
 
 type Targets = (PromotionTarget & { order: number; nameKeys: Map<string, string> })[];
 
+/** Where a student who waited was sent. */
+type Moved = { className: string; classId: string; sectionId: string | null };
+
 const atOf = (targets: Targets, classId: { toString(): string }) => targets.findIndex((t) => t.classId === classId.toString());
 const choice = (t: PromotionTarget): ClassChoice => ({ classId: t.classId, className: t.className });
 const blockedBy = (className: string | undefined) =>
@@ -192,8 +197,9 @@ export class PromotionService {
   }
 
   /**
-   * The list as the running year is now (nothing is written). `gone`: students who are not in the school any more. `moved`: students
-   * whose class or section changed since the list was made; what the list said is kept and worked out again from where they are now.
+   * The list as the running year is now (nothing is written), with the names the classes and sections have today. `gone`: students who are
+   * not in the school any more. `moved`: students whose class or section changed since the list was made, or whose section of the next year
+   * was deleted; what the list said is kept and worked out again from where they are now.
    * On an approved list nobody is asked again, so one whose next class is not clear (a class to choose, or now in the last class)
    * waits in their class (`pending`). `joined`: students admitted (or made active) since. Nobody has decided about them, so they are
    * not promoted by themselves: they are on an open list as `pending` (a February admission may be for the next session).
@@ -207,9 +213,17 @@ export class PromotionService {
     const here = new Map(enrolments.map((e) => [e.studentId.toString(), e]));
     const className = new Map(classes.map((c) => [c._id.toString(), c.name]));
     const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+    const nextName = new Map(targets.flatMap((t) => t.sections.map((s) => [s.id, s.name] as const)));
     const gone = new Set<string>();
     const moved: IPromotionEntry[] = [];
-    const entries = batch.entries.map((e) => {
+    const entries = batch.entries.map((was) => {
+      const e: IPromotionEntry = {
+        ...was,
+        fromClassName: className.get(was.fromClassId.toString()) ?? was.fromClassName,
+        fromSectionName: sectionName.get(String(was.fromSectionId)) ?? was.fromSectionName ?? null,
+        toClassName: className.get(String(was.toClassId)) ?? was.toClassName,
+        toSectionName: nextName.get(String(was.toSectionId)) ?? was.toSectionName ?? null,
+      };
       const now = here.get(e.studentId.toString());
       if (!now) {
         gone.add(e.studentId.toString());
@@ -221,9 +235,10 @@ export class PromotionService {
         return { ...e, ...PromotionService.suggestion(targets, e.fromClassId.toString(), e.fromSectionName) };
       }
       if (sameClass && String(now.sectionId ?? null) === String(e.fromSectionId ?? null)) {
-        // Their next class had no sections when it was chosen, and has some by now: they get one.
-        const split = !!e.toClassId && !e.toSectionId && (targets[atOf(targets, e.toClassId)]?.sections.length ?? 0) > 0;
-        if (!split) return { ...e };
+        // Their next class had no sections when it was chosen and has some by now, or theirs was deleted since: they get one.
+        const next = e.toClassId ? targets[atOf(targets, e.toClassId)] : undefined;
+        const settled = !next || (e.toSectionId ? nextName.has(e.toSectionId.toString()) : next.sections.length === 0);
+        if (settled) return { ...e };
         const entry: IPromotionEntry = { ...e, ...PromotionService.place(targets, e.toClassId!.toString(), e.fromSectionName) };
         moved.push(entry);
         return entry;
@@ -295,7 +310,8 @@ export class PromotionService {
       const toClassId = e.toClassId?.toString();
       if (!toClassId) return {};
       const followed = PromotionService.place(targets, toClassId, e.fromSectionName ?? null);
-      const chosen = String(followed?.toSectionId ?? null) !== String(e.toSectionId ?? null) ? e.toSectionId?.toString() : undefined;
+      const there = targets[atOf(targets, toClassId)]?.sections.some((s) => s.id === e.toSectionId?.toString());
+      const chosen = there && String(followed?.toSectionId ?? null) !== String(e.toSectionId) ? e.toSectionId?.toString() : undefined;
       return PromotionService.place(targets, toClassId, from.fromSectionName, chosen) ?? {};
     }
     const stay = PromotionService.place(targets, classId, from.fromSectionName) ?? NO_PLACE;
@@ -308,12 +324,14 @@ export class PromotionService {
 
   /**
    * An approved list just before its year is switched on: students who changed class or section since the approval go on from where
-   * they are now, their place in the next year included. The places are written first, so a run that stops half way is done again.
+   * they are now, their place in the next year included, and one whose place was never made (the server went down during the approval)
+   * gets it. The places are written first, so a run that stops half way is done again.
    */
   static async followMoves(school: Types.ObjectId, batch: IPromotionBatch, to: Pick<IAcademicYear, "_id" | "startDate">): Promise<IPromotionEntry[]> {
-    const { entries, moved } = await PromotionService.inStep(school, batch, await PromotionService.targets(school, to._id));
-    if (moved.length === 0) return batch.entries;
-    for (const e of moved) {
+    const { entries, moved, gone } = await PromotionService.inStep(school, batch, await PromotionService.targets(school, to._id));
+    const placed = new Set((await Enrolment.find({ tenantId: school, academicYearId: to._id, studentId: { $in: entries.map((e) => e.studentId) } }).select("studentId").lean()).map((e) => e.studentId.toString()));
+    const missing = entries.filter((e) => e.outcome !== "leave" && e.toClassId && !gone.has(e.studentId.toString()) && !placed.has(e.studentId.toString()) && !moved.includes(e));
+    for (const e of [...moved, ...missing]) {
       const place = { tenantId: school, academicYearId: to._id, studentId: e.studentId };
       if (e.outcome === "leave" || !e.toClassId) await Enrolment.deleteOne({ ...place, promotionBatchId: batch._id });
       else {
@@ -343,6 +361,7 @@ export class PromotionService {
     const sectionsNext = (classId: string) => targets.find((t) => t.classId === classId)?.sections.length ?? 0;
     const count = (outcome: PromotionOutcome) => entries.filter((e) => e.outcome === outcome).length;
     const who = (p: { name: string; role: string }) => ({ name: p.name, role: p.role });
+    const ranks = classRanks(targets);
     const goesOn = (classId: Types.ObjectId) => {
       const { next, choices } = classAbove(targets, atOf(targets, classId));
       return !!next || choices.length > 0;
@@ -384,6 +403,7 @@ export class PromotionService {
           sections: t.sections,
           nextId: above.next?.classId ?? null,
           choices: above.choices.map(choice),
+          rank: ranks[at],
           last: above.last,
           blocked: blockedBy(above.withoutStreams),
         };
@@ -487,9 +507,10 @@ export class PromotionService {
     const targets = await PromotionService.targets(school, to._id);
     const { entries } = await PromotionService.inStep(school, batch, targets);
 
+    const entryOf = new Map(entries.map((e) => [e.studentId.toString(), e]));
     input.entries.forEach((change, i) => {
       const at = (field: string) => `entries.${i}.${field}`;
-      const entry = entries.find((e) => e.studentId.toString() === change.studentId);
+      const entry = entryOf.get(change.studentId);
       if (!entry) {
         throw ApiError.badRequest("That student is not on this list.", "STUDENT_NOT_IN_PROMOTION", [{ path: at("studentId"), message: "That student is not on this list" }]);
       }
@@ -648,8 +669,9 @@ export class PromotionService {
    * the claim back.
    */
   static async resolve(tenantId: string, actor: Actor, batchId: string, studentId: string, input: ResolveResultInput): Promise<{ message: string; pending: PendingResultsDto }> {
-    const { message } = await PromotionService.decide(tenantId, actor, batchId, studentId, input);
-    return { message, pending: await PromotionService.pending(tenantId) };
+    const { message, moved, yearId } = await PromotionService.decide(tenantId, actor, batchId, studentId, input);
+    const seats = moved ? await PromotionService.fit(new Types.ObjectId(tenantId), yearId, [moved]) : [];
+    return { message: [message, ...seats].join(". "), pending: await PromotionService.pending(tenantId) };
   }
 
   /** Stay was pressed by mistake: the student waits again. Nothing else changed when it was pressed, so there is nothing else to undo. */
@@ -690,21 +712,37 @@ export class PromotionService {
       throw ApiError.badRequest(message, "CLASS_CHOICE_NEEDED", [{ path: "toClassId", message }]);
     }
 
-    const said: { message: string; moved: { className: string; seats: string | null } | null }[] = [];
-    for (const item of mine) {
-      try {
-        said.push(await PromotionService.decide(tenantId, actor, item.batchId, item.studentId, { passed: true, ...(choices.length > 0 ? { classId: toClassId ?? undefined } : {}) }));
-      } catch (err) {
-        // Somebody else entered this one a moment ago.
-        if (!(err instanceof ApiError && err.code === "RESULT_ALREADY_IN")) throw err;
+    // The classes are read once for all of them, and the seats grow once, when everyone (or everyone before a failure) is in.
+    const school = new Types.ObjectId(tenantId);
+    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("_id").lean();
+    if (!year) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACTIVE_YEAR");
+    const targets = await PromotionService.targets(school, year._id);
+    const said: Awaited<ReturnType<typeof PromotionService.decide>>[] = [];
+    let seats: string[];
+    try {
+      for (const item of mine) {
+        try {
+          said.push(await PromotionService.decide(tenantId, actor, item.batchId, item.studentId, { passed: true, ...(choices.length > 0 ? { classId: toClassId ?? undefined } : {}) }, targets));
+        } catch (err) {
+          // Somebody else entered this one a moment ago.
+          if (!(err instanceof ApiError && err.code === "RESULT_ALREADY_IN")) throw err;
+        }
       }
+    } finally {
+      seats = await PromotionService.fit(school, year._id, said.flatMap((d) => (d.moved ? [d.moved] : [])));
     }
     const moved = said.flatMap((d) => (d.moved ? [d.moved] : []));
     const who = moved.length === 1 ? "1 student" : `${moved.length} students`;
-    const seats = moved.flatMap((m) => (m.seats ? [m.seats] : []));
     const message = moved.length > 0 ? `${who} moved to ${moved[0].className}` : (said[0]?.message ?? "They are promoted already");
-    // The last word about the seats is the one that holds.
-    return { message: seats.length > 0 ? `${message}. ${seats[seats.length - 1]}` : message, pending: await PromotionService.pending(tenantId) };
+    return { message: [message, ...seats].join(". "), pending: await PromotionService.pending(tenantId) };
+  }
+
+  /** Nobody sits beyond the seats: a full place grows to its students. Says each that grew ("Class 6 now has 45 seats"). */
+  private static async fit(school: Types.ObjectId, yearId: Types.ObjectId, moved: Moved[]): Promise<string[]> {
+    const sections = [...new Set(moved.flatMap((m) => (m.sectionId ? [m.sectionId] : [])))];
+    const classes = [...new Set(moved.flatMap((m) => (m.sectionId ? [] : [m.classId])))];
+    const grown = [...(await fitSections(school, yearId, sections)), ...(await fitClasses(school, yearId, classes))];
+    return grown.map((g) => `${sectionedName(g.className, g.sectionName, g.sectionCount)} now has ${g.to} seats`);
   }
 
   /** Sending up and passing out are not taken for each other: a class above may have been opened or closed since the screen was read. */
@@ -749,25 +787,32 @@ export class PromotionService {
     return left;
   }
 
-  /** `resolve` without reading the waiting list again: answers what happened, in words, and where they were moved (null: they were not). */
+  /**
+   * `resolve` without the seats and without reading the waiting list again: answers what happened, in words, and where they were moved
+   * (null: they were not). `known`: the classes, when they were read already for a whole class.
+   */
   private static async decide(
     tenantId: string,
     actor: Actor,
     batchId: string,
     studentId: string,
-    input: ResolveResultInput
-  ): Promise<{ message: string; moved: { className: string; seats: string | null } | null }> {
+    input: ResolveResultInput,
+    known?: Targets
+  ): Promise<{ message: string; moved: Moved | null; yearId: Types.ObjectId }> {
     const school = new Types.ObjectId(tenantId);
-    const batch = await PromotionBatch.findOne({ _id: batchId, tenantId: school }).lean();
+    // Only this student's line of the list, which may hold thousands.
+    const batch = await PromotionBatch.findOne({ _id: batchId, tenantId: school })
+      .select({ status: 1, toAcademicYearId: 1, entries: { $elemMatch: { studentId: new Types.ObjectId(studentId), outcome: "pending" } } })
+      .lean();
     if (!batch) throw NOT_FOUND();
-    const entry = batch.entries.find((e) => e.studentId.toString() === studentId && e.outcome === "pending");
+    const entry = batch.entries?.[0];
     if (!entry) throw ApiError.notFound("That student is not waiting for a result on this list.", "STUDENT_NOT_IN_PROMOTION");
     if (batch.status !== "applied") throw ApiError.conflict("Switch the next academic year on first. The result is entered after that.", "PROMOTION_NOT_APPLIED");
     const year = await AcademicYear.findOne({ _id: batch.toAcademicYearId, tenantId: school, status: "active" }).select("_id").lean();
     if (!year) throw ApiError.conflict("That academic year is over, so this result can no longer move anyone.", "PROMOTION_NOT_APPLIED");
     const place = await Enrolment.findOne({ tenantId: school, academicYearId: year._id, studentId: entry.studentId, status: "active" }).lean();
     if (!place) throw ApiError.conflict(`${entry.name} has no class this year.`, "ENROLMENT_NOT_FOUND");
-    const targets = await PromotionService.targets(school, year._id);
+    const targets = known ?? (await PromotionService.targets(school, year._id));
     const at = atOf(targets, place.classId);
 
     // Where the next class is not clear, the school says which one: none is picked for the student. Checked before anything is written.
@@ -784,7 +829,7 @@ export class PromotionService {
     if (goesUp && (last || input.passedOut)) {
       PromotionService.asAsked(entry.fromClassName, last, input.passedOut);
       if ((await PromotionService.passOut(tenantId, actor, [{ batchId, studentId, percent: input.percent }], input.duesReason)) === 0) throw ALREADY_IN(entry.name);
-      return { message: `${entry.name} passed out and left the school`, moved: null };
+      return { message: `${entry.name} passed out and left the school`, moved: null, yearId: year._id };
     }
 
     const set = (resolution: "passed" | "failed" | null, percent: number | null | undefined, resultFrom: "exam" | "manual" | null | undefined) =>
@@ -797,7 +842,7 @@ export class PromotionService {
     if (claimed.modifiedCount === 0) throw ALREADY_IN(entry.name);
 
     const now = targets[at]?.className ?? entry.fromClassName;
-    const only = (message: string) => ({ message, moved: null });
+    const only = (message: string) => ({ message, moved: null, yearId: year._id });
     if (!input.passed) return only(`${entry.name} stays in ${now}`);
     // Somebody changed their class by hand since: they are not sent one more up.
     if (!goesUp) return only(`${entry.name} is in ${now} already`);
@@ -806,7 +851,7 @@ export class PromotionService {
     const target = PromotionService.place(targets, next.classId, entry.fromSectionName);
     try {
       if (!target) throw ApiError.conflict(`Add a section to ${next.className} first.`, "SECTION_NOT_FOUND");
-      await StudentService.move(
+      await StudentService.moveTo(
         tenantId,
         studentId,
         { classId: target.toClassId.toString(), sectionId: target.toSectionId?.toString() ?? null, allowOverCapacity: true, reason: "Promoted" },
@@ -816,10 +861,7 @@ export class PromotionService {
       await set(null, entry.percent, entry.resultFrom);
       throw err;
     }
-    // Nobody sits beyond the seats: a full place grows to its students.
-    const [grown] = target.toSectionId ? await fitSections(school, year._id, [target.toSectionId.toString()]) : await fitClasses(school, year._id, [next.classId]);
-    const seats = grown ? `${sectionedName(grown.className, grown.sectionName, grown.sectionCount)} now has ${grown.to} seats` : null;
-    return { message: `${entry.name} moved to ${next.className}${seats ? `. ${seats}` : ""}`, moved: { className: next.className, seats } };
+    return { message: `${entry.name} moved to ${next.className}`, moved: { className: next.className, classId: next.classId, sectionId: target.toSectionId?.toString() ?? null }, yearId: year._id };
   }
 
   /** Every student of the list who goes on must have a class (and a section, when the class has them). */
@@ -964,18 +1006,23 @@ export class PromotionService {
 
   /**
    * Drops the list. A list that is approved takes back the places it made, as long as the next year is not on yet; after that it is part
-   * of the history of the school and stays.
+   * of the history of the school and stays. An approved list is cancelled only by whoever may approve one (`mayApprove`): it is their decision
+   * that is taken back.
    */
-  static async cancel(tenantId: string, id: string): Promise<PromotionDto> {
+  static async cancel(tenantId: string, id: string, mayApprove: boolean): Promise<PromotionDto> {
     const school = new Types.ObjectId(tenantId);
     const { batch, running, to } = await PromotionService.load(school, id, ["draft", "submitted", "approved"], "cancelled");
     PromotionService.stillWaiting(to);
+    if (batch.status === "approved" && !mayApprove) {
+      throw ApiError.forbidden("This list is approved. Only the school admin, or someone they let approve promotions, can cancel it.", "FORBIDDEN");
+    }
+    // Only as it was read: a list approved at this very moment is not dropped with its places left behind.
     const saved = await PromotionBatch.findOneAndUpdate(
-      { _id: batch._id, tenantId: school, status: { $in: ["draft", "submitted", "approved"] } },
+      { _id: batch._id, tenantId: school, status: batch.status },
       { $set: { status: "cancelled" }, $unset: { openKey: "" } },
       { new: true }
     ).lean();
-    if (!saved) throw WRONG_STATE("cancelled", "applied");
+    if (!saved) throw ApiError.conflict("This list was changed a moment ago. Reload the page and try again.", "PROMOTION_NOT_DRAFT");
     if (batch.status === "approved") await Enrolment.deleteMany({ tenantId: school, promotionBatchId: batch._id });
     return PromotionService.dto(saved, running, to);
   }
