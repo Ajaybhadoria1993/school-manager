@@ -12,34 +12,34 @@ import { AppText } from '@/shared/ui/AppText';
 import { Card, IconTile, ListRow, SectionTitle, Tiles } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { useMaySeeHistory } from '@/features/history/ui/HistoryButton';
+import { sideName } from '@/features/side/sides';
+import { useSides } from '@/features/side/useSides';
 import { useHasBus } from '@/features/personbus/useHasBus';
 import { menuFor } from '../menu';
 
 /** Which board or branch is open, for a school with more than one. */
 function Sides() {
-  const sides = useSession(s => s.tenant?.mediums);
-  const chosen = useSession(s => s.mediumId);
-  const choose = useSession(s => s.chooseMedium);
-  if (!sides || sides.length < 2) {
+  const all = useSides();
+  if (!all) {
     return null;
   }
-  const open = chosen ?? sides[0].id;
+  const { sides, open, choose } = all;
   return (
     <>
       <SectionTitle title="Board and branch" />
       <View style={styles.chips}>
-        {sides.map((side, i) => {
-          const on = side.id === open;
+        {sides.map(side => {
+          const on = side.id === open.id;
           return (
             <Pressable
               key={side.id}
-              onPress={() => void choose(i === 0 ? null : side.id)}
+              onPress={() => choose(side.id)}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               style={[styles.chip, on && styles.chipOn]}
             >
               <AppText size={12.5} weight={700}>
-                {side.label}
+                {sideName(side, sides)}
               </AppText>
             </Pressable>
           );

@@ -53,7 +53,9 @@ export function BrandMark({
         </span>
         <span
           className={cn(
-            "mt-1 block truncate text-[10px] font-bold uppercase tracking-[0.18em]",
+            "mt-1 block text-[10px] font-bold uppercase",
+            // A school's name is shown whole, on as many lines as it takes.
+            tagline ? "leading-snug tracking-wider [overflow-wrap:anywhere]" : "truncate tracking-[0.18em]",
             inverse ? "text-white/70" : "text-foreground-muted",
             // The default tagline is a nicety: on a phone the header needs the room for its buttons.
             !tagline && "hidden sm:block",

@@ -904,6 +904,7 @@ it('has a page for every title of the menu that is not an own screen', () => {
     'Feedback Inbox',
     'Class attendance',
     'CW & Homework',
+    'Syllabus & Target',
     'Student attendance',
     'Events & functions',
     'Requests',

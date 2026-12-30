@@ -3,7 +3,9 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
 import { markLogSchema, type IMarkLog } from "../../exams/models/markLog";
 
 export const MAX_CHAPTERS = 60;
-export const MAX_CHAPTER_NAME = 120;
+/** What may be written since 2026-12-30 (the owner); a name saved before may be as long as MAX_SAVED_CHAPTER_NAME and stays. */
+export const MAX_CHAPTER_NAME = 50;
+export const MAX_SAVED_CHAPTER_NAME = 120;
 
 /**
  * A class's written work (docs/parent-teacher-flow.md, phases 4 and 5).
@@ -106,7 +108,7 @@ const syllabusSchema = new Schema<ISyllabus>(
     chapters: {
       type: [
         new Schema({
-          name: { type: String, required: true, trim: true, maxlength: MAX_CHAPTER_NAME },
+          name: { type: String, required: true, trim: true, maxlength: MAX_SAVED_CHAPTER_NAME },
           completedOn: { type: Date, default: null },
           plannedOn: { type: Date, default: null },
           lateToldOn: { type: Date, default: null },

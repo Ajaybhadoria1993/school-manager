@@ -10,6 +10,7 @@ import { SplashScreen } from '@/features/auth/ui/SplashScreen';
 import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
 import { QrScanScreen } from '@/features/attendance/ui/QrScanScreen';
 import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
+import { SyllabusTargetScreen } from '@/features/syllabus/ui/SyllabusTargetScreen';
 import { AddClassTestScreen } from '@/features/classtests/ui/AddClassTestScreen';
 import { ClassTestMarksScreen } from '@/features/classtests/ui/ClassTestMarksScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
@@ -433,6 +434,11 @@ export function RootNavigator() {
             <Stack.Screen name="Classwork">
               {({ navigation }) => (
                 <ClassworkScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="SyllabusTarget">
+              {({ navigation }) => (
+                <SyllabusTargetScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="ClassTimetable">

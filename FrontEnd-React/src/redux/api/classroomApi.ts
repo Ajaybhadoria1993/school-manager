@@ -1,7 +1,8 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList, TargetWhen } from "../../types";
+import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList } from "../../types";
 import type { FeedbackInboxFilter, FeedbackInboxPage, FeedbackList, FeedbackNote, FeedbackTeachers, SavedSchoolFeedback } from "../../types";
 import { diaryForm } from "../../utils/diaryFiles";
+import type { TargetInput } from "../../utils/targets";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -184,7 +185,7 @@ export const classroomApi = createApi({
       query: (body) => ({ url: "/classroom/syllabus", method: "PUT", body }),
       invalidatesTags: ["Diary", "Progress", "Targets"],
     }),
-    // Every class subject the caller may see with its chapters (the Topics tabs). The days asked only matter to counts not shown here.
+    // Every class subject the caller may see with its chapters (the Syllabus tabs). The days asked only matter to counts not shown here.
     getTeachingProgress: build.query<ApiResponse<{ rows: SubjectProgress[] }>, string>({
       query: (day) => ({ url: "/classroom/progress", params: { from: day, to: day } }),
       providesTags: ["Progress"],
@@ -194,7 +195,7 @@ export const classroomApi = createApi({
       query: (params) => ({ url: "/classroom/targets", params: params ?? {} }),
       providesTags: ["Targets"],
     }),
-    saveTargets: build.mutation<ApiResponse<{ saved: boolean }>, { classId: string; sectionId: string | null; subjectId: string; lines: { id?: string; chapters: number; by: string; when: TargetWhen }[] }>({
+    saveTargets: build.mutation<ApiResponse<{ saved: boolean }>, { classId: string; sectionId: string | null; subjectId: string; lines: TargetInput[] }>({
       query: (body) => ({ url: "/classroom/targets", method: "PUT", body }),
       invalidatesTags: ["Targets"],
     }),

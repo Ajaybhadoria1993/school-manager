@@ -32,9 +32,10 @@ const Kbd = ({ children }: { children: string }) => (
  * The "New" button of the top bar, like Infinity Medisetu's: it opens a card of what can be added from anywhere, each with a line about it
  * and its keyboard shortcut (Alt + a letter). The shortcuts work with the card closed, from any page of the app: they are only for what
  * this person may add (the school's Permissions), never while a year that is over is open (read only), never while a dialog is open
- * (it must not be left by a key), and a key held down is one press. Nothing to add: no button.
+ * (it must not be left by a key), and a key held down is one press. Nothing to add: no button. `shortcutsOnly`: the bar has no room for the button, the
+ * keys still work.
  */
-export function NewMenu() {
+export function NewMenu({ shortcutsOnly = false }: { shortcutsOnly?: boolean }) {
   const can = useCan();
   const readOnly = useReadOnlyYear();
   const navigate = useNavigate();
@@ -60,10 +61,11 @@ export function NewMenu() {
     return () => window.removeEventListener("keydown", onKey);
   }, [items, navigate]);
 
-  if (items.length === 0) return null;
+  if (items.length === 0 || shortcutsOnly) return null;
 
   return (
-    <div ref={ref} className="relative">
+    // Not on a narrow screen (2026-12-30, the owner): the bar is one row there.
+    <div ref={ref} className="relative max-xl:hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

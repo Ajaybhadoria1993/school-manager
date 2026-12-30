@@ -73,6 +73,8 @@ const routes: RouteObject[] = [
           { path: "class-work/:classId", ...lazyRoute(() => import("../pages/classwork/ClassWorkPage")) },
           // CW & Homework: a teacher's day of class work to write, and a class teacher's class (the API checks who).
           { path: "class-diary", ...lazyRoute(() => import("../pages/classwork/ClassDiaryPage")) },
+          // The chapters of the subjects a teacher teaches, and by when they will be finished (2026-12-30; the API lists only theirs).
+          { path: "my-syllabus", ...lazyRoute(() => import("../pages/classwork/SyllabusTargetPage")) },
           // A teacher's Exams: the exam time table and the rooms with who is on duty (2026-12-03; the API checks who).
           { path: "my-exams", ...lazyRoute(() => import("../pages/exams/MyExamsPage")) },
           // A teacher's marksheets (2026-12-04; the API lists and takes only the subjects they teach).

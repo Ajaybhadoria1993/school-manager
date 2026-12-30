@@ -1,117 +1,84 @@
 import { useState } from "react";
-import { Plus, Target, X } from "lucide-react";
+import { Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { useGetTargetsQuery, useSaveTargetsMutation } from "../../redux/api/classroomApi";
-import type { SubjectTargets, TargetWhen } from "../../types";
+import type { SubjectTargets, TargetLine } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { classKey } from "../../utils/teachingProgress";
-import { draftOf, isChanged, lineProblem, linesOf, targetText, topicsText, WHEN_LABEL, WHEN_OPTIONS, type LineDraft } from "../../utils/targets";
-import { TargetRow } from "../progress/ClassTargets";
+import { listWith, listWithout, targetText, syllabusText, type TargetInput } from "../../utils/targets";
+import { ConfirmModal } from "../classes/ConfirmModal";
+import { TargetRow, TargetWords } from "../progress/ClassTargets";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { DateBox } from "../ui/DateBox";
-import { Input } from "../ui/Input";
-import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
-import { LeaveGuard } from "../ui/LeaveGuard";
+import { TargetDialog } from "./TargetDialog";
 
-let made = 0;
-const newLine = (): LineDraft => ({ key: `new-${(made += 1)}`, chapters: "", by: "", when: "" });
+const MAX_TARGETS = 24;
 
-/** One subject the teacher teaches: its targets, each "how many chapters, by which date, when"; changed or taken off any time. */
+/** One subject the teacher teaches: its targets, each with Edit and Remove, and Add target. Every change is saved on its own. */
 function TargetCard({ row, canWrite }: { row: SubjectTargets; canWrite: boolean }) {
-  const [save, { isLoading }] = useSaveTargetsMutation();
-  const [draft, setDraft] = useState<LineDraft[]>(() => draftOf(row));
-  const [error, setError] = useState<string | null>(null);
-  // A save (or the list read again) starts again from what is kept.
-  const [kept, setKept] = useState(row);
-  if (kept !== row) {
-    setKept(row);
-    setDraft(draftOf(row));
-  }
-
+  const [save] = useSaveTargetsMutation();
+  const [writing, setWriting] = useState<{ line?: TargetLine } | null>(null);
+  const [removing, setRemoving] = useState<TargetLine | null>(null);
   const title = `${row.classLabel}, ${row.subjectName}`;
-  const change = (key: string, patch: Partial<LineDraft>) => setDraft((all) => all.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  const send = (lines: TargetInput[]) => save({ classId: row.classId, sectionId: row.sectionId, subjectId: row.subjectId, lines }).unwrap();
+  const syllabus = syllabusText(row);
 
-  async function trySave() {
-    const problem = draft.map(lineProblem).find(Boolean);
-    setError(problem ?? null);
-    if (problem) return;
-    try {
-      await save({ classId: row.classId, sectionId: row.sectionId, subjectId: row.subjectId, lines: linesOf(draft) }).unwrap();
-    } catch (e) {
-      setError(getApiError(e)?.message ?? "Could not save the targets.");
-    }
-  }
-
-  const topics = topicsText(row);
   return (
     <Card role="region" aria-label={`Targets of ${title}`} className="flex min-w-0 flex-col gap-3 p-4">
-      <LeaveGuard when={canWrite && isChanged(row, draft)} params={["tab", "view"]} />
-      <div className="min-w-0">
-        <h3 className="font-bold text-foreground">{title}</h3>
-        {topics && <p className="text-sm text-foreground-muted">{topics}</p>}
-      </div>
-
-      {draft.length === 0 && <p className="text-sm text-foreground-muted">No target yet</p>}
-      <ul className="space-y-2">
-        {draft.map((d) => {
-          if (!canWrite) {
-            return (
-              <li key={d.key} className="flex items-center gap-1.5 text-sm">
-                <span className="font-semibold text-foreground">{targetText({ chapters: Number(d.chapters), by: d.by })}</span>
-                {d.when && <span className="text-foreground-muted">{`· ${WHEN_LABEL[d.when]}`}</span>}
-              </li>
-            );
-          }
-          return (
-            <li key={d.key} aria-label="Target" className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-2">
-              <div className="w-24">
-                <Input aria-label="Chapters" placeholder="Chapters" inputMode="numeric" maxLength={2} value={d.chapters} onChange={(e) => change(d.key, { chapters: e.target.value.replace(/\D/g, "") })} />
-              </div>
-              <div className="w-40">
-                <DateBox id={`target-${d.key}-by`} label="Target date" compact value={d.by} onChange={(by) => change(d.key, { by })} />
-              </div>
-              <div className="min-w-[11rem] flex-1">
-                <Select aria-label="When" placeholder="When" value={d.when} options={WHEN_OPTIONS} onChange={(v) => change(d.key, { when: v as TargetWhen })} />
-              </div>
-              <Button variant="ghost" size="sm" className="h-8 px-2" aria-label="Remove this target" onClick={() => setDraft((all) => all.filter((x) => x.key !== d.key))}>
-                <X className="size-4" aria-hidden />
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-
-      {canWrite && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="outline" size="sm" disabled={draft.length >= 24} onClick={() => setDraft((all) => [...all, newLine()])}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-bold text-foreground">{title}</h3>
+          {syllabus && <p className="text-sm text-foreground-muted">{syllabus}</p>}
+        </div>
+        {canWrite && row.lines.length < MAX_TARGETS && (
+          <Button variant="outline" size="sm" onClick={() => setWriting({})}>
             <Plus className="size-4" aria-hidden />
             Add target
           </Button>
-          {isChanged(row, draft) && (
-            <div className="flex gap-2">
-              <Button variant="ghost" disabled={isLoading} onClick={() => (setDraft(draftOf(row)), setError(null))}>
-                Cancel
-              </Button>
-              <Button disabled={isLoading} onClick={() => void trySave()}>
-                <Target className="size-4" aria-hidden />
-                Save targets
-              </Button>
-            </div>
-          )}
-        </div>
+        )}
+      </div>
+
+      {row.lines.length === 0 ? (
+        <p className="text-sm text-foreground-muted">No target yet</p>
+      ) : (
+        <ul className="space-y-2">
+          {row.lines.map((l) => (
+            <li key={l.id} aria-label={targetText(l)} className="flex items-start gap-2.5 rounded-xl border border-border p-3">
+              <Target className="mt-0.5 size-4 shrink-0 text-primary-deep" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <TargetWords line={l} />
+              </div>
+              {canWrite && (
+                <div className="flex shrink-0 gap-1">
+                  <Button variant="ghost" size="sm" className="h-8 px-2" aria-label={`Edit ${targetText(l)}`} title="Edit" onClick={() => setWriting({ line: l })}>
+                    <Pencil className="size-4" aria-hidden />
+                  </Button>
+                  <Button variant="ghost" size="sm" className="h-8 px-2 text-danger" aria-label={`Remove ${targetText(l)}`} title="Remove" onClick={() => setRemoving(l)}>
+                    <Trash2 className="size-4" aria-hidden />
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      {error && (
-        <p role="alert" className="text-sm font-semibold text-danger">
-          {error}
-        </p>
+
+      {writing && <TargetDialog subject={title} syllabus={row.syllabus} total={row.topicsTotal} line={writing.line} onSave={(input) => send(listWith(row.lines, input))} onClose={() => setWriting(null)} />}
+      {removing && (
+        <ConfirmModal title="Remove this target?" confirmLabel="Remove" tick="Yes, remove this target" onConfirm={() => send(listWithout(row.lines, removing.id))} onClose={() => setRemoving(null)}>
+          <p className="text-sm text-foreground-muted">Are you sure you want to remove it?</p>
+          <div className="rounded-xl border border-border p-3">
+            <p className="mb-1 text-sm font-bold text-foreground">{title}</p>
+            <TargetWords line={removing} />
+          </div>
+        </ConfirmModal>
       )}
     </Card>
   );
 }
 
 /**
- * CW & Homework > Target (2026-12-08): the teacher writes the targets of each subject they teach; a class teacher also reads the targets of
+ * Syllabus & Target > Target (2026-12-08): the teacher writes the targets of each subject they teach; a class teacher also reads the targets of
  * the other subjects of their class.
  */
 export function MyTargets({ canWrite }: { canWrite: boolean }) {
@@ -139,7 +106,7 @@ export function MyTargets({ canWrite }: { canWrite: boolean }) {
             {others
               .filter((r) => classKey(r) === key)
               .map((r) => (
-                <TargetRow key={r.subjectId} row={r} showClass={false} />
+                <TargetRow key={r.subjectId} row={r} />
               ))}
           </Card>
         </section>

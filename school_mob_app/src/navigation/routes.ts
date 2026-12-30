@@ -85,6 +85,7 @@ export type RootRoutes = {
   /** A page that shows the school's data (features/pages). */
   Page: { title: string };
   Classwork: undefined;
+  SyllabusTarget: undefined;
   /** One class's week of periods with their times, subjects and teachers (Class timetables). */
   ClassTimetable: { classId: string; sectionId: string | null; label: string };
   /** One exam's time table: days, papers, time and classes (Exam). */
@@ -163,6 +164,8 @@ export function openPage(
     navigation.navigate('MyClass', { view: 'attendance' });
   } else if (title === 'CW & Homework') {
     navigation.navigate('Classwork');
+  } else if (title === 'Syllabus & Target') {
+    navigation.navigate('SyllabusTarget');
   } else if (title === 'Events & functions') {
     navigation.navigate('Events');
   } else if (title === 'Student attendance') {

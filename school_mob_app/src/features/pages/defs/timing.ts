@@ -1,12 +1,15 @@
 /** School timings, class timetables and the daily class work (Academics menu). */
 import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
 import {
+  chapterNames,
   targetText,
-  topicsText,
+  syllabusText,
   WHEN_LABEL,
   type TargetsList,
 } from '@/features/targets/model';
-import { dot, plural, timeRange } from '../format';
+import { doneOf, nowText } from '@/features/syllabus/model';
+import { syllabusApi } from '@/features/syllabus/api';
+import { day, dot, plural, timeRange } from '../format';
 import {
   timingCards,
   type TimingSchedule,
@@ -329,8 +332,71 @@ export const teacherTimetables: PageDef = {
 };
 
 /**
+ * Syllabus (docs/teaching-progress.md > Syllabus): every class's subjects, each
+ * with its teacher and how many chapters are done; opened, every chapter. The
+ * teachers write it in Syllabus & Target. One read; the class is chosen here.
+ */
+export const syllabus: PageDef = {
+  title: 'Syllabus',
+  area: 'classroom',
+  search: 'Search class, subject or teacher',
+  async load() {
+    const all = await syllabusApi.list();
+    const unit = (r: (typeof all)[number]) =>
+      `${r.classId}-${r.sectionId ?? ''}`;
+    const classes = [...new Map(all.map(r => [unit(r), r.classLabel]))];
+    const written = all.filter(r => r.chapters.length > 0).length;
+    return {
+      stats: [
+        { value: written, label: 'Written', tone: 'green' },
+        { value: all.length - written, label: 'Not written', tone: 'grey' },
+      ],
+      filters:
+        classes.length > 1
+          ? [
+              {
+                key: 'class',
+                all: 'All classes',
+                choices: classes.map(([id, name]) => ({ id, name })),
+              },
+            ]
+          : [],
+      sections: [
+        {
+          rows: all.map(r => {
+            const total = r.chapters.length;
+            const done = doneOf(r.chapters);
+            return {
+              id: `${unit(r)}-${r.subjectId}`,
+              title: `${r.classLabel} · ${r.subjectName}`,
+              sub: dot(r.teacherName ?? 'No teacher', total > 0 && nowText(r)),
+              lead: initialsOf(r.subjectName),
+              tag: total === 0 ? 'Not written' : `${done} of ${total} done`,
+              tone: total === 0 ? 'grey' : done === total ? 'green' : 'blue',
+              only: { class: unit(r) },
+              details: r.chapters.map(
+                c =>
+                  [
+                    `${c.number}. ${c.name}`,
+                    c.done
+                      ? dot('Done', c.completedOn && day(c.completedOn))
+                      : c.late
+                      ? 'Not done, late'
+                      : 'Not done',
+                  ] as [string, string],
+              ),
+            };
+          }),
+          empty: 'No subject is given to a class yet.',
+        },
+      ],
+    };
+  },
+};
+
+/**
  * Teacher targets (docs/teaching-progress.md > Targets): each subject with its
- * teacher, the topics done and the targets the teacher wrote ("4 chapters by
+ * teacher, the chapters done and the targets the teacher wrote ("Chapter 1 to 4 by
  * 30 Sep · Month end"). One read.
  */
 export const teacherTargets: PageDef = {
@@ -342,12 +408,16 @@ export const teacherTargets: PageDef = {
     const rows: PRow[] = o.rows.map(r => ({
       id: `${r.classId}-${r.sectionId ?? ''}-${r.subjectId}`,
       title: `${r.classLabel} · ${r.subjectName}`,
-      sub: dot(r.teacherName ?? 'No teacher', topicsText(r)),
+      sub: dot(r.teacherName ?? 'No teacher', syllabusText(r)),
       lead: initialsOf(r.subjectName),
       tag: r.lines.length === 0 ? 'Not set' : plural(r.lines.length, 'target'),
       tone: r.lines.length === 0 ? 'grey' : 'green',
       details: r.lines.map(
-        l => [targetText(l), WHEN_LABEL[l.when]] as [string, string],
+        l =>
+          [
+            targetText(l),
+            dot(WHEN_LABEL[l.when], chapterNames(l).join(', ')),
+          ] as [string, string],
       ),
     }));
     const set = o.rows.filter(r => r.lines.length > 0).length;

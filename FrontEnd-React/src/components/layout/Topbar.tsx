@@ -5,6 +5,7 @@ import { HELP_GUIDE_URL } from "../../constants/contact";
 import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
 import { useGetMyPhotoQuery } from "../../redux/api/profileApi";
+import { useMedium } from "../../hooks/useMedium";
 import { useDismiss } from "../../hooks/useDismiss";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { cn } from "../../utils/helpers";
@@ -44,7 +45,7 @@ function UserMenu() {
       >
         <PlanAvatar name={user.name} photo={photo} look={look} />
         <span className="hidden text-left leading-tight sm:block">
-          <span className="block max-w-32 truncate text-sm font-semibold text-foreground">
+          <span className="block max-w-40 text-sm leading-tight [overflow-wrap:anywhere] font-semibold text-foreground">
             {user.name}
           </span>
           <span className="block text-[11px] text-foreground-muted">
@@ -60,17 +61,17 @@ function UserMenu() {
         />
       </button>
       {open && (
-        <div role="menu" aria-label="Account options" className={cn("pop-in absolute right-0 top-12 z-30 origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float", look ? "w-80" : "w-64")}>
+        <div role="menu" aria-label="Account options" className={cn("pop-in absolute right-0 top-12 z-30 origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float", look ? "w-80 max-w-[calc(100vw-2rem)]" : "w-64")}>
           {look ? (
             <div className="mb-1">
               <PlanCard name={user.name} role={role} photo={photo} look={look} onManage={() => setOpen(false)} />
             </div>
           ) : (
             <div className="px-3 py-2.5">
-              <p className="truncate text-sm font-bold text-foreground">
+              <p className="text-sm font-bold [overflow-wrap:anywhere] text-foreground">
                 {user.name}
               </p>
-              <p className="truncate text-xs text-foreground-muted">
+              <p className="text-xs text-foreground-muted [overflow-wrap:anywhere]">
                 {user.email ?? user.username}
               </p>
             </div>
@@ -151,8 +152,10 @@ function UserMenu() {
 }
 
 /**
- * The bar above every page: the menu button (phones) and the school and page name at the left; at the right, as in Infinity Medisetu, the
+ * The bar above every page: the menu button (phones), the school's name and under it the page's at the left; at the right, as in Infinity Medisetu, the
  * New button (what can be added, with its shortcuts), the time and date, the medium (and the year), the History panel (who changed what), the notifications and the account menu.
+ * A person with a medium or a branch to switch has neither New nor the clock (2026-12-30, the owner: the bar was crowded). The school's name stands
+ * out and is never cut, on any screen: it takes a second line when it must, and on a narrower screen the switches go under it.
  */
 export function Topbar({
   onMenuClick,
@@ -162,48 +165,60 @@ export function Topbar({
 }: {
   onMenuClick: () => void;
   title: string;
-  /** The small words above the title: the menu heading of the page (People, Academics...); the school's name when left out. */
+  /** The menu heading of the page (People, Academics...), before its name. */
   kicker?: string;
   /** Gives out the free middle of the bar, where a page's search can stand (HeaderSlot). Empty, it takes no room. */
   slotRef?: (element: HTMLElement | null) => void;
 }) {
   const { user, tenant } = useAuth();
+  const switches = useMedium().mediums.length > 0;
   if (!user) return null;
 
-  const context = kicker ?? (user.role === "super_admin" ? "Platform console" : (tenant?.name ?? "Your school"));
+  const school = user.role === "super_admin" ? "Platform console" : (tenant?.name ?? "Your school");
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur lg:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-surface/90 px-4 py-2 max-sm:px-3 backdrop-blur lg:px-8">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 xl:flex-[1_1_16rem]">
         <button
           onClick={onMenuClick}
           aria-label="Open menu"
-          className="rounded-lg p-2 text-foreground-muted hover:bg-surface-muted lg:hidden"
+          className="shrink-0 rounded-lg p-2 text-foreground-muted hover:bg-surface-muted max-sm:-ml-1 max-sm:p-1.5 lg:hidden"
         >
           <Menu className="size-5" />
         </button>
         <div className="min-w-0 leading-tight">
-          <p className="truncate text-caption-subtle font-medium uppercase tracking-wide">
-            {context}
-          </p>
-          <p className="truncate text-app-title">
-            {title}
+          <p className="text-base font-bold leading-tight text-primary [overflow-wrap:anywhere] max-[400px]:text-[13px] sm:text-lg">{school}</p>
+          <p className="mt-0.5 text-xs font-semibold text-foreground-muted">
+            {kicker && kicker !== school && (
+              <>
+                <span>{kicker}</span>
+                <span aria-hidden> · </span>
+              </>
+            )}
+            <span>{title}</span>
           </p>
         </div>
       </div>
 
-      <div ref={slotRef} className="hidden min-w-0 max-w-xl flex-1 lg:[&:not(:empty)]:block" />
+      <div ref={slotRef} className="hidden min-w-56 max-w-xl flex-1 lg:[&:not(:empty)]:block" />
 
-      <div className="flex items-center gap-2 sm:gap-3">
-        <NewMenu />
-        <HeaderClock />
-        <BranchSwitcher />
-        <MediumSwitcher />
-        <YearSwitcher />
-        <HistoryButton />
-        <ChatButton />
-        <NotificationsBell />
-        <UserMenu />
+      {/* One row: the icons and the account always stand beside the school's name. Only the switches (branch, medium, year) go under it on a narrower screen. */}
+      <div className="contents xl:ml-auto xl:flex xl:max-w-full xl:flex-wrap xl:items-center xl:justify-end xl:gap-3">
+        <div className="order-1 flex shrink-0 items-center gap-3 empty:hidden max-md:hidden xl:order-none">
+          <NewMenu shortcutsOnly={switches} />
+          {!switches && <HeaderClock />}
+        </div>
+        <div className="order-2 flex w-full flex-wrap items-center justify-end gap-1.5 empty:hidden sm:gap-3 xl:order-none xl:w-auto">
+          <BranchSwitcher />
+          <MediumSwitcher />
+          <YearSwitcher />
+        </div>
+        <div className="order-1 flex shrink-0 items-center sm:gap-2 xl:order-none xl:gap-3">
+          <HistoryButton />
+          <ChatButton />
+          <NotificationsBell />
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

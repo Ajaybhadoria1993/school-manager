@@ -134,7 +134,7 @@ export function Sidebar({
           </span>
           {!compact && (
             <>
-              <span className="min-w-0 flex-1 truncate transition-transform duration-200 group-hover:translate-x-0.5">
+              <span className="min-w-0 flex-1 leading-tight transition-transform duration-200 group-hover:translate-x-0.5">
                 {item.label}
               </span>
               {count > 0 && (
@@ -197,7 +197,7 @@ export function Sidebar({
           >
             <Icon className="size-[17px]" aria-hidden />
           </span>
-          <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+          <span className="min-w-0 flex-1 text-left leading-tight">{name}</span>
           <ChevronDown className={cn("size-4 text-foreground-muted transition-transform duration-300", open && "rotate-180")} aria-hidden />
         </button>
         {/* The grid-rows trick lets the list grow from zero height to its own height, which a plain height cannot animate. */}

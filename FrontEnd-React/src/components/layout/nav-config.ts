@@ -201,6 +201,16 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Main",
   },
   {
+    // The chapters of a teacher's subjects and by when they will be finished (2026-12-30; they were tabs of CW & Homework).
+    label: "Syllabus & Target",
+    href: "/my-syllabus",
+    icon: BookOpenCheck,
+    roles: [],
+    permission: ["classwork.view"],
+    teachersOnly: true,
+    group: "Main",
+  },
+  {
     // The school's holidays and events (2026-11-04): the school adds them, everyone of the school (teachers, parents) sees them.
     label: "Calendar",
     href: "/calendar",

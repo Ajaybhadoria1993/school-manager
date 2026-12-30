@@ -5,7 +5,7 @@ import { Section } from "../../academics/models/Section";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { resolveUnit, unitLabel } from "../../timetable/services/unit";
 import { User } from "../../users/models/User";
-import { DiaryEntry, Syllabus, type IChapter } from "../models/ClassWork";
+import { DiaryEntry, MAX_CHAPTER_NAME, Syllabus, type IChapter } from "../models/ClassWork";
 import type { SaveSyllabusInput, SyllabusSourcesQuery } from "../schemas/classroom.schemas";
 import { accessTo, NOT_THEIR_SUBJECT, unitFilter } from "./access";
 import { fromDay, toDay } from "./calendar.service";
@@ -22,6 +22,7 @@ export class SyllabusService {
     const plan = await Syllabus.findOne(filter).lean();
     const earlier = new Map((plan?.chapters ?? []).map((c) => [c._id.toString(), c]));
     if (input.chapters.some((c) => c.id && !earlier.has(c.id))) throw CHAPTER_NOT_FOUND();
+    SyllabusService.checkNames(input, earlier);
 
     // A chapter that was taught stays: the diary of those days names it.
     const kept = new Set(input.chapters.flatMap((c) => c.id ?? []));
@@ -50,6 +51,16 @@ export class SyllabusService {
     const user = await User.findById(caller.userId).select("name").lean();
     await Syllabus.updateOne(filter, { $set: { chapters, updatedBy: { name: user?.name ?? "The school", role: caller.role } } }, { upsert: true });
     return { chapters: chapters.map(chapterDto) };
+  }
+
+  /** A name that is new or changed is short; a longer one saved before the limit stays, so its list can still be saved. */
+  private static checkNames(input: SaveSyllabusInput, earlier: Map<string, IChapter>) {
+    const details = input.chapters.flatMap((c, at) =>
+      c.name.length > MAX_CHAPTER_NAME && c.name !== (c.id && earlier.get(c.id)?.name)
+        ? [{ path: `chapters.${at}.name`, message: `Chapter ${at + 1}: the name is up to ${MAX_CHAPTER_NAME} letters` }]
+        : []
+    );
+    if (details.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
   }
 
   /** A planned day that is new or changed is a day of the session (one already saved stays, whatever happened to the year's dates). */

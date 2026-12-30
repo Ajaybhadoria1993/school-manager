@@ -272,7 +272,7 @@ export function AdminHome({
     <HomeShell onProfile={onProfile}>
       <DateFilter value={period} today={today} noFuture onChange={setPeriod} />
       {p && (
-        <AppText size={12} weight={600} color={colors.muted}>
+        <AppText size={12} weight={600} color={colors.onHeader}>
           {workingDayTag(p.workingDays, from === to)}
         </AppText>
       )}

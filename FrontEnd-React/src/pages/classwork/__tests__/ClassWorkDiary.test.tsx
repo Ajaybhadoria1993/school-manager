@@ -218,18 +218,24 @@ describe("the chapters of a subject", () => {
     expect(await screen.findByRole("dialog", { name: "Chapters saved" })).toBeInTheDocument();
   });
 
-  it("Chapters already there keep their ids; one can be taken off, and the server's refusal is shown", async () => {
+  it("Chapters already there keep their ids; a smaller total takes the last one off, and the server's refusal is shown", async () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A", {
       ...withChapters,
-      "PUT /classroom/syllabus": () => new Response(JSON.stringify({ success: false, message: '"Numbers" was already taught, so it cannot be taken off.', code: "CHAPTER_IN_USE" }), { status: 409, headers: { "Content-Type": "application/json" } }),
+      "PUT /classroom/syllabus": () => new Response(JSON.stringify({ success: false, message: '"Fractions" was already taught, so it cannot be taken off.', code: "CHAPTER_IN_USE" }), { status: 409, headers: { "Content-Type": "application/json" } }),
     });
     await user.click(within(await screen.findByRole("article", { name: "Mathematics" })).getByRole("button", { name: "Chapters of Mathematics" }));
     const dialog = await screen.findByRole("dialog", { name: "Chapters of Mathematics" });
     expect(within(dialog).getByLabelText(/^Total chapters/)).toHaveValue(2);
-    await user.click(within(dialog).getByRole("button", { name: "Remove chapter 1" }));
+    await user.clear(within(dialog).getByLabelText(/^Total chapters/));
+    await user.type(within(dialog).getByLabelText(/^Total chapters/), "1");
+    // Not without the tick (2026-12-30).
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByText("Tick the box to remove")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Yes, remove this chapter" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect((writes(calls)[0].body as { chapters: unknown[] }).chapters).toEqual([{ id: "ch2", name: "Fractions", done: false, plannedOn: "2026-04-10" }]);
+    expect((writes(calls)[0].body as { chapters: unknown[] }).chapters).toEqual([{ id: "ch1", name: "Numbers", done: true, plannedOn: null }]);
     expect(await within(dialog).findByText(/already taught/)).toBeInTheDocument();
   });
 

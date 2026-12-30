@@ -56,6 +56,10 @@ only to say what the person may do on the open side. `GET /auth/me` lists the si
 side per tab, `baseQueryWithReauth` sends the header, and `mediumMiddleware` drops everything read so far and closes a past year that was
 open. Moving goes to the dashboard, because a class open on one side means nothing on the other.
 
+**In the school app.** The home header has the switch under the school's name (`features/side/SideSwitch.tsx`), and the More page the same choice; both only when
+there are two or more sides. The names carry the branch when there is more than one. Moving reads every page and the session again, since what a person may
+do can differ on the other side.
+
 ## Approval
 
 `ReviewService.approve` calls `MediumService.setUp`:

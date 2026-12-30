@@ -21,7 +21,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, layout } from '@/core/theme/theme';
+import { colors, gradients, layout } from '@/core/theme/theme';
 import { initialsOf } from '@/core/utils/dates';
 import { AppText } from './AppText';
 import { Backdrop, Gradient } from './Gradient';
@@ -93,6 +93,8 @@ interface BodyProps {
 const NEAR_END = 400;
 /** A box in red this near the top is in sight from there, with what the form says above it. */
 const NEAR_TOP = 160;
+/** The header's one line: what the heights in the theme are drawn for. */
+const HEAD_ROW = 50;
 /** Room left above the box in red the page goes to. */
 const WRONG_ROOM = 24;
 
@@ -100,12 +102,15 @@ interface FrameProps extends BodyProps {
   headerHeight: number;
   radius: number;
   head: React.ReactNode;
+  /** A second line of the header, under the first. */
+  below?: React.ReactNode;
 }
 
 function Frame({
   headerHeight,
   radius,
   head,
+  below,
   children,
   tab,
   refreshing,
@@ -172,8 +177,10 @@ function Frame({
   const insets = useSafeAreaInsets();
   // The header slides up as the page scrolls, so content never ends in the middle of it.
   const [scrollY] = useState(() => new Animated.Value(0));
-  const clip = layout.contentTop - 8;
-  const travel = headerHeight - clip;
+  // A long school name or a second line makes the header taller, and the page starts that much lower.
+  const [extra, setExtra] = useState(0);
+  const clip = layout.contentTop - 8 + extra;
+  const travel = headerHeight + extra - clip;
   const lift = scrollY.interpolate({
     inputRange: [0, travel],
     outputRange: [0, -travel],
@@ -187,16 +194,28 @@ function Frame({
         style={[
           styles.header,
           {
-            height: insets.top + headerHeight,
+            height: insets.top + headerHeight + extra,
             borderBottomLeftRadius: radius,
             borderBottomRightRadius: radius,
             transform: [{ translateY: lift }],
           },
         ]}
       >
-        <Gradient kind="header" />
+        {/* Android keeps the first size of a drawing, so a taller header is drawn anew. */}
+        <Gradient key={extra} kind="header" />
       </Animated.View>
-      <View style={[styles.headRow, { top: insets.top + 14 }]}>{head}</View>
+      <View
+        testID="page-head"
+        onLayout={e =>
+          setExtra(
+            Math.max(0, Math.ceil(e.nativeEvent.layout.height) - HEAD_ROW),
+          )
+        }
+        style={[styles.head, { top: insets.top + 14 }]}
+      >
+        <View style={styles.headRow}>{head}</View>
+        {below}
+      </View>
       {/* The keyboard pushes the page up, so the box being written in and the ones under it stay in sight. */}
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={14} style={styles.flex}>
       <FocusChain>
@@ -268,17 +287,24 @@ function Frame({
 
 export function HomeScreen({
   name,
-  sub,
+  role,
+  school,
   post,
+  below,
   unread,
   onProfile,
   onNotifications,
   ...body
 }: BodyProps & {
   name: string;
-  sub: string;
-  /** "Class Teacher · 5A", shown as a badge before the school. */
+  /** "Admin", "Teacher": a badge beside the name. */
+  role: string;
+  /** Under the name, on as many lines as it takes. */
+  school: string;
+  /** "Class Teacher · 5A", in place of the role. */
   post?: string;
+  /** The switch between boards and branches. */
+  below?: React.ReactNode;
   unread: number;
   onProfile: () => void;
   onNotifications: () => void;
@@ -289,6 +315,7 @@ export function HomeScreen({
       tab
       headerHeight={layout.homeHeader}
       radius={38}
+      below={below}
       head={
         <>
           <Pressable
@@ -302,38 +329,39 @@ export function HomeScreen({
             </AppText>
           </Pressable>
           <View style={styles.headText}>
-            <AppText
-              size={19}
-              weight={700}
-              color={colors.white}
-              numberOfLines={1}
-            >
-              {name}
-            </AppText>
-            <View style={styles.subRow}>
-              {!!post && (
-                <View style={styles.post}>
-                  <Icon name="school" size={12} color={colors.navy} />
-                  <AppText
-                    size={11}
-                    weight={700}
-                    color={colors.navy}
-                    numberOfLines={1}
-                    style={styles.postText}
-                  >
-                    {post}
-                  </AppText>
-                </View>
-              )}
+            <View style={styles.nameRow}>
               <AppText
-                size={12}
-                color={colors.onHeader}
-                numberOfLines={1}
-                style={styles.subText}
+                size={19}
+                weight={700}
+                color={colors.white}
+                style={styles.name}
               >
-                {sub}
+                {name}
               </AppText>
+              <View style={styles.post}>
+                {post ? (
+                  <Icon name="school" size={12} color={colors.navy} />
+                ) : null}
+                <AppText
+                  size={11}
+                  weight={700}
+                  color={colors.navy}
+                  style={styles.postText}
+                >
+                  {post || role}
+                </AppText>
+              </View>
             </View>
+            {school ? (
+              <AppText
+                size={13}
+                weight={600}
+                color={colors.onHeader}
+                style={styles.school}
+              >
+                {school}
+              </AppText>
+            ) : null}
           </View>
           {/* Who changed what in the school (docs/history.md): for whom the school lets see it. */}
           <HistoryButton />
@@ -413,31 +441,42 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     overflow: 'hidden',
+    backgroundColor: gradients.header[1].color,
   },
-  headRow: {
+  head: {
     position: 'absolute',
     left: layout.side,
     right: layout.side,
-    minHeight: 50,
+    gap: 10,
+    zIndex: 1,
+  },
+  headRow: {
+    minHeight: HEAD_ROW,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    zIndex: 1,
   },
   headText: { flex: 1 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  nameRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 3,
+  },
+  name: { maxWidth: '100%' },
   post: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    maxWidth: '78%',
+    maxWidth: '100%',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
     backgroundColor: colors.orange,
   },
   postText: { flexShrink: 1 },
-  subText: { flexShrink: 1 },
+  school: { marginTop: 3 },
   body: {
     paddingHorizontal: layout.side,
     paddingTop: 8,

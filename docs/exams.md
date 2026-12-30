@@ -415,7 +415,7 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
   * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text, files}]`.
   * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` (and `chapterFiles`) for their class.
 * **Its name on every screen is "Exam syllabus"** (2026-12-29, the owner: "chapter nahi, exam syllabus bolo, confusing nahi hoga"): "chapters" are the year's list under
-  CW & Homework > Topics. In the code and the API it is still `chapters`.
+  Syllabus & Target > Syllabus. In the code and the API it is still `chapters`.
 * The words are behind a button everywhere: **Preview** on My papers (web and phone), and **Syllabus** on the time tables (web and phone),
   whose window has the topic, the chapters and the photos.
 * **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.

@@ -22,6 +22,8 @@ interface Row {
   subjectName: string;
   teacherId: string | null;
   teacherName: string | null;
+  /** The signed-in teacher teaches it: given to them, or named for it in the published timetable. */
+  mine: boolean;
 }
 
 const keyOf = (r: { classId: unknown; sectionId?: unknown; subjectId: unknown }) => `${String(r.classId)}:${r.sectionId ? String(r.sectionId) : ""}:${String(r.subjectId)}`;
@@ -54,12 +56,13 @@ export class ProgressService {
     const yearId = units[0].yearId;
     let allotments = await Allotment.find({ tenantId: school, academicYearId: yearId }).select("classId sectionId subjectId teacherId").lean();
 
+    const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
+    const named = teacher ? await timetableTeaching(tenantId, teacher._id) : [];
+    const isMine = (a: (typeof allotments)[number]) => !!teacher && (!!a.teacherId?.equals(teacher._id) || teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId));
     let heads: Awaited<ReturnType<typeof classTeacherUnits>> = [];
     if (!everyone) {
-      const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
       heads = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
-      const named = teacher ? await timetableTeaching(tenantId, teacher._id) : [];
-      allotments = teacher ? allotments.filter((a) => a.teacherId?.equals(teacher._id) || heads.some((h) => sameUnit(h, a)) || teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId)) : [];
+      allotments = allotments.filter((a) => isMine(a) || heads.some((h) => sameUnit(h, a)));
     }
 
     const [subjects, teachers] = await Promise.all([
@@ -87,6 +90,7 @@ export class ProgressService {
           subjectName: subjectName.get(a.subjectId.toString()) ?? "A subject",
           teacherId,
           teacherName: teacherId ? (teacherName.get(teacherId) ?? null) : null,
+          mine: isMine(a),
         };
       })
       .sort((a, b) => a.order - b.order || a.subjectName.localeCompare(b.subjectName))

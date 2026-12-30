@@ -85,7 +85,7 @@ describe('the class a teacher is the class teacher of, in words', () => {
 });
 
 describe('the home header', () => {
-  it('says which class a class teacher holds, beside the school', async () => {
+  it('says which class a class teacher holds, beside the name', async () => {
     classes = [mine('Class 5A'), mine('Class 8', { isClassTeacher: false })];
     await openHome({ holdsClass: true });
     expect(words()).toContain('Class Teacher · 5A');
@@ -93,13 +93,14 @@ describe('the home header', () => {
     expect(words()).not.toContain('Class 8');
   });
 
-  it('a teacher with no class, and the office, keep the old line and read no classes', async () => {
+  it('a teacher with no class, and the office, have their role beside the name and read no classes', async () => {
     await openHome({});
-    expect(words()).toContain('Teacher · Sunrise Public School');
+    expect(words()).toContain('Meena Sharma\nTeacher\nSunrise Public School');
     expect(asked.filter(u => u.includes('my-classes'))).toHaveLength(0);
 
     await act(async () => tree.unmount());
     await openHome({ role: 'school_admin' });
+    expect(words()).toContain('Meena Sharma\nAdmin\nSunrise Public School');
     expect(words()).not.toContain('Class Teacher');
     expect(asked.filter(u => u.includes('my-classes'))).toHaveLength(0);
   });

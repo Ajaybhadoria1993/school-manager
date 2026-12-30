@@ -453,13 +453,13 @@ export interface AwayClass {
   teachers: AwayTeacher[];
 }
 
-/** A chapter (topic) with how far it is, as teaching progress sends it. */
+/** A chapter with how far it is, as teaching progress sends it. */
 export interface ProgressChapter extends Chapter {
   number: number;
   completedOn: string | null;
 }
 
-/** One subject of one class with its chapters (`GET /classroom/progress`, docs/teaching-progress.md > Topics). */
+/** One subject of one class with its chapters (`GET /classroom/progress`, docs/teaching-progress.md > Syllabus). */
 export interface SubjectProgress {
   classId: string;
   sectionId: string | null;
@@ -479,10 +479,14 @@ export interface SubjectProgress {
 /** The words a teacher picks for when a target falls; not tied to the exam timetable. */
 export type TargetWhen = "before_month_end" | "month_end" | "before_quarterly_exam" | "before_half_yearly_exam" | "before_annual_exam";
 
-/** One target: how many chapters, by which date, and when that is in words. */
+/** One target: which chapters (and their names, in order from `from`, "" for one not named), by which date, and when that is in words. */
 export interface TargetLine {
   id: string;
+  /** How many: all that a target written before 2026-12-30 says. */
   chapters: number;
+  from?: number;
+  to?: number;
+  names?: string[];
   by: string;
   when: TargetWhen;
 }
@@ -497,8 +501,10 @@ export interface SubjectTargets {
   teacherName: string | null;
   mine: boolean;
   setBy: { name: string; at: string } | null;
+  /** The chapters of the subject's syllabus: how many are done, how many there are, and their names in order ("" for one not named). */
   topicsDone: number;
   topicsTotal: number;
+  syllabus?: string[];
   lines: TargetLine[];
 }
 

@@ -29,6 +29,7 @@ export const PAGES: Record<string, PageDef> = {
   'Class timetables': timing.timetables,
   'Teacher timetable': timing.teacherTimetables,
   'Teacher Daily Report': timing.dailyReport,
+  Syllabus: timing.syllabus,
   'Teacher targets': timing.teacherTargets,
   Exam: exams.exam,
   'Exam timetable': exams.examTimetable,

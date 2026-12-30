@@ -20,7 +20,7 @@ export const FEATURE_PATHS: Record<FeatureKey, string[]> = {
   transport: ["/transport", "/my-bus"],
   busTracking: ["/transport/tracking"],
   timetable: ["/school/timings", "/school/timetable", "/school/teacher-timetable", "/class-timetable"],
-  classwork: ["/class-diary"],
+  classwork: ["/class-diary", "/my-syllabus"],
   classTests: ["/class-tests", "/school/class-tests"],
   exams: ["/school/exams", "/school/results", "/school/exam-timetable", "/my-exams", "/my-results"],
   teacherReport: ["/teacher-activity"],

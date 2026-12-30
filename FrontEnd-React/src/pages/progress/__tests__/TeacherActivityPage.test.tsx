@@ -210,47 +210,47 @@ describe("Teacher Daily Report", () => {
   });
 });
 
-describe("Teacher Daily Report: Topics", () => {
-  const topic = (number: number, name: string, done = false) => ({ id: name, number, name, done, completedOn: done ? today : null, plannedOn: null, late: false, days: 0, startedOn: null });
-  const row = (classId: string, subjectName: string, teacher: [string, string], chapters: ReturnType<typeof topic>[]) => ({ classId, sectionId: null, classLabel: `Class ${classId}`, subjectId: subjectName.toLowerCase(), subjectName, teacherId: teacher[0], teacherName: teacher[1], chapters, current: null, late: 0 });
+describe("Teacher Daily Report: Syllabus", () => {
+  const chapter = (number: number, name: string, done = false) => ({ id: name, number, name, done, completedOn: done ? today : null, plannedOn: null, late: false, days: 0, startedOn: null });
+  const row = (classId: string, subjectName: string, teacher: [string, string], chapters: ReturnType<typeof chapter>[]) => ({ classId, sectionId: null, classLabel: `Class ${classId}`, subjectId: subjectName.toLowerCase(), subjectName, teacherId: teacher[0], teacherName: teacher[1], chapters, current: null, late: 0 });
   const PROGRESS = {
     rows: [
       row("5", "English", DEV, []),
       row("8", "Art", DEV, []),
-      row("8", "Hindi", AMIT, [topic(1, "Surdas", true), topic(2, "Kabir"), topic(3, "Meera")]),
-      row("8", "Mathematics", DEV, [topic(1, "Fractions")]),
+      row("8", "Hindi", AMIT, [chapter(1, "Surdas", true), chapter(2, "Kabir"), chapter(3, "Meera")]),
+      row("8", "Mathematics", DEV, [chapter(1, "Fractions")]),
     ],
   };
-  const open = (at = "/teacher-activity?view=topics") => openPage(DAY, at, { extra: { "GET /classroom/progress": () => PROGRESS } });
+  const open = (at = "/teacher-activity?view=syllabus") => openPage(DAY, at, { extra: { "GET /classroom/progress": () => PROGRESS } });
   const subjects = () => screen.findByRole("list", { name: "Subjects of Class 8" });
-  const topicsOf = (name: string) => within(screen.getByRole("region", { name: `Topics of ${name}` }));
+  const chaptersOf = (name: string) => within(screen.getByRole("region", { name: `Syllabus of ${name}` }));
   const asked = (calls: { path: string; query: string }[]) => calls.filter((c) => c.path.startsWith("/classroom")).map((c) => `${c.path}${c.query}`);
 
-  it("shows one class only, the first with topics written: each subject's teacher, topic now, done and left, without reading the day", async () => {
+  it("shows one class only, the first with a syllabus: each subject's teacher, chapter now, done and left, without reading the day", async () => {
     const { calls } = open();
     const list = await subjects();
     const hindi = within(list).getByRole("button", { name: "Hindi" });
     for (const text of ["Amit Pandey", "Going on: 2. Kabir", "1 of 3 done", "2 left"]) expect(hindi).toHaveTextContent(text);
-    expect(within(list).getByRole("button", { name: "Art" })).toHaveTextContent("No topics written");
+    expect(within(list).getByRole("button", { name: "Art" })).toHaveTextContent("No syllabus yet");
     expect(screen.queryByRole("list", { name: "Subjects of Class 5" })).not.toBeInTheDocument();
     // The class's own figures: done, left, subjects with nothing written.
-    expect(screen.getByRole("region", { name: "About the topics" }).textContent).toMatch(/DoneD*1D*LeftD*3D*No topicsD*1/);
+    expect(screen.getByRole("region", { name: "About the syllabus" }).textContent).toMatch(/ChaptersD*4D*DoneD*1D*LeftD*3D*No syllabusD*1/);
     // One filter: the class.
     expect(screen.queryByRole("button", { name: /Teacher/ })).not.toBeInTheDocument();
     expect(asked(calls)).toEqual([`/classroom/progress?from=${today}&to=${today}`]);
   });
 
-  it("opens the first subject with topics beside the list, and another when it is pressed", async () => {
+  it("opens the first subject with a syllabus beside the list, and another when it is pressed", async () => {
     const { user } = open();
     const list = await subjects();
     expect(within(list).getByRole("button", { name: "Hindi" })).toHaveAttribute("aria-pressed", "true");
-    const items = topicsOf("Class 8 Hindi").getAllByRole("listitem");
+    const items = chaptersOf("Class 8 Hindi").getAllByRole("listitem");
     expect(items.map((li) => li.textContent)).toEqual([expect.stringContaining("Surdas"), expect.stringContaining("Kabir"), expect.stringContaining("Meera")]);
     expect(items[0]).toHaveTextContent("Done");
     expect(items[1]).toHaveTextContent("Not done");
     await user.click(within(list).getByRole("button", { name: "Art" }));
-    expect(topicsOf("Class 8 Art").getByText("Dev Patel has not written any topic yet")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Topics of Class 8 Hindi" })).not.toBeInTheDocument();
+    expect(chaptersOf("Class 8 Art").getByText("Dev Patel has not written the syllabus yet")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Syllabus of Class 8 Hindi" })).not.toBeInTheDocument();
   });
 
   it("changes the class from the dropdown or the arrows, keeping it in the address, with no new request", async () => {
@@ -259,7 +259,7 @@ describe("Teacher Daily Report: Topics", () => {
     expect(screen.getByRole("button", { name: "Next class" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Previous class" }));
     expect(await screen.findByRole("list", { name: "Subjects of Class 5" })).toBeInTheDocument();
-    expect(router.state.location.search).toBe("?view=topics&class=5%3Anone");
+    expect(router.state.location.search).toBe("?view=syllabus&class=5%3Anone");
     await user.click(screen.getByRole("button", { name: /Choose a class/ }));
     await user.click(await screen.findByRole("option", { name: /^Class 8/ }));
     expect(await subjects()).toBeInTheDocument();
@@ -269,9 +269,9 @@ describe("Teacher Daily Report: Topics", () => {
   it("is a tab beside the day's report", async () => {
     const { router, user } = open("/teacher-activity");
     await screen.findByRole("region", { name: "Teacher Amit Pandey" });
-    await user.click(screen.getByRole("tab", { name: "Topics" }));
+    await user.click(screen.getByRole("tab", { name: "Syllabus" }));
     expect(await subjects()).toBeInTheDocument();
-    expect(router.state.location.search).toBe("?view=topics");
+    expect(router.state.location.search).toBe("?view=syllabus");
   });
 });
 
@@ -294,12 +294,13 @@ describe("Teacher Daily Report: Targets", () => {
     rows: [row("hindi", "Hindi", "Amit Pandey", [{ id: "a", chapters: 4, by: "2026-09-30", when: "month_end" }]), row("art", "Art", "Ravi", [])],
   };
 
-  it("lists every subject with its teacher, topics done and targets; the day is not read", async () => {
+  it("shows a card per subject with targets, the subjects without one in a list, and the classes as cards; the day is not read", async () => {
     const { calls } = openPage(DAY, "/teacher-activity?view=targets", { extra: { "GET /classroom/targets": () => LIST } });
     const hindi = await screen.findByRole("group", { name: "Class 8 Hindi" });
-    expect(hindi).toHaveTextContent("Amit Pandey · 2 of 10 topics done");
-    expect(hindi).toHaveTextContent("4 chapters by 30 Sep· Month end");
-    expect(screen.getByRole("group", { name: "Class 8 Art" })).toHaveTextContent("No target yet");
+    expect(hindi).toHaveTextContent("Amit Pandey2 of 10 chapters done");
+    expect(hindi).toHaveTextContent("4 chaptersBy 30 SepMonth end");
+    expect(screen.getByRole("list", { name: "Class 8: no target yet" })).toHaveTextContent("Art · Ravi");
+    expect(within(screen.getByRole("group", { name: "Class" })).getByRole("button", { name: /Class 8/ })).toHaveTextContent("1 target");
     expect(calls.some((c) => c.path === "/classroom/day-diary")).toBe(false);
   });
 });

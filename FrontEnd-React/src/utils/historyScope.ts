@@ -26,6 +26,7 @@ const PAGES: readonly [prefix: string, label: string, areas: readonly string[]][
   ["/attendance", "Attendance", ["attendance", "classroom"]],
   ["/class-attendance", "Attendance", ["attendance", "classroom"]],
   ["/class-diary", "Diary", ["classroom"]],
+  ["/my-syllabus", "Syllabus & Target", ["classroom"]],
   ["/class-work", "Class work", ["classroom", "exams"]],
   ["/class-timetable", "Timetable", ["timetable"]],
   ["/my-class", "My class", ["classroom", "attendance"]],

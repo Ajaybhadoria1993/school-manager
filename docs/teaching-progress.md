@@ -67,20 +67,33 @@ The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) 
   given and until when the caller may change it (`changeableUntil`). `editsLeft` and `locked` are sent only for the phone app from before 2026-12-29.
 * **Before Save** the website and the phone say that it can be changed for 15 minutes and then not without the school admin (the admin is not asked).
 
-## Topics tabs (asked 2026-12-05)
+## Syllabus (asked 2026-12-05 as "Topics", named Syllabus 2026-12-30)
 
 "A subject teacher gets a tab for topics (chapters): writes the topics of each class they teach and completes each when it is done, so the
-admin knows in each class how many are done and how many are left; in the daily report, a Topic tab." The topics **are** the chapters
-above (one `Syllabus` list): no new record and no new API.
+admin knows in each class how many are done and how many are left." 2026-12-30: "topic ka matlab yahan chapter hi hai ... topic ki jagah
+Syllabus naam rakho; teacher likhe ki is class mein is subject mein total itne chapters hain, phir target mein dekhna easy; mobile app par bhi."
+One `Syllabus` list per class subject (the chapters above); the word "topic" is not used for it any more.
 
 | Page | Tab | What |
 | --- | --- | --- |
-| **CW & Homework** (every teacher) | **Topics** (`?view=topics`) | one card for each class and subject they teach: the topics, **Complete** / **Undo**, a box to **Add** the next, **Edit list** (rename, remove, finish by, copy from another section or year); done and left |
-| **Teacher Daily Report** | **Topics** | **one class at a time** (a **Class** dropdown with arrows, kept as `?class=`): the class's Done, Left and No topics; its subjects (teacher, **topic now**, done, left) on the left, the chosen subject's topics with the day each was done on the right (under the list on a phone). Asked the same day instead of every class on one long page; the teacher filter went with it |
+| **Syllabus & Target** (every teacher; web `/my-syllabus`, a sidebar row after Class tests; app: a button after Feedback, in More and on the home) | **Syllabus** | one card for each class and subject they teach: how many chapters, how many done, the one going on; each chapter **Complete** / **Undo** (app: under *Show chapters*); **Write syllabus** / **Edit list** opens the window: **Total chapters** and a name for each |
+| **Teacher Daily Report** (web) | **Syllabus** | **one class at a time** (a **Class** dropdown with arrows, kept as `?class=`): the class's Chapters, Done, Left and No syllabus; its subjects (teacher, chapter now, done, left) on the left, the chosen subject's chapters with the day each was done on the right (under the list on a phone) |
+| **Academics > Syllabus** (app; the school admin, the principal, staff with `progress.view`) | | the class chips, a row per subject (teacher, chapter now, "3 of 12 done"); opened, every chapter with the day it was done |
 
-* **Topic now**: the one the diary taught last while not finished; else the first not done ("Going on" once one is done, "Next" before).
-* No day to choose: topics are of the whole year. A year that is over is only read.
-* The class diary's chapter picker, the parent's page and the late-chapter bell read the same list.
+* **Chapter now**: the one the diary taught last while not finished; else the first not done ("Going on" once one is done, "Next" before).
+* A chapter left without a name is saved as "Chapter 3". A name is up to 50 letters (a longer one saved before 2026-12-30
+  stays). Taking saved chapters off (a smaller total: the last ones go) needs a tick ("Yes, remove
+  2 chapters") before Save; one that was taught is never taken off (`409 CHAPTER_IN_USE`).
+* **Finish by** and **Copy from another section or year** are on the website's window only; a planned day is kept when the app saves.
+* **Undo** asks first ("Undo this chapter?", **Yes, undo**), so a press by mistake takes nothing back. The **Complete** of the chapter to do
+  next is the blue one; the others have only a border.
+* Until 2026-12-30 Syllabus and Target were tabs of CW & Homework, which now has only **My subjects** and (for who holds a class) **My class**;
+  with no class of their own there are no tabs. The old web addresses go to the new page.
+* One line under the tabs of both pages (web and app) says what the open tab is for; **My class** names the class(es).
+* No day to choose: the syllabus is of the whole year. A year that is over is only read.
+* The class diary's chapter picker, the targets, the parent's page and the late-chapter bell read the same list.
+* `GET /progress` and `GET /targets` say `mine` for a subject the signed-in teacher teaches: given to them, or named for it in the
+  published timetable.
 
 ## Targets (asked 2026-12-08, made simple 2026-12-09)
 
@@ -89,26 +102,33 @@ permission admin ki, aur mobile par bhi." Then (2026-12-09): "exam time table ko
 jaye bas, class teacher bhi dekh paye ... kitne chapter, approx kab tak, target date de aur saath mein option: before month end, month end,
 before half year exam ... simple, zyada extra nahi."
 
-* **A target is one line**: how many **Chapters**, the **Target date**, and **When** (Before month end, Month end, Before quarterly exam,
+* **A target is one line**: **From chapter** and **To chapter**, each chapter's **name** if the teacher likes (**Chapter names (optional)** opens a box for each), the **Target date**, and **When** (Before month end, Month end, Before quarterly exam,
   Before half-yearly exam, Before annual exam). Just words: not tied to the exam timetable. A subject may have several lines.
+  (2026-12-30, the owner: "kahan se kahan tak, aur chapter ke naam".) A target of before that day says only how many ("4 chapters") until it is changed.
+* **The syllabus helps (2026-12-30):** the window says **Total chapters: 12** and lists the names of the chapters chosen; only a chapter the
+  syllabus does not name has a box for its name. Everywhere a target is read, a chapter goes by its name in the syllabus (`syllabus` of
+  `GET /targets`), else by the name written with the target; a name equal to the syllabus's is not kept with the target.
+* **Add target** and **Edit** open a window with those boxes and **Save**. **Remove** asks first ("Are you sure?") and works only after its box is
+  ticked. Each is saved on its own.
 * **Who writes**: the subject's own teacher (the class teacher writes only her own subject; `403 NOT_THEIR_SUBJECT`). The school admin
   and the principal may write too.
 * **Who reads**: the teacher their own subjects; the **class teacher** every subject of her class (under "My class: Class 8"); the
-  school every class. Beside each subject: its teacher and the topics done ("3 of 10 topics done", from the Topics tab).
+  school every class. Beside each subject: its teacher and the chapters done ("3 of 10 chapters done", from its syllabus).
 * **No lock** (2026-12-29, the owner: "approval ki koi zarurat nahi"): a line is added, changed or taken off any time, with nothing asked and no request.
 
 | Where | What |
 | --- | --- |
-| **CW & Homework > Target** (web `?view=targets`, app CW & HW > **Target**) | a card per subject the teacher teaches: the saved lines, changed or taken off there, **Add target** (Chapters, Target date, When), **Save targets**; for a class teacher, "My class" with the other subjects to read |
-| **Teacher Daily Report > Targets** (web) and app Academics > **Teacher targets** | every subject (class, subject, teacher, topics done, its targets); a Class filter on the web |
+| **Syllabus & Target > Target** (web `/my-syllabus?view=targets`, app the same) | a card per subject the teacher teaches: the saved targets, each with **Edit** and **Remove**, and **Add target**; for a class teacher, "My class" with the other subjects to read |
+| **Teacher Daily Report > Targets** (web) and app Academics > **Teacher targets** | every subject (class, subject, teacher, chapters done, its targets with the chapters' names). On the web (2026-12-30) the classes are cards on top, each with how many targets it has; under them a card per subject that has targets, then one list of the subjects with none |
 
 API (`/api/v1/classroom`):
 
 * `GET /targets?classId&sectionId` (`classwork.view` or `progress.view`): `{ classes, rows: [{ classId, sectionId, classLabel,
-  subjectId, subjectName, teacherName, mine, setBy, topicsDone, topicsTotal, lines: [{ id, chapters, by, when }] }] }`; the
+  subjectId, subjectName, teacherName, mine, setBy, topicsDone, topicsTotal, syllabus: [names], lines: [{ id, chapters, from?, to?, names?, by, when }] }] }`; the
   rows teaching progress shows the caller.
-* `PUT /targets` `{ classId, sectionId, subjectId, lines: [{ id?, chapters 1-60, by, when }] }` (`classwork.manage`): the whole list,
-  up to 24. `404 TARGET_NOT_FOUND`, `409 CHANGE_NEEDS_REQUEST`.
+* `PUT /targets` `{ classId, sectionId, subjectId, lines: [{ id?, from 1-60, to, names?, by, when }] }` (`classwork.manage`): the whole list,
+  up to 24. `404 TARGET_NOT_FOUND`. `names` go with the chapters in order from `from` ("" for one not named). `chapters` (how many) in place of
+  `from` and `to` is still taken: an old target, or an older app, whose unchanged lines keep the chapters and names they have.
 
 Model: `SubjectTarget` (classroom/models/SubjectTarget.ts), one per class (or section), subject and year.
 
