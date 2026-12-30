@@ -1,4 +1,4 @@
-import { Armchair, Banknote, CalendarClock, CalendarMinus, ClipboardCheck, Clock4, IndianRupee, Landmark, PhoneCall, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
+import { Armchair, BadgePercent, Banknote, CalendarClock, CalendarMinus, ClipboardCheck, Clock4, GraduationCap, IndianRupee, Landmark, PhoneCall, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
 import { rupees } from "./fees";
 import type { AttentionKind } from "../types";
 
@@ -15,6 +15,9 @@ interface Attention {
   tone: AttentionTone;
 }
 
+/** This close to the new year, a promotion that is not approved is the loudest line. */
+const LAST_DAYS = 7;
+
 /**
  * One line of "Needs your attention". Only the people who run the school (`manages`) can open the attendance and class pages; the leaves
  * are open to the accountant too (the API decides what they may do there). The teachers' and staff's leave is counted by the API only for
@@ -25,6 +28,8 @@ export function attentionItem(kind: AttentionKind, count: number, manages: boole
   switch (kind) {
     case "fees_late":
       return { text: `${count} ${one ? "student has" : "students have"} late fees · ${rupees(amount)}`, to: "/fees/students?show=late", tone: "danger" };
+    case "fees_confirm":
+      return { text: `${count} ${one ? "student's" : "students'"} special fees need your OK`, to: "/fees/confirm", tone: "warning" };
     case "cheques_pending":
       return { text: `${count} ${one ? "cheque or demand draft is" : "cheques or demand drafts are"} waiting to clear · ${rupees(amount)}`, to: "/fees/students", tone: "warning" };
     case "followups_due":
@@ -45,6 +50,12 @@ export function attentionItem(kind: AttentionKind, count: number, manages: boole
       return { text: `${count} ${one ? "class has" : "classes have"} no class teacher`, to: manages ? "/school-class" : null, tone: "warning" };
     case "full_sections":
       return { text: `${count} ${one ? "section is" : "sections are"} full`, to: manages ? "/school-class" : null, tone: "info" };
+    case "promotion_approval":
+      return { text: "The promotion list is waiting for your approval", to: "/school/promotion", tone: "warning" };
+    case "promotion_due":
+      return { text: `The next year starts ${one ? "tomorrow" : `in ${count} days`}, but no promotion list has been approved yet`, to: "/school/promotion", tone: count <= LAST_DAYS ? "danger" : "warning" };
+    case "promotion_waiting":
+      return { text: `${count} ${one ? "student hasn't" : "students haven't"} been promoted to the new year yet`, to: "/school/promotion", tone: "warning" };
   }
 }
 
@@ -90,6 +101,10 @@ const ICONS: Record<AttentionKind, LucideIcon> = {
   cheques_pending: Landmark,
   followups_due: PhoneCall,
   salary_pending: Banknote,
+  fees_confirm: BadgePercent,
+  promotion_approval: GraduationCap,
+  promotion_due: GraduationCap,
+  promotion_waiting: GraduationCap,
 };
 
 /**

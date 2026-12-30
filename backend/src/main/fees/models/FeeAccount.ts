@@ -28,6 +28,16 @@ export interface Person {
   name: string;
 }
 
+/** "changed": the school wrote other fees for the student instead of keeping these or taking them away. */
+export const REVIEW_STATES = ["waiting", "kept", "stopped", "changed"] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+export interface IFeeReview {
+  from: string;
+  state: ReviewState;
+  by: Person | null;
+  at: Date | null;
+}
+
 /** Why and when something was cancelled, and by whom. */
 export interface ICancel {
   at: Date;
@@ -129,6 +139,16 @@ export interface IFeeAccount {
   type: StudentType;
   /** The school wrote this student's fees: a change of the class's fees leaves them alone. */
   custom: boolean;
+  /**
+   * The family's own days for the yearly fee, brought from the session before (2026-12-30, owner): the class's yearly fee is asked on these days,
+   * each taking its part by `amount`, so a new class fee still reaches this student. Empty: the class's days (or `custom`).
+   */
+  planDays: { dueDate: Date; amount: number }[];
+  /**
+   * What makes this student's fees different (`custom`, `discount`, `planDays`) came by itself from the session `from`, and the school says
+   * whether it goes on (services/feeConfirm.service.ts). Until then it stays. Null: nothing came.
+   */
+  review: IFeeReview | null;
   /** `on`/`of`: a percent of the whole yearly fee, or of what was left of it on the day it was given (services/accountCalc.ts Discount). */
   discount: {
     mode: "percent" | "amount";
@@ -239,6 +259,14 @@ const accountSchema = new Schema<IFeeAccount>(
     classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", required: true },
     type: { type: String, enum: STUDENT_TYPES, required: true, default: "new" },
     custom: { type: Boolean, default: false },
+    planDays: { type: [new Schema({ dueDate: { type: Date, required: true }, amount: { type: Number, required: true, min: 0 } }, { _id: false })], default: [] },
+    review: {
+      type: new Schema(
+        { from: { type: String, required: true, maxlength: 40 }, state: { type: String, enum: REVIEW_STATES, required: true }, by: { type: person, default: null }, at: { type: Date, default: null } },
+        { _id: false }
+      ),
+      default: null,
+    },
     discount: {
       type: new Schema(
         {
@@ -312,6 +340,8 @@ accountSchema.index({ tenantId: 1, academicYearId: 1, classId: 1 });
 accountSchema.index({ tenantId: 1, "payments.paidOn": 1 });
 // Accounts with advance to bring into the next year.
 accountSchema.index({ tenantId: 1, advance: 1 });
+// The students whose own fees came into the session, for the school to confirm.
+accountSchema.index({ tenantId: 1, academicYearId: 1, "review.state": 1 }, { partialFilterExpression: { "review.state": { $exists: true } }, name: "fees_to_confirm" });
 // A student's accounts across the years (earlier dues).
 accountSchema.index({ tenantId: 1, studentId: 1 });
 

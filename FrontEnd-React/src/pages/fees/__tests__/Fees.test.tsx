@@ -40,8 +40,9 @@ const CLASS_5: ClassFees = {
   fullPay: { percent: 5, lastDay: "2026-04-30", itemIds: [], itemNames: [], off: 1000, oldOff: 1000, yearly: 19000, oldYearly: 19000, newStudent: 27200, existingStudent: 20200 },
   updatedAt: "2026-11-28T08:30:00.000Z",
   updatedBy: "KKR Admin",
+  sameAs: null,
 };
-const EMPTY = { totals: { yearly: 0, oldYearly: 0, newStudent: 0, existingStudent: 0, optional: 0, refundable: 0 }, plan: null, fullPay: null, updatedAt: null, updatedBy: null };
+const EMPTY = { totals: { yearly: 0, oldYearly: 0, newStudent: 0, existingStudent: 0, optional: 0, refundable: 0 }, plan: null, fullPay: null, updatedAt: null, updatedBy: null, sameAs: null };
 const CLASS_6: ClassFees = { id: "c6", name: "Class 6", department: "Primary", items: [], ...EMPTY };
 const CLASS_7: ClassFees = {
   id: "c7",
@@ -53,6 +54,7 @@ const CLASS_7: ClassFees = {
   fullPay: null,
   updatedAt: "2026-10-01T08:30:00.000Z",
   updatedBy: "Ravi",
+  sameAs: null,
 };
 const STRUCTURE: FeeStructure = {
   year: { id: "y1", name: "2026-2027", status: "active", startDate: "2026-04-01", endDate: "2027-03-31" },

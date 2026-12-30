@@ -305,6 +305,12 @@ export const IMPLIES: Readonly<Record<string, string>> = {
  */
 export const SUBSCRIPTION_KEY = "subscription.manage";
 
+/**
+ * Confirming the fees that came into a new session for single students. Not a box of any kind of person either: the school admin always, and the
+ * people the admin chose by name on that page (FeeReminder.confirmBy), so one teacher can have it without every teacher. Said in the session.
+ */
+export const CONFIRM_FEES_KEY = "fees.confirm";
+
 /** The people who can do everything: no checkbox for them. */
 export const FULL_ACCESS_ROLES: readonly string[] = ["school_admin", "principal"];
 

@@ -10,6 +10,7 @@ module (fee heads, fee chart lines, concessions, fee rules, Collect fees, Dues, 
 | 2 | **Student fees**: every student's account, new / old, own fees, discount, optional fees | built |
 | 3 | **Payments** (receipt, fee bill, print / PDF, cancel), totals and class-wise view, due list, WhatsApp button, app reminder | built |
 | 4 | **Upload paid fees** from Excel, the **parent's** view, a **student leaving** (final fee, money given back) | built |
+| 5 | **Special fees**: what one student has of their own carries over to the next session, and the school decides who keeps it (2026-12-30) | built |
 
 The first design of step 1 (months ticked on every fee, groups "At admission / Every year / Optional") confused the owner and was replaced the same day by the
 one below: **first write the fees, then choose how the yearly fee is paid.**
@@ -98,7 +99,23 @@ at once". Fees only some students take, and the returned part, are said apart.
 ### Copy, sessions
 
 **Copy to classes** gives other classes this class's fees, instalments and discount, **replacing** theirs. An empty class has **Copy from another class**. Fees
-belong to the running academic year; a past year is only looked at; a new year starts empty (copying last year's fees is not built).
+belong to the running academic year; a past year is only looked at.
+
+**A new session starts with last year's fees** (2026-12-30, owner: "jo session ki fees default hai wahi rehne do, baad mein agar school chahe toh change kar
+sakta hai"). When the server starts the year (docs/academic-years.md), `FeeStructureService.carryToYear` copies every class's fees just before the new session
+is switched on, so the first account made in it already has them:
+
+- What is copied: the fees with both amounts (new and old students), the instalments, and the discount for paying at once. Each date stays the same number of
+  months after the start of the session (`sameDayIn`): 10 April 2026 becomes 10 April 2027, or 10 May if the new session starts a month later. It never falls
+  outside the session. "Any time in the session" becomes the new last day. If two instalments land on the same day, they are asked for together.
+- If the session starts late (the school was switched off for some weeks), a date that has already passed becomes the day it starts, so nobody is late for a
+  fee they were never asked for. A session that is already over gets no fees.
+- A class that already has fees in the new session keeps them, so running this twice is safe. A class without fees stays without.
+- Until someone changes a class's fees, the page says so: "carried over from 2026-2027 until you change it" at the top, and "Same as 2026-2027" on the class's
+  card (`sameAs`). Whoever can change the fees is told when the session starts (docs/notifications.md). It is best to enter a raise before the first reminder
+  goes to parents.
+- **What carries over with the student:** the bus fee, their own fees, a concession and their own payment days ("Special fees in a new session" below), and
+  also an advance and anything unpaid from last year. Nobody has to add any of it again.
 
 ## Student fees (`/fees/students?class=&show=&q=&page=`)
 
@@ -204,8 +221,11 @@ same on every fee ticked; rupees is a box per fee ticked. Stored as `discount.pa
 - Never on what is paid: each fee is refused when the concession asks more than is still to pay of it ("Exam fee: the concession cannot be more than the
   ₹500 still to pay"). A percent of the yearly fee may be of **what is left** (`on: "left"`, fixed on the day) or of the whole.
 - **Next session:** a student's new account takes their last concession by itself (`carriedConcession`, `from` = the session it came from): the same
-  fees by name, a yearly fee's share worked out again from the new class's fees, a percent of what was left becomes of the whole. None of its fees in
-  the new class: not carried.
+  fees by name, a yearly fee's share worked out again from the new class's fees, a percent of what was left becomes of the whole. If the
+  new class has none of those fees, it isn't carried over. If the new class's yearly fee hasn't been entered yet, the concession is there but takes nothing off
+  until it is. The school is then asked whether the student keeps it ("Special fees in a new session").
+- **When a class's yearly fees change,** the shares are worked out again (`sharesNow`, 2026-12-30), so 10% off the tuition fee stays 10% off the tuition fee. A
+  fee that gets a new name keeps the share it had, and a percentage of what was left stays as it was fixed that day.
 - An older discount (no `parts`) is still worked out as before: on the yearly instalments (every fee when there is no yearly fee).
 - Who: `fees.manage` in the running year. Others see it on the student's page (with `fees.view`).
 
@@ -223,6 +243,49 @@ locked** (2026-12-07, owner: what is paid is never changed): the window shows it
 no bin, and the server refuses a change of its name, date or amount (400, `lines.N.<field>`: "Money is paid on this fee, so it cannot be changed") or
 its removal ("… has money paid on it, so it stays"). Only fees with nothing paid can be changed or removed. A change of the class no longer touches
 this student (and a change of the class never touches a fee with money on it either). **Use class fees** brings the class's fees back (refused while money is on a fee written only for this student).
+It is also there for a student who pays the class's fees on days of their own, and puts them back on the class's days.
+
+### Special fees in a new session (`/fees/confirm`)
+
+2026-12-30, owner: "bus fees pehle se hai toh continue karo; kisi bacche ki alag fees ya discount ho wahi rahe, aur school admin ko notify aaye jab session
+change ho, jisse admin confirm karega ki aage wahi fees rakhni hai ya nahi". Before this, bus fees and fees written for one student had to be added again
+every year.
+
+**What carries over** (`services/carriedFees.ts`). It happens when the student's account for the new session is made, and it is taken from their last account
+before that. If they left the school and their fees were settled, nothing carries over.
+
+| What | In the new session | Needs an OK |
+| :--- | :--- | :--- |
+| **Bus fee** | The same amount for the same months. A child who started using the bus mid-session pays from the first month this time, but not for a month when nobody in the school paid (the holidays). A child who stopped using it before the others and isn't on a route any more isn't charged. "Once for the year" stays on the same day. It only comes from the session just before. | No |
+| **Own fees** | The same fees and amounts, on the same days of the new session. Fees that were only asked once don't come along: admission fees, late fines, bounced cheque charges, "Money given back earlier" and an earlier year's due. A student who paid nothing still pays nothing. | Yes |
+| **Own payment days** | For a family that pays the class's fees, only on different days: the new class fees, on the family's days. If the class's fees change later, their instalments change too (`FeeAccount.planDays`, `askedOf`). | Yes |
+| **Concession** | As described under Concession. One that was only on a fee asked once, such as the admission fee, ends there. | Yes |
+
+If the session starts late, a day that has already passed becomes the day it starts, as with the class's fees. A class's optional fees still have to be chosen
+again for each student.
+
+**The school decides, student by student.** Everything except the bus fee gets `review: { from, state: "waiting" }`. It applies as it is until someone
+decides, so no family is asked for the full class fees by mistake in the meantime. The question comes back every new session. Students of the last class who
+are still waiting for their result are asked about once it is in.
+
+- **Notification:** when the session starts, the school admin sees "7 students' special fees need your OK for 2027-2028" in the bell. The dashboard says the
+  same until everyone is decided. Both open **Fees > Special fees**.
+- **The page** lists each student with what is special about their fees, what they pay and what the class pays. The choices are **Keep** and **Use class fees**,
+  for one student, for the ticked ones, or **Keep for all**. If someone joined mid-session, it says so, because their own fees may have been for part of a year.
+  Below is **Decided for 2027-2028**, with who decided and when. A student's own fees page shows the same in a line, with the same buttons.
+- **Keep** changes no amounts. **Use class fees** ends their own fees, concession and payment days. The bus fee and anything already paid stay.
+- **Every decision can be changed later:** **Use class fees** for someone who was kept, **Bring back** for someone who wasn't (`ownFeesAgain` takes it from last
+  session again). A student's own fees can't come back once money is paid on the class's fees that replaced them; a concession and payment days still can.
+- **A student who can't be changed is left as before**, and the reason is under their name (`left` in the answer): they have left the school, their class has no fees
+  yet, money is paid on a fee written only for them, or there is nothing left to bring back. The others are still saved.
+- **Changed by hand** (Change fees, How it is paid, Concession or Use class fees on the student's page): from someone who may decide, that is the decision. From
+  anyone else, the student keeps waiting. Once there is a decision, any change by hand shows as **Changed by hand**, with that person's name.
+- **Two people at once:** a request says what its screen was showing (`was`), so an old screen can't undo a newer decision.
+
+**Who can decide:** the school admin. Nobody else, not even the principal, until the admin picks them with **Let others decide too** on the page. The list has
+every teacher and staff member who can sign in, and the admin ticks people by name (`FeeReminder.confirmBy`). It is not a box on the Permissions page, because
+a box there is for everyone with that role, and a school may want one teacher to do this, not all of them. A person who is picked gets the page in
+their menu and the notification, straight away. It gives them nothing else: a teacher still can't open Student fees.
 
 ## Payments and receipts
 
@@ -264,7 +327,8 @@ this student (and a change of the class never touches a fee with money on it eit
 - **The year switch** (passed out, not continuing) is never stopped by dues.
 - **Active again** in the same session: the final fee gives way to the class's fees. Money paid stays on the account (what was paid on the final settlement
   counts towards the yearly fee); money given back is asked again ("Money given back earlier"). Fees the school had written for this student before they
-  left are not brought back.
+  left are not brought back, and neither is a concession. If those came from last session, **Bring back** on the student's fees page (or on Special fees)
+  returns them in one step.
 
 On the account of a student who left, **Set final fees** (not less than what was paid) and **Give money back** (caution money, an advance: date, mode, note;
 never more than was paid; cancellable with a reason) work as before.
@@ -310,6 +374,10 @@ student, amount, date and mode) is **not entered again**. Running year only; up 
 - **App notification** to the parents who have a login: once a day (9 AM to 10 PM India), the school's days before a due date ("Fee due soon for Asha: ₹5,600")
   and then every N days while something is unpaid ("Fee pending for Asha: ₹17,000", counted from the due date, or from the day the fee was written if later).
   One line per child; a due date only reminds. Kinds `fees.due`, `fees.pending`; they open the child's page.
+- **Waiting for a result** (2026-12-30): the new session's fees are there from day one. A child waiting for a result in the **last class** is only reminded of
+  what is left from earlier years until the result is entered, because a child who passed has left and owes nothing for the new session. The same goes for a child
+  marked Leave on a list that wasn't approved in time (`PromotionAfterService.maybeGone`). Every other child who is waiting is reminded of the fees of the class
+  they are in now, and pays the new class's fees once promoted.
 - **WhatsApp**: a button on the list and on the student's page (`POST /api/v1/fees/students/:studentId/remind`, `fees.collect` or `fees.manage`) sends the same
   reminder at once, for every fee whose day has come, an earlier session's too; nothing to pay now is refused (`FEE_NOTHING_DUE`). See docs/whatsapp.md.
 
@@ -320,11 +388,13 @@ the fee bill to print, and earlier years. A parent cannot pay online.
 
 ## What is kept (backend/src/main/fees)
 
-- **`FeeStructure`**: one record per school, session and class: `items[]`, `plan`, `fullPay`, `updatedBy`. Optimistic concurrency.
-- **`FeeReminder`**: one per school, year-free: `beforeDays`, `everyDays` (null = off), `lastRunOn`. **`FeeLayout`**: the school's sections, year-free.
+- **`FeeStructure`**: one record per school, session and class: `items[]`, `plan`, `fullPay`, `updatedBy`, `copiedFrom` (the session its fees were carried over from,
+  until someone changes them). Optimistic concurrency.
+- **`FeeReminder`**: one per school, year-free: `beforeDays`, `everyDays` (null = off), `lastRunOn`, `confirmBy` (the people who can decide on special fees). **`FeeLayout`**: the school's sections, year-free.
 - **`FeeAccount`**: one per school, session and student (unique): `classId`, `type` (new / old), `custom`, `discount`, `lines[] { kind, itemId, name, dueDate,
   amount, optional, since }`, `payments[] { number, paidOn, mode, reference, amount, note, allocations[], source, receivedBy, cancelled }`, `refunds[]`,
-  `settlement`. **Paid and due are never stored**: they are worked out from the valid receipts. Optimistic concurrency (two payments at once cannot take more
+  `settlement`, `bus`, `planDays[] { dueDate, amount }` (the class's fees on the family's own days), `review { from, state, by, at }` (`waiting`, `kept`,
+  `stopped`, `changed`: what came from last session, and the decision). **Paid and due are never stored**: they are worked out from the valid receipts. Optimistic concurrency (two payments at once cannot take more
   than is due).
 - **`FeeCounter`**: the last receipt number per school and session.
 
@@ -335,7 +405,7 @@ are not read; nothing deletes them. The sums are in `services/accountCalc.ts` (n
 
 | Request | Does | Needs |
 | :--- | :--- | :--- |
-| `GET /structure` | every class's fees, plan, discount, and the reminder | `fees.view` |
+| `GET /structure` | every class's fees, plan, discount and `sameAs`, and the reminder | `fees.view` |
 | `POST /structure/:classId/items`, `PUT` / `DELETE .../items/:itemId` | add, change, remove a fee (`amount`, `oldAmount`; unsaid old = the same, nothing at admission) | `fees.manage` |
 | `PUT /structure/:classId/plan`, `PUT` / `DELETE .../full-pay`, `POST .../copy` | instalments, discount, copy | `fees.manage` |
 | `PUT /reminder`, `PUT /sections` | the school's reminder and sections | `fees.manage` |
@@ -349,6 +419,9 @@ are not read; nothing deletes them. The sums are in `services/accountCalc.ts` (n
 | `POST /students/:id/payments/:paymentId/cancel { reason }` | cancel a receipt | `fees.manage` |
 | `POST /students/:id/settle`, `/refunds`, `/refunds/:refundId/cancel` | final fee, money back | `fees.manage` |
 | `GET /collection/template`, `POST /collection/read` (file), `POST /collection/import { rows }` | upload of paid fees | `fees.collect` |
+| `GET /confirm` | the students whose special fees need an OK, and those already decided this session | the school admin, and whoever they picked |
+| `POST /confirm { studentIds, keep, was }` | keep them, or use the class fees (up to 500 students); answers `done` and `left[] { studentId, name, why }` | the same |
+| `GET /confirm/people`, `PUT /confirm/people { userIds }` | the teachers and staff who can sign in, and which of them can decide | the school admin |
 
 Parent: `GET /api/v1/parent/children/:id/fees?yearId` (own child, `child.fees`). Every change of an account answers with the account.
 
@@ -362,13 +435,15 @@ Answers: 404 `STUDENT_NOT_FOUND`, `FEE_ACCOUNT_NOT_FOUND`, `FEE_RECEIPT_NOT_FOUN
 - `fees.collect` (brings `fees.view`): Student fees, payments, receipts, upload.
 - `fees.manage` (brings `fees.view`): change fees (structure, own fees, discount, new / old), cancel receipts, final fees, money back.
 - `child.fees`: a parent sees their child's fees.
+- `fees.confirm`: decide on special fees in a new session. Not a box: the school admin, and the people they picked by name (`PermissionService.mayConfirmFees`,
+  `requireFeeConfirmer`). The session carries it.
 
-The school admin and the principal always; the **accountant** starts with the three staff ones. Teachers never.
+The school admin and the principal always have the first three; the **accountant** starts with them. Teachers never do.
 
 ## Screens (FrontEnd-React)
 
-`pages/fees/{FeeStructure,StudentFees,StudentAccount,UploadPaidFees}.tsx`; `components/fees/*` (`AccountDialogs`, `FeeSheets` = receipt and bill,
-`LineStatusBadge`, structure parts); `components/parent/ChildFees.tsx`; `redux/api/feesApi.ts` (tags `Fees`, `StudentFees`, `FeeAccount`: a change puts its
+`pages/fees/{FeeStructure,StudentFees,StudentAccount,UploadPaidFees,SpecialFees}.tsx`; `components/fees/*` (`AccountDialogs`, `FeeSheets` = receipt and bill,
+`LineStatusBadge`, structure parts; `special/` = the Special fees page); `components/parent/ChildFees.tsx`; `redux/api/feesApi.ts` (tags `Fees`, `StudentFees`, `FeeAccount`: a change puts its
 answer straight into the page, no second read); `utils/fees.ts` (`equalSplit` is the server's; amount in words).
 
 ## Tests
@@ -425,6 +500,7 @@ cancelled receipt, is refused (409 `FEE_PAYMENT_ALREADY_SAVED`). An uploaded row
 - The window starts from the stop's monthly fee (Transport > route stop `fee`, the student's `RouteRider`; `busStop` in the account). It is
   not the class's fee: a class change, Change fees and Use class fees leave it; a discount never falls on it; a late fine counts on it like any fee.
   A student leaving is asked the months due up to the leaving month.
+- It carries over to the next session by itself, and doesn't need an OK ("Special fees in a new session" above).
 
 ## Siblings and the school staff's children (2026-12-07, owner: an option, never by itself)
 
@@ -460,8 +536,9 @@ Same rules as the website; the server checks them all again.
 - **Student page** (2026-12-07): at the end of the Student screen, the card **Fees <year>** (`StudentFeesCard`: Total fee, Paid, Still to pay,
   Next fee by `nextFee`) and **Open fees** to the **StudentFees** screen (`StudentFeesScreen.tsx`: figures, fees asked now, facts, receipts,
   Collect fee / Take advance for `fees.collect`). Only for `fees.view` / `fees.collect` / `fees.manage` (`seesFees`); a teacher is never asked.
-- Not on the phone: setting the bus fee, giving a discount, own fees, the late fine rule, money given back (the website does these).
+- Not on the phone: setting the bus fee, giving a discount, own fees, the late fine rule, money given back, deciding on special fees in a new session (the
+  website does these). The notification about special fees shows on the phone too.
 
 ## Not built (ask first)
 
-Online payment by parents, copying last year's fees with a raise, SMS. Collection by date range and by who took it is in the Day book.
+Online payment by parents, raising every class's fees by a percent at once, SMS. Collection by date range and by who took it is in the Day book.

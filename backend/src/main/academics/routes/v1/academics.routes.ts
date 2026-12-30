@@ -7,7 +7,9 @@ import {
   academicSettings,
   activateAcademicYear,
   addClassesToDepartment,
+  addNextSection,
   assignDepartment,
+  changeAcademicYear,
   createClass,
   createDepartment,
   createNextAcademicYear,
@@ -25,6 +27,7 @@ import {
   quickSetup,
   reactivateClass,
   reactivateDepartment,
+  removeNextSection,
   renameDepartment,
   setUpFirstAcademicYear,
   updateAcademicSettings,
@@ -46,7 +49,7 @@ import {
   updateClassSchema,
   updateSectionSchema,
 } from "../../schemas/academics.schemas";
-import { academicYearInputSchema, nextAcademicYearSchema } from "../../schemas/academicYear.schemas";
+import { academicYearInputSchema, changeYearSchema, nextAcademicYearSchema } from "../../schemas/academicYear.schemas";
 
 const router = Router();
 
@@ -77,6 +80,8 @@ router.put("/settings", classMakers, validate(academicSettingsSchema), updateAca
 router.post("/academic-years/initial", yearMakers, validate(academicYearInputSchema), setUpFirstAcademicYear);
 // The next session: made waiting, with the running year's sections copied; switching it on closes the running year (the school admin only).
 router.post("/academic-years", yearMakers, validate(nextAcademicYearSchema), createNextAcademicYear);
+// A wrong last day, or a session made longer: the next year starts the day after, by itself, so the day must be right.
+router.patch("/academic-years/:id", yearMakers, validate(idParamSchema, "params"), validate(changeYearSchema), changeAcademicYear);
 router.post("/academic-years/:id/activate", requireRole("school_admin"), validate(idParamSchema, "params"), activateAcademicYear);
 
 router.post("/departments", classMakers, validate(departmentSchema), createDepartment);
@@ -96,6 +101,9 @@ router.post("/classes/:id/reactivate", classMakers, validate(idParamSchema, "par
 // A class with no sections, and students sitting in it, is divided into sections: they are made and the students shared out.
 router.post("/classes/:id/divide", classMakers, validate(idParamSchema, "params"), validate(divideClassSchema), divideClass);
 router.post("/classes/:id/sections", classMakers, validate(idParamSchema, "params"), validate(createSectionSchema), createSection);
+// The next year's sections, for the promotion list: one more or one less than this year.
+router.post("/classes/:id/next-sections", classMakers, validate(idParamSchema, "params"), validate(createSectionSchema), addNextSection);
+router.delete("/next-sections/:id", classMakers, validate(idParamSchema, "params"), removeNextSection);
 // Who studies in a section: for choosing who moves out when its seats are lowered.
 router.get("/sections/:id/students", classMakers, validate(idParamSchema, "params"), listSectionStudents);
 router.patch("/sections/:id", classMakers, validate(idParamSchema, "params"), validate(updateSectionSchema), updateSection);

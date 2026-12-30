@@ -143,6 +143,7 @@ export class DivideClassService {
         }
       }
       if (records.length > 0) changes = (await EnrolmentChange.insertMany(records)).map((c) => c._id as Types.ObjectId);
+      await AcademicYearService.nextInStep(tenantId);
 
       return {
         class: await ClassService.get(tenantId, classId),

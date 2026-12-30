@@ -1,8 +1,10 @@
 import type { Request, Response } from "express";
+import { isAdminOrGranted } from "../../../middleware/permission";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendOk } from "../../../utils/response";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
+import { PermissionService } from "../../permissions/services/permission.service";
 import type { DashboardQuery, ReceptionQuery, TrendQuery } from "../schemas/dashboard.schemas";
 import { ReceptionDashboardService } from "../services/receptionDashboard.service";
 import { SchoolDashboardService } from "../services/schoolDashboard.service";
@@ -16,8 +18,16 @@ export const schoolDashboard = asyncHandler(async (req: Request, res: Response) 
   // The route's permission check has read a staff member's list; the school admin and the principal may do everything.
   const all = FULL_ACCESS_ROLES.includes(req.user.role);
   const has = (...keys: string[]) => all || keys.some((k) => !!req.user!.schoolPermissions?.includes(k));
-  // "Needs your attention" names only what this person may open: the staff leave, the fees, the inquiries, the salary.
-  const may = { seesStaffLeave: has("staffleaves.view"), seesFees: has("fees.view", "fees.collect", "fees.manage"), seesInquiries: has("inquiries.view"), seesPayroll: has("payroll.view", "payroll.manage") };
+  // "Needs your attention" names only what this person may open: the staff leave, the fees, the inquiries, the salary, the promotion.
+  const may = {
+    seesStaffLeave: has("staffleaves.view"),
+    seesFees: has("fees.view", "fees.collect", "fees.manage"),
+    confirmsFees: await PermissionService.mayConfirmFees(req.user),
+    seesInquiries: has("inquiries.view"),
+    seesPayroll: has("payroll.view", "payroll.manage"),
+    seesPromotion: has("promotion.manage"),
+    approvesPromotion: await isAdminOrGranted(req.user, "promotion.approve"),
+  };
   return sendOk(res, await SchoolDashboardService.summary(req.user.tenantId, may, from && to ? { from, to } : undefined));
 });
 

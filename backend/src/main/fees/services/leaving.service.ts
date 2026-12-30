@@ -4,13 +4,13 @@ import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
-import type { PaymentMode } from "../constants";
+import { GIVEN_BACK, type PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
-import { leavingFee, monthName, monthsOfLeaving, rupees, settleLines, sumOf, type Line } from "./accountCalc";
+import { leavingFee, monthName, monthsOfLeaving, rupees, sumOf, type Line } from "./accountCalc";
 import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, syncAccounts, toDate } from "./accountSync";
 import { purseOfAccount, settleAdvance } from "./advance";
 import { figureOf, refundedOf, STUDENT_FIELDS, type StudentLean } from "./accountView";
-import { accountOf, changeAccount, merged, problem, studentOf } from "./studentFees.service";
+import { accountOf, changeAccount, merged, problem, studentOf, writeFinalFee } from "./studentFees.service";
 
 /**
  * The fees of a student who leaves in the middle of the session (docs/fees.md > A student who leaves): what they are asked for the months
@@ -39,7 +39,6 @@ export interface Leaver {
 /** What a student who left with fees due owed, and why they were let go. */
 export type LeftDues = Map<string, { amount: number; reason: string }>;
 
-const GIVEN_BACK = "Money given back earlier";
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const dueOf = (accounts: IFeeAccount[], student: StudentLean) => sumOf(accounts.map((a) => ({ amount: figureOf(a, student).totals.due })));
 /**
@@ -157,11 +156,7 @@ export class FeeLeavingService {
         for (const { studentId, finalFee: total, giveBack } of those) await changeAccount(
           () => accountOf(school, studentId),
           (held) => {
-            const account = held.doc.toObject<IFeeAccount>();
-            held.doc.set("lines", settleLines(account.lines.map(lineOf), moneyOfAccount(account), total, today, newId).map(storedLine));
-            held.doc.custom = true;
-            held.doc.set("discount", null);
-            held.doc.set("settlement", { total, note, by, at: new Date() });
+            writeFinalFee(held, total, note, by);
             if (giveBack > 0) {
               // Money given back is taken from the advance first (services/advance.ts).
               const advance = settleAdvance(held.doc, held.student);

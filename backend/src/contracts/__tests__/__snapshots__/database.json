@@ -4264,6 +4264,20 @@
         "keys": {
           "tenantId": 1,
           "academicYearId": 1,
+          "review.state": 1
+        },
+        "partialFilterExpression": {
+          "review.state": {
+            "$exists": true
+          }
+        },
+        "name": "fees_to_confirm",
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "academicYearId": 1,
           "studentId": 1
         },
         "unique": true,
@@ -4740,6 +4754,21 @@
           }
         }
       },
+      "planDays": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "amount": {
+            "type": "Number",
+            "required": true,
+            "min": 0
+          },
+          "dueDate": {
+            "type": "Date",
+            "required": true
+          }
+        }
+      },
       "refunds": {
         "type": "Array",
         "default": [],
@@ -4834,6 +4863,45 @@
             "type": "String",
             "maxlength": 60,
             "default": null
+          }
+        }
+      },
+      "review": {
+        "type": "Embedded",
+        "default": null,
+        "fields": {
+          "at": {
+            "type": "Date",
+            "default": null
+          },
+          "by": {
+            "type": "Embedded",
+            "default": null,
+            "fields": {
+              "name": {
+                "type": "String",
+                "required": true
+              },
+              "userId": {
+                "type": "ObjectId",
+                "required": true
+              }
+            }
+          },
+          "from": {
+            "type": "String",
+            "required": true,
+            "maxlength": 40
+          },
+          "state": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "waiting",
+              "kept",
+              "stopped",
+              "changed"
+            ]
           }
         }
       },
@@ -5064,6 +5132,13 @@
         "max": 30,
         "default": null
       },
+      "confirmBy": {
+        "type": "Array",
+        "default": [],
+        "items": {
+          "type": "ObjectId"
+        }
+      },
       "createdAt": {
         "type": "Date",
         "immutable": true
@@ -5155,6 +5230,11 @@
         "required": true,
         "immutable": true,
         "ref": "SchoolClass"
+      },
+      "copiedFrom": {
+        "type": "ObjectId",
+        "ref": "AcademicYear",
+        "default": null
       },
       "createdAt": {
         "type": "Date",
@@ -8016,6 +8096,9 @@
             "type": "String",
             "required": true
           },
+          "closedClass": {
+            "type": "String"
+          },
           "failedSubjects": {
             "type": "Array",
             "default": [],
@@ -8078,11 +8161,37 @@
             "max": 100,
             "default": null
           },
+          "plan": {
+            "type": "Embedded",
+            "fields": {
+              "classId": {
+                "type": "ObjectId",
+                "ref": "SchoolClass",
+                "default": null
+              },
+              "outcome": {
+                "type": "String",
+                "required": true,
+                "enum": [
+                  "promote",
+                  "retain",
+                  "pending",
+                  "leave"
+                ]
+              },
+              "sectionId": {
+                "type": "ObjectId",
+                "ref": "Section",
+                "default": null
+              }
+            }
+          },
           "resolution": {
             "type": "String",
             "enum": [
               "passed",
               "failed",
+              "waiting",
               null
             ],
             "default": null
@@ -8120,6 +8229,11 @@
             "default": null
           }
         }
+      },
+      "noStayUpTo": {
+        "type": "ObjectId",
+        "ref": "SchoolClass",
+        "default": null
       },
       "openKey": {
         "type": "String",
@@ -9410,6 +9524,12 @@
       "nameKey": {
         "type": "String",
         "required": true
+      },
+      "notNext": {
+        "type": "Boolean"
+      },
+      "onlyNext": {
+        "type": "Boolean"
       },
       "room": {
         "type": "String",

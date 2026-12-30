@@ -6,13 +6,14 @@ import type { PendingResult } from "../../../types";
 import { plural } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { wholeSchool } from "../../../utils/promotion";
+import { namesPreview } from "../../../utils/students";
 import { AppModal, CancelButton } from "../../ui/AppModal";
 import { useToast } from "../../ui/toast-context";
 
 /**
  * Everyone who waits goes up at once, class after class, the highest first (each makes room for the one below it). Said before it is done:
- * how many students of which class go where, and who waits still: a class whose next class has to be chosen, and the last class, which
- * nobody leaves by this button. Each class is a request of its own, so a big school is not one long request; what is done stays done,
+ * how many students of which class go where, who is held back, and who waits still: a class whose next class has to be chosen, and the
+ * last class, which nobody leaves by this button. Each class is a request of its own, so a big school is not one long request; what is done stays done,
  * a class that could not be promoted is named, and pressing again does the rest.
  */
 export function PromoteSchoolDialog({ items: waiting, onClose }: { items: PendingResult[]; onClose: () => void }) {
@@ -42,7 +43,8 @@ export function PromoteSchoolDialog({ items: waiting, onClose }: { items: Pendin
       }
     }
     const left = (await pending.refetch()).data?.data.items ?? [];
-    const moved = total - left.filter((x) => plan.going.some((g) => g.classId === x.classId)).length;
+    const sent = new Set(plan.going.flatMap((g) => g.ids));
+    const moved = total - left.filter((x) => sent.has(x.studentId)).length;
     if (moved > 0) push("success", `${plural(moved, "student")} promoted`);
     setAt(null);
     if (problems.length > 0) setFailed(problems);
@@ -51,7 +53,7 @@ export function PromoteSchoolDialog({ items: waiting, onClose }: { items: Pendin
 
   if (failed) {
     return (
-      <AppModal title="Some classes were not promoted" icon={Rocket} tone="danger" asks={false} onClose={onClose} footer={<CancelButton look="secondary" onClose={onClose}>Close</CancelButton>}>
+      <AppModal title="Some classes weren't promoted" icon={Rocket} tone="danger" asks={false} onClose={onClose} footer={<CancelButton look="secondary" onClose={onClose}>Close</CancelButton>}>
         <ul role="alert" className="space-y-2 text-sm text-danger">
           {failed.map((f) => (
             <li key={f.className}>
@@ -59,7 +61,7 @@ export function PromoteSchoolDialog({ items: waiting, onClose }: { items: Pendin
             </li>
           ))}
         </ul>
-        <p className="text-sm text-foreground-muted">These students are still in the list. The other classes are done.</p>
+        <p className="text-sm text-foreground-muted">These students are still on the list. The other classes are done.</p>
       </AppModal>
     );
   }
@@ -82,7 +84,7 @@ export function PromoteSchoolDialog({ items: waiting, onClose }: { items: Pendin
       }
     >
       <p className="text-sm text-foreground-muted">
-        <strong className="text-foreground">{plural(total, "student")}</strong> {total === 1 ? "goes" : "go"} to the next class now. Seats grow where they are needed. Students marked Stay are not moved.
+        <strong className="text-foreground">{plural(total, "student")}</strong> will move to the next class now. Seats are added where they're needed.
       </p>
       <ul aria-label="Who goes up" className="max-h-56 divide-y divide-surface-muted overflow-y-auto text-sm">
         {shown.map((g) => (
@@ -94,9 +96,14 @@ export function PromoteSchoolDialog({ items: waiting, onClose }: { items: Pendin
           </li>
         ))}
       </ul>
+      {plan.held.length > 0 && (
+        <p className="rounded-xl bg-warning-soft/60 px-4 py-3 text-sm text-foreground">
+          <strong>{plural(plan.held.length, "student")} held back</strong> (failed, or marked Stay or Leave): {namesPreview(plan.held.map((x) => x.name))}. You can decide about them one by one afterwards.
+        </p>
+      )}
       {plan.waiting.length > 0 && (
         <div className="space-y-1 rounded-xl bg-warning-soft/60 px-4 py-3 text-sm text-foreground">
-          <p className="font-semibold">These wait, and are not touched:</p>
+          <p className="font-semibold">These students will keep waiting:</p>
           <ul aria-label="Who waits" className="space-y-1">
             {plan.waiting.map((w) => (
               <li key={w.classId}>
@@ -106,13 +113,13 @@ export function PromoteSchoolDialog({ items: waiting, onClose }: { items: Pendin
           </ul>
           {full.length > 0 && (
             <p>
-              {full.map((w) => w.className).join(" and ")} may need more seats, for last year's students and the new ones together. Finish {full.length === 1 ? "it" : "them"} first if you do not want that.
+              {full.map((w) => w.className).join(" and ")} may need extra seats, because last year's students are still there. To avoid that, finish {full.length === 1 ? "that class" : "those classes"} first.
             </p>
           )}
         </div>
       )}
       <p aria-live="polite" className="text-sm font-semibold text-foreground">
-        {at !== null && `${plan.going[at].className}: ${at + 1} of ${plan.going.length} classes. Keep this page open.`}
+        {at !== null && `Promoting ${plan.going[at].className} (${at + 1} of ${plan.going.length}). Please keep this page open.`}
       </p>
     </AppModal>
   );

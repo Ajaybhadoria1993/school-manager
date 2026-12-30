@@ -67,7 +67,7 @@ const TABS: PageTab<StudentType>[] = [
  * (every amount on the page is the open tab's; both are the same until the school changes one), the filters (the academic year, a class or
  * every class with arrows to step through them, a kind of fee), then every class as a card, or the class chosen in its sections, all open, in
  * the school's order (to start with: at admission, the yearly fee, how it is paid, the separate fees). Download PDF prints what is shown; the
- * fee reminder is the school's.
+ * fee reminder is the school's. A new session starts with the fees of the one before (2026-12-30), and the page says so until they are changed.
  */
 export default function FeeStructurePage() {
   const can = useCan();
@@ -106,6 +106,10 @@ export default function FeeStructurePage() {
     if (years.viewing) years.choose(null);
   };
 
+  const withFees = data?.classes.filter((c) => c.items.length > 0) ?? [];
+  const sameAs = withFees.every((c) => c.sameAs) ? withFees[0]?.sameAs : null;
+  const about = `What each class pays${data?.year ? ` in ${data.year.name}` : ""}${sameAs ? `, carried over from ${sameAs}${mayChange ? " until you change it" : ""}` : ""}`;
+
   const shell = (body: ReactNode, actions?: ReactNode) => (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -115,7 +119,7 @@ export default function FeeStructurePage() {
           </span>
           <div>
             <h1 className="text-page-heading">Fee structure</h1>
-            <p className="text-sm text-foreground-muted">{data?.year ? `What each class pays in ${data.year.name}` : "What each class pays"}</p>
+            <p className="text-sm text-foreground-muted">{about}</p>
             <PageBackNav className="mt-2" crumbs={[{ label: "Dashboard", to: "/dashboard" }, { label: "Fee structure" }]} />
           </div>
         </div>
@@ -284,7 +288,11 @@ export default function FeeStructurePage() {
                 <PaidPart klass={klass} who={who} mayChange={mayChange} act={setDialog} />
               </FeePart>
             )}
-            {klass.updatedAt && <p className="text-xs text-foreground-muted">{`Last changed on ${dayInIndia(klass.updatedAt)}${klass.updatedBy ? ` by ${klass.updatedBy}` : ""}`}</p>}
+            {klass.updatedAt && (
+              <p className="text-xs text-foreground-muted">
+                {klass.sameAs ? `Carried over from ${klass.sameAs}. No changes yet.` : `Last changed on ${dayInIndia(klass.updatedAt)}${klass.updatedBy ? ` by ${klass.updatedBy}` : ""}`}
+              </p>
+            )}
           </div>
         )}
       </TabPanel>

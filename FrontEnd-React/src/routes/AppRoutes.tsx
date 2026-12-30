@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { Navigate, createBrowserRouter, redirect, type RouteObject } from "react-router";
 import { PageSpinner } from "../components/shared/PageSpinner";
+import { mayConfirmFees } from "../utils/permissions";
 import { RootLayout } from "./RootLayout";
 import PermissionRoute from "./PermissionRoute";
 import StudentPickupRoute from "./StudentPickupRoute";
@@ -361,6 +362,11 @@ const routes: RouteObject[] = [
           {
             element: <PermissionRoute keys={["fees.collect"]} schoolWide />,
             children: [{ path: "fees/students/upload", ...lazyRoute(() => import("../pages/fees/UploadPaidFees")) }],
+          },
+          // Special fees (2026-12-30): what single students had of their own in the session before, kept or not; in the running year only.
+          {
+            element: <PermissionRoute may={mayConfirmFees} />,
+            children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "fees/confirm", ...lazyRoute(() => import("../pages/fees/SpecialFees")) }] }],
           },
           {
             // Every class's attendance: a class teacher's attendance.view is their own class's (they take it in its work page), so it does not open these.

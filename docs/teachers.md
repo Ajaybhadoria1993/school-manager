@@ -192,7 +192,7 @@ Fields added to the Teacher: `gender` (Male / Female / Other), `dateOfBirth`, `a
 ## Class teachers and giving classes (2026-11-03, evening)
 
 * **A class teacher** is a `ClassTeacher` row (`staff/models/ClassTeacher.ts`): one per unit (a section, or a class without sections) per
-  academic year, unique index `one_class_teacher_per_unit`. A new year starts with the class teachers of the year before (2026-12-29, `keepForYear`). A teacher may be the class teacher of more than one unit (small schools); the list
+  academic year, unique index `one_class_teacher_per_unit`. A new year starts with last year's class teachers (2026-12-29, `keepForYear`). A teacher may be the class teacher of more than one unit (small schools); the list
   shows all. Class pages read it in `GET /students/class-overview` (`classTeacher` on each section, and on a class without sections).
 * **A teacher who leaves** (Has left) is **never stopped by their classes** (2026-11-29, the owner; before, 409 `TEACHER_HAS_CLASSES` /
   `TEACHER_HAS_LESSONS`). The question offers **Give their classes to** (optional; Nobody for now to start with; shown to those with

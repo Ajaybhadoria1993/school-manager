@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MAX_AMOUNT, MAX_REFERENCE, PAYMENT_MODES, STUDENT_TYPES } from "../../fees/constants";
 import { INDIAN_STATES } from "../../tenants/constants";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
+import { listedOnce } from "../../../utils/listedOnce";
 import { schoolNameSchema } from "../../../utils/schoolName";
 import {
   ALWAYS_ASKED_RULES,
@@ -32,6 +33,8 @@ import {
   MAX_STATUS_REASON,
   DEFAULT_PASS_PERCENT,
   PROMOTION_OUTCOMES,
+  ROLL_ORDERS,
+  SHARE_WAYS,
   type CustomFieldDef,
   type CustomFieldType,
   type FieldMode,
@@ -739,11 +742,32 @@ export const promotionQuerySchema = z.object({ toAcademicYearId: objectId });
 
 const percent = z.number({ message: "Enter a percent from 0 to 100" }).min(0, "Enter a percent from 0 to 100").max(100, "Enter a percent from 0 to 100");
 
-/** Reads the results of an exam into a draft list; a subject under `passPercent` is a fail. */
-export const checkResultsSchema = z.object({
-  examId: objectId,
+/** The list as it was on the screen (its `version`): what somebody else changed since is not sent, or approved, unseen. */
+const seenShape = { version: z.number().int().min(0).optional() };
+
+/** How results are read: which exam (null: only the percents typed by hand), and what a pass needs. */
+const resultRuleShape = {
+  examId: objectId.nullable(),
   passPercent: z.number().int().min(1, "The pass percent is from 1 to 100").max(100, "The pass percent is from 1 to 100").default(DEFAULT_PASS_PERCENT),
+  // Up to this class nobody is made to stay by a result (null: the pass percent counts in every class; left out: as it was).
+  noStayUpTo: objectId.nullable().optional(),
+};
+/** For a draft list; `all` decides again about the students a person had decided about. A subject under `passPercent` is a fail. */
+export const checkResultsSchema = z.object({ ...resultRuleShape, all: z.boolean().optional() });
+/** Last year's result, read once the new year runs, with the percents typed on the page (null takes one away): they go before the exam. */
+export const lateResultsSchema = z.object({
+  ...resultRuleShape,
+  percents: z
+    .array(z.object({ studentId: objectId, percent: percent.nullable() }))
+    .max(MAX_PROMOTION_CHANGES, `Enter up to ${MAX_PROMOTION_CHANGES} percentages at a time`)
+    .superRefine(listedOnce)
+    .optional(),
 });
+
+/** How the students who go to a class are put in its sections of the next year. */
+export const shareSectionsSchema = z.object({ classId: objectId, by: z.enum(SHARE_WAYS, { message: "Choose how to arrange the students in sections" }) });
+
+export const submitPromotionSchema = z.object(seenShape).default({});
 
 /** They passed the last class and leave the school: said in so many words, so nobody is sent away because a class above was closed since. */
 const passedOutShape = { passedOut: z.boolean().optional(), duesReason: leavingShape.duesReason };
@@ -761,7 +785,21 @@ export const resolveResultSchema = z.object({
 export const promoteWaitingSchema = z.object({
   classId: objectId,
   toClassId: objectId.optional(),
+  // Those who failed, or were marked Stay or Leave on a list that was not approved in time, go along too.
+  withHeld: z.boolean().optional(),
   ...passedOutShape,
+});
+
+/** Students who were promoted by mistake, back to last year's class. */
+export const bringBackSchema = z.object({
+  studentIds: z.array(objectId).min(1, "Choose at least one student").max(MAX_PROMOTION_CHANGES, `Bring back up to ${MAX_PROMOTION_CHANGES} students at a time`),
+});
+
+/** Roll numbers for the whole school, or one class, in one go. */
+export const giveRollNumbersSchema = z.object({
+  classId: objectId.optional(),
+  order: z.enum(ROLL_ORDERS, { message: "Choose the order of the roll numbers" }),
+  onlyMissing: z.boolean().default(true),
 });
 
 export const pendingResultParamSchema = z.object({ id: objectId, studentId: objectId });
@@ -793,7 +831,7 @@ export const rejectPromotionSchema = z.object({
 });
 
 /** Approving a list: `duesReason` says why its students who leave may go with fees due (asked for only when somebody owes). */
-export const approvePromotionSchema = z.object({ duesReason: leavingShape.duesReason });
+export const approvePromotionSchema = z.object({ duesReason: leavingShape.duesReason, ...seenShape });
 
 /** The inactive students' list: a search (part of the name or of the admission number) and a page. */
 export const listInactiveQuerySchema = z.object({
@@ -1287,6 +1325,11 @@ export type StartPromotionInput = z.infer<typeof startPromotionSchema>;
 export type PromotionQuery = z.infer<typeof promotionQuerySchema>;
 export type UpdatePromotionInput = z.infer<typeof updatePromotionSchema>;
 export type CheckResultsInput = z.infer<typeof checkResultsSchema>;
+export type LateResultsInput = z.infer<typeof lateResultsSchema>;
+export type ShareSectionsInput = z.infer<typeof shareSectionsSchema>;
+export type SubmitPromotionInput = z.infer<typeof submitPromotionSchema>;
+export type BringBackInput = z.infer<typeof bringBackSchema>;
+export type GiveRollNumbersInput = z.infer<typeof giveRollNumbersSchema>;
 export type ResolveResultInput = z.infer<typeof resolveResultSchema>;
 export type PromoteWaitingInput = z.infer<typeof promoteWaitingSchema>;
 export type RejectPromotionInput = z.infer<typeof rejectPromotionSchema>;

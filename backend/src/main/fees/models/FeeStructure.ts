@@ -52,6 +52,8 @@ export interface IFeeStructure {
   fullPay: IFullPay | null;
   /** Who changed these fees last (the page says "Last updated ... by ..."). */
   updatedBy: { userId: Types.ObjectId; name: string } | null;
+  /** The session these fees came along from when this one started (2026-12-30); null once somebody changed them, or when they were written here. */
+  copiedFrom?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -96,6 +98,7 @@ const structureSchema = new Schema<IFeeStructure>(
     plan: { type: planSchema, default: null },
     fullPay: { type: fullPaySchema, default: null },
     updatedBy: { type: new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, name: { type: String, required: true } }, { _id: false }), default: null },
+    copiedFrom: { type: Schema.Types.ObjectId, ref: "AcademicYear", default: null },
   },
   // Two people changing one class at once: the second save is refused and made again on the fresh record, so neither change is lost.
   { timestamps: true, optimisticConcurrency: true }

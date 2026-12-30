@@ -167,7 +167,7 @@ describe("the week gives way on an exam day (2026-11-06)", () => {
     const { calls } = openPage("/school-class/c5/timetable?section=c5-A", { "GET /exams/class": () => EXAM_WEEK });
     const table = await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     const cell = await within(table).findByRole("cell", { name: "Half-Yearly Exam" });
-    expect(cell).toHaveTextContent("No regular lessons");
+    expect(cell).toHaveTextContent("No regular periods");
     expect(within(table).queryByText("English")).not.toBeInTheDocument(); // Tuesday's lesson is off, Monday's Maths stays
     expect(within(table).getByText("Mathematics", { selector: "span.text-xs" })).toBeInTheDocument();
     const reads = calls.filter((c) => c.path === "/exams/class");

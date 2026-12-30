@@ -108,10 +108,10 @@ describe("Promotion: the draft list", () => {
     const six = screen.getByRole("region", { name: "Class 6" });
     expect(within(six).getByText("Chitra Joshi").closest("tr")).toHaveTextContent("Leaves the school");
     expect(outcome("Chitra Joshi", "Leave")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/2 go on · 0 stay · 1 leaving/)).toBeInTheDocument();
+    expect(screen.getByText(/2 moving up · 0 staying · 1 leaving/)).toBeInTheDocument();
   });
 
-  it("changes are saved by Save changes, as one request with only what changed; the list cannot be sent before", async () => {
+  it("changes are saved by Save changes, as one request with only what changed; sent before that, the list is saved first", async () => {
     let now = base("draft");
     const { calls, user } = openPage(now, "receptionist", {
       "GET /students/promotions": () => now,
@@ -125,7 +125,7 @@ describe("Promotion: the draft list", () => {
     await user.click(outcome("Chitra Joshi", "Stay"));
     await user.click(outcome("Asha Verma", "Leave"));
     expect(screen.getByRole("button", { name: "Save changes (2)" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Send for approval" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save and send for approval" })).toBeEnabled();
     expect(patches(calls)).toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "Save changes (2)" }));
@@ -166,7 +166,7 @@ describe("Promotion: the draft list", () => {
     await screen.findByRole("region", { name: "Class 5" });
     await pickIn(user, "goes-to-c5", "Class 5");
     const dialog = await screen.findByRole("dialog", { name: "Keep all of Class 5 in the same class?" });
-    await user.click(within(dialog).getByRole("button", { name: "All stay" }));
+    await user.click(within(dialog).getByRole("button", { name: "Mark them Stay" }));
     await user.click(await screen.findByRole("button", { name: "Save changes (2)" }));
     await waitFor(() => expect(patches(calls)).toHaveLength(1));
     expect(patches(calls)[0].body).toEqual({ entries: [{ studentId: "s1", outcome: "retain" }, { studentId: "s2", outcome: "retain" }] });
@@ -207,7 +207,7 @@ describe("Promotion: the draft list", () => {
     const { calls, user } = openPage(base("draft"));
     await user.click(await screen.findByRole("button", { name: "Cancel the list" }));
     const dialog = await screen.findByRole("dialog", { name: "Cancel this promotion list?" });
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(within(dialog).getByRole("button", { name: "Keep the list" }));
     expect(posts(calls, "/students/promotions/p1/cancel")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Cancel the list" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel the list" }));
@@ -237,7 +237,7 @@ describe("Promotion: the school admin's approval", () => {
 
   it("the principal, who has full access, does not approve; the school admin does (2026-12-22)", async () => {
     openPage(base("submitted"), "principal");
-    expect(await screen.findByText("Waiting for the school admin to approve. Nothing can be changed until they decide.")).toBeInTheDocument();
+    expect(await screen.findByText("Waiting for the school admin to approve it. To change anything, take the list back first.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
@@ -245,7 +245,7 @@ describe("Promotion: the school admin's approval", () => {
     const { calls, user } = openPage(base("submitted"), "school_admin", { "POST /students/promotions/p1/approve": () => base("approved") });
     await user.click(await screen.findByRole("button", { name: "Approve" }));
     const dialog = await screen.findByRole("dialog", { name: "Approve the promotion?" });
-    expect(dialog).toHaveTextContent("a place in 2027-2028");
+    expect(dialog).toHaveTextContent("2 students move up to the next class, 1 leaves the school");
     await user.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/p1/approve")).toHaveLength(1));
     expect(posts(calls, "/students/promotions/p1/approve")[0].body).toEqual({});
@@ -322,7 +322,7 @@ describe("Promotion: results", () => {
 
     await waitFor(() => expect(percentBox("Asha Verma")).toHaveValue(85));
     const bina = percentBox("Bina Rao").closest("tr")!;
-    expect(bina).toHaveTextContent("Fail: Mathematics");
+    expect(bina).toHaveTextContent("Failed: Mathematics");
     expect(outcome("Bina Rao", "Stay")).toHaveAttribute("aria-pressed", "true");
     expect(percentBox("Chitra Joshi").closest("tr")).toHaveTextContent("Marks incomplete");
   });
@@ -345,8 +345,6 @@ describe("Promotion: results", () => {
     expect(outcome("Bina Rao", "Promote")).toHaveAttribute("aria-pressed", "true");
     await user.type(percentBox("Chitra Joshi"), "75");
     expect(outcome("Chitra Joshi", "Leave")).toHaveAttribute("aria-pressed", "true");
-    // Unsaved words are not lost to a reading of the exam: it waits for Save.
-    expect(screen.getByRole("button", { name: "Check results" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Save changes (3)" }));
     await waitFor(() => expect(patches(calls)).toHaveLength(1));
     expect(patches(calls)[0].body).toEqual({
@@ -361,9 +359,9 @@ describe("Promotion: results", () => {
   it("a student, or a whole class, can wait for the result", async () => {
     const { calls, user } = openPage(withResults());
     const five = await screen.findByRole("region", { name: "Class 5" });
-    await user.click(within(five).getByRole("button", { name: "All result pending" }));
+    await user.click(within(five).getByRole("button", { name: "All results pending" }));
     expect(outcome("Asha Verma", "Pending")).toHaveAttribute("aria-pressed", "true");
-    expect(percentBox("Asha Verma").closest("tr")).toHaveTextContent("Stays in Class 5 until the result");
+    expect(percentBox("Asha Verma").closest("tr")).toHaveTextContent("Stays in Class 5 until the result is in");
     expect(screen.getByText(/2 result pending/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save changes (2)" }));
     await waitFor(() => expect(patches(calls)).toHaveLength(1));
@@ -430,7 +428,7 @@ describe("Promotion: who is not promoted yet when the new year has started", () 
     expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, classId: "c11c" });
     await pickIn(user, "all-move-to-c10", "Class 11 Science");
     await user.click(within(box).getByRole("button", { name: "Promote all of Class 10" }));
-    expect(await screen.findByRole("dialog", { name: "Promote all of Class 10?" })).toHaveTextContent("moves to Class 11 Science now");
+    expect(await screen.findByRole("dialog", { name: "Promote all of Class 10?" })).toHaveTextContent("will move to Class 11 Science now");
     await user.click(screen.getByRole("button", { name: "Promote 1 student" }));
     await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
     expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", toClassId: "c11s" });

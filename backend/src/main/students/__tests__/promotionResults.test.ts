@@ -227,7 +227,7 @@ describe("a result that has not come yet", () => {
     expect(await placeNow(s, s.asha)).toBe("Class 5 A");
     const list = await pending(s);
     expect(list.year?.name).toBe("2027-2028");
-    expect(list.items).toEqual([{ batchId: p.id, studentId: s.asha, name: "Asha Verma", admissionNumber: expect.any(String), classId: s.c5, className: "Class 5", sectionName: "A", sectionCount: 2, nextClassName: "Class 6", nextClassId: s.c6, choices: [], blocked: null, percent: null }]);
+    expect(list.items).toEqual([{ batchId: p.id, studentId: s.asha, name: "Asha Verma", admissionNumber: expect.any(String), classId: s.c5, className: "Class 5", sectionName: "A", sectionCount: 2, nextClassName: "Class 6", nextClassId: s.c6, planned: false, choices: [], blocked: null, percent: null, failed: [], incomplete: false, held: null }]);
   });
 
   it("passed: moves to the next class (the same section when it has one), with the history kept, once", async () => {
@@ -305,7 +305,7 @@ describe("a result that has not come yet", () => {
     expect((await pending(school)).items[0]).toMatchObject({ choices: [{ classId: science, className: "Class 11 Science" }, { classId: commerce, className: "Class 11 Commerce" }] });
     const none = await resolve(school, batch, asha, { passed: true });
     expect(none.status).toBe(400);
-    expect(none.body.message).toBe("Choose the class Asha Verma moves to.");
+    expect(none.body.message).toBe("Choose which class Asha Verma moves to.");
     expect((await resolve(school, batch, asha, { passed: true, classId: ten })).status).toBe(400);
     expect((await pending(school)).items).toHaveLength(1);
     const res = await resolve(school, batch, asha, { passed: true, classId: commerce });
@@ -322,7 +322,7 @@ describe("a result that has not come yet", () => {
     expect((await patch(s.token, `/${s.asha}/enrolment`, { classId: s.c6, sectionId: six })).status).toBe(200);
     const res = await resolve(s, batch, s.asha, { passed: true });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.message).toBe("Asha Verma is in Class 6 already");
+    expect(res.body.message).toBe("Asha Verma is already in Class 6");
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, studentId: s.asha, academicYearId: s.nextId, classId: s.c6 })).toBe(1);
   });
 

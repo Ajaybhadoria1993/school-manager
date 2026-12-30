@@ -6,6 +6,7 @@ import { AcademicYear, type IAcademicYear } from "../../academics/models/Academi
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { AcademicYearService, calendarDayOf } from "../../academics/services/academicYear.service";
+import { yearEndInTurn } from "../../academics/services/yearEndQueue";
 import { Allotment } from "../../subjects/models/Allotment";
 import { Tenant } from "../../tenants/models/Tenant";
 import { Timetable } from "../../timetable/models/Timetable";
@@ -14,15 +15,16 @@ import { Enrolment } from "../models/Enrolment";
 import { PromotionBatch, type IPromotionEntry } from "../models/PromotionBatch";
 import { Student } from "../models/Student";
 import { SYSTEM, type Actor } from "./actor";
-import { PromotionService } from "./promotion.service";
+import { Shares } from "./promotionPlaces";
+import { followMoves } from "./promotionStep";
 import { fullName } from "./shared";
 import { YearActivationService } from "./yearActivation.service";
 
 /**
  * The academic year runs by itself (2026-12-04): once the running year's last day is over, the next one (made here if nobody's
  * promotion made it) becomes the school's year. An APPROVED promotion list takes effect with it. Every student it does not speak
- * for keeps their class in the new year and is listed as waiting (`PromotionService.pending`), to be promoted whenever the school
- * does it; a list that was not approved is not applied. The server asks `runDue` every few minutes (see `startYearRollover`).
+ * for keeps their class in the new year and is listed as waiting (`PromotionAfterService.pending`), to be promoted whenever the school
+ * does it; a list that was not approved is not applied, but what it said about each of them is kept for whoever promotes them (`plan`). The server asks `runDue` every few minutes (see `startYearRollover`).
  */
 export class YearRolloverService {
   /** Every running school whose year is over. One school's failure does not stop the others. */
@@ -34,7 +36,7 @@ export class YearRolloverService {
       if (school.parentTenantId && !open.has(school.parentTenantId.toString())) continue;
       const tenantId = school._id.toString();
       try {
-        await YearRolloverService.rollOver(tenantId);
+        await yearEndInTurn(tenantId, () => YearRolloverService.rollOver(tenantId));
       } catch (err) {
         reportError(err, { source: "yearRollover", tenantId });
       }
@@ -51,7 +53,7 @@ export class YearRolloverService {
     const { running, next, sectionMap } = await AcademicYearService.ensureNext(tenantId);
     // Whoever the approved list speaks for goes where it says, from where they are today; only the others wait.
     const list = await PromotionBatch.findOne({ tenantId: school, toAcademicYearId: next._id, status: "approved" }).lean();
-    if (list) await PromotionService.followMoves(school, list, next);
+    if (list) await followMoves(school, list, next);
     await YearRolloverService.keepWaiting(school, running, next);
     // What each class studies and its timetable go along (as drafts), unless the next year has some already.
     const there = { tenantId: school, academicYearId: next._id };
@@ -93,15 +95,25 @@ export class YearRolloverService {
     const classOf = new Map(classes.map((c) => [c._id.toString(), c.name]));
     const sectionOf = new Map(fromSections.map((s) => [s._id.toString(), s]));
     const before = new Map((batch?.entries ?? []).map((e) => [e.studentId.toString(), e]));
+    // The same section of the same class; whoever's section is not there next year is put where the fewest are.
+    const sectionsOf = (classId: Types.ObjectId) => toSections.filter((s) => s.classId.equals(classId)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const sameSection = (e: (typeof waiting)[number]) => sectionsOf(e.classId).find((s) => e.sectionId && s.nameKey === sectionOf.get(e.sectionId.toString())?.nameKey);
+    const shares = new Shares();
+    for (const e of waiting) {
+      const same = sameSection(e);
+      if (same) shares.put(same._id);
+    }
 
     const entries: IPromotionEntry[] = waiting.flatMap((e) => {
       const student = studentOf.get(e.studentId.toString());
       const className = classOf.get(e.classId.toString());
       if (!student || !className) return [];
       const from = e.sectionId ? sectionOf.get(e.sectionId.toString()) : undefined;
-      // The same section of the same class, else the first one it has.
-      const mine = toSections.filter((s) => s.classId.equals(e.classId)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-      const to = mine.find((s) => s.nameKey === from?.nameKey) ?? mine[0];
+      const mine = sectionsOf(e.classId);
+      const same = sameSection(e);
+      const emptiest = same ? null : shares.emptiest({ sections: mine.map((s) => ({ id: s._id.toString() })) });
+      if (emptiest) shares.put(emptiest);
+      const to = same ?? mine.find((s) => s._id.toString() === emptiest);
       const was = before.get(e.studentId.toString());
       return [
         {
@@ -124,6 +136,8 @@ export class YearRolloverService {
           incomplete: was?.incomplete ?? false,
           resultFrom: was?.resultFrom ?? null,
           resolution: null,
+          // Nor is what the list said for them: the stream chosen, Stay, Leave. Of an approved list nothing is left over like that.
+          plan: !approved && was && was.outcome !== "pending" && was.fromClassId.equals(e.classId) ? { outcome: was.outcome, classId: was.toClassId ?? null, sectionId: was.toSectionId ?? null } : null,
         },
       ];
     });
@@ -137,7 +151,7 @@ export class YearRolloverService {
       const kept = approved ? batch.entries.filter((e) => !again.has(e.studentId.toString())) : [];
       await PromotionBatch.updateOne(
         { _id: batch._id, tenantId: school },
-        { $set: { entries: [...kept, ...entries], status: "approved", ...(approved ? {} : { decision }) } }
+        { $set: { entries: [...kept, ...entries], status: "approved", ...(approved ? {} : { decision }) }, $inc: { __v: 1 } }
       );
     }
     const list = await PromotionBatch.findOne({ tenantId: school, toAcademicYearId: next._id, openKey: "open" }).select("_id").lean();

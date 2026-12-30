@@ -8,6 +8,7 @@ import { validate } from "../../../middleware/validate";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
+import { yearEndInTurn } from "../../academics/services/yearEndQueue";
 import { needsForClass, type SchoolNeeds } from "../constants";
 import { Guardian } from "../models/Guardian";
 import { Student } from "../models/Student";
@@ -35,8 +36,14 @@ import type {
   AddGuardianInput,
   UpdateGuardianInput,
   UpdatePromotionInput,
+  BringBackInput,
   CheckResultsInput,
-  ResolveResultInput, PromoteWaitingInput,
+  GiveRollNumbersInput,
+  LateResultsInput,
+  PromoteWaitingInput,
+  ResolveResultInput,
+  ShareSectionsInput,
+  SubmitPromotionInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
   DocumentListInput,
@@ -61,6 +68,9 @@ import { readStudentSheet } from "../services/sheetReader";
 import { SpreadsheetService } from "../services/spreadsheet.service";
 import { StudentService } from "../services/student.service";
 import { PromotionService } from "../services/promotion.service";
+import { PromotionAfterService } from "../services/promotionAfter.service";
+import { PromotionPastService } from "../services/promotionPast.service";
+import { RollNumberService } from "../services/rollNumber.service";
 import { StudentStatusService, type StatusActor } from "../services/status.service";
 
 /** The caller's own school, taken from the signed-in user, never from the request. */
@@ -150,58 +160,107 @@ export const transferOutStudent = asyncHandler(async (req: Request, res: Respons
   return sendOk(res, student, `${student.name} is transferred to another school`);
 });
 
+/** A change of the promotion list waits for the one before it, and for the start of the new year. */
+const inTurn = <T>(req: Request, work: () => Promise<T>) => yearEndInTurn(tenantOf(req), work);
+
 /** The open promotion list for the year that waits, or null. */
 export const getPromotion = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await PromotionService.get(tenantOf(req), (req.validatedQuery as PromotionQuery).toAcademicYearId));
 });
 
 export const startPromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await PromotionService.start(tenantOf(req), actorOf(req), body<StartPromotionInput>(req).toAcademicYearId), "Promotion list made");
+  return sendCreated(res, await inTurn(req, () => PromotionService.start(tenantOf(req), actorOf(req), body<StartPromotionInput>(req).toAcademicYearId)), "The promotion list is ready");
 });
 
 export const updatePromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.update(tenantOf(req), idOf(req), body<UpdatePromotionInput>(req)), "Promotion list updated");
+  return sendOk(res, await inTurn(req, () => PromotionService.update(tenantOf(req), idOf(req), body<UpdatePromotionInput>(req))), "Promotion list saved");
 });
 
+/** `kept`: how many students a person had decided about against their result, and who were left as they are. */
 export const checkResults = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.results(tenantOf(req), idOf(req), body<CheckResultsInput>(req)), "Results read");
+  const { promotion, kept } = await inTurn(req, () => PromotionService.results(tenantOf(req), idOf(req), body<CheckResultsInput>(req)));
+  const left = kept === 1 ? ". 1 student marked by hand was left unchanged" : `. ${kept} students marked by hand were left unchanged`;
+  return sendOk(res, { ...promotion, kept }, `Results checked${kept > 0 ? left : ""}`);
 });
 
-export const getPendingResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionService.pending(tenantOf(req))));
+export const shareSections = asyncHandler(async (req: Request, res: Response) => {
+  const { promotion, changed, className } = await inTurn(req, () => PromotionService.share(tenantOf(req), idOf(req), body<ShareSectionsInput>(req)));
+  const message = changed === 0 ? `${className} is already arranged that way` : `${changed === 1 ? "1 student" : `${changed} students`} in ${className} changed section`;
+  return sendOk(res, promotion, message);
+});
+
+// ---- After the new year has started -----------------------------------------------------------------------------------------------------
+
+export const getPendingResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionAfterService.pending(tenantOf(req))));
+
+export const lateResults = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionAfterService.results(tenantOf(req), body<LateResultsInput>(req));
+  return sendOk(res, result.pending, result.message);
+});
 
 export const resolveResult = asyncHandler(async (req: Request, res: Response) => {
-  const result = await PromotionService.resolve(tenantOf(req), actorOf(req), idOf(req), req.params.studentId as string, body<ResolveResultInput>(req));
+  const result = await PromotionAfterService.resolve(tenantOf(req), actorOf(req), idOf(req), req.params.studentId as string, body<ResolveResultInput>(req));
   return sendOk(res, result.pending, result.message);
 });
 
 export const undoStay = asyncHandler(async (req: Request, res: Response) => {
-  const result = await PromotionService.undoStay(tenantOf(req), idOf(req), req.params.studentId as string);
+  const result = await PromotionAfterService.undoStay(tenantOf(req), idOf(req), req.params.studentId as string);
   return sendOk(res, result.pending, result.message);
 });
 
 export const promoteWaiting = asyncHandler(async (req: Request, res: Response) => {
-  const result = await PromotionService.promoteWaiting(tenantOf(req), actorOf(req), body<PromoteWaitingInput>(req));
+  const result = await PromotionAfterService.promoteWaiting(tenantOf(req), actorOf(req), body<PromoteWaitingInput>(req));
   return sendOk(res, result.pending, result.message);
 });
 
+export const getMoved = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionAfterService.moved(tenantOf(req))));
+
+export const bringBack = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionAfterService.bringBack(tenantOf(req), actorOf(req), body<BringBackInput>(req));
+  return sendOk(res, result.pending, result.message);
+});
+
+export const giveRollNumbers = asyncHandler(async (req: Request, res: Response) => {
+  const result = await RollNumberService.give(tenantOf(req), body<GiveRollNumbersInput>(req));
+  const who = result.updated === 1 ? "1 student" : `${result.updated} students`;
+  return sendOk(res, result, result.updated === 0 ? "Every student already has a roll number" : `Roll numbers given to ${who} in ${result.classes === 1 ? "1 class" : `${result.classes} classes`}`);
+});
+
+// ---- The lists of the years before ------------------------------------------------------------------------------------------------------
+
+export const pastPromotions = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionPastService.list(tenantOf(req))));
+
+export const viewPromotion = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionPastService.view(tenantOf(req), idOf(req))));
+
+export const exportPromotion = asyncHandler(async (req: Request, res: Response) => sendFile(res, await PromotionPastService.sheet(tenantOf(req), idOf(req))));
+
+export const restorePromotion = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await inTurn(req, () => PromotionService.restore(tenantOf(req), idOf(req))), "The list is open again, just as you left it");
+});
+
 export const submitPromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.submit(tenantOf(req), actorOf(req), idOf(req)), "Sent to the school admin for approval");
+  return sendOk(res, await inTurn(req, () => PromotionService.submit(tenantOf(req), actorOf(req), idOf(req), body<SubmitPromotionInput>(req).version)), "Sent to the school admin for approval");
+});
+
+export const takeBackPromotion = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await inTurn(req, () => PromotionService.takeBack(tenantOf(req), idOf(req))), "The list is back with you. Send it again when it's ready");
 });
 
 export const rejectPromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.reject(tenantOf(req), actorOf(req), idOf(req), body<RejectPromotionInput>(req).note), "Sent back");
+  return sendOk(res, await inTurn(req, () => PromotionService.reject(tenantOf(req), actorOf(req), idOf(req), body<RejectPromotionInput>(req).note)), "Sent back");
 });
 
 export const approvePromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.approve(tenantOf(req), actorOf(req), idOf(req), body<ApprovePromotionInput>(req).duesReason), "Approved: the students have a place in the next year");
+  return sendOk(res, await inTurn(req, () => PromotionService.approve(tenantOf(req), actorOf(req), idOf(req), body<ApprovePromotionInput>(req))), "Approved. Students will move up when the next year starts");
 });
 
 export const reopenPromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.reopen(tenantOf(req), idOf(req)), "The list can be changed again. Promote it again when it is ready");
+  return sendOk(res, await inTurn(req, () => PromotionService.reopen(tenantOf(req), idOf(req))), "You can edit the list now. Promote it again when it's ready");
 });
 
 export const cancelPromotion = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await PromotionService.cancel(tenantOf(req), idOf(req), await isAdminOrGranted(req.user!, "promotion.approve")), "Promotion list cancelled");
+  const mayApprove = await isAdminOrGranted(req.user!, "promotion.approve");
+  return sendOk(res, await inTurn(req, () => PromotionService.cancel(tenantOf(req), idOf(req), mayApprove)), "Promotion list cancelled");
 });
 
 export const listInactive = asyncHandler(async (req: Request, res: Response) => {

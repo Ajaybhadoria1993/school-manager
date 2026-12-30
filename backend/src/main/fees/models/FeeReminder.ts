@@ -14,6 +14,11 @@ export interface IFeeReminder {
   everyDays: number | null;
   /** A late fine (2026-12-07, owner: optional, switched on by the school; services/fines.ts). Null: no fine. */
   lateFine?: { per: "day" | "month" | "year"; amount: number; graceDays: number; max: number | null } | null;
+  /**
+   * The logins the school admin gave the power to confirm the fees that came into a new session for single students (2026-12-30, owner: a
+   * teacher, the accountant, the principal, whoever the admin likes). The school admin always may (services/feeConfirm.service.ts).
+   */
+  confirmBy?: Types.ObjectId[];
   /** The day ("2026-11-28") the reminders last went: once a day (services/feeReminders.job.ts). */
   lastRunOn?: string | null;
   createdAt: Date;
@@ -33,7 +38,7 @@ const lateFineSchema = new Schema(
 );
 
 const reminderSchema = new Schema<IFeeReminder>(
-  { beforeDays: days, everyDays: days, lateFine: { type: lateFineSchema, default: null }, lastRunOn: { type: String, default: null } },
+  { beforeDays: days, everyDays: days, lateFine: { type: lateFineSchema, default: null }, confirmBy: { type: [Schema.Types.ObjectId], default: [] }, lastRunOn: { type: String, default: null } },
   { timestamps: true }
 );
 

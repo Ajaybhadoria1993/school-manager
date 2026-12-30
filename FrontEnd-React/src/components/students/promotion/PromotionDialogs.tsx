@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CheckCheck, GraduationCap, Undo2 } from "lucide-react";
 import { Button } from "@heroui/react";
+import { useGuardedSave } from "../../../hooks/useGuardedSave";
 import { useApprovePromotionMutation, usePromoteClassMutation, useRejectPromotionMutation, useResolveResultMutation } from "../../../redux/api/studentsApi";
 import type { OwingStudent, PendingResult, Promotion } from "../../../types";
 import { formatDay } from "../../../utils/academicYear";
@@ -9,15 +10,13 @@ import { getApiError } from "../../../utils/apiErrors";
 import { rupees } from "../../../utils/fees";
 import { cn } from "../../../utils/helpers";
 import { mayGoOn, oddMoves, seatsToGrow } from "../../../utils/promotion";
+import { namesPreview } from "../../../utils/students";
 import { useSave } from "../../classes/useSave";
 import { AppModal, CancelButton, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { useToast } from "../../ui/toast-context";
-
-/** The most names said in one line; the rest are counted. */
-const NAMED = 5;
-const namesOf = (names: string[]) => `${names.slice(0, NAMED).join(", ")}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ""}`;
+import { HeldBox } from "./HeldBox";
 
 /**
  * Students who leave with fees due are named by the server (409 FEES_DUE), and the school admin says why they may, one reason for all of
@@ -31,6 +30,8 @@ function useDues() {
   return {
     owing,
     body: owing.length > 0 ? { duesReason } : {},
+    /** Other students leave than before: who of them owes is asked again. */
+    forget: () => setOwing([]),
     ready() {
       const ok = owing.length === 0 || duesReason.length >= 3;
       setMissing(!ok);
@@ -65,7 +66,7 @@ function DuesBox({ owing, reason, setReason, missing, hint }: ReturnType<typeof 
           </li>
         ))}
       </ul>
-      <Field id="dues-reason" label="Why they may leave without paying" hint={hint} error={missing ? "Say why they leave with fees due" : undefined}>
+      <Field id="dues-reason" label="Reason for letting them leave" hint={hint} error={missing ? "Say why they leave with fees due" : undefined}>
         <Input id="dues-reason" value={reason} maxLength={200} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
       </Field>
     </div>
@@ -74,22 +75,27 @@ function DuesBox({ owing, reason, setReason, missing, hint }: ReturnType<typeof 
 
 /**
  * Students who waited in the last class have passed (one, or everyone of the class): asked first, since they leave the school. They become
- * inactive ("Passed out after 2026-2027") with their records kept.
+ * inactive ("Passed out after 2026-2027") with their records kept. `held`: those of the class who are held back, unless they are taken along.
  */
-export function PassOutDialog({ students, whole, percent, onClose }: { students: PendingResult[]; whole: boolean; percent?: number; onClose: () => void }) {
+export function PassOutDialog({ students: now, held: back = [], whole, percent, onClose }: { students: PendingResult[]; held?: PendingResult[]; whole: boolean; percent?: number; onClose: () => void }) {
+  // As it was when the window was opened: the class on the page empties while they leave.
+  const [{ going, held }] = useState({ going: now, held: back });
+  const [taken, setTaken] = useState(false);
+  const students = taken ? [...going, ...held] : going;
   const [resolve] = useResolveResultMutation();
   const [promote] = usePromoteClassMutation();
   const { push } = useToast();
   const { busy, error, run, clearError } = useSave(onClose);
   const dues = useDues();
-  const { className, classId, batchId, studentId } = students[0];
+  const { className, classId, batchId, studentId } = [...going, ...held][0];
+  const { guard, message: nobody } = useGuardedSave(students.length === 0 ? "Everyone here is held back. Tick the box if they passed too." : null, "pass-out-problem");
 
   function send() {
     if (!dues.ready()) return clearError();
     void run(() =>
       dues.wrap(async () => {
         const res = whole
-          ? await promote({ classId, passedOut: true, ...dues.body }).unwrap()
+          ? await promote({ classId, passedOut: true, ...(taken ? { withHeld: true } : {}), ...dues.body }).unwrap()
           : await resolve({ batchId, studentId, passed: true, passedOut: true, ...(percent === undefined ? {} : { percent }), ...dues.body }).unwrap();
         push("success", res.message ?? "Saved");
       })
@@ -98,7 +104,7 @@ export function PassOutDialog({ students, whole, percent, onClose }: { students:
 
   return (
     <AppModal
-      title={whole ? `All of ${className} passed?` : `${students[0].name} passed ${className}?`}
+      title={whole ? `All of ${className} passed?` : `${going[0].name} passed ${className}?`}
       icon={GraduationCap}
       tone="primary"
       busy={busy}
@@ -106,21 +112,32 @@ export function PassOutDialog({ students, whole, percent, onClose }: { students:
       footer={
         <>
           <CancelButton look="secondary" onClose={onClose} disabled={busy} />
-          <Button variant="primary" isPending={busy} onPress={send}>
+          <Button variant="primary" isPending={busy} onPress={guard(send)}>
             {whole ? "All passed" : "Passed"}
           </Button>
         </>
       }
     >
-      <div className="space-y-2 text-sm text-foreground-muted">
-        <p>
-          {className} is the last class, so {whole ? <strong className="text-foreground">{plural(students.length, "student")}</strong> : students[0].name} {whole && students.length > 1 ? "leave" : "leaves"} the school and
-          {whole && students.length > 1 ? " become" : " becomes"} inactive, marked passed out. The records are kept.
-        </p>
-        {whole && <p className="text-foreground">{namesOf(students.map((x) => x.name))}.</p>}
-        {whole && <p>Did somebody not pass? Close this and press Stay for them first.</p>}
-      </div>
-      <DuesBox {...dues.box} hint="Kept on each student's record. The fees stay due." />
+      {students.length > 0 && (
+        <div className="space-y-2 text-sm text-foreground-muted">
+          <p>
+            {className} is the last class, so {whole ? <strong className="text-foreground">{plural(students.length, "student")}</strong> : going[0].name} will leave the school and become inactive, marked as passed out. Their records
+            are kept.
+          </p>
+          {whole && <p className="text-foreground">{namesPreview(students.map((x) => x.name))}.</p>}
+          {whole && <p>If someone didn't pass, close this and press Stay for them first.</p>}
+        </div>
+      )}
+      <HeldBox
+        held={held}
+        taken={taken}
+        onTake={(on) => {
+          setTaken(on);
+          dues.forget();
+        }}
+      />
+      {nobody}
+      <DuesBox {...dues.box} hint="Saved on each student's record. Their fees stay due." />
       <ModalError message={error && error.code !== "FEES_DUE" ? error.message : null} />
     </AppModal>
   );
@@ -130,9 +147,11 @@ export function PassOutDialog({ students, whole, percent, onClose }: { students:
  * The school admin promotes (a draft of their own) or approves (a list that was sent to them): the same step. It gives every student
  * who goes on a place in the next year, which they move to when that year starts (`startsOn`); the running year is not touched. Said
  * before it is done: who goes to a lower class or past one (`oddMoves`), who leaves though there is a class above theirs now, who joined and is not decided yet, which classes get more
- * seats, and who leaves with fees due (`useDues`).
+ * seats, and who leaves with fees due (`useDues`). Only the list as it was when the window was opened is approved: when somebody changed it
+ * since, the window closes and `onChanged` says so.
  */
-export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Promotion; startsOn: string; onClose: () => void }) {
+export function ApproveDialog({ promotion: now, startsOn, onChanged, onClose }: { promotion: Promotion; startsOn: string; onChanged: (message: string) => void; onClose: () => void }) {
+  const [promotion] = useState(now);
   const word = promotion.status === "draft" ? "Promote" : "Approve";
   const [approve] = useApprovePromotionMutation();
   const { push } = useToast();
@@ -142,14 +161,26 @@ export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Pro
   const undecided = promotion.entries.filter((e) => e.newcomer && e.outcome === "pending");
   const growing = seatsToGrow(promotion);
   const { promote, retain, pending, leave } = promotion.summary;
-  const placed = promote + retain + (pending ?? 0);
+  // "4 students move up to the next class, 2 stay in the same class, 1 leaves the school": only what there is, the first with its noun.
+  const doing = [
+    { n: promote, one: "moves up to the next class", more: "move up to the next class" },
+    { n: retain, one: "stays in the same class", more: "stay in the same class" },
+    { n: leave, one: "leaves the school and becomes inactive", more: "leave the school and become inactive" },
+  ].filter((x) => x.n > 0);
+  const what = doing.map((x, i) => `${i === 0 ? plural(x.n, "student") : x.n} ${x.n === 1 ? x.one : x.more}`).join(", ");
 
   function send() {
     if (!dues.ready()) return clearError();
     void run(() =>
       dues.wrap(async () => {
-        const res = await approve({ id: promotion.id, ...dues.body }).unwrap();
-        push("success", res.message ?? "Promoted");
+        try {
+          const res = await approve({ id: promotion.id, version: promotion.version, ...dues.body }).unwrap();
+          push("success", res.message ?? "Promoted");
+        } catch (err) {
+          const said = getApiError(err);
+          if (said?.code !== "PROMOTION_CHANGED") throw err;
+          onChanged(said.message);
+        }
       })
     );
   }
@@ -171,12 +202,15 @@ export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Pro
       }
     >
       <div className="space-y-2 text-sm text-foreground-muted">
+        {what && (
+          <p>
+            When {promotion.toYear.name} starts on {formatDay(startsOn)}: <strong className="text-foreground">{what}</strong>.
+          </p>
+        )}
+        {!!pending && <p>{plural(pending, "student")} {pending === 1 ? "is" : "are"} still waiting for a result. They'll stay in their class until you promote them.</p>}
         <p>
-          {plural(placed, "student")} {placed === 1 ? "gets" : "get"} a place in {promotion.toYear.name}, in the class and section on the list, from {formatDay(startsOn)}.{" "}
-          {leave > 0 ? `${plural(leave, "student")} ${leave === 1 ? "leaves and becomes" : "leave and become"} inactive then. ` : ""}
-          {promotion.fromYear.name} is not changed.
+          Nothing changes in {promotion.fromYear.name}, and you can still edit or cancel the list until {formatDay(startsOn)}.
         </p>
-        <p>You can still edit or cancel the list until {formatDay(startsOn)}.</p>
         {oddMoves(promotion).map((m) => (
           <p key={m.key} className={cn("font-semibold", m.why === "lower" ? "text-danger" : "text-warning")}>
             {m.text}
@@ -184,21 +218,21 @@ export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Pro
         ))}
         {above.map((g) => (
           <p key={g.classId} className="font-semibold text-danger">
-            {plural(g.entries.length, "student")} of {g.className} will leave, though the school has {g.nextName ?? "a class above it"} now.
+            {plural(g.entries.length, "student")} from {g.className} will leave, even though your school now has {g.nextName ?? "a class above it"}.
           </p>
         ))}
         {undecided.length > 0 && (
           <p className="text-foreground">
-            <strong>{plural(undecided.length, "new student")}</strong>: {namesOf(undecided.map((e) => e.name))}. Nothing is decided for them yet, so they stay in their class.
+            <strong>{plural(undecided.length, "new student")}</strong>: {namesPreview(undecided.map((e) => e.name))}. Nobody has decided about them yet, so they'll stay in their class.
           </p>
         )}
         {growing.length > 0 && (
           <p className="text-foreground">
-            More seats on {formatDay(startsOn)}: {growing.map((g) => `${g.name} from ${g.from} to ${g.to}`).join(", ")}.
+            Seats go up on {formatDay(startsOn)}: {growing.map((g) => `${g.name} from ${g.from} to ${g.to}`).join(", ")}.
           </p>
         )}
       </div>
-      <DuesBox {...dues.box} hint="Kept on each student's record. The fees stay due; who pays before then leaves without this note." />
+      <DuesBox {...dues.box} hint="Saved on each student's record. Their fees stay due, and anyone who pays before then leaves without this note." />
       <ModalError message={error && error.code !== "FEES_DUE" ? error.message : null} />
     </AppModal>
   );
@@ -236,8 +270,8 @@ export function RejectDialog({ promotion, onClose }: { promotion: Promotion; onC
         </>
       }
     >
-      <p className="text-sm text-foreground-muted">The list goes back to {promotion.createdBy.name} as a draft, to be changed and sent again. Nothing has been given to any student yet.</p>
-      <Field id="reject-note" label="Note" optional hint="What to change, for the person who made the list.">
+      <p className="text-sm text-foreground-muted">The list goes back to {promotion.createdBy.name} as a draft, so they can change it and send it again. No student has been moved.</p>
+      <Field id="reject-note" label="Note" optional hint="Tell them what to change.">
         <Input id="reject-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       <ModalError message={error?.message ?? null} />

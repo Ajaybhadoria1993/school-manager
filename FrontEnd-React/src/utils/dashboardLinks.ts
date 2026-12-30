@@ -15,6 +15,7 @@ const NEEDS: Record<string, string> = {
   "/fees/students": "fees.view",
   "/inquiries": "inquiries.view",
   "/accounts/payroll": "payroll.view",
+  "/school/promotion": "promotion.manage",
   "/accounts/day-book": "accounts.reports",
   "/accounts/expenses": "expenses.view",
 };

@@ -43,7 +43,7 @@ const academicYearObject = z.object(
       .min(4, "Enter the academic year name, for example 2026-2027")
       .max(20, "Keep the academic year name under 20 characters")
       .regex(/^[A-Za-z0-9 /._-]*$/, "Use only letters, digits, spaces and - / . _ in the name")
-      .transform((value) => value.replace(/s+/g, " ")),
+      .transform((value) => value.replace(/\s+/g, " ")),
     startDate: calendarDay("start date"),
     endDate: calendarDay("end date"),
   },
@@ -72,5 +72,12 @@ export const nextAcademicYearSchema = academicYearObject
   })
   .superRefine(checkDays);
 
+/** A year that is there: its name, its last day, or both (the first day does not change: the year before ends there). */
+export const changeYearSchema = academicYearObject
+  .pick({ name: true, endDate: true })
+  .partial()
+  .refine((value) => value.name !== undefined || value.endDate !== undefined, { message: "Nothing to change" });
+
 export type AcademicYearInput = z.infer<typeof academicYearInputSchema>;
+export type ChangeYearInput = z.infer<typeof changeYearSchema>;
 export type NextAcademicYearInput = z.infer<typeof nextAcademicYearSchema>;

@@ -6,13 +6,19 @@ export type AttentionKind =
   | "teachers_not_marked"
   | "attendance_pending"
   | "fees_late"
+  /** Students whose special fees came from last session and wait for this person's OK (2026-12-30). */
+  | "fees_confirm"
   | "staff_leave_pending"
   | "leave_pending"
   | "followups_due"
   | "cheques_pending"
   | "salary_pending"
   | "no_class_teacher"
-  | "full_sections";
+  | "full_sections"
+  /** The move to the next year (2026-12-29): a list to approve; the days left (`count`) with no list approved; the students still to be promoted. */
+  | "promotion_approval"
+  | "promotion_due"
+  | "promotion_waiting";
 
 export interface SchoolDashboard {
   /** Today in India, "2026-11-05". */

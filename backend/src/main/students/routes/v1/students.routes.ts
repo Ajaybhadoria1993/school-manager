@@ -21,8 +21,19 @@ import {
   capacity,
   rollCheck,
   checkResults,
+  shareSections,
   getPendingResults,
-  resolveResult, promoteWaiting,
+  lateResults,
+  resolveResult,
+  promoteWaiting,
+  getMoved,
+  bringBack,
+  giveRollNumbers,
+  pastPromotions,
+  viewPromotion,
+  exportPromotion,
+  restorePromotion,
+  takeBackPromotion,
   classOverview,
   deactivateStudents,
   exportPreview,
@@ -60,9 +71,15 @@ import {
 import {
   admitSchemaFor,
   approvePromotionSchema,
+  bringBackSchema,
   checkResultsSchema,
+  giveRollNumbersSchema,
+  lateResultsSchema,
   pendingResultParamSchema,
-  resolveResultSchema, promoteWaitingSchema,
+  promoteWaitingSchema,
+  resolveResultSchema,
+  shareSectionsSchema,
+  submitPromotionSchema,
   classOverviewQuerySchema,
   rollCheckQuerySchema,
   deactivateStudentsSchema,
@@ -139,21 +156,36 @@ router.post("/reactivate", leavers, validate(reactivateStudentsSchema), reactiva
 // Promotion to the next academic year: a list that whoever admits prepares and sends, and only the school admin approves.
 router.get("/promotions", promoters, validate(promotionQuerySchema, "query"), getPromotion);
 router.post("/promotions", promoters, validate(startPromotionSchema), startPromotion);
-router.patch("/promotions/:id", promoters, validate(idParamSchema, "params"), validate(updatePromotionSchema), updatePromotion);
-// Results (2026-12-04): read from an exam into the draft; the students whose result had not come, and entering it (moves them up when
-// they passed, so it is the school admin's like the approval).
+// Once the new year runs (2026-12-04): the students who still wait, reading last year's result for them, and entering it (it moves them up
+// when they passed, so it is the school admin's like the approval). Fixed paths before "/promotions/:id".
 router.get("/promotions/pending", promoters, getPendingResults);
+router.post("/promotions/pending/results", promoters, validate(lateResultsSchema), lateResults);
 router.post("/promotions/pending/promote", approvers, validate(promoteWaitingSchema), promoteWaiting);
-router.post("/promotions/:id/results", promoters, validate(idParamSchema, "params"), validate(checkResultsSchema), checkResults);
 router.post("/promotions/:id/pending/:studentId", approvers, validate(pendingResultParamSchema, "params"), validate(resolveResultSchema), resolveResult);
 // Stay pressed by mistake: the student waits again.
 router.post("/promotions/:id/pending/:studentId/undo", approvers, validate(pendingResultParamSchema, "params"), undoStay);
-router.post("/promotions/:id/submit", promoters, validate(idParamSchema, "params"), submitPromotion);
+// Promoted by mistake (2026-12-29): who went up, and bringing one or a class of them back.
+router.get("/promotions/moved", promoters, getMoved);
+router.post("/promotions/moved/undo", approvers, validate(bringBackSchema), bringBack);
+// The lists of the years before: to look at, to download, and a cancelled one to open again.
+router.get("/promotions/history", promoters, pastPromotions);
+router.get("/promotions/:id", promoters, validate(idParamSchema, "params"), viewPromotion);
+router.get("/promotions/:id/export", promoters, validate(idParamSchema, "params"), exportPromotion);
+router.post("/promotions/:id/restore", promoters, validate(idParamSchema, "params"), restorePromotion);
+// The draft: what happens to each student, their results from an exam, and the sections of a class.
+router.patch("/promotions/:id", promoters, validate(idParamSchema, "params"), validate(updatePromotionSchema), updatePromotion);
+router.post("/promotions/:id/results", promoters, validate(idParamSchema, "params"), validate(checkResultsSchema), checkResults);
+router.post("/promotions/:id/sections", promoters, validate(idParamSchema, "params"), validate(shareSectionsSchema), shareSections);
+router.post("/promotions/:id/submit", promoters, validate(idParamSchema, "params"), validate(submitPromotionSchema), submitPromotion);
+// Sent too early: whoever prepares the list takes it back before it is approved.
+router.post("/promotions/:id/take-back", promoters, validate(idParamSchema, "params"), takeBackPromotion);
 router.post("/promotions/:id/reject", approvers, validate(idParamSchema, "params"), validate(rejectPromotionSchema), rejectPromotion);
 router.post("/promotions/:id/approve", approvers, validate(idParamSchema, "params"), validate(approvePromotionSchema), approvePromotion);
 // An approved list is opened to be changed, until the next year is on.
 router.post("/promotions/:id/reopen", approvers, validate(idParamSchema, "params"), reopenPromotion);
 router.post("/promotions/:id/cancel", promoters, validate(idParamSchema, "params"), cancelPromotion);
+// A new year starts without roll numbers: given to the whole school, or a class, in one go.
+router.post("/roll-numbers", editors, validate(giveRollNumbersSchema), giveRollNumbers);
 // Bringing many students in at once: the sample file, reading an uploaded file, then checking and admitting its rows in parts.
 router.get("/import/template", adders, importTemplate);
 router.post("/import/read", adders, importFile, readImportFile);

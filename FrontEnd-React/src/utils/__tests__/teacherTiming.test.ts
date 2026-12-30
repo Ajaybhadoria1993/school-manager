@@ -51,12 +51,12 @@ describe("teacherLessonProblems", () => {
   });
 
   it("names the teacher, the class, the day and the time to set when the leaving time is before a lesson ends", () => {
-    expect(check("08:30", "11:00").end).toBe("Dev Kumar has Class 6 on Monday till 12:20 PM: set the leaving time after 12:20 PM, or take that period out of the timetable");
+    expect(check("08:30", "11:00").end).toBe("Dev Kumar has Class 6 till 12:20 PM on Monday: set the leaving time after 12:20 PM, or take that period out of the timetable");
     expect(check("08:30", "11:00").start).toBeNull();
   });
 
-  it("does the same for a coming time after the first lesson starts", () => {
-    expect(check("09:30", "12:20").start).toBe("Meena Singh has Class 5 on Monday from 8:30 AM: set the coming time before 8:30 AM, or take that period out of the timetable");
+  it("does the same for a coming time after the first lesson starts, with every such day at once", () => {
+    expect(check("09:30", "12:20").start).toBe("Meena Singh has Class 5 from 8:30 AM on Monday; Meena Singh has Class 5 from 9:00 AM on Saturday: set the coming time before 8:30 AM, or take those periods out of the timetable");
   });
 
   it("looks only at the days chosen, and says nothing of a box that is empty", () => {

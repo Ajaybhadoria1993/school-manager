@@ -26,7 +26,7 @@ const EXISTS = (name: string) => ApiError.conflict(`This class already has a sec
  * that comes from anywhere else is refused the same way. The answer lists each missing box by name ({ path, message }), like every
  * other validation error, so a form can show it under the right box.
  */
-function assertDetails(required: boolean, capacity: number | null, room: string | null): void {
+export function assertDetails(required: boolean, capacity: number | null, room: string | null): void {
   if (!required) return;
   const missing: { path: string; message: string }[] = [];
   if (capacity === null) missing.push({ path: "capacity", message: "Enter the seats" });
@@ -86,6 +86,7 @@ export class SectionService {
         room: input.room ?? null,
       });
       await seatsFollowSections(tenantId, classId, academicYearId);
+      await AcademicYearService.nextInStep(tenantId);
       return toSectionDto(section);
     } catch (err) {
       if (growsTo !== null) await SchoolClass.updateOne({ _id: classId, tenantId }, { $set: { capacity: klass.capacity } });
@@ -152,6 +153,7 @@ export class SectionService {
       // The next year's copy of it is the same section: it takes the new name too, so a promotion list made before still says where.
       if (section.nameKey !== current.nameKey || section.name !== current.name) await renameInNextYear(tenantId, current, section);
       if (input.capacity !== undefined) await seatsFollowSections(tenantId, current.classId.toString(), current.academicYearId);
+      if (input.capacity !== undefined || input.room !== undefined) await AcademicYearService.nextInStep(tenantId);
       return toSectionDto(section);
     } catch (err) {
       if (growsTo !== null) await SchoolClass.updateOne({ _id: current.classId, tenantId }, { $set: { capacity: klass?.capacity } });

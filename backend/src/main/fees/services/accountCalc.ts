@@ -64,6 +64,8 @@ export interface DiscountPart {
   share?: number | null;
 }
 export const YEARLY_ALL = "yearly:*";
+/** A yearly fee's part of the class's whole yearly fee (all of it, for the only one). */
+export const shareOf = (item: { amount: number }, items: readonly { amount: number }[]): number => (items.length > 1 ? toP(item.amount) / sumP(items) : 1);
 export const yearlyKeyOf = (name: string) => `yearly:${nameKeyOf(name)}`;
 export const feeKeyOf = (name: string) => `fee:${nameKeyOf(name)}`;
 /** The fees of the account a concession part falls on: the yearly instalments, or the fees of that name (never a fine, the bus, an earlier due). */
