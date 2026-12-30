@@ -64,20 +64,20 @@ describe("Academic years: the next year comes by itself", () => {
     const next = screen.getByRole("region", { name: "Next year" });
     expect(next).toHaveTextContent("2027-2028");
     expect(next).toHaveTextContent("1 Apr 2027 to 31 Mar 2028");
-    expect(next).toHaveTextContent("Starts by itself on 1 Apr 2027");
+    expect(next).toHaveTextContent("Starts automatically on 1 Apr 2027");
     expect(within(next).getByText("Not started")).toBeInTheDocument();
     expect(within(next).getByRole("link", { name: "Promote the students" })).toHaveAttribute("href", "/school/promotion");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Make the next year|Switch on/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Years that are over" })).toHaveTextContent("2025-2026");
+    expect(screen.getByRole("region", { name: "Past years" })).toHaveTextContent("2025-2026");
     // No next year yet, so there is no list to ask for.
     expect(calls.filter((c) => c.path === "/students/promotions")).toHaveLength(0);
   });
 
   it.each([
-    ["draft", "Being made: 40 students"],
-    ["submitted", "Waiting for the school admin to approve"],
-    ["approved", "Approved: the students move up on 1 Apr 2027"],
+    ["draft", "In progress: 40 students"],
+    ["submitted", "Waiting for the school admin to approve it"],
+    ["approved", "Approved. Students move up on 1 Apr 2027"],
   ] as const)("a promotion list that is %s says so", async (status, text) => {
     openPage([NEXT, RUNNING], "school_admin", { "GET /students/promotions": () => promotion(status) });
     const next = await screen.findByRole("region", { name: "Next year" });

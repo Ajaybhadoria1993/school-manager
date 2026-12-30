@@ -54,7 +54,7 @@ const inquiries = every(inquiriesApi, "Inquiries", "Inquiry");
 const requests = every(requestsApi, "Requests", "MyRequests", "RequestSettings");
 const documents = every(documentsApi, "Documents", "Marksheet");
 const exams = every(examsApi, "Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results", "Release");
-const fees = every(feesApi, "Fees", "StudentFees", "FeeAccount", "Leaving");
+const fees = every(feesApi, "Fees", "StudentFees", "FeeAccount", "SpecialFees", "FeeConfirmers", "Leaving");
 const letters = every(lettersApi, "Letters", "Letter", "MyLetters", "LetterTemplates");
 const onboarding = every(onboardingApi, "Onboarding");
 const permissions = every(permissionsApi, "Permissions", "RoleChoices");
@@ -66,7 +66,7 @@ const choices = every(studentsApi, "Choices");
 const roleChange = every(roleChangeApi, "RoleChange");
 const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
 const studentProfile = every(studentsApi, "StudentProfile");
-const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList");
+const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "PromotionPast", "StudentProfile", "DocumentList");
 const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscription");
 const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review", "QrRequests");
 // The super admin's School health (its errors and logs): a log taken away shows on every open health screen.

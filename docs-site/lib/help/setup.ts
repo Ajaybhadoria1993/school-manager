@@ -102,14 +102,16 @@ export const setup: Article[] = [
     title: "Academic year and new session",
     summary: "See the running year and what happens when the next year starts.",
     who: "School admin",
-    words: "session year 2026 2027 new session april promote",
+    words: "session year 2026 2027 new session april promote last day end date longer extend rename",
     as: "admin",
     start: "/dashboard",
     steps: [
       menu("/school/academic-years", "Academic years"),
       look("The running year", "This is the year your school is working in now.", { text: "2026-2027" }),
-      look("The next year", "The next year starts by itself on the date shown here. You do not have to press anything for that.", { text: "2027-2028" }),
+      look("Change the last day", "If the last day is wrong, or this session runs longer, click Change. The next year moves with it.", { text: "Change" }),
+      look("The next year", "The next year starts automatically on this date. You don't have to press anything.", { text: "2027-2028" }),
       look("Promote the students", "Before the new year, click Promote the students to decide who goes to which class.", { text: "Promote the students" }),
     ],
+    tips: ["In the new year, every class keeps its class teacher, subjects, time table and fees. Just update whatever has changed."],
   },
 ];

@@ -24,6 +24,8 @@ export interface SeenSave {
   body: Data;
   /** The `data` of the answer (a new record's id is in it). */
   data: Data;
+  /** What the answer told the person who saved. */
+  said?: string | null;
   /** What the save changed in the school's records, before and after (trackChanges). */
   changes?: RawChange[];
 }
@@ -220,7 +222,7 @@ export class HistoryService {
 
   static async record(save: SeenSave): Promise<void> {
     const school = new Types.ObjectId(save.tenantId);
-    const named = describeSave(save.method, save.path, save.body, save.data);
+    const named = describeSave(save.method, save.path, save.body, save.data, save.said ?? null);
     const [actor, student] = await Promise.all([
       User.findById(save.userId).select("name role roleLabel").lean(),
       named?.studentId ? Student.findOne({ tenantId: school, _id: new Types.ObjectId(named.studentId) }).select("firstName lastName").lean() : null,

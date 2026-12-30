@@ -1,22 +1,26 @@
 import { Router } from "express";
-import { requireAuth } from "../../../../middleware/auth";
-import { requireSchoolPermission } from "../../../../middleware/permission";
+import { requireAuth, requireRole } from "../../../../middleware/auth";
+import { requireFeeConfirmer, requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
 import { addItem, classExists, copyFees, getStructure, removeFullPay, removeItem, saveLateFine, saveReminder, saveSections, setFullPay, setPlan, updateItem } from "../../controllers/fees.controller";
 import {
   bouncePayment,
   cancelPayment,
-  clearPayment,
   cancelRefund,
+  clearPayment,
+  confirmFees,
   enterUpload,
   getAccount,
   giveRefund,
+  listConfirmPeople,
   listStudentFees,
+  listToConfirm,
   readUpload,
   remindParent,
   removeDiscount,
   resetLines,
+  saveConfirmPeople,
   waiveFine,
   setBus,
   setDiscount,
@@ -35,6 +39,8 @@ import {
   bounceSchema,
   cancelSchema,
   classParamsSchema,
+  confirmPeopleSchema,
+  confirmSchema,
   copySchema,
   discountSchema,
   feeItemSchema,
@@ -117,6 +123,12 @@ router.post("/students/:studentId/payments/:paymentId/bounce", change, validate(
 router.post("/students/:studentId/settle", change, ...student, validate(settleSchema), settleAccount);
 router.post("/students/:studentId/refunds", change, ...student, validate(refundSchema), giveRefund);
 router.post("/students/:studentId/refunds/:refundId/cancel", change, validate(refundParamsSchema, "params"), studentExists, validate(cancelSchema), cancelRefund);
+
+// ---- the fees that came from the session before for single students: the school admin's word, or of whoever the admin chose ---------------
+router.get("/confirm", requireFeeConfirmer, listToConfirm);
+router.post("/confirm", requireFeeConfirmer, validate(confirmSchema), confirmFees);
+router.get("/confirm/people", requireRole("school_admin"), listConfirmPeople);
+router.put("/confirm/people", requireRole("school_admin"), validate(confirmPeopleSchema), saveConfirmPeople);
 
 // ---- bringing in money already paid, from an Excel file ----------------------------------------------------------------------------------
 router.get("/collection/template", collect, validate(templateQuerySchema, "query"), uploadTemplate);

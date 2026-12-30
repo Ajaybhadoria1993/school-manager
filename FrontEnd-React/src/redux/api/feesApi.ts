@@ -5,6 +5,7 @@ import type {
   ApiResponse,
   ClassFees,
   FeeAccount,
+  FeeConfirmer,
   FeeItemBody,
   DiscountOn,
   FeePlanBody,
@@ -19,6 +20,9 @@ import type {
   OwnLineBody,
   PaymentBody,
   SentOnWhatsApp,
+  SpecialFees,
+  SpecialFeesAnswer,
+  SpecialFeesDecision,
   StudentFeeList,
   StudentType,
   UploadRead,
@@ -28,10 +32,10 @@ import type {
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
- * A change answered with the account only marks the list of students (and a leaving student's sum) stale: the page it was made on gets the
+ * A change answered with the account only marks the lists it is in (and a leaving student's sum) stale: the page it was made on gets the
  * answer itself.
  */
-const listStale = (result: unknown) => (result ? ["StudentFees" as const, "Leaving" as const] : []);
+const listStale = (result: unknown) => (result ? ["StudentFees" as const, "SpecialFees" as const, "Leaving" as const] : []);
 /** Puts the account a change answered with into the page (a refused change leaves the page as it is; its window shows why). */
 async function keep<T>(done: Promise<{ data: T }>, put: (data: T) => void): Promise<void> {
   try {
@@ -49,7 +53,7 @@ async function keep<T>(done: Promise<{ data: T }>, put: (data: T) => void): Prom
 export const feesApi = createApi({
   reducerPath: "feesApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Fees", "StudentFees", "FeeAccount", "Leaving"],
+  tagTypes: ["Fees", "StudentFees", "FeeAccount", "SpecialFees", "FeeConfirmers", "Leaving"],
   refetchOnMountOrArgChange: true,
   endpoints: (build) => ({
     getFeeStructure: build.query<ApiResponse<FeeStructure>, void>({ query: () => "/fees/structure", providesTags: ["Fees"] }),
@@ -195,6 +199,22 @@ export const feesApi = createApi({
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
+
+    // ---- special fees: what single students had of their own in the session before ------------------------------------------------------
+    getSpecialFees: build.query<ApiResponse<SpecialFees>, void>({ query: () => "/fees/confirm", providesTags: ["SpecialFees"] }),
+    // Answered with the list as it is now.
+    decideSpecialFees: build.mutation<ApiResponse<SpecialFeesAnswer>, SpecialFeesDecision>({
+      query: (body) => ({ url: "/fees/confirm", method: "POST", body }),
+      invalidatesTags: (result) => (result ? ["StudentFees", "FeeAccount"] : []),
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getSpecialFees", undefined, data))),
+    }),
+    getFeeConfirmers: build.query<ApiResponse<{ people: FeeConfirmer[] }>, void>({ query: () => "/fees/confirm/people", providesTags: ["FeeConfirmers"] }),
+    saveFeeConfirmers: build.mutation<ApiResponse<{ people: FeeConfirmer[] }>, string[]>({
+      query: (userIds) => ({ url: "/fees/confirm/people", method: "PUT", body: { userIds } }),
+      onQueryStarted: (_userIds, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeConfirmers", undefined, data))),
+    }),
+
+    // ---- money already paid, from an Excel file -----------------------------------------------------------------------------------------
     readFeeUpload: build.mutation<ApiResponse<UploadRead>, FormData>({
       query: (body) => ({ url: "/fees/collection/read", method: "POST", body }),
     }),
@@ -237,6 +257,10 @@ export const {
   useSettleFeesMutation,
   useGiveRefundMutation,
   useCancelRefundMutation,
+  useGetSpecialFeesQuery,
+  useDecideSpecialFeesMutation,
+  useGetFeeConfirmersQuery,
+  useSaveFeeConfirmersMutation,
   useReadFeeUploadMutation,
   useEnterFeeUploadMutation,
 } = feesApi;

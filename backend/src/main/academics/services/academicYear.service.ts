@@ -1,11 +1,13 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { reportError } from "../../../utils/logger";
 import { Tenant } from "../../tenants/models/Tenant";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { copyTimetableToYear } from "../../timetable/services/yearCopy";
 import { AcademicYear, type AcademicYearStatus, type IAcademicYear } from "../models/AcademicYear";
 import { Section } from "../models/Section";
 import type { AcademicYearInput, NextAcademicYearInput } from "../schemas/academicYear.schemas";
+import { dropStraySections } from "./nextYearSections";
 import { isDuplicateKey } from "./shared";
 import { viewedYear } from "./viewedYear";
 
@@ -67,7 +69,7 @@ export function sessionAfter(running: { endDate: Date }): { name: string; startD
 }
 
 /** "31 Mar 2027", for a message. */
-const readable = (day: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(day);
+export const readableDay = (day: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(day);
 
 export class AcademicYearService {
   /** Every year of the school, the newest first (by the day it starts). */
@@ -88,7 +90,7 @@ export class AcademicYearService {
     if (!running) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACTIVE_YEAR");
     if (await AcademicYear.exists({ tenantId: school, status: "pending" })) throw NEXT_EXISTS();
     if (input.startDate.getTime() <= running.endDate.getTime()) {
-      const message = `The next year must start after the running year ends (${readable(running.endDate)})`;
+      const message = `The next year must start after the running year ends (${readableDay(running.endDate)})`;
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "startDate", message }]);
     }
     let year: IAcademicYear;
@@ -112,7 +114,7 @@ export class AcademicYearService {
     let sectionsCopied = 0;
     const sectionMap = new Map<string, string>();
     if (input.copySections) {
-      const sections = await Section.find({ tenantId: school, academicYearId: running._id }).lean();
+      const sections = await Section.find({ tenantId: school, academicYearId: running._id, notNext: { $ne: true } }).lean();
       if (sections.length > 0) {
         const made = await Section.insertMany(
           sections.map((s) => ({ tenantId: school, classId: s.classId, academicYearId: year._id, name: s.name, nameKey: s.nameKey, capacity: s.capacity ?? null, room: s.room ?? null }))
@@ -155,12 +157,28 @@ export class AcademicYearService {
   }
 
   /**
+   * The running year's sections changed: the year that waits (if one does) has the same at once, so a promotion list shows it. A failure is
+   * told and changes nothing for the caller: the year's end brings the two in step again (`ensureNext`).
+   */
+  static async nextInStep(tenantId: string): Promise<void> {
+    const school = new Types.ObjectId(tenantId);
+    try {
+      const next = await AcademicYear.findOne({ tenantId: school, status: "pending" }).select("_id").lean();
+      const running = next && (await AcademicYearService.activeYearId(school));
+      if (next && running) await AcademicYearService.copySections(school, running, next._id);
+    } catch (err) {
+      reportError(err, { source: "nextYearSections", tenantId });
+    }
+  }
+
+  /**
    * Gives the next year every section of the running year that it does not have (same class, same name), with its seats and room;
-   * one it has already takes the seats and room as they are now. Answers old section id -> the one in the next year.
+   * one it has already takes the seats and room as they are now, and one the running year does not have any more goes. One taken off the
+   * next year by hand is not made again (`notNext`). Answers old section id -> the one in the next year.
    */
   private static async copySections(school: Types.ObjectId, fromYearId: Types.ObjectId, toYearId: Types.ObjectId): Promise<Map<string, string>> {
     const [from, there] = await Promise.all([
-      Section.find({ tenantId: school, academicYearId: fromYearId }).lean(),
+      Section.find({ tenantId: school, academicYearId: fromYearId, notNext: { $ne: true } }).lean(),
       Section.find({ tenantId: school, academicYearId: toYearId }).lean(),
     ]);
     const map = new Map<string, string>();
@@ -178,6 +196,7 @@ export class AcademicYearService {
       }
       if (copy) map.set(old._id.toString(), copy.toString());
     }
+    await dropStraySections(school, from, there);
     return map;
   }
 
@@ -272,16 +291,37 @@ export class AcademicYearService {
   }
 
   /**
+   * The server went down in the middle of the year's switch: the old year is closed and the next one is not on yet, so the school has no
+   * year at all. The next one is switched on here (what is left of the switch is done by `YearActivationService.recover`). Null for a
+   * school that is not in that state. Safe to run twice at once: the database allows one active year.
+   */
+  static async resumeSwitch(school: Types.ObjectId): Promise<IAcademicYear | null> {
+    if (await AcademicYear.exists({ tenantId: school, status: "active" })) return null;
+    const closed = await AcademicYear.findOne({ tenantId: school, status: "closed" }).sort({ endDate: -1 }).select("endDate").lean();
+    if (!closed) return null;
+    try {
+      return await AcademicYear.findOneAndUpdate(
+        { tenantId: school, status: "pending", source: "school", startDate: { $gt: closed.endDate } },
+        { $set: { status: "active", activatedAt: new Date() } },
+        { new: true }
+      ).lean();
+    } catch (err) {
+      if (!isDuplicateKey(err)) throw err;
+      return AcademicYear.findOne({ tenantId: school, status: "active" }).lean();
+    }
+  }
+
+  /**
    * The school's active year, for the dashboard and every screen that shows the session. An approved school whose sign-up
-   * year was not switched on (the approval's own attempt failed) gets it switched on here; a pending or rejected school never
-   * does, because this checks the approval first.
+   * year was not switched on (the approval's own attempt failed) gets it switched on here, and so does one whose switch to the next year
+   * was cut short; a pending or rejected school never does, because this checks the approval first.
    */
   static async current(tenantId: string): Promise<CurrentAcademicYear> {
     const school = new Types.ObjectId(tenantId);
     let active: YearLike | null = await AcademicYear.findOne({ tenantId: school, status: "active" }).lean();
     if (!active) {
       const tenant = await Tenant.findById(school).select("approvalStatus").lean();
-      if (tenant?.approvalStatus === "approved") active = await AcademicYearService.activateOnboardingYear(school);
+      if (tenant?.approvalStatus === "approved") active = (await AcademicYearService.resumeSwitch(school)) ?? (await AcademicYearService.activateOnboardingYear(school));
     }
     if (active) return { year: toAcademicYearDto(active), needsSetUp: false };
     return { year: null, needsSetUp: !(await AcademicYear.exists({ tenantId: school })) };

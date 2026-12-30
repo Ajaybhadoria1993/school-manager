@@ -1,9 +1,11 @@
 import { Types } from "mongoose";
 import { indiaNow } from "../../../utils/clock";
 import { FeeAccount } from "../../fees/models/FeeAccount";
+import { FeeConfirmService } from "../../fees/services/feeConfirm.service";
 import { StudentFeesService } from "../../fees/services/studentFees.service";
 import { Inquiry } from "../../inquiries/models/Inquiry";
 import { Payslip } from "../../payroll/models/Payslip";
+import { AcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { seatedIn } from "../../academics/services/viewedYear";
@@ -16,15 +18,18 @@ import { StudentAttendanceService } from "../../attendance/services/student.serv
 import { TeacherAttendanceService } from "../../attendance/services/teacher.service";
 import { StaffLeave } from "../../attendance/models/StaffLeave";
 import { Exam } from "../../exams/models/Exam";
+import { isFeatureOff } from "../../features/services/featureAccess.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
 import { CapacityService } from "../../students/services/capacity.service";
 import { Enrolment } from "../../students/models/Enrolment";
+import { PromotionBatch } from "../../students/models/PromotionBatch";
 import { Student } from "../../students/models/Student";
+import { PromotionAfterService } from "../../students/services/promotionAfter.service";
 import { SpecialDayService, specialLine } from "../../timetable/services/specialDay.service";
 import { activeUnits } from "../../timetable/services/unit";
-import { ABSENT_CLASSES, ADMISSION_MONTHS, UPCOMING_DAYS, UPCOMING_LINES } from "../constants";
+import { ABSENT_CLASSES, ADMISSION_MONTHS, PROMOTION_DUE_DAYS, UPCOMING_DAYS, UPCOMING_LINES } from "../constants";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 /** An inquiry still being followed. */
@@ -37,6 +42,10 @@ export type AttentionKind =
   | "teachers_not_marked"
   | "attendance_pending"
   | "fees_late"
+  | "fees_confirm"
+  | "promotion_approval"
+  | "promotion_due"
+  | "promotion_waiting"
   | "staff_leave_pending"
   | "leave_pending"
   | "followups_due"
@@ -45,12 +54,15 @@ export type AttentionKind =
   | "no_class_teacher"
   | "full_sections";
 
-/** What the caller may see of the school: the staff leave, the fees, the inquiries and the salary are each their own page's permission. */
+/** What the caller may see of the school: the staff leave, the fees, the inquiries, the salary and the promotion are each their own page's permission. */
 export interface DashboardAccess {
   seesStaffLeave: boolean;
   seesFees?: boolean;
+  confirmsFees?: boolean;
   seesInquiries?: boolean;
   seesPayroll?: boolean;
+  seesPromotion?: boolean;
+  approvesPromotion?: boolean;
 }
 
 export interface SchoolDashboardDto {
@@ -75,8 +87,10 @@ export interface SchoolDashboardDto {
   };
   /** The last months, oldest first, this month last. */
   admissions: { month: string; count: number }[];
-  /** What is waiting for the head, most urgent first; only what has something in it. */
-  /** `amount`: the rupees of a money line (late fees, cheques to clear, salary to pay). */
+  /**
+   * What is waiting for the head, most urgent first; only what has something in it. `amount`: the rupees of a money line (late fees, cheques
+   * to clear, salary to pay). The `count` of `promotion_due` is the days until the next year starts, today included.
+   */
   attention: { kind: AttentionKind; count: number; amount?: number }[];
   /** `detail`: a special day's classes and program, in one line. */
   upcoming: { title: string; kind: "holiday" | "event" | "exam" | "special"; startDate: string; endDate: string; detail?: string }[];
@@ -179,7 +193,7 @@ export class SchoolDashboardService {
       ]),
       SchoolDashboardService.upcoming(tenantId, now.date),
     ]);
-    const work = await officeWork(tenantId, now.date, may);
+    const [work, promotion] = await Promise.all([officeWork(tenantId, now.date, may), promotionWork(tenantId, now.date, may)]);
     const [marksNow, marksBefore, teachersNow, teachersBefore, admittedNow, admittedBefore, leavesNow, leavesBefore, [todaySchool]] = await Promise.all([
       SchoolDashboardService.marksBetween(school, from, to),
       SchoolDashboardService.marksBetween(school, previous.from, previous.to),
@@ -214,6 +228,10 @@ export class SchoolDashboardService {
         ["teachers_not_marked", sheet.summary.not_marked],
         ["attendance_pending", today.pending.length],
         ["fees_late", work.feesLate.count, work.feesLate.amount],
+        ["fees_confirm", work.toConfirm],
+        ["promotion_approval", promotion.approval],
+        ["promotion_due", promotion.due],
+        ["promotion_waiting", promotion.waiting],
         ["staff_leave_pending", staffLeavesWaiting],
         ["leave_pending", leavesWaiting],
         ["followups_due", work.followUps],
@@ -420,7 +438,7 @@ async function officeWork(tenantId: string, today: string, may: DashboardAccess)
   const school = asId(tenantId);
   const none = { count: 0, amount: 0 };
   const round = (n: number) => Math.round(n * 100) / 100;
-  const [late, cheques, followUps, salary] = await Promise.all([
+  const [late, cheques, followUps, salary, toConfirm] = await Promise.all([
     may.seesFees ? StudentFeesService.list(tenantId, { show: "late", page: 1 }) : null,
     may.seesFees
       ? FeeAccount.aggregate<{ count: number; amount: number }>([
@@ -437,13 +455,37 @@ async function officeWork(tenantId: string, today: string, may: DashboardAccess)
           { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: "$net" } } },
         ])
       : [],
+    may.confirmsFees && !(await isFeatureOff(school, "fees")) ? FeeConfirmService.waitingCount(tenantId) : 0,
   ]);
   return {
+    toConfirm,
     feesLate: late ? { count: late.count, amount: round(late.summary.late + late.summary.previousDue) } : none,
     cheques: cheques[0] ? { count: cheques[0].count, amount: round(cheques[0].amount) } : none,
     followUps,
     salary: salary[0] ? { count: salary[0].count, amount: round(salary[0].amount) } : none,
   };
+}
+
+/**
+ * The move to the next year, for "Needs your attention" (2026-12-29): a promotion list waiting for whoever approves it; the days that are left
+ * when the year is about to end and no list is approved, because the next one starts by itself; and, once it runs, the students nobody has
+ * promoted yet. Only for a person who may open the Promotion page, in a school that has it.
+ */
+async function promotionWork(tenantId: string, today: string, may: DashboardAccess) {
+  const nothing = { approval: 0, due: 0, waiting: 0 };
+  if (!may.seesPromotion || (await isFeatureOff(tenantId, "promotion"))) return nothing;
+  const school = asId(tenantId);
+  const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("endDate").lean();
+  if (!year) return nothing;
+  const [waiting, list, students] = await Promise.all([
+    PromotionAfterService.waitingCount(tenantId),
+    PromotionBatch.findOne({ tenantId: school, academicYearId: year._id, openKey: "open" }).select("status").lean(),
+    Enrolment.exists({ tenantId: school, academicYearId: year._id, status: "active" }),
+  ]);
+  const approval = list?.status === "submitted" && may.approvesPromotion ? 1 : 0;
+  const left = spanOf(today, dayOf(year.endDate));
+  const due = !approval && students && list?.status !== "approved" && left > 0 && left <= PROMOTION_DUE_DAYS ? left : 0;
+  return { approval, due, waiting };
 }
 
 /** The teachers' days at school of a sheet's summary, and the share of the days that counted (present and late of all three). */

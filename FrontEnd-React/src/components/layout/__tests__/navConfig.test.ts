@@ -27,7 +27,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
       ["People", ["Students", "Teachers", "Staff", "Login activity", "Inquiries", "Feedback Inbox", "Requests"]],
       ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Class tests", "Result"]],
       ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code, Paid leave)", "Leave & arrangements", "Student pickup", "Student leave"]],
-      ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)", "Accounts (Expenses, Payroll, Money overview, Day book)"]],
+      ["Finance & transport", ["Fees (Fee structure, Student fees, Special fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)", "Accounts (Expenses, Payroll, Money overview, Day book)"]],
       ["Office", ["Letters", "Documents"]],
       ["School setup", ["Academic years", "Promotion", "Permissions"]],
       ["Account", ["Subscription", "Settings"]],
@@ -179,6 +179,7 @@ describe("the menu of the people who run a school", () => {
       ["Student leave", "/leaves"],
       ["Fee structure", "/fees/structure"],
       ["Student fees", "/fees/students"],
+      ["Special fees", "/fees/confirm"],
       ["Events & functions", "/events"],
       ["Vehicles", "/transport/vehicles"],
       ["Drivers", "/transport/drivers"],
@@ -327,11 +328,12 @@ describe("the menu of the people who run a school", () => {
     expect(activeNavItem("/transport/routes", menuOf(person("school_admin")))?.label).toBe("Routes");
   });
 
-  it("Fees is one row that opens Fee structure (fees.view) and Student fees (fees.collect or fees.manage); not for teachers or parents", () => {
+  it("Fees is one row that opens Fee structure (fees.view), Student fees (fees.collect or fees.manage) and Special fees (the school admin and whom the admin chose); not for teachers or parents", () => {
     const pages = NAV_ITEMS.filter((i) => i.submenu === "Fees");
     expect(pages.map((i) => [i.label, i.href])).toEqual([
       ["Fee structure", "/fees/structure"],
       ["Student fees", "/fees/students"],
+      ["Special fees", "/fees/confirm"],
     ]);
     expect(SUBMENUS.Fees).toBeDefined();
     expect(NAV_ITEMS.some((i) => i.label === "Fees")).toBe(false);

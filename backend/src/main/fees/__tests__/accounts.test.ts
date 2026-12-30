@@ -393,16 +393,19 @@ describe("another year", () => {
   }
 
   // 2026-12-27 (owner, choice A): last year's dues move into this year as "Previous year's due", the earlier year keeps them as moved.
+  // 2026-12-30 (owner): the class asks the same fees again in the new year, here of a student who was here before.
   it("brings last year's dues into this year, even of a student whose fees nobody had opened", async () => {
     const s = await afterTheYear();
+    const due = NEW_TOTAL + OLD_TOTAL;
     const data = await list(s.token, "?q=Asha");
-    expect(data.summary).toMatchObject({ previousDue: 0, due: NEW_TOTAL });
-    expect(data.items[0]).toMatchObject({ studentId: s.asha.id, previousDue: 0, due: NEW_TOTAL });
+    expect(data.summary).toMatchObject({ previousDue: 0, due });
+    expect(data.items[0]).toMatchObject({ studentId: s.asha.id, previousDue: 0, due });
     const now = await account(s.token, s.asha.id);
     expect(now.year.name).toBe("2027-2028");
-    expect(now.lines).toEqual([expect.objectContaining({ kind: "previous", name: "Previous year's due (2026-2027)", amount: NEW_TOTAL })]);
+    expect(now.lines.filter((l) => l.kind === "previous")).toEqual([expect.objectContaining({ name: "Previous year's due (2026-2027)", amount: NEW_TOTAL })]);
+    expect(now.lines.filter((l) => l.kind !== "previous").reduce((sum, l) => sum + l.amount, 0)).toBe(OLD_TOTAL);
     expect(now.years).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: s.yearId, name: "2026-2027", due: 0 }), expect.objectContaining({ id: s.nextId, name: "2027-2028", due: NEW_TOTAL })])
+      expect.arrayContaining([expect.objectContaining({ id: s.yearId, name: "2026-2027", due: 0 }), expect.objectContaining({ id: s.nextId, name: "2027-2028", due })])
     );
     // A student who was here last year is an old one.
     expect(now.type).toBe("old");
@@ -416,7 +419,7 @@ describe("another year", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.data.account.payments[0].number).toBe("2026-2027/0001");
     // The school's list moves what is still owed into this year (2026-12-27, owner).
-    expect((await list(s.token)).summary).toMatchObject({ previousDue: 0, due: NEW_TOTAL - 5000, today: 5000 });
+    expect((await list(s.token)).summary).toMatchObject({ previousDue: 0, due: NEW_TOTAL - 5000 + OLD_TOTAL, today: 5000 });
     const header = { ...auth(s.token), "X-Academic-Year": s.yearId };
     const written = await request(app).put(`/api/v1/fees/students/${s.asha.id}/discount`).set(header).send({ mode: "percent", value: 5, reason: "Sibling" });
     expect(written.body.code).toBe("YEAR_READ_ONLY");

@@ -59,7 +59,7 @@ async function twoYears() {
   const asha = await admit(s.token, c5.id, oldA5, "Asha", "9000000001");
   const bina = await admit(s.token, c5.id, oldA5, "Bina", "9000000002");
   const chitra = await admit(s.token, c6.id, oldA6, "Chitra", "9000000003");
-  // Meena teaches Mathematics to Class 6 - A and is its class teacher, in the year that is about to end (the next year starts without it).
+  // Meena teaches Mathematics to Class 6 - A and is its class teacher, in the year that is about to end (the next year keeps the class teacher only).
   const maths = await addSubject(s.token, "Mathematics");
   const meena = await addTeacher(s.token, "Meena Singh", { mobile: "9000000092" });
   const given = await saveAllotments(s.token, { classId: c6.id, sectionId: oldA6 }, [{ subjectId: maths, periodsPerWeek: 6, teacherId: meena }]);
@@ -234,10 +234,14 @@ describe("the timetable, the teachers and the subjects of a past year", () => {
     expect(JSON.stringify(res.body.data)).toContain(s.meena);
   });
 
-  it("a teacher's page shows the classes they had in the year being looked at; the running year has none for them", async () => {
+  it("a teacher's page shows the classes of the year being looked at; the class teacher stays with the class in the next one (2026-12-29)", async () => {
     const s = await twoYears();
     const path = `/staff/teachers/${s.meena}/classes`;
-    expect((await get(s.token, path)).body.data).toEqual({ classTeacherOf: [], subjects: [], periodsOnly: [] });
+    const now = (await get(s.token, path)).body.data;
+    expect(now).toMatchObject({ subjects: [], periodsOnly: [] });
+    expect(now.classTeacherOf).toHaveLength(1);
+    expect(now.classTeacherOf[0]).toMatchObject({ classId: s.c6.id, academicYear: { name: "2027-2028" } });
+    expect(now.classTeacherOf[0].sectionId).not.toBe(s.oldA6);
     const then = (await get(s.token, path, s.old)).body.data;
     expect(then.subjects).toHaveLength(1);
     expect(then.subjects[0]).toMatchObject({ subjectName: "Mathematics", sectionId: s.oldA6, academicYear: { name: "2026-2027" } });
@@ -245,9 +249,12 @@ describe("the timetable, the teachers and the subjects of a past year", () => {
     expect(then.classTeacherOf[0]).toMatchObject({ sectionId: s.oldA6 });
   });
 
-  it("the class teacher on the class overview is the year's own", async () => {
+  it("the class teacher on the class overview is the year's own: changing it now leaves the old year's", async () => {
     const s = await twoYears();
     const headOf = (res: request.Response) => (res.body.data.classes as { name: string; sections: { classTeacher: { name: string } | null }[] }[]).find((c) => c.name === "Class 6")!.sections[0].classTeacher?.name ?? null;
+    expect(headOf(await get(s.token, "/students/class-overview"))).toBe("Meena Singh");
+    const { sectionId } = (await get(s.token, `/staff/teachers/${s.meena}/classes`)).body.data.classTeacherOf[0];
+    expect((await send("put", s.token, "/staff/class-teachers", { classId: s.c6.id, sectionId, teacherId: null })).status).toBe(200);
     expect(headOf(await get(s.token, "/students/class-overview"))).toBeNull();
     expect(headOf(await get(s.token, "/students/class-overview", s.old))).toBe("Meena Singh");
   });

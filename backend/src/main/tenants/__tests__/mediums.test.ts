@@ -11,7 +11,7 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { NotificationService } from "../../notifications/services/notification.service";
 import { NOTIFICATION_KINDS, Notification } from "../../notifications/models/Notification";
 import { BellSchedule } from "../../timetable/models/BellSchedule";
-import { classAfter } from "../../students/classNumber";
+import { classAbove } from "../../students/classNumber";
 import { User } from "../../users/models/User";
 import { Tenant, type IMediumPlan } from "../models/Tenant";
 import { MediumService } from "../services/medium.service";
@@ -140,8 +140,8 @@ describe("a school with one medium", () => {
 
   it("a stream's class moves up to the same stream next year", async () => {
     const classes = ["Class 11 Maths", "Class 11 Agriculture", "Class 12 Maths", "Class 12 Agriculture"].map((className) => ({ className }));
-    expect(classAfter(classes, 1)?.className).toBe("Class 12 Agriculture");
-    expect(classAfter(classes, 0)?.className).toBe("Class 12 Maths");
+    expect(classAbove(classes, 1).next?.className).toBe("Class 12 Agriculture");
+    expect(classAbove(classes, 0).next?.className).toBe("Class 12 Maths");
   });
 
   it("a school from before plans existed still gets its classes from its range", async () => {

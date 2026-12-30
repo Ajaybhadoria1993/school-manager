@@ -150,6 +150,12 @@ The owner chose the layout ("poora aise hi bana do"): every figure and card foll
 - `GET /dashboard/school` attention has four more kinds, each only for whoever may open its page: `fees_late` (count = Student fees "late" list,
   amount = late + earlier sessions due), `cheques_pending` (fees), `followups_due` (inquiries.view: open inquiries with a follow-up day today or earlier),
   `salary_pending` (payroll: draft slips up to this month); `amount` in rupees. The mobile app skips kinds it does not know.
+- Three kinds about the promotion (2026-12-29, only with `promotion.manage` and while the school has the feature): `promotion_approval` (a list
+  is waiting, for whoever may approve it), `promotion_due` (`count` = days until the next year starts, in the last 45 days, while no list is
+  approved; anyone with a list to approve sees that line instead) and `promotion_waiting` (students who haven't been promoted since the year
+  started).
+- `fees_confirm` (2026-12-30): how many students' special fees still need an OK in this session. Only for the school admin and the people they picked by
+  name ([fees.md](fees.md) > Special fees in a new session); it opens *Fees > Special fees*.
 - `GET /dashboard/school/trend?from&to` gives the chart of the filter days (`period: "days"`); `?period=week|month` still answers.
 
 Web: top row Students present, Teachers present, Fees collected, Money spent (= total out), Balance; then Needs your attention + Admission (right),

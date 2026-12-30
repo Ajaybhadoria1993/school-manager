@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import app from "../../../app";
-import { account, admit, auth, day, feeSchool, NEW_TOTAL, pay } from "../../../test/fees";
+import { account, admit, auth, day, feeSchool, NEW_TOTAL, OLD_TOTAL, pay } from "../../../test/fees";
 import { Enrolment } from "../../students/models/Enrolment";
 
 /**
  * The year changes while a fee is still unpaid (2026-12-23, owner points 7 and 14; 2026-12-27, owner choice A): the last instalment was paid
  * short, the next year starts, and the earlier year's rest moves into the new year as "Previous year's due (2026-2027)". The earlier year keeps
- * the record that it was not paid there ("moved"), and the new year takes it like any of its fees, first of all, on its own receipt.
+ * the record that it was not paid there ("moved"), and the new year takes it like any of its fees, first of all, on its own receipt. The class's
+ * own fees go along too (2026-12-30, owner): the new year asks Asha and Bina, who were here before, for `OLD_TOTAL` as well.
  */
 describe("last instalment short, then the next year", () => {
   it("moves the earlier year's rest into the new year, keeps it on record as moved, and takes it as the new year's payment", async () => {
@@ -32,7 +33,7 @@ describe("last instalment short, then the next year", () => {
     expect(previous).toEqual([expect.objectContaining({ name: "Previous year's due (2026-2027)", amount: 3000, due: 3000 })]);
     expect(now.lines[0].kind).toBe("previous");
     // The test year starts in days to come, so it is asked from that first day (in a real school the year has begun).
-    expect(now.totals).toMatchObject({ due: 3000 });
+    expect(now.totals).toMatchObject({ due: 3000 + OLD_TOTAL });
     expect(previous[0].dueDate).toBe(day(201));
     expect(now.years.find((y) => y.id === s.yearId)?.due).toBe(0);
 
@@ -49,7 +50,7 @@ describe("last instalment short, then the next year", () => {
     const after = await account(s.token, asha.id);
     expect(after.payments.find((p) => p.amount === 3000)?.number).toMatch(/^2027-2028\//);
     expect(after.lines.filter((l) => l.kind === "previous")).toEqual([expect.objectContaining({ paid: 3000, due: 0, status: "paid" })]);
-    expect(after.totals).toMatchObject({ paid: 3000, due: 0 });
+    expect(after.totals).toMatchObject({ paid: 3000, due: OLD_TOTAL });
     const oldAfter = await account(s.token, asha.id, `?yearId=${s.yearId}`);
     expect(oldAfter.totals).toMatchObject({ paid: NEW_TOTAL - 3000, moved: 3000, due: 0 });
     expect(oldAfter.moves).toHaveLength(1);
@@ -66,11 +67,12 @@ describe("last instalment short, then the next year", () => {
     await request(app).post(`/api/v1/academics/academic-years/${next.body.data.id}/activate`).set(auth(s.token));
 
     const a = await account(s.token, asha.id);
-    expect(a.totals).toMatchObject({ advance: 2000, due: 0 });
+    expect(a.totals).toMatchObject({ advance: 0, paid: 2000, due: OLD_TOTAL - 2000 });
+    expect(a.lines.filter((l) => l.paid > 0)).toEqual([expect.objectContaining({ dueDate: a.lines[0].dueDate, paid: 2000 })]);
     expect(a.lines.some((l) => l.kind === "previous")).toBe(false);
     expect(a.years.find((y) => y.id === s.yearId)?.due ?? 0).toBe(0);
     const b = await account(s.token, bina.id);
-    expect(b.totals).toMatchObject({ advance: 0, due: 1000 });
+    expect(b.totals).toMatchObject({ advance: 0, due: 1000 + OLD_TOTAL });
     expect(b.lines.filter((l) => l.kind === "previous")).toEqual([expect.objectContaining({ amount: 1000 })]);
     expect(b.years.find((y) => y.id === s.yearId)?.due).toBe(0);
   });

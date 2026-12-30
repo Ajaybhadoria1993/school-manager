@@ -184,6 +184,13 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     classId: account.classId.toString(),
     type: account.type,
     custom: account.custom,
+    // The family pays the class's yearly fee on days of its own, brought from the session before.
+    ownDays: (account.planDays ?? []).length > 0,
+    // Their own fees came from the session `from`: waiting for the school's word, or what it said (services/feeConfirm.service.ts).
+    review:
+      !family && account.review && (account.review.state !== "waiting" || account.custom || account.discount || (account.planDays ?? []).length > 0)
+        ? { from: account.review.from, state: account.review.state, by: account.review.by?.name ?? null, at: account.review.at?.toISOString() ?? null }
+        : null,
     lateFine,
     discount: account.discount
       ? {

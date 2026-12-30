@@ -2,7 +2,6 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
-import { seatsHeldBySections } from "../../academics/services/seats";
 import { Guardian } from "../models/Guardian";
 import { Student } from "../models/Student";
 import { needsForClass, STUDENT_FORM_FIELDS, type SchoolNeeds } from "../constants";
@@ -17,7 +16,7 @@ import {
 import { AdmissionService, type AdmissionYear } from "./admission.service";
 import { classNameOf } from "./classNames";
 import { missingFrom } from "./missingDetails";
-import { classSeatsTaken, seatsTaken } from "./placement";
+import { fitClasses, fitSections, type SeatsChanged } from "./seatRaise";
 import { StudentSettingsService } from "./settings.service";
 import { fullName } from "./shared";
 
@@ -40,25 +39,6 @@ export interface ImportRowResult {
   student?: { id: string; name: string; admissionNumber: string };
 }
 
-/**
- * A section whose seats were raised because the file brought more students than it had seats (and the class's, when its sections no
- * longer fitted); or, with no section, a class that has none and whose own seats were raised the same way.
- */
-export interface SeatsRaised {
-  classId: string;
-  className: string;
-  /** Null when it is a class with no sections that was raised (then `from` and `to` are the class's own seats). */
-  sectionId: string | null;
-  sectionName: string | null;
-  sectionCount: number;
-  /** The section's (or the class's own) seats before and after. */
-  from: number;
-  to: number;
-  /** The class's seats before and after; null when the class had room enough and was not changed. */
-  classFrom: number | null;
-  classTo: number | null;
-}
-
 export interface ImportResult {
   dryRun: boolean;
   results: ImportRowResult[];
@@ -66,7 +46,7 @@ export interface ImportResult {
   ok: number;
   failed: number;
   /** Import with `allowOverCapacity` only: the sections that were given more seats so that everyone admitted has one. Empty otherwise. */
-  seatsRaised: SeatsRaised[];
+  seatsRaised: SeatsChanged[];
 }
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, " ");
@@ -238,62 +218,11 @@ export class ImportService {
     const seatsRaised =
       !input.dryRun && input.allowOverCapacity
         ? [
-            ...(await ImportService.raiseSeats(school, year, sectionsOfAdmitted(input, results))),
-            ...(await ImportService.raiseClassSeats(school, year, classesOfAdmitted(input, results))),
+            ...(await fitSections(school, year._id, sectionsOfAdmitted(input, results))),
+            ...(await fitClasses(school, year._id, classesOfAdmitted(input, results))),
           ]
         : [];
     return { dryRun: input.dryRun, results, ok, failed: results.length - ok, seatsRaised };
-  }
-
-  /**
-   * The same for a class that has no sections: its own seats grow to the students it has now, when it has more than seats (a class whose
-   * seats are not set is left alone). A class that has sections is raised through them (`raiseSeats`).
-   */
-  private static async raiseClassSeats(school: Types.ObjectId, year: AdmissionYear, classIds: string[]): Promise<SeatsRaised[]> {
-    const raised: SeatsRaised[] = [];
-    for (const classId of classIds) {
-      if (await Section.exists({ tenantId: school, classId, academicYearId: year._id })) continue;
-      const klass = await SchoolClass.findOne({ _id: classId, tenantId: school }).select("name capacity").lean();
-      if (!klass || klass.capacity == null) continue;
-      const students = await classSeatsTaken(school, year._id, klass._id);
-      if (students <= klass.capacity) continue;
-      await SchoolClass.updateOne({ _id: klass._id, tenantId: school }, { $set: { capacity: students } });
-      raised.push({ classId, className: klass.name, sectionId: null, sectionName: null, sectionCount: 0, from: klass.capacity, to: students, classFrom: null, classTo: null });
-    }
-    return raised;
-  }
-
-  /**
-   * Gives each of these sections as many seats as it has students now, when it has more students than seats (a section with no seat
-   * limit is left alone), and the class as many as its sections hold together, when they no longer fit in it. A section is never
-   * given fewer seats, and a class is never given fewer.
-   */
-  private static async raiseSeats(school: Types.ObjectId, year: AdmissionYear, sectionIds: string[]): Promise<SeatsRaised[]> {
-    const raised: SeatsRaised[] = [];
-    for (const sectionId of sectionIds) {
-      const section = await Section.findOne({ _id: sectionId, tenantId: school, academicYearId: year._id }).select("classId name capacity").lean();
-      if (!section || section.capacity == null) continue;
-      const students = await seatsTaken(school, year._id, section._id);
-      if (students <= section.capacity) continue;
-      await Section.updateOne({ _id: section._id, tenantId: school }, { $set: { capacity: students } });
-
-      const klass = await SchoolClass.findOne({ _id: section.classId, tenantId: school }).select("name capacity").lean();
-      const held = await seatsHeldBySections(school.toString(), section.classId.toString(), year._id);
-      const classRaised = !!klass && klass.capacity != null && held > klass.capacity;
-      if (classRaised) await SchoolClass.updateOne({ _id: klass._id, tenantId: school }, { $set: { capacity: held } });
-      raised.push({
-        classId: section.classId.toString(),
-        className: klass?.name ?? "",
-        sectionId: section._id.toString(),
-        sectionName: section.name,
-        sectionCount: await Section.countDocuments({ tenantId: school, classId: section.classId, academicYearId: year._id }),
-        from: section.capacity,
-        to: students,
-        classFrom: classRaised ? klass.capacity! : null,
-        classTo: classRaised ? held : null,
-      });
-    }
-    return raised;
   }
 
   private static async one(

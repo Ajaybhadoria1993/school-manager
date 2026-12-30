@@ -7,9 +7,10 @@ import { FeeAccount, type IFeeAccount, type IFeeLine, type IFeeMove, type IFeePa
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
 import { advanceAfterSync } from "./advance";
+import { askedOf, CarriedFees, freshLines } from "./carriedFees";
 import { duesAfterSync } from "./dues";
 import { finesAfterSync } from "./fines";
-import { mergeLines, moneyOf, purseOf, sumOf, wantedLines, withMoved, yearlyKeyOf, YEARLY_ALL, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
+import { mergeLines, moneyOf, purseOf, shareOf, sumOf, wantedLines, withMoved, yearlyKeyOf, YEARLY_ALL, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
 
 /**
  * Keeps the running year's student accounts in step with the classes' fees (docs/fees.md). Done when the fees are read and around every change
@@ -103,39 +104,36 @@ type Concession = NonNullable<IFeeAccount["discount"]>;
 /**
  * A student's concession of an earlier session, for the new one (2026-12-27, owner: it goes on by itself until the school takes it off): on
  * the fees of the same names; a yearly fee takes its part of the new yearly fee. A percent of what was left becomes a percent of the whole.
- * Nothing when none of its fees is in the new session's class fees.
+ * Nothing when none of its fees is in the new session's class fees. A class whose yearly fee is not written yet (a class new this session):
+ * it waits for the fees, taking nothing (`sharesNow`).
  */
 export function carriedConcession(old: Concession, structure: Pick<IFeeStructure, "items"> | null | undefined, type: IFeeAccount["type"], fromYear: string): Concession | null {
   const items = yearlyItemsOf(structure, type).filter((i) => i.amount > 0);
-  const sum = items.reduce((s, i) => s + i.amount, 0);
   const parts = old.parts?.flatMap((p) => {
     if (!p.key.startsWith("yearly:")) return [{ ...p }];
     if (p.key === YEARLY_ALL) return [{ ...p, share: 1 }];
+    if (items.length === 0) return [{ ...p, share: 0 }];
     const item = items.find((i) => yearlyKeyOf(i.name) === p.key);
-    return item ? [{ ...p, name: item.name, share: items.length > 1 && sum > 0 ? item.amount / sum : 1 }] : [];
+    return item ? [{ ...p, name: item.name, share: shareOf(item, items) }] : [];
   });
   if (old.parts && old.parts.length > 0 && (!parts || parts.length === 0)) return null;
   const value = old.mode === "amount" && parts && parts.length > 0 ? sumOf(parts.map((p) => ({ amount: p.value }))) : old.value;
   return { mode: old.mode, value, on: "total", of: null, ...(parts && parts.length > 0 ? { parts } : {}), from: fromYear, reason: old.reason, by: old.by, at: old.at };
 }
 
-/** The last concession each of these students had in an earlier session, with that session's name. */
-async function earlierConcessions(school: Types.ObjectId, year: FeeYear, studentIds: Types.ObjectId[]): Promise<Map<string, { discount: Concession; yearName: string }>> {
-  if (studentIds.length === 0) return new Map();
-  const held = await FeeAccount.find({ tenantId: school, studentId: { $in: studentIds }, academicYearId: { $ne: year._id }, discount: { $ne: null } })
-    .select("studentId academicYearId discount")
-    .lean<Pick<IFeeAccount, "studentId" | "academicYearId" | "discount">[]>();
-  if (held.length === 0) return new Map();
-  const years = await AcademicYear.find({ tenantId: school, _id: { $in: held.map((a) => a.academicYearId) }, startDate: { $lt: year.startDate } }).select("name startDate").lean();
-  const yearOf = new Map(years.map((y) => [y._id.toString(), y]));
-  const out = new Map<string, { discount: Concession; yearName: string; start: number }>();
-  for (const a of held) {
-    const y = yearOf.get(a.academicYearId.toString());
-    if (!y || !a.discount) continue;
-    const now = out.get(a.studentId.toString());
-    if (!now || y.startDate.getTime() > now.start) out.set(a.studentId.toString(), { discount: a.discount, yearName: y.name, start: y.startDate.getTime() });
-  }
-  return out;
+/**
+ * The parts of a concession on the class's yearly fees as those are now (2026-12-30): when the school changes one of them, 10% of the tuition
+ * fee stays 10% of the tuition fee. A fee the class does not have by that name keeps the part it had (a new name takes nothing away), and a
+ * percent of what was left on a day was fixed on that day. Null: nothing changes.
+ */
+function sharesNow(discount: IFeeAccount["discount"], structure: Pick<IFeeStructure, "items"> | null | undefined, type: IFeeAccount["type"]): NonNullable<Concession["parts"]> | null {
+  if (!discount?.parts?.length || discount.on === "left") return null;
+  const items = yearlyItemsOf(structure, type).filter((i) => i.amount > 0);
+  const parts = discount.parts.map((p) => {
+    const item = items.find((i) => yearlyKeyOf(i.name) === p.key);
+    return item ? { ...p, share: shareOf(item, items) } : p;
+  });
+  return parts.some((p, i) => p.share !== discount.parts![i].share) ? parts : null;
 }
 
 const same = (a: Line[], b: Line[]) => a.length === b.length && a.every((line, i) => JSON.stringify(line) === JSON.stringify(b[i]));
@@ -169,17 +167,15 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
     Student.find({ tenantId: school, _id: { $in: ids } }).select("status admissionDate").lean(),
     FeeStructure.find({ tenantId: school, academicYearId: year._id }).lean(),
     FeeAccount.find({ tenantId: school, academicYearId: year._id, studentId: { $in: ids } })
-      .select("studentId classId type custom lines payments.cancelled payments.allocations moves.allocations __v")
+      .select("studentId classId type custom planDays discount lines payments.cancelled payments.allocations moves.allocations __v")
       .lean<(IFeeAccount & { __v: number })[]>(),
   ]);
   const studentOf = new Map(students.map((s) => [s._id.toString(), s]));
   const structureOf = new Map(structures.map((s) => [s.classId.toString(), s]));
   const accountOf = new Map(accounts.map((a) => [a.studentId.toString(), a]));
   const missing = enrolments.filter((e) => !accountOf.has(e.studentId.toString()));
-  const [old, concessions] =
-    missing.length > 0
-      ? await Promise.all([fromEarlierYears(school, missing.map((e) => e.studentId)), earlierConcessions(school, year, missing.map((e) => e.studentId))])
-      : [new Set<string>(), new Map<string, { discount: Concession; yearName: string }>()];
+  const newcomers = missing.map((e) => e.studentId);
+  const [old, carried] = await Promise.all([missing.length > 0 ? fromEarlierYears(school, newcomers) : new Set<string>(), CarriedFees.before(school, year, newcomers)]);
 
   const today = todayInIndia();
   const session = { startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) };
@@ -203,17 +199,20 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
     const type = account?.type ?? (old.has(id) ? "old" : (enrolment.studentType ?? "new"));
     const existing = account?.lines.map(lineOf) ?? [];
     const chosen = existing.filter((l) => l.optional);
-    const wanted = wantedLines(structureCalc(structure), { type, ...session, admissionDate: dayOf(student.admissionDate) }, chosen);
+    const who = { type, ...session, admissionDate: dayOf(student.admissionDate) };
     const written = structure?.updatedAt ? indiaDayOf(structure.updatedAt) : "";
     const joined = indiaDayOf(enrolment.enrolledAt);
     const since = written > joined ? written : joined;
-    const lines = mergeLines(existing, wanted, { money: account ? moneyOfAccount(account) : new Map(), today, since, newId });
     if (!account) {
-      const earlier = concessions.get(id);
-      const discount = earlier ? carriedConcession(earlier.discount, structure, type, earlier.yearName) : null;
-      inserts.push({ tenantId: school, academicYearId: year._id, studentId: enrolment.studentId, classId: enrolment.classId, type, lines: lines.map(storedLine), ...(discount ? { discount } : {}) });
+      // With what the student had of their own in the session before: their bus fee, own fees, days and concession (services/carriedFees.ts).
+      const { lines, ...own } = carried.forStudent(id, { structure, type, joined, today, classLines: (asked) => freshLines(asked, who, { today, since }) });
+      inserts.push({ tenantId: school, academicYearId: year._id, studentId: enrolment.studentId, classId: enrolment.classId, type, lines: lines.map(storedLine), ...own });
+    } else {
+      const wanted = wantedLines(askedOf(structure, type, account.planDays), who, chosen);
+      const lines = mergeLines(existing, wanted, { money: moneyOfAccount(account), today, since, newId });
+      const parts = sharesNow(account.discount, structure, type);
+      if (moved || parts || !same(existing, lines)) update({ classId: enrolment.classId, lines: lines.map(storedLine), ...(parts ? { "discount.parts": parts } : {}) });
     }
-    else if (moved || !same(existing, lines)) update({ classId: enrolment.classId, lines: lines.map(storedLine) });
   }
 
   // Someone else may make the same account at the same moment: the unique index keeps one.

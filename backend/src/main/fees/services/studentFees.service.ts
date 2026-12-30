@@ -9,10 +9,11 @@ import { fullName, STUDENT_NOT_FOUND } from "../../students/services/shared";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
 import { STUDENTS_PER_PAGE, type StudentType } from "../constants";
-import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
+import { FeeAccount, type IFeeAccount, type Person } from "../models/FeeAccount";
 import type { BusInput, DiscountInput, OwnLinesInput, PlanInput, StudentListQuery } from "../schemas/fees.schemas";
-import { busLines, concessionHeads, customLines, isSystemLine, linesOfPart, monthsOf, discountShares, mergeLines, planLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
-import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
+import { busLines, concessionHeads, customLines, isSystemLine, linesOfPart, monthsOf, discountShares, mergeLines, planLines, rupees, settleLines, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
+import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, syncAccounts, type FeeYear } from "./accountSync";
+import { askedOf, CarriedFees, freshLines } from "./carriedFees";
 import { accountDto, classLabels, FIGURE_FIELDS, figureOf, offeredTo, STUDENT_FIELDS, structureOf, yearlyItemsOf, type StudentLean } from "./accountView";
 import { settleAdvance } from "./advance";
 import { duesAfterChange } from "./dues";
@@ -111,7 +112,7 @@ export async function changeAccount(find: () => Promise<Held>, apply: (held: Hel
 export const answer = (school: Types.ObjectId, held: Held) => accountDto(school, held.doc.toObject<IFeeAccount>(), held.student, held.year);
 
 /** Fees are changed only in the running year (an earlier year only takes payments). */
-async function editable(school: Types.ObjectId, studentId: string): Promise<Held> {
+export async function editable(school: Types.ObjectId, studentId: string): Promise<Held> {
   const held = await accountOf(school, studentId);
   if (held.year.status !== "active") throw PAST_YEAR(held.year.name);
   return held;
@@ -121,7 +122,7 @@ async function editable(school: Types.ObjectId, studentId: string): Promise<Held
 export async function merged(school: Types.ObjectId, held: Held, type: StudentType, existing: Line[], chosen: { itemId: string | null; name: string }[], correcting = false) {
   const structure = await structureOf(school, held.doc);
   const session = { startDate: dayOf(held.year.startDate), endDate: dayOf(held.year.endDate) };
-  const wanted = wantedLines(structureCalc(structure), { type, ...session, admissionDate: dayOf(held.student.admissionDate) }, chosen);
+  const wanted = wantedLines(askedOf(structure, type, held.doc.planDays), { type, ...session, admissionDate: dayOf(held.student.admissionDate) }, chosen);
   const today = todayInIndia();
   return mergeLines(existing, wanted, { money: moneyOfAccount(held.doc.toObject<IFeeAccount>()), today, since: today, newId, correcting });
 }
@@ -135,6 +136,77 @@ const hasMoney = (held: Held) => {
   };
 };
 const setLines = (held: Held, lines: Line[]) => held.doc.set("lines", lines.map(storedLine));
+
+/** Who changes a student's fees by hand, and whether the word on the fees that came along is theirs to give (services/feeConfirm.service.ts). */
+export interface Changer {
+  person: Person;
+  confirms: boolean;
+}
+
+/**
+ * Fees that came from the session before, changed by hand: that is the answer, when somebody who may give it did so, and it takes the place of
+ * an answer given earlier. Changed by anybody else while nobody has answered: the question stays open.
+ */
+function noteChange(held: Held, changer?: Changer) {
+  const review = held.doc.review;
+  if (!changer || !review || (review.state === "waiting" && !changer.confirms)) return;
+  held.doc.set("review", { from: review.from, state: "changed", by: changer.person, at: new Date() });
+}
+
+/** The class's fees in place of the student's own, on the class's days: what is paid stays. */
+export async function classFeesAgain(school: Types.ObjectId, held: Held): Promise<void> {
+  if (!held.doc.custom && !(held.doc.planDays?.length > 0)) return;
+  const paid = hasMoney(held);
+  const lines = plain(held).lines.map(lineOf);
+  const own = lines.find((l) => l.kind === "own" && paid(l));
+  if (held.doc.custom && own) {
+    throw ApiError.conflict(`Money is paid on ${own.name}, a fee written for this student, so the class's fees cannot be brought back. Change the fees by hand.`, "FEE_OWN_LINE_PAID");
+  }
+  // The bus fee and late fines are not the class's: they stay as they are. So does a fee of the student's own beside the class's fees.
+  const kept = lines.filter((l) => paid(l) || isSystemLine(l) || (!held.doc.custom && (l.kind === "own" || l.optional)));
+  held.doc.custom = false;
+  held.doc.set("planDays", []);
+  held.doc.set("settlement", null);
+  setLines(held, sortLines(await merged(school, held, held.doc.type, kept, kept.filter((l) => l.optional))));
+}
+
+/**
+ * What came from the session before for this student, once more: the school had gone back to the class's fees by mistake. False: nothing is
+ * there to bring back. Fees written for the student cannot take the place of class fees that money is on.
+ */
+export async function ownFeesAgain(school: Types.ObjectId, held: Held): Promise<boolean> {
+  const { doc, year, student } = held;
+  const [structure, carried] = await Promise.all([structureOf(school, doc), CarriedFees.before(school, year, [student._id])]);
+  const today = todayInIndia();
+  const session = { startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) };
+  const who = { type: doc.type, ...session, admissionDate: dayOf(student.admissionDate) };
+  const came = carried.forStudent(student._id.toString(), { structure: structure ?? undefined, type: doc.type, joined: session.startDate, today, classLines: (asked) => freshLines(asked, who, { today, since: today }) });
+  if (!came.review) return false;
+  const lines = plain(held).lines.map(lineOf);
+  doc.set("planDays", came.planDays ?? []);
+  if (came.custom) {
+    const paid = lines.find((l) => !isSystemLine(l) && hasMoney(held)(l));
+    if (paid) throw ApiError.conflict(`Money is already paid on ${paid.name}, so their own fees cannot take its place. Change the fees by hand.`, "FEE_OWN_LINE_PAID");
+    setLines(held, sortLines([...came.lines.filter((l) => !isSystemLine(l)), ...lines.filter(isSystemLine)]));
+  } else setLines(held, await merged(school, held, doc.type, lines, lines.filter((l) => l.optional)));
+  doc.custom = !!came.custom;
+  doc.set("discount", came.discount ?? null);
+  return true;
+}
+
+/**
+ * The final fee of a student who leaves, in place of everything they were asked: their own fees, concession and payment days end with it. Should
+ * they come back in the same session they pay the class's fees (`FeeLeavingService.comeBack`), and what came from last session can be brought back.
+ */
+export function writeFinalFee({ doc }: Held, total: number, note: string, by: Person): void {
+  const account = doc.toObject<IFeeAccount>();
+  doc.set("lines", settleLines(account.lines.map(lineOf), moneyOfAccount(account), total, todayInIndia(), newId).map(storedLine));
+  doc.custom = true;
+  doc.set("discount", null);
+  doc.set("planDays", []);
+  doc.set("settlement", { total, note, by, at: new Date() });
+  if (doc.review && doc.review.state !== "stopped") doc.set("review", { from: doc.review.from, state: "stopped", by, at: new Date() });
+}
 
 export class StudentFeesService {
   /** One student's account, for the year being looked at (or the one asked for). */
@@ -204,12 +276,13 @@ export class StudentFeesService {
    * A concession for this student (2026-12-27, owner: a percent or an amount, on the fees chosen or on all of them), with its reason; on
    * each fee never more than is still to pay of it. Without `parts`: the older discount, on the yearly fee.
    */
-  static async setDiscount(tenantId: string, userId: string, studentId: string, input: DiscountInput) {
+  static async setDiscount(tenantId: string, userId: string, studentId: string, input: DiscountInput, changer?: Changer) {
     const school = asId(tenantId);
     const by = await personOf(userId);
     const held = await changeAccount(
       () => editable(school, studentId),
       async (now) => {
+        noteChange(now, changer);
         const lines = plain(now).lines.map(lineOf);
         const money = moneyOfAccount(plain(now));
         if (input.parts) {
@@ -309,17 +382,20 @@ export class StudentFeesService {
     return answer(school, held);
   }
 
-  static async removeDiscount(tenantId: string, studentId: string) {
+  static async removeDiscount(tenantId: string, studentId: string, changer?: Changer) {
     const school = asId(tenantId);
     const held = await changeAccount(
       () => editable(school, studentId),
-      (now) => void now.doc.set("discount", null)
+      (now) => {
+        now.doc.set("discount", null);
+        noteChange(now, changer);
+      }
     );
     return answer(school, held);
   }
 
   /** The school writes this student's fees itself; from then on a change of the class's fees leaves them alone. */
-  static async setOwnLines(tenantId: string, studentId: string, input: OwnLinesInput) {
+  static async setOwnLines(tenantId: string, studentId: string, input: OwnLinesInput, changer?: Changer) {
     const school = asId(tenantId);
     const held = await changeAccount(
       () => editable(school, studentId),
@@ -336,6 +412,8 @@ export class StudentFeesService {
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.custom = true;
+        now.doc.set("planDays", []);
+        noteChange(now, changer);
         now.doc.set("settlement", null);
       }
     );
@@ -346,7 +424,7 @@ export class StudentFeesService {
    * How this student pays the yearly fee: at once, in instalments or on days of the school's own (2026-12-07, owner). Instalments with money on
    * them stay; what is left of the yearly fee goes on the days given. Like the student's own fees, a change of the class's fees leaves it alone.
    */
-  static async setPlan(tenantId: string, studentId: string, input: PlanInput) {
+  static async setPlan(tenantId: string, studentId: string, input: PlanInput, changer?: Changer) {
     const school = asId(tenantId);
     const held = await changeAccount(
       () => editable(school, studentId),
@@ -360,6 +438,8 @@ export class StudentFeesService {
         if (result.problems.length > 0) throw invalid(result.problems);
         setLines(now, result.lines);
         now.doc.custom = true;
+        now.doc.set("planDays", []);
+        noteChange(now, changer);
         now.doc.set("settlement", null);
       }
     );
@@ -367,23 +447,13 @@ export class StudentFeesService {
   }
 
   /** Back to the class's fees: what is paid stays. */
-  static async resetLines(tenantId: string, studentId: string) {
+  static async resetLines(tenantId: string, studentId: string, changer?: Changer) {
     const school = asId(tenantId);
     const held = await changeAccount(
       () => editable(school, studentId),
       async (now) => {
-        if (!now.doc.custom) return;
-        const paid = hasMoney(now);
-        const lines = plain(now).lines.map(lineOf);
-        const own = lines.find((l) => l.kind === "own" && paid(l));
-        if (own) {
-          throw ApiError.conflict(`Money is paid on ${own.name}, a fee written for this student, so the class's fees cannot be brought back. Change the fees by hand.`, "FEE_OWN_LINE_PAID");
-        }
-        // The bus fee and late fines are not the class's: they stay as they are.
-        const kept = lines.filter((l) => paid(l) || isSystemLine(l));
-        now.doc.custom = false;
-        now.doc.set("settlement", null);
-        setLines(now, sortLines(await merged(school, now, now.doc.type, kept, kept.filter((l) => l.optional))));
+        await classFeesAgain(school, now);
+        noteChange(now, changer);
       }
     );
     return answer(school, held);

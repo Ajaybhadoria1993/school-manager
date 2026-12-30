@@ -74,6 +74,8 @@ export interface ClassFees {
   /** When the class's fees were last changed (ISO), and by whom; null for a class never set. */
   updatedAt: string | null;
   updatedBy: string | null;
+  /** The session these fees came along from when this one started ("2026-2027"), until somebody changes them. */
+  sameAs: string | null;
 }
 
 /** Days before a due date, and days between reminders after it until the fee is paid; null = off. */
@@ -306,6 +308,58 @@ export interface FeeRefund {
 /** What a percent discount is taken of: the whole yearly fee, or what is left of it to pay (2026-12-07, owner). */
 export type DiscountOn = "total" | "left";
 
+/** What the school said about a student's special fees that came from the session before: nothing yet, kept, the class's fees instead, or changed by hand. */
+export type SpecialFeesState = "waiting" | "kept" | "stopped" | "changed";
+export interface SpecialFeesReview {
+  /** The session they came from. */
+  from: string;
+  state: SpecialFeesState;
+  by: string | null;
+  at: string | null;
+}
+/** A student whose own fees, concession or payment days came into the session (Fees > Special fees). */
+export interface SpecialFeesStudent extends SpecialFeesReview {
+  studentId: string;
+  name: string;
+  admissionNumber: string;
+  classId: string;
+  classLabel: string;
+  /** The fees themselves were written for the student. */
+  own: boolean;
+  /** `on`: the fees it is taken off. */
+  concession: { mode: "percent" | "amount"; value: number; on: string[]; reason: string; by: string } | null;
+  /** The family's own days for the yearly fee. */
+  days: string[];
+  /** What the class asks for the session, without the bus and earlier dues (null: it has no fees yet), and what this student is asked. */
+  classTotal: number | null;
+  total: number;
+  /** Joined in the middle of the session the fees came from: they may have been for a part of the year. */
+  joinedOn: string | null;
+}
+export interface SpecialFees {
+  year: { id: string; name: string } | null;
+  items: SpecialFeesStudent[];
+  decided: SpecialFeesStudent[];
+}
+/** `was`: what the screen showed as decided, so an answer somebody gave meanwhile stands. */
+export interface SpecialFeesDecision {
+  studentIds: string[];
+  keep: boolean;
+  was: Exclude<SpecialFeesState, "changed">;
+}
+export interface SpecialFeesAnswer extends SpecialFees {
+  done: number;
+  /** Who was left as they were, and why. */
+  left: { studentId: string; name: string; why: string }[];
+}
+/** A teacher or staff member who can sign in; `chosen`: they may decide on special fees too. */
+export interface FeeConfirmer {
+  userId: string;
+  name: string;
+  role: string;
+  chosen: boolean;
+}
+
 export interface FeeAccount {
   student: {
     id: string;
@@ -326,6 +380,10 @@ export interface FeeAccount {
   classId: string;
   type: StudentType;
   custom: boolean;
+  /** The class's yearly fee, on days of the family's own. Optional, like `review`: an older server. */
+  ownDays?: boolean;
+  /** Their special fees came from an earlier session; null when they have none, and for a parent. */
+  review?: SpecialFeesReview | null;
   /** The school's late-fine rule (null: none): the Collect fee window starts its late fee from it. */
   lateFine: LateFine | null;
   /** `on`: a percent of the whole yearly fee, or of what was left of it (`of`) on the day it was given. */

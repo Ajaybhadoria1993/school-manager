@@ -5,6 +5,7 @@ import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Audience } from "../../notifications/services/audience";
 import { NotificationService, type Message } from "../../notifications/services/notification.service";
 import { Student } from "../../students/models/Student";
+import { PromotionAfterService } from "../../students/services/promotionAfter.service";
 import { fullName } from "../../students/services/shared";
 import { Tenant } from "../../tenants/models/Tenant";
 import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
@@ -29,6 +30,8 @@ const listed = (lines: LineView[]) => [...lines].sort((a, b) => a.dueDate.locale
 /**
  * The fee reminder (docs/fees.md), once a day for each school: the accounts are brought up to date, and each child's parents hear of what
  * falls due in a few days, or (every few days) of what is still unpaid. One line for each child. The server asks `runDue` every few minutes.
+ * A child who waits for the result of the last class is asked only for what earlier years left (2026-12-30): the new year's fees are there
+ * from its first day, and whoever passed has nothing to pay of them.
  */
 export class FeeReminderJob {
   /** Every running school that has not had today's reminders. One school's failure does not stop the others. */
@@ -88,12 +91,14 @@ export class FeeReminderJob {
     // One account at a time, keeping only the fees still unpaid: the school's whole fee history does not have to be in memory.
     const studentById = new Map(students.map((s) => [s._id.toString(), s]));
     const unpaidOf = new Map<string, LineView[]>();
+    const maybeGone = await PromotionAfterService.maybeGone(tenantId);
     const accounts = FeeAccount.find({ tenantId: school }).select(FIGURE_FIELDS).lean<IFeeAccount>().cursor({ batchSize: 200 });
     for await (const account of accounts as AsyncIterable<IFeeAccount>) {
       const key = account.studentId.toString();
       const student = studentById.get(key);
       if (!student) continue;
-      const unpaid = named(account, figureOf(account, student, date).lines).filter((l) => l.due > 0);
+      const notYet = maybeGone.has(key) && account.academicYearId.equals(year._id);
+      const unpaid = named(account, figureOf(account, student, date).lines).filter((l) => l.due > 0 && !(notYet && l.kind !== "previous"));
       if (unpaid.length > 0) unpaidOf.set(key, [...(unpaidOf.get(key) ?? []), ...unpaid]);
     }
 

@@ -7,6 +7,9 @@ export interface Actor {
   role: string;
 }
 
+/** Written where a record needs a person and nobody pressed anything (the year starting by itself). */
+export const SYSTEM: ActorRecord = { userId: new Types.ObjectId("000000000000000000000000"), name: "Automatic", role: "system" };
+
 /** The actor as it is written into a record: with the name their account has now (a role or a name may change later). */
 export type ActorRecord = { userId: Types.ObjectId; name: string; role: string };
 

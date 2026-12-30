@@ -13,6 +13,7 @@ import { useSave } from "./useSave";
 export function ConfirmModal({
   title,
   confirmLabel,
+  closeLabel,
   onConfirm,
   onClose,
   icon = Trash2,
@@ -29,6 +30,8 @@ export function ConfirmModal({
   waiting?: boolean;
   title: string;
   confirmLabel: string;
+  /** The button that changes nothing, where "Cancel" could be taken for the action itself ("Keep the list" beside "Cancel the list"). */
+  closeLabel?: string;
   onConfirm: () => Promise<unknown>;
   onClose: () => void;
   icon?: LucideIcon;
@@ -48,7 +51,9 @@ export function ConfirmModal({
       onClose={onClose}
       footer={
         <>
-          <CancelButton look="secondary" onClose={onClose} disabled={busy} />
+          <CancelButton look="secondary" onClose={onClose} disabled={busy}>
+            {closeLabel}
+          </CancelButton>
           <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy || waiting} isDisabled={tick !== undefined && !ticked} onPress={guard(() => void run(onConfirm))}>
             {confirmLabel}
           </Button>

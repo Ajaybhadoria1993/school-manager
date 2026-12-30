@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { makeQueue } from "../../../utils/queue";
 import { Tenant } from "../../tenants/models/Tenant";
 
 /**
@@ -10,7 +11,7 @@ import { Tenant } from "../../tenants/models/Tenant";
  * The queue is the school's, all its mediums and branches together (they share teachers: `parentTenantId`). It lives in this process: the API runs
  * as one process (deploy/Dockerfile.api). With more than one, `GridService.settleRace` still keeps a teacher out of two places.
  */
-const tails = new Map<string, Promise<void>>();
+const inTurn = makeQueue();
 
 /** The school a record belongs to: its own id, or the main record's for another medium or branch. */
 async function schoolOf(tenantId: string): Promise<string> {
@@ -20,17 +21,5 @@ async function schoolOf(tenantId: string): Promise<string> {
 
 /** Runs `work` when the school's earlier timetable writes are done; the next one waits for it (whether it worked or failed). */
 export async function oneAtATime<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
-  const key = await schoolOf(tenantId);
-  const before = tails.get(key) ?? Promise.resolve();
-  let done!: () => void;
-  const mine = new Promise<void>((resolve) => (done = resolve));
-  const tail = before.then(() => mine);
-  tails.set(key, tail);
-  await before;
-  try {
-    return await work();
-  } finally {
-    done();
-    if (tails.get(key) === tail) tails.delete(key);
-  }
+  return inTurn(await schoolOf(tenantId), work);
 }

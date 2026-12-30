@@ -159,6 +159,7 @@ export class ClassService {
     const sections = await Section.insertMany(
       sectionLetters(input.sectionCount).map((name) => ({ tenantId, classId: created._id, academicYearId, name, nameKey: nameKeyOf(name) }))
     );
+    if (sections.length > 0) await AcademicYearService.nextInStep(tenantId);
     return toClassDto({ _id: created._id, name: created.name, departmentId: created.departmentId, capacity: created.capacity, order }, sections);
   }
 

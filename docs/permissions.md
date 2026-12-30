@@ -83,7 +83,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Students | `students.view`, `.add` (Add student + Bulk upload), `.edit` (details, parents), `.status` (inactive/active, transfer out), `.export`, `.settings` (what Add student asks, the Excel layout: Manage fields + the Export page) | staff |
 | Teachers | `teachers.view`, `.add` (Add teacher + Bulk upload; makes subjects), `.edit` (details, classes, class teacher, login, make inactive), `.export`, `.settings` (the extra fields) | staff |
 | Staff | `staff.view`, `.add`, `.edit` (details, login, make inactive, remove) | staff |
-| The school's set-up | `classes.view` (Classes pages), `classes.manage` (Classes & Sections: classes, sections, departments), `years.manage` (the next academic year), `promotion.manage` (prepare and send the promotion list) | staff |
+| The school's set-up | `classes.view` (Classes pages), `classes.manage` (Classes & Sections: classes, sections, departments; the sections of the next year), `years.manage` (the name and the last day of an academic year), `promotion.manage` (prepare and send the promotion list, last year's results, the earlier lists) | staff |
 | Attendance | `attendance.view` (staff: every class; class teacher: their class), `attendance.mark` (class teacher only: 2026-11-17, only a class teacher takes attendance; the school and its staff only look) | see the column |
 | | `attendance.teachers` (see/correct teachers' attendance), `attendance.staff` (Attendance > Staff, the sheet only; 2026-11-26), `attendance.qr` (Attendance > QR code: see, print, make a new one; 2026-12-05) | staff |
 | Students' leave (sent by parents) | `leaves.view`, `leaves.decide` | staff, class teacher |
@@ -111,7 +111,7 @@ staff **and to the Teacher list** (a teacher gets a school page only when it is 
 | `loginactivity.view` | Login activity |
 | `classtests.view` | every class's class tests (read only) |
 | `requests.decide` | accept / reject change requests (the principal still follows the Requests page's own switch) |
-| `promotion.approve` | approve / reject the promotion list and results waiting. **School admin only by right (2026-12-22, owner: "school admin hi top, vo jisko de wahi kare")**: the principal prepares and sends the list but is not let in by full access (`requireAdminOrGranted`); a staff member, or a teacher who is also on the staff, can when this is ticked |
+| `promotion.approve` | approve / reject the promotion list and results waiting, reopen or cancel an approved list, and bring back a student who was promoted by mistake. **School admin only by right (2026-12-22, owner: "school admin hi top, vo jisko de wahi kare")**: the principal prepares and sends the list but is not let in by full access (`requireAdminOrGranted`); a staff member, or a teacher who is also on the staff, can when this is ticked, except for a list where students are leaving with fees due (`403 DUES_NEED_ADMIN`, 2026-12-29) |
 | `logins.reset` | Reset login (another email); refused on someone who can do more than the caller (`ACCESS_MORE_THAN_YOURS`) and on leaders not below them |
 | `school.settings` | Settings > School details, logo, branch details and WhatsApp messages (not adding a branch) |
 | `fees.backdate` | a payment or refund with an earlier date |
@@ -120,6 +120,11 @@ staff **and to the Teacher list** (a teacher gets a school page only when it is 
 | `staff.teaching` | make one of the staff a teacher, or stop them teaching. Never their own record; a leader only from above |
 
 Both bring `staff.edit` and `staff.view`. Adding is `staff.add` / `teachers.add`; a teacher who is not on the Staff list is marked as left or brought back with `teachers.edit`.
+
+**By name, not a box** (2026-12-30): deciding on students' special fees in a new session (`fees.confirm`; docs/fees.md). A box is for everyone with a role, and here
+the owner wanted to be able to trust one teacher, the accountant or the receptionist. So the school admin picks people on *Fees > Special fees* (**Let others decide
+too**; `FeeReminder.confirmBy`). It isn't part of full access: a principal can only do it once they are picked. It stops by itself when the person leaves or their login is
+switched off.
 
 A full-access Principal or Director has all of these. **Stays with the school admin whatever is ticked:** the Permissions page (so nobody gives themselves more),
 making the people who run the school (Owner to Vice principal) inactive or active or removing them, their own role change, adding a branch, a person's other
@@ -197,7 +202,7 @@ permission away and the menu follows; a Librarian is untouched.
 
 - A permission for pages that do not exist yet (fees, Staff attendance, library...): add a key to `PERMISSION_GROUPS` with the page.
 - Read-only versions of the editors: the timetable, exams, classes and promotion pages are the full editors, so one key (`.edit` / `.manage`) opens them; there is no "see only" key for them.
-- A list **per person** (only per kind). A principal who teaches keeps the principal's everything but has no teacher login, so the class-teacher-only
+- A list **per person** (only per kind; deciding on special fees and the subscription are given by name). A principal who teaches keeps the principal's everything but has no teacher login, so the class-teacher-only
   work (taking attendance) is not theirs.
 - A teacher who is also on the staff moves only to the mediums they teach in (the medium switch); their role's pages work on their own medium.
 - A notice to the person when their permissions change (they find out when the window is opened again).

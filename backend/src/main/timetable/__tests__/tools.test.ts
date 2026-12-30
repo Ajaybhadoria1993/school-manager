@@ -140,7 +140,7 @@ describe("give a timetable to the other sections", () => {
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
     await put(r.token, r.b, [cell(2, 1, lesson(r.english))]);
     const kept = await post(r.token, "/grid/copy", { ...r.a, toSections: [r.b.sectionId] });
-    expect(kept.body.data.results[0]).toMatchObject({ status: "skipped", reason: "It already has lessons" });
+    expect(kept.body.data.results[0]).toMatchObject({ status: "skipped", reason: "It already has a timetable" });
     expect((await get(r.token, r.b)).body.data.cells).toHaveLength(1);
     const replaced = await post(r.token, "/grid/copy", { ...r.a, toSections: [r.b.sectionId], replace: true });
     expect(replaced.body.data.results[0].status).toBe("copied");

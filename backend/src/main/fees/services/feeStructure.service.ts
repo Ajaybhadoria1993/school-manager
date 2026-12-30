@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { lateFineRule } from "./fines";
 import { ApiError } from "../../../utils/ApiError";
+import { indiaNow } from "../../../utils/clock";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Department } from "../../academics/models/Department";
 import { SchoolClass } from "../../academics/models/SchoolClass";
@@ -10,7 +11,8 @@ import { equalSplit, FEE_GROUPS, MAX_ITEMS, oldAmountOf, type FeeSection } from 
 import { planBase, sharedAmounts } from "./accountCalc";
 import { syncAccounts, type FeeYear } from "./accountSync";
 import { FeeSectionsService, sectionFor, withMissing } from "./feeSections.service";
-import { FeeStructure, type IFeeItem, type IFullPay, type IPlan } from "../models/FeeStructure";
+import { sameDayIn } from "./yearEnd";
+import { FeeStructure, type IFeeItem, type IFeeStructure, type IFullPay, type IPlan } from "../models/FeeStructure";
 import type { FeeItemInput, FullPayInput, PlanInput } from "../schemas/fees.schemas";
 import { personOf } from "../../users/services/personOf";
 import { FeeReminderService } from "./feeReminder.service";
@@ -37,6 +39,8 @@ interface Held {
   /** When and by whom it was last changed (nothing for a class never set). */
   updatedAt?: Date | null;
   updatedBy?: { name: string } | null;
+  /** The session they came along from, while nobody has changed them. */
+  copiedFrom?: Types.ObjectId | null;
 }
 const NOTHING: Held = { items: [], plan: null, fullPay: null };
 type Person = { userId: Types.ObjectId; name: string };
@@ -124,7 +128,7 @@ function fullPayDto(fullPay: IFullPay | null, items: IFeeItem[]) {
   };
 }
 
-function classDto(klass: ClassRecord, department: string | null, held: Held, sections: readonly FeeSection[]) {
+function classDto(klass: ClassRecord, department: string | null, held: Held, sections: readonly FeeSection[], sameAs: string | null = null) {
   // Grouped as the page reads it (yearly, separate by due date, admission); otherwise in the order the school added them.
   const items = [...held.items].sort((a, b) => FEE_GROUPS.indexOf(a.group) - FEE_GROUPS.indexOf(b.group) || (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0));
   const totals = totalsOf(items);
@@ -151,6 +155,8 @@ function classDto(klass: ClassRecord, department: string | null, held: Held, sec
     fullPay: fullPayDto(held.fullPay ?? null, items),
     updatedAt: held.updatedAt ? held.updatedAt.toISOString() : null,
     updatedBy: held.updatedBy?.name ?? null,
+    /** The session these fees came along from ("2026-2027"), until somebody changes them. */
+    sameAs,
   };
 }
 
@@ -174,6 +180,15 @@ function settle(next: Held): Pick<Held, "items" | "plan" | "fullPay"> {
   return { items: next.items, plan, fullPay };
 }
 
+/** A class's fees as another class's, or another session's: each fee gets an id of its own, and the discount points at those. */
+function ownCopy(source: Pick<IFeeStructure, "items" | "fullPay">): Pick<Held, "items" | "fullPay"> {
+  const ids = new Map(source.items.map((i) => [i._id.toString(), new Types.ObjectId()]));
+  return {
+    items: source.items.map((i) => ({ ...i, _id: ids.get(i._id.toString())! })),
+    fullPay: source.fullPay ? { ...source.fullPay, itemIds: (source.fullPay.itemIds ?? []).map((id) => ids.get(id.toString())!) } : null,
+  };
+}
+
 /** Another save of the same class got in first (or made the record first): read it again and make the change on that. */
 const isRace = (err: unknown) => (err as { name?: string }).name === "VersionError" || (err as { code?: number }).code === 11000;
 
@@ -193,10 +208,17 @@ export class FeeStructureService {
     const departmentName = new Map(departments.map((d) => [d._id.toString(), d.name]));
     const byClass = new Map(held.map((h) => [h.classId.toString(), h]));
     const sections = withMissing(own, held.flatMap((h) => h.items));
+    const cameFrom = held.flatMap((h) => h.copiedFrom ?? []);
+    const before = cameFrom.length > 0 ? await AcademicYear.find({ tenantId: school, _id: { $in: cameFrom } }).select("name").lean() : [];
+    const yearName = new Map(before.map((y) => [y._id.toString(), y.name]));
     return {
       year: year ? { id: year._id.toString(), name: year.name, status: year.status, startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) } : null,
       sections,
-      classes: classes.map((c) => classDto(c, c.departmentId ? (departmentName.get(c.departmentId.toString()) ?? null) : null, byClass.get(c._id.toString()) ?? NOTHING, sections)),
+      classes: classes.map((c) => {
+        const mine = byClass.get(c._id.toString()) ?? NOTHING;
+        const sameAs = mine.copiedFrom ? (yearName.get(mine.copiedFrom.toString()) ?? null) : null;
+        return classDto(c, c.departmentId ? (departmentName.get(c.departmentId.toString()) ?? null) : null, mine, sections, sameAs);
+      }),
       reminder,
       lateFine,
     };
@@ -223,7 +245,7 @@ export class FeeStructureService {
       const doc = (await FeeStructure.findOne(key)) ?? new FeeStructure(key);
       const plain = doc.toObject();
       const next = settle(change({ items: plain.items, plan: plain.plan ?? null, fullPay: plain.fullPay ?? null }));
-      doc.set({ items: next.items, plan: next.plan, fullPay: next.fullPay, updatedBy: by });
+      doc.set({ items: next.items, plan: next.plan, fullPay: next.fullPay, updatedBy: by, copiedFrom: null });
       try {
         await doc.save();
         return { ...next, updatedAt: doc.updatedAt, updatedBy: by };
@@ -340,13 +362,60 @@ export class FeeStructureService {
     const classIds = to.map(asId);
     await syncAccounts(school, year, { classIds });
     for (const classId of to) {
-      // Each class gets fees of its own (new ids), and its discount points at them.
-      const ids = new Map(source.items.map((i) => [i._id.toString(), new Types.ObjectId()]));
-      const items = source.items.map((i) => ({ ...i, _id: ids.get(i._id.toString())! }));
-      const fullPay = source.fullPay ? { ...source.fullPay, itemIds: (source.fullPay.itemIds ?? []).map((id) => ids.get(id.toString())!) } : null;
-      await FeeStructureService.save(school, year._id, asId(classId), by, () => ({ items, plan: source.plan ?? null, fullPay }));
+      const own = ownCopy(source);
+      await FeeStructureService.save(school, year._id, asId(classId), by, () => ({ ...own, plan: source.plan ?? null }));
     }
     await syncAccounts(school, year, { classIds });
     return { copied: to.length };
+  }
+
+  /**
+   * A new session starts with the fees of the one before (2026-12-30, the owner: "jo session ki fees default hai wahi rehne do, baad mein
+   * school chahe toh change kar sakta hai"): each class's fees, the instalments and the discount for paying at once, every date on the same
+   * day of the new session. The school changes them afterwards like any others. Called before the new session is switched on, so the first
+   * account made in it has them. A class that has fees there already keeps those, so this may run again.
+   *
+   * A day that has passed when the session starts late (the school was switched off for some weeks) is today: nobody is late for a fee
+   * they were never asked. A session that is over already gets none: the school was away the whole time, and nobody owes for it.
+   */
+  static async carryToYear(school: Types.ObjectId, from: FeeYear, to: FeeYear): Promise<void> {
+    const today = indiaNow().date;
+    if (dayOf(to.endDate) < today) return;
+    const held = await FeeStructure.find({ tenantId: school, academicYearId: from._id, "items.0": { $exists: true } }).lean();
+    if (held.length === 0) return;
+    const onDay = (day: Date): Date => {
+      const there = sameDayIn(day, from, to);
+      return dayOf(there) < today ? toDate(today) : there;
+    };
+    const planThere = (plan: IPlan): IPlan => {
+      if (plan.type === "anytime") return { ...plan, instalments: [{ dueDate: to.endDate, amount: sum(plan.instalments) }] };
+      // Two instalments that fall on one day there are asked together: each instalment has a day of its own.
+      const onDays = new Map<number, number>();
+      for (const i of plan.instalments) {
+        const at = onDay(i.dueDate).getTime();
+        onDays.set(at, round2((onDays.get(at) ?? 0) + i.amount));
+      }
+      return { ...plan, instalments: [...onDays].sort(([a], [b]) => a - b).map(([at, amount]) => ({ dueDate: new Date(at), amount })) };
+    };
+    // Written with its own dates: Mongoose would put today on the fees that are there already ("Last changed on").
+    const now = new Date();
+    await FeeStructure.bulkWrite(
+      held.map((s) => {
+        const own = ownCopy(s);
+        const there = settle({
+          items: own.items.map((i) => ({ ...i, dueDate: i.dueDate ? onDay(i.dueDate) : null })),
+          plan: s.plan ? planThere(s.plan) : null,
+          fullPay: own.fullPay ? { ...own.fullPay, lastDay: sameDayIn(own.fullPay.lastDay, from, to) } : null,
+        });
+        return {
+          updateOne: {
+            filter: { tenantId: school, academicYearId: to._id, classId: s.classId },
+            update: { $setOnInsert: { ...there, updatedBy: null, copiedFrom: from._id, createdAt: now, updatedAt: now } },
+            upsert: true,
+            timestamps: false,
+          },
+        };
+      })
+    );
   }
 }

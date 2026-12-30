@@ -8,7 +8,7 @@ export const fees: Article[] = [
     title: "Set the fees of a class",
     summary: "Admission fee, yearly fee, other fees and instalments.",
     who: "School admin",
-    words: "fee structure tuition admission instalment installment discount shulk",
+    words: "fee structure tuition admission instalment installment discount shulk new session special fees own fees concession bus keep",
     as: "admin",
     start: "/dashboard",
     steps: [
@@ -20,6 +20,12 @@ export const fees: Article[] = [
       look("Same fees for other classes", "Click Copy to classes to give other classes the same fees.", { text: "Copy to classes" }),
     ],
     tips: ["New student and Old student can have different fees. Switch between them at the top."],
+    faqs: [
+      { q: "Do we have to enter the fees again for a new session?", a: "No. Every class starts the new session with last year's fees, and the due dates move to the new year. Just update whatever has changed, before parents get their first fee reminder." },
+      { q: "A child has a concession or fees of their own. What happens in the new session?", a: "They carry over on their own. When the new session starts, the school admin gets a notification. Open Fees, then Special fees, and choose Keep or Use class fees for each child. Until you choose, the child goes on with their special fees. If you change your mind later, you can switch back on the same page." },
+      { q: "Do we have to add bus fees again?", a: "No. A child who has a bus fee pays the same amount for the same months in the new session. Advances and anything still due from last year carry over too." },
+      { q: "Can someone else decide on special fees?", a: "Yes. On the Special fees page, the school admin can click Let others decide too and tick any teacher or staff member who can sign in, such as the accountant. Only the people you tick can do it." },
+    ],
   },
   {
     slug: "collect-fee",

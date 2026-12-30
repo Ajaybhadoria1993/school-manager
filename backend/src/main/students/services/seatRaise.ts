@@ -4,7 +4,8 @@ import { MAX_SECTION_CAPACITY } from "../../academics/constants";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { seatsHeldBySections } from "../../academics/services/seats";
-import type { Placement } from "./placement";
+import { Enrolment } from "../models/Enrolment";
+import { classSeatsTaken, seatsTaken, type Placement } from "./placement";
 
 /** What raising the seats of a place changed, for the screen to tell the person ("Class 5 now has 45 seats"). */
 export interface SeatsChanged {
@@ -78,4 +79,60 @@ export async function raiseSeats(school: Types.ObjectId, academicYearId: Types.O
       if (classRaised) await SchoolClass.updateOne({ _id: placement.classId, tenantId: school }, { $set: { capacity: classFrom } });
     },
   };
+}
+
+/**
+ * Gives each of these sections as many seats as it has students in that year, when it has more students than seats (a section with no
+ * seat limit is left alone), and the class as many as its sections hold together, when they no longer fit in it. Never fewer. For the
+ * ways in that take everyone and let the seats follow: a bulk upload that was told to, and the promotion.
+ */
+export async function fitSections(school: Types.ObjectId, academicYearId: Types.ObjectId, sectionIds: string[]): Promise<SeatsChanged[]> {
+  const raised: SeatsChanged[] = [];
+  for (const sectionId of sectionIds) {
+    const section = await Section.findOne({ _id: sectionId, tenantId: school, academicYearId }).select("classId name capacity").lean();
+    if (!section || section.capacity == null) continue;
+    const students = await seatsTaken(school, academicYearId, section._id);
+    if (students <= section.capacity) continue;
+    await Section.updateOne({ _id: section._id, tenantId: school }, { $set: { capacity: students } });
+
+    const klass = await SchoolClass.findOne({ _id: section.classId, tenantId: school }).select("name capacity").lean();
+    const held = await seatsHeldBySections(school.toString(), section.classId.toString(), academicYearId);
+    const classRaised = !!klass && klass.capacity != null && held > klass.capacity;
+    if (classRaised) await SchoolClass.updateOne({ _id: klass._id, tenantId: school }, { $set: { capacity: held } });
+    raised.push({
+      classId: section.classId.toString(),
+      className: klass?.name ?? "",
+      sectionId: section._id.toString(),
+      sectionName: section.name,
+      sectionCount: await Section.countDocuments({ tenantId: school, classId: section.classId, academicYearId }),
+      from: section.capacity,
+      to: students,
+      classFrom: classRaised ? klass.capacity! : null,
+      classTo: classRaised ? held : null,
+    });
+  }
+  return raised;
+}
+
+/** The same for classes that have no sections: their own seats grow to the students they have. A class with sections grows with them. */
+export async function fitClasses(school: Types.ObjectId, academicYearId: Types.ObjectId, classIds: string[]): Promise<SeatsChanged[]> {
+  const raised: SeatsChanged[] = [];
+  for (const classId of classIds) {
+    if (await Section.exists({ tenantId: school, classId, academicYearId })) continue;
+    const klass = await SchoolClass.findOne({ _id: classId, tenantId: school }).select("name capacity").lean();
+    if (!klass || klass.capacity == null) continue;
+    const students = await classSeatsTaken(school, academicYearId, klass._id);
+    if (students <= klass.capacity) continue;
+    await SchoolClass.updateOne({ _id: klass._id, tenantId: school }, { $set: { capacity: students } });
+    raised.push({ classId, className: klass.name, sectionId: null, sectionName: null, sectionCount: 0, from: klass.capacity, to: students, classFrom: null, classTo: null });
+  }
+  return raised;
+}
+
+/** Every section and class of a year that has more students than seats gets the seats for them: a new year, once its students are in. */
+export async function fitYear(school: Types.ObjectId, academicYearId: Types.ObjectId): Promise<SeatsChanged[]> {
+  const inYear = { tenantId: school, academicYearId, status: "active" as const };
+  const sections = await Enrolment.distinct("sectionId", { ...inYear, sectionId: { $ne: null } });
+  const classes = await Enrolment.distinct("classId", { ...inYear, sectionId: null });
+  return [...(await fitSections(school, academicYearId, sections.map(String))), ...(await fitClasses(school, academicYearId, classes.map(String)))];
 }

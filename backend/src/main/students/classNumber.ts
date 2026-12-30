@@ -35,20 +35,6 @@ function afterNumber(name: string): string {
 }
 
 /**
- * The class a student of `classes[at]` moves up to: the next one in teaching order. Streams are the exception, because Class 11 Commerce
- * stands right after Class 11 Science: a class that shares its number with another moves to the next number in the same stream ("Class 12
- * Science"), else to the first class of that number, and the last year's classes have nowhere to go. `classes` is in teaching order.
- */
-export function classAfter<T extends { className: string }>(classes: readonly T[], at: number): T | undefined {
-  const here = classes[at];
-  if (!here) return undefined;
-  const number = classNumber(here.className);
-  if (number === null || classes.filter((c) => classNumber(c.className) === number).length <= 1) return classes[at + 1];
-  const upward = classes.filter((c) => classNumber(c.className) === number + 1);
-  return upward.find((c) => afterNumber(c.className) === afterNumber(here.className)) ?? upward[0];
-}
-
-/**
  * The stream a class is taught in, as the school wrote it: "Science" for "Class 11 Science", "Arts & Humanities" for "XII - Arts &
  * Humanities". Only Class 11 and 12 have streams; null for any other class, and for Class 11 or 12 as a whole ("Class 11", "XII").
  * A single letter after the number is a section ("Class 11 A"), not a stream: a stream's name is at least two letters.
@@ -69,4 +55,119 @@ export function streamOf(name: string): string | null {
 export function needsStream(name: string): boolean {
   const number = classNumber(name);
   return (number === 11 || number === 12) && streamOf(name) === null;
+}
+
+/** The years before Class 1, as schools name them. */
+const BEFORE_CLASS_1 = /^(pre ?(nursery|primary|school|kg)|nursery|nur|[lu] ?k ?g|(jr |sr |junior |senior )?k ?g|kindergarten|play ?(group|school|way)?|prep|bal ?vatika|montessori|toddlers?)(?![a-z])/;
+const isBeforeClass1 = (name: string) =>
+  BEFORE_CLASS_1.test(
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+  );
+
+/** The usual classes before Class 1, by name, lowest first. The rest (Prep, Montessori) have no fixed place: the school's list says. */
+const EARLY_LEVELS: RegExp[] = [
+  /^(play ?(group|school|way)|toddlers?)\b/,
+  /^pre ?nursery\b/,
+  /^(nursery|nur)\b/,
+  /^(l ?k ?g|(jr|junior) k ?g|k ?g ?(1|i))\b/,
+  /^(k ?g|kindergarten)$/,
+  /^(u ?k ?g|(sr|senior) k ?g|k ?g ?(2|ii))\b/,
+];
+function earlyLevel(name: string): number | null {
+  const plain = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^class /, "");
+  const at = EARLY_LEVELS.findIndex((level) => level.test(plain));
+  return at < 0 ? null : at;
+}
+
+/**
+ * The classes before Class 1 in the order they are studied in: the list's, except that Nursery, LKG and UKG stand in their own order even
+ * when the list has them mixed up (LKG above Nursery), so that nobody is sent down.
+ */
+function earlyClasses<T extends { className: string }>(classes: readonly T[]): T[] {
+  const firstNumbered = classes.findIndex((c) => classNumber(c.className) !== null);
+  const early = classes.filter((c, i) => classNumber(c.className) === null && (isBeforeClass1(c.className) || i < firstNumbered));
+  const levelOf = (c: T) => earlyLevel(c.className);
+  // The usual ones share out the places they hold on the list by their level; one with a name of its own keeps its place.
+  const usual = early.filter((c) => levelOf(c) !== null).sort((a, b) => levelOf(a)! - levelOf(b)!);
+  return early.map((c) => (levelOf(c) === null ? c : usual.shift()!));
+}
+
+/**
+ * How high each class stands, to tell a class below or a class left out: 1 to 12 by its number, the ones before Class 1 below that, in
+ * order; null for a class with a name of its own ("Tuition Batch"), which is neither above nor below. The streams of a class stand equal.
+ */
+export function classRanks<T extends { className: string }>(classes: readonly T[]): (number | null)[] {
+  const early = earlyClasses(classes);
+  return classes.map((c) => {
+    const number = classNumber(c.className);
+    if (number !== null) return number;
+    const at = early.indexOf(c);
+    if (at < 0) return null;
+    // Two classes of one level (Nursery A, Nursery B) stand equal.
+    const level = earlyLevel(c.className);
+    return (level === null ? at : early.findIndex((x) => earlyLevel(x.className) === level)) - early.length;
+  });
+}
+
+/** Where the students of a class go when they pass. */
+export interface ClassAbove<T> {
+  /** The class suggested; undefined when the school has to choose it, or there is none. */
+  next?: T;
+  /** The classes to choose from: with `next`, it may be changed (another stream); without, one of them must be chosen. */
+  choices: T[];
+  /** Nothing above it: a student who passes leaves the school. */
+  last: boolean;
+  /** Class 11 or 12 above it has no streams yet, so nobody can be sent there. The class's name. */
+  withoutStreams?: string;
+}
+
+/**
+ * Where a student of `classes[at]` goes when they pass (`classes` is in teaching order; 2026-12-29, the owner: "number dekhkar chunna sahi h").
+ *  - Class 1 to 12 go by their number: the next number, or, when the school does not have it but has a higher one (5, then 7), the school
+ *    chooses. No higher number: the last class, whatever stands after it on the list ("Tuition Batch").
+ *  - Class 11 and 12 as a whole are never an answer, only their streams. With one stream it is suggested, with several the school chooses.
+ *    A student of a stream goes on in it, and may change to another; if the next year does not teach it, the school chooses.
+ *  - Nursery, LKG, UKG go in their order (`earlyClasses`), the last of them to Class 1.
+ *  - A class with a name of its own ("Tuition Batch") says nothing about what follows: the school chooses.
+ */
+export function classAbove<T extends { className: string }>(classes: readonly T[], at: number): ClassAbove<T> {
+  const here = classes[at];
+  if (!here) return { choices: [], last: false };
+  const numberOf = (c: T) => classNumber(c.className);
+  const open = classes.filter((c) => !needsStream(c.className));
+  /** One of the classes that share the next number. */
+  const oneOf = (upward: T[]): ClassAbove<T> => {
+    const taught = upward.filter((c) => !needsStream(c.className));
+    if (taught.length === 0) return { choices: [], last: false, withoutStreams: upward[0].className };
+    const mine = afterNumber(here.className);
+    const same = taught.find((c) => afterNumber(c.className) === mine);
+    if (streamOf(here.className)) return { next: same, choices: same && taught.length === 1 ? [] : taught, last: false };
+    if (taught.length === 1 || same) return { next: same ?? taught[0], choices: [], last: false };
+    return { choices: taught, last: false };
+  };
+
+  const number = numberOf(here);
+  if (number !== null) {
+    const higher = classes.filter((c) => (numberOf(c) ?? 0) > number);
+    if (higher.length === 0) return { choices: [], last: true };
+    const upward = higher.filter((c) => numberOf(c) === number + 1);
+    if (upward.length > 0) return oneOf(upward);
+    const choices = higher.filter((c) => !needsStream(c.className));
+    return choices.length > 0 ? { choices, last: false } : { choices, last: false, withoutStreams: higher[0].className };
+  }
+
+  const early = earlyClasses(classes);
+  if (early.includes(here)) {
+    const next = early[early.indexOf(here) + 1];
+    if (next) return { next, choices: [], last: false };
+    if (!classes.some((c) => numberOf(c) !== null)) return { choices: [], last: true };
+    const ones = classes.filter((c) => numberOf(c) === 1);
+    if (ones.length > 0) return oneOf(ones);
+    return { choices: open.filter((c) => numberOf(c) !== null), last: false };
+  }
+  const choices = open.filter((c) => c !== here);
+  return { choices, last: choices.length === 0 };
 }
