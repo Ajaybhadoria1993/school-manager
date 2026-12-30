@@ -56,7 +56,7 @@ describe("a day of a full exam", () => {
     expect(card).toHaveTextContent("Mathematics");
     expect(card).toHaveTextContent("9:00 AM to 10:00 AM");
     expect(card).toHaveTextContent("School 8:00 AM to 12:30 PM");
-    expect(card).toHaveTextContent("No regular lessons");
+    expect(card).toHaveTextContent("No regular periods");
     expect(card).toHaveAttribute("rowspan");
   });
 

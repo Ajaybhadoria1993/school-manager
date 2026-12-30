@@ -8,6 +8,8 @@ export const ADMISSION_MONTHS = 6;
 /** "Coming up" looks this many days ahead, and shows at most this many lines. */
 export const UPCOMING_DAYS = 30;
 export const UPCOMING_LINES = 5;
+/** So many days before the year ends, the home page says every day that no promotion list is approved yet. */
+export const PROMOTION_DUE_DAYS = 45;
 /** The classes with the most absences the home page names, at most. */
 export const ABSENT_CLASSES = 5;
 

@@ -20,8 +20,10 @@ export function recordHistory(req: Request, res: Response, next: NextFunction): 
   const store: SaveStore = { open: true, changes: [], looked: 0 };
   const json = res.json.bind(res);
   let sent: Data = {};
+  let said: string | null = null;
   res.json = (answer: unknown) => {
-    const data = (answer as { data?: unknown } | undefined)?.data;
+    const { data, message } = (answer ?? {}) as { data?: unknown; message?: unknown };
+    said = typeof message === "string" ? message : null;
     sent = data && typeof data === "object" && !Array.isArray(data) ? (data as Data) : {};
     return json(answer);
   };
@@ -32,7 +34,7 @@ export function recordHistory(req: Request, res: Response, next: NextFunction): 
     // Closed first: what runs after the answer (the bell) is not this save.
     store.open = false;
     if (res.statusCode < 300 && user?.tenantId) {
-      HistoryService.later({ tenantId: user.tenantId, userId: user.userId, method: req.method, path, body: (req.body ?? {}) as Data, data: sent, changes: store.changes });
+      HistoryService.later({ tenantId: user.tenantId, userId: user.userId, method: req.method, path, body: (req.body ?? {}) as Data, data: sent, said, changes: store.changes });
     }
     return end(...args);
   }) as typeof res.end;

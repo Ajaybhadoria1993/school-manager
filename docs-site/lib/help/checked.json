@@ -108,8 +108,8 @@
     "steps": 4
   },
   "academic-year": {
-    "date": "2026-12-17",
-    "steps": 4
+    "date": "2026-12-30",
+    "steps": 5
   },
   "add-teacher": {
     "date": "2026-12-17",
@@ -128,8 +128,8 @@
     "steps": 5
   },
   "promote-students": {
-    "date": "2026-12-17",
-    "steps": 4
+    "date": "2026-12-30",
+    "steps": 8
   },
   "teacher-attendance": {
     "date": "2026-12-17",

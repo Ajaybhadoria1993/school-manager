@@ -24,8 +24,22 @@ export interface IPromotionEntry {
   /** A subject has no marks in the exam yet. */
   incomplete?: boolean;
   resultFrom?: "exam" | "manual" | null;
-  /** For a `pending` student after the next year is on: what the result that came said. */
-  resolution?: "passed" | "failed" | null;
+  /**
+   * What was decided after the next year started: they went up (or passed out) after all, or stay. "waiting": what the list or a person
+   * decided was taken back, so they wait again, like one whose `outcome` is `pending` and nothing is written here.
+   */
+  resolution?: "passed" | "failed" | "waiting" | null;
+  /**
+   * The year started before the list was approved, so it was not carried out: what it said for this student, for whoever promotes them
+   * (the stream chosen, Stay, Leave).
+   */
+  plan?: { outcome: PromotionOutcome; classId: Types.ObjectId | null; sectionId: Types.ObjectId | null } | null;
+  /** Joined the school after the list was made, and nobody has said yet what happens to them. */
+  newcomer?: boolean;
+  /** Leaves because there was no class above theirs then (not a wish of the family): if the school opens one, it is asked again. */
+  lastClass?: boolean;
+  /** The class chosen for them was closed (or deleted) since, by its name then: they have another suggestion, which nobody has looked at yet. */
+  closedClass?: string | null;
 }
 
 export type PromotionPerson = { userId: Types.ObjectId; name: string; role: string };
@@ -51,9 +65,15 @@ export interface IPromotionBatch {
   /** The word of the admin: approved, or sent back with a note (kept on the draft until it is sent again). */
   decision: { outcome: "approved" | "rejected"; by: PromotionPerson; at: Date; note: string | null } | null;
   appliedAt: Date | null;
+  /** Said at the approval, when students on the list leave with fees due: why, by whom, and who owed how much then. */
+  dues?: { reason: string; by: PromotionPerson; at: Date; students: { studentId: Types.ObjectId; amount: number }[] } | null;
   /** The exam the results were last read from (its name as it was then), and the percent a subject needs. */
   resultExam?: { examId: Types.ObjectId; name: string } | null;
   passPercent?: number;
+  /** "Nobody is held back up to this class": there a failed result does not make a student stay. */
+  noStayUpTo?: Types.ObjectId | null;
+  /** Goes up with every change of the list: a change is only written on the list as it was read, so two people lose nothing of each other's. */
+  __v: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -83,7 +103,20 @@ const entrySchema = new Schema<IPromotionEntry>(
     failedSubjects: { type: [String], default: [] },
     incomplete: { type: Boolean, default: false },
     resultFrom: { type: String, enum: ["exam", "manual", null], default: null },
-    resolution: { type: String, enum: ["passed", "failed", null], default: null },
+    resolution: { type: String, enum: ["passed", "failed", "waiting", null], default: null },
+    plan: {
+      type: new Schema(
+        {
+          outcome: { type: String, enum: PROMOTION_OUTCOMES, required: true },
+          classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", default: null },
+          sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
+        },
+        { _id: false }
+      ),
+    },
+    newcomer: { type: Boolean, default: false },
+    lastClass: { type: Boolean, default: false },
+    closedClass: { type: String },
   },
   { _id: false }
 );
@@ -110,8 +143,21 @@ const batchSchema = new Schema<IPromotionBatch>(
       default: null,
     },
     appliedAt: { type: Date, default: null },
+    dues: {
+      type: new Schema(
+        {
+          reason: { type: String, required: true, maxlength: 200 },
+          by: person,
+          at: { type: Date, required: true },
+          students: { type: [new Schema({ studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true }, amount: { type: Number, required: true } }, { _id: false })], default: [] },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     resultExam: { type: new Schema({ examId: { type: Schema.Types.ObjectId, ref: "Exam", required: true }, name: { type: String, required: true } }, { _id: false }), default: null },
     passPercent: { type: Number, default: DEFAULT_PASS_PERCENT, min: 1, max: 100 },
+    noStayUpTo: { type: Schema.Types.ObjectId, ref: "SchoolClass", default: null },
   },
   { timestamps: true }
 );

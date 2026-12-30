@@ -293,6 +293,18 @@ export const settleSchema = z.object({
 });
 export type SettleInput = z.output<typeof settleSchema>;
 
+/**
+ * The school's word on the fees that came into the session for these students: they go on, or the class's fees are asked. `was`: what had been
+ * decided when the page was read ("waiting": nothing yet), so an answer given later is never taken over by an older screen.
+ */
+export const confirmSchema = z.object({
+  studentIds: z.array(objectId, { required_error: "Choose at least one student", invalid_type_error: "Choose the students" }).min(1, "Choose at least one student").max(MAX_AT_ONCE, `Choose up to ${MAX_AT_ONCE} students at a time`).transform(unique),
+  keep: z.boolean({ required_error: "Say whether their fees go on", invalid_type_error: "Say whether their fees go on" }),
+  was: z.enum(["waiting", "kept", "stopped"]).default("waiting"),
+});
+export type ConfirmInput = z.output<typeof confirmSchema>;
+export const confirmPeopleSchema = z.object({ userIds: z.array(objectId, { required_error: "Choose the people", invalid_type_error: "Choose the people" }).max(MAX_AT_ONCE, "Choose fewer people").transform(unique) });
+
 // ---- the upload of money already paid -------------------------------------------------------------------------------------------------------
 export const templateQuerySchema = z.object({ classId: objectId.optional() });
 

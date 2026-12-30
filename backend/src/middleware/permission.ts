@@ -86,6 +86,14 @@ export const requireSubscriber = asyncHandler(async (req: Request, _res: Respons
   next();
 });
 
+/** The fees that came from the session before for single students: the school admin, and whoever the admin chose by name (not by full access alone). */
+export const requireFeeConfirmer = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  const user = req.user;
+  if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
+  if (!(await PermissionService.mayConfirmFees(user))) throw FORBIDDEN();
+  next();
+});
+
 /**
  * Like requirePermission, for a page about the WHOLE school (every class's attendance, the list of exams): a teacher or a parent is not let in
  * by their kind's list, because what they may do is about their own classes or children (and has its own route). A teacher who is also on the
@@ -111,12 +119,17 @@ export function requireAdminOrGranted(...keys: string[]) {
   return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
     const user = req.user;
     if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
-    if (user.role === "school_admin") return next();
-    if (user.role === "principal") throw FORBIDDEN();
-    const { schoolPermissions } = await loadAccess(user);
-    if (!keys.some((k) => schoolPermissions.includes(k))) throw FORBIDDEN();
+    if (!(await isAdminOrGranted(user, ...keys))) throw FORBIDDEN();
     next();
   });
+}
+
+/** The same question for a service, where it depends on the record (cancelling a promotion list that is approved already). */
+export async function isAdminOrGranted(user: AccessTokenPayload, ...keys: string[]): Promise<boolean> {
+  if (user.role === "school_admin") return true;
+  if (user.role === "principal") return false;
+  const { schoolPermissions } = await loadAccess(user);
+  return keys.some((k) => schoolPermissions.includes(k));
 }
 
 /**

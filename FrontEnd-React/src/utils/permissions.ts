@@ -136,6 +136,9 @@ export const isDriver = (user: AuthUser | null | undefined): boolean => user?.ro
 
 export const maySubscribe = (user: AuthUser | null | undefined): boolean => user?.role === "school_admin" || !!user?.permissions?.includes("subscription.manage");
 
+/** The word on special fees that came into a new session: the school admin, and the people the admin chose by name (full access alone is not it). */
+export const mayConfirmFees = (user: AuthUser | null | undefined): boolean => user?.role === "school_admin" || !!user?.permissions?.includes("fees.confirm");
+
 /** Writing an inquiry: whoever has `inquiries.manage`, the school admin and the principal too (2026-12-26; till then they only read). */
 export function canWriteInquiries(user: AuthUser | null | undefined): boolean {
   return can(user, "inquiries.manage");

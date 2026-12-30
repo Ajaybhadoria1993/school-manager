@@ -23,6 +23,8 @@ function ClassCard({ klass, shown, who, open }: { klass: ClassFees; shown: FeeGr
         <div className="min-w-0">
           <h3 className="truncate text-base font-bold text-foreground">{klass.name}</h3>
           {klass.department && <p className="text-xs text-foreground-muted">{klass.department}</p>}
+          {/* Until somebody changes this class's fees: which classes are still to be looked at in a new session. */}
+          {klass.sameAs && <p className="text-xs text-foreground-muted">Same as {klass.sameAs}</p>}
         </div>
         {!set && <Badge tone="neutral">Not set</Badge>}
       </div>

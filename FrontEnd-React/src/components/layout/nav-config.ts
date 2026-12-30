@@ -48,9 +48,10 @@ import {
   CreditCard,
   PartyPopper,
   Activity,
+  BadgePercent,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
-import { FULL_ACCESS_ROLES, can, canOnSchool, isDriver, maySubscribe } from "../../utils/permissions";
+import { FULL_ACCESS_ROLES, can, canOnSchool, isDriver, mayConfirmFees, maySubscribe } from "../../utils/permissions";
 import { decidesRequests } from "../../utils/changeRequests";
 
 /**
@@ -98,6 +99,8 @@ export interface NavItem {
   decidersOnly?: boolean;
   /** For whoever pays the subscription (maySubscribe), whatever their role. */
   subscribers?: boolean;
+  /** For whoever decides on special fees (mayConfirmFees), whatever their role. */
+  feeConfirmers?: boolean;
   /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
   group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
@@ -541,6 +544,16 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Fees",
   },
   {
+    // Special fees (2026-12-30): a student's own fees, concession or payment days from last session, kept or not in this one.
+    label: "Special fees",
+    href: "/fees/confirm",
+    icon: BadgePercent,
+    roles: ["school_admin"],
+    feeConfirmers: true,
+    group: "Finance & transport",
+    submenu: "Fees",
+  },
+  {
     // Events and functions (2026-12-07, owner: "Event & Function ka tab banao... ise school fees se alag rakhna"): a program and the money it asks.
     label: "Events & functions",
     href: "/events",
@@ -755,6 +768,7 @@ export function navVisible(item: NavItem, user: AuthUser, own: { hasBus?: boolea
   if (item.teachersHaveOwn && user.role === "teacher" && can(user, item.teachersHaveOwn)) return false;
   if (item.decidersOnly && !decidesRequests(user)) return false;
   if (item.subscribers) return maySubscribe(user);
+  if (item.feeConfirmers) return mayConfirmFees(user);
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
   return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);

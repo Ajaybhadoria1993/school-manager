@@ -48,13 +48,13 @@ describe("a lunch or an end inside a period is allowed: that period is just shor
   const hours = (over: Partial<Hours>): Hours => ({ start: "09:00", end: "12:00", lunchStart: null, lunchEnd: null, ...over });
 
   it("a day of hours may end inside a period", () => {
-    expect(endMessage(hoursClash(hours({}), 40).end!)).toBe("Period 5 is 20 min because school ends at 12:00 PM.");
+    expect(endMessage(hoursClash(hours({}), 40).end!)).toBe("Period 5 is 20 min because classes end at 12:00 PM.");
     expect(deptProblem({ kind: "hours", hours: hours({}) }, 40)).toBeUndefined();
   });
 
-  it("a few minutes too short for a period go to the last one, so school ends when it was said to", () => {
+  it("a few minutes too short for a period go to the last one, so classes end when they were said to", () => {
     expect(hoursRows(hours({ end: "09:45" }), 40)!.map((r) => `${r.start}-${r.end}`)).toEqual(["09:00-09:45"]);
-    expect(endMessage(hoursClash(hours({ end: "09:45" }), 40).end!)).toBe("The last period runs to 9:45 AM, when school ends.");
+    expect(endMessage(hoursClash(hours({ end: "09:45" }), 40).end!)).toBe("The last period runs to 9:45 AM, when classes end.");
   });
 });
 

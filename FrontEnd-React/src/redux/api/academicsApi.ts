@@ -10,6 +10,7 @@ import type {
   ApiResponse,
   ClassListQuery,
   ClassPage,
+  ChangeYearInput,
   AssignDepartmentInput,
   AssignDepartmentResult,
   ClassInput,
@@ -25,7 +26,7 @@ import type {
   SectionItem,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
-import { studentsApi } from "./studentsApi";
+import { promotionChanged, studentsApi } from "./studentsApi";
 
 /**
  * Classes, sections and departments, and which request each screen really needs.
@@ -77,6 +78,25 @@ export const academicsApi = createApi({
       query: (body) => ({ url: "/academics/academic-years/initial", method: "POST", body }),
       // Its existing sections are given this year, so every read of a section changes with it.
       invalidatesTags: ["AcademicYear", "Structure", "ClassList", "Class"],
+    }),
+
+    /** A year's name, or its last day: the year that waits follows (it starts the day after), so the years and the promotion are read again. */
+    changeAcademicYear: build.mutation<ApiResponse<AcademicYear>, { id: string } & ChangeYearInput>({
+      query: ({ id, ...body }) => ({ url: `/academics/academic-years/${id}`, method: "PATCH", body }),
+      // A refusal may be because somebody else changed the year: it is read again too.
+      invalidatesTags: (result) => (result ? ["AcademicYear", "Structure"] : ["AcademicYear"]),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => thenPromotion(queryFulfilled, dispatch),
+    }),
+
+    /** One more section for a class in the year that waits (or one that was taken off, back again). This year's classes do not change. */
+    addNextSection: build.mutation<ApiResponse<SectionItem>, { classId: string } & Pick<SectionInput, "name"> & Partial<SectionInput>>({
+      query: ({ classId, ...body }) => ({ url: `/academics/classes/${classId}/next-sections`, method: "POST", body }),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => thenPromotion(queryFulfilled, dispatch),
+    }),
+    /** One section less in the year that waits; this year keeps it. */
+    removeNextSection: build.mutation<ApiResponse<null>, string>({
+      query: (id) => ({ url: `/academics/next-sections/${id}`, method: "DELETE" }),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => thenPromotion(queryFulfilled, dispatch),
     }),
 
     /**
@@ -242,6 +262,16 @@ export const academicsApi = createApi({
   }),
 });
 
+/** The promotion list is read again after a change of the year that waits: its students are put in the sections it has now. */
+async function thenPromotion(done: Promise<unknown>, dispatch: (action: ReturnType<typeof promotionChanged>) => unknown) {
+  try {
+    await done;
+    dispatch(promotionChanged());
+  } catch {
+    // Refused: whoever asked says why.
+  }
+}
+
 /** Asks once, after several changes were sent with `refresh: false`, for exactly the reads that a change to a class touches. */
 export const refreshClass = () => academicsApi.util.invalidateTags(["Structure", "ClassList", "Class"]);
 
@@ -252,6 +282,9 @@ export const {
   useGetCurrentAcademicYearQuery,
   useSetUpFirstAcademicYearMutation,
   useGetAcademicYearsQuery,
+  useChangeAcademicYearMutation,
+  useAddNextSectionMutation,
+  useRemoveNextSectionMutation,
   useUpdateAcademicSettingsMutation,
   useQuickSetupMutation,
   useAddClassesToDepartmentMutation,

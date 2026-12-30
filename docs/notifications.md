@@ -34,6 +34,11 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Fee due in a few days, or still unpaid (the school's fee reminder, once a day, `fees.due` / `fees.pending`; docs/fees.md) | The child's parents, one line per child: "Fee pending for Asha Verma: ₹17,000"; opens the child's page | | |
 | Class teacher changed | | The new one ("You are the class teacher of Class 5 - A") and the one before | Yes |
 | Subject teacher changed | | The new one ("You teach English in Class 5 - A") and the one before | Yes |
+| A promotion list sent for approval (2026-12-29) | | | "Meena Singh sent a promotion list for approval", the year and how many students; also whoever else may approve it (`promotion.approve`) |
+| A promotion list approved, or sent back | | | Whoever made and sent it: "Asha Verma approved your promotion list" (or "sent your promotion list back", with the note); the admin and the principal too |
+| The next academic year has started (automatically, at midnight) | | | "2027-2028 has started": how many moved up, are staying, left the school and are not promoted yet; also whoever prepares the promotion (`promotion.manage`) |
+| The fees were carried over into it (2026-12-30; docs/fees.md) | | | "Fees for 2027-2028 are carried over from 2026-2027", with a reminder to change what is new before parents get their first fee reminder; also whoever may change the fees (`fees.manage`); opens *Fees > Fee structure* |
+| Some students have special fees in it: their own fees, a concession or their own payment days (2026-12-30; docs/fees.md) | | | "7 students' special fees need your OK for 2027-2028"; the school admin (not the principal) and the people they picked by name, who also get it when they are picked later; opens *Fees > Special fees*. When someone decides, the others hear "Meena Singh confirmed students' special fees for the session" as activity |
 | A teacher of the class asks for leave, takes it back, is answered, or is marked Absent / Leave today (`class.teacher_away`) | | The class teacher and helper of each class that teacher takes: "Neha Patel asked for leave", the days and the classes (never the reason); opens *Time table > Class time table* | |
 
 A staff member whose role may answer leave (Permissions) hears it on the bell too (2026-12-05): `leaves.decide` for a parent's request, its being

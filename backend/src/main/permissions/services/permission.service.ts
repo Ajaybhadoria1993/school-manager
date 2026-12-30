@@ -3,9 +3,12 @@ import { ApiError } from "../../../utils/ApiError";
 import { STAFF_MEMBER_ROLES } from "../../staff/constants";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
+import { worksOn } from "../../staff/services/worksOn";
 import { Tenant } from "../../tenants/models/Tenant";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
+import { FeeReminder } from "../../fees/models/FeeReminder";
 import {
+  CONFIRM_FEES_KEY,
   DEFAULT_PERMISSIONS,
   FOLLOWS,
   FULL_ACCESS_ROLES,
@@ -258,9 +261,19 @@ export class PermissionService {
    */
   static async accessOf(user: { userId: string; role: string; tenantId: string | null; homeTenantId?: string }): Promise<Access> {
     const access = await PermissionService.listedAccessOf(user);
-    // The school admin always pays; the session need not say so.
-    if (user.role === "school_admin" || !(await PermissionService.maySubscribe(user))) return access;
-    return { ...access, permissions: [...access.permissions, SUBSCRIPTION_KEY] };
+    // The school admin always may do both; the session need not say so.
+    if (user.role === "school_admin") return access;
+    const [subscribes, confirms] = await Promise.all([PermissionService.maySubscribe(user), PermissionService.mayConfirmFees(user)]);
+    if (!subscribes && !confirms) return access;
+    return { ...access, permissions: [...access.permissions, ...(subscribes ? [SUBSCRIPTION_KEY] : []), ...(confirms ? [CONFIRM_FEES_KEY] : [])] };
+  }
+
+  /** Whether this login may confirm the fees that came into the session for single students: the school admin, or a person the admin chose who still works here. */
+  static async mayConfirmFees(user: { userId: string; role: string; tenantId: string | null }): Promise<boolean> {
+    if (user.role === "school_admin") return true;
+    if (!user.tenantId || ["parent", "student", "super_admin"].includes(user.role) || !Types.ObjectId.isValid(user.userId)) return false;
+    if (!(await FeeReminder.exists({ tenantId: new Types.ObjectId(user.tenantId), confirmBy: new Types.ObjectId(user.userId) }))) return false;
+    return user.role === "principal" || worksOn(user.tenantId, user.userId);
   }
 
   /** Whether this login may see the school's subscription and pay for it: its administrator, or a leader given it (not inactive). */

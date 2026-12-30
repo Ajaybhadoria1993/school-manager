@@ -776,6 +776,77 @@ export const Notify = {
     );
   },
 
+  // ---- Promotion to the next year (2026-12-29) ------------------------------------------------------------------------------------------
+
+  /** A promotion list was sent: the school admin and the staff who may approve it hear it. */
+  promotionSent(tenantId: string, actorId: string, facts: { by: string; year: string; students: number }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const words = {
+        kind: "school.activity" as const,
+        title: `${facts.by} sent a promotion list for approval`,
+        body: joined(facts.year, facts.students === 1 ? "1 student" : `${facts.students} students`),
+        link: "/school/promotion",
+      };
+      return [{ ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "promotion.approve") }];
+    });
+  },
+
+  /** The list was approved, or sent back with a word: whoever made and sent it hears it first, then the people who run the school. */
+  promotionDecided(tenantId: string, actorId: string, facts: { by: string; year: string; approved: boolean; note: string | null; preparedBy: string[] }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const [kind, link] = ["school.activity" as const, "/school/promotion"];
+      return [
+        { kind, link, title: `${facts.by} ${facts.approved ? "approved your promotion list" : "sent your promotion list back"}`, body: joined(facts.year, facts.note), to: facts.preparedBy },
+        { kind, link, title: `${facts.by} ${facts.approved ? "approved" : "sent back"} a promotion list`, body: joined(facts.year, facts.note), to: "admins" },
+      ];
+    });
+  },
+
+  /** The new year runs, most often by itself in the night: how many students moved up, and how many nobody has promoted yet. */
+  yearStarted(tenantId: string, facts: { year: string; promotion: boolean; movedUp: number; stay: number; left: number; waiting: number }) {
+    NotificationService.later(tenantId, null, async () => {
+      const count = (n: number, words: string) => (n > 0 ? `${n} ${words}` : null);
+      const words = {
+        kind: "school.activity" as const,
+        title: `${facts.year} has started`,
+        body: facts.promotion
+          ? joined(count(facts.movedUp, "moved up"), count(facts.stay, "staying in the same class"), count(facts.left, "left the school"), count(facts.waiting, "not promoted yet")) || null
+          : "Every student is still in last year's class",
+        link: facts.promotion ? "/school/promotion" : "/school/students",
+      };
+      return [{ ...words, to: "admins" }, ...(facts.promotion ? [{ ...words, to: await Audience.staffAllowed(tenantId, "promotion.manage") }] : [])];
+    });
+  },
+
+  /**
+   * The new year has the fees of the year before (2026-12-30): the people who run the school and whoever sets the fees hear it before the
+   * parents are reminded of them. A student's bus fee and own fees came too (`feesToConfirm`).
+   */
+  feesCameAlong(tenantId: string, facts: { year: string; from: string }) {
+    NotificationService.later(tenantId, null, async () => {
+      const words = {
+        kind: "school.activity" as const,
+        title: `Fees for ${facts.year} are carried over from ${facts.from}`,
+        body: "If anything has changed, update it before parents get their first fee reminder. Students' bus fees are carried over too.",
+        link: "/fees/structure",
+      };
+      return [{ ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "fees.manage") }];
+    });
+  },
+
+  /** Students whose own fees, concession or payment days came into the session: whoever may confirm them is asked (`FeeConfirmService.tell`). */
+  feesToConfirm(tenantId: string, facts: { year: string; students: number; to: string[] }) {
+    NotificationService.later(tenantId, null, async () => [
+      {
+        kind: "school.activity" as const,
+        title: facts.students === 1 ? `1 student's special fees need your OK for ${facts.year}` : `${facts.students} students' special fees need your OK for ${facts.year}`,
+        body: "Their own fees, concession or payment days are carried over from last session. Choose who keeps them.",
+        link: "/fees/confirm",
+        to: facts.to,
+      },
+    ]);
+  },
+
   // ---- The leave of the teachers and the staff (2026-11-24) -----------------------------------------------------------------------------
 
   /** A teacher or staff member applied for leave: the people who run the school and the staff who may answer it hear it (the page has the application, with its reason). */

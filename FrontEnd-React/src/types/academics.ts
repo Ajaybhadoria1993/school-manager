@@ -68,6 +68,12 @@ export interface AcademicYearInput {
   endDate: string;
 }
 
+/** A year that is there: its name, its last day, or both (its first day follows the year before). */
+export interface ChangeYearInput {
+  name?: string;
+  endDate?: string;
+}
+
 /** The school's switches for its academic data. */
 export interface AcademicSettings {
   /** A section must have its seats and its room (on until the school makes them optional). */

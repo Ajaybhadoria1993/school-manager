@@ -636,6 +636,8 @@ export interface InactiveStudent {
   sectionName: string | null;
   /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
   sectionCount: number;
+  /** One with no place in the running year: the last class they studied in, and the year. */
+  last?: { className: string; sectionName: string | null; sectionCount: number; year: string } | null;
   rollNumber: number | null;
   /** The active student of the same class who has `rollNumber` now (given by hand while this one is away); null when it is free. */
   rollNumberTakenBy?: string | null;
@@ -687,7 +689,13 @@ export interface PromotionResult {
   from: "exam" | "manual";
 }
 
-/** A student who was placed in the running year while their result had not come. */
+/** A class to choose from. */
+export interface ClassChoice {
+  classId: string;
+  className: string;
+}
+
+/** A student who is still in last year's class: their result had not come, or nobody had promoted them. */
 export interface PendingResult {
   batchId: string;
   studentId: string;
@@ -698,15 +706,72 @@ export interface PendingResult {
   sectionName: string | null;
   /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
   sectionCount: number;
+  /** The class suggested; null when it has to be chosen, or there is none. */
   nextClassName: string | null;
-  /** The streams to choose from when they pass; empty when the next class is the only one. */
-  choices?: { classId: string; className: string }[];
+  nextClassId?: string | null;
+  /** The class suggested is the one chosen for them on the list that was not approved in time. */
+  planned?: boolean;
+  /** The classes to choose from: another stream than the one suggested, or, with none suggested, one of them must be chosen. */
+  choices?: ClassChoice[];
+  /** Why they cannot go on yet (Class 11 has no streams). */
+  blocked?: string | null;
   percent: number | null;
+  /** The subjects they failed in the exam that was read, and whether one has no marks yet. */
+  failed?: string[];
+  incomplete?: boolean;
+  /** Why they do not go up with the whole class: the result says stay, or the list that was not approved in time said Stay or Leave. */
+  held?: "failed" | "stay" | "leave" | null;
 }
 
+/** Stays in last year's class this year; it can be taken back while the year runs. */
+export type StayedStudent = Pick<PendingResult, "batchId" | "studentId" | "name" | "admissionNumber" | "className" | "failed"> & { percent?: number | null };
+
+/** The promotion once the new year runs: who still waits, who stays, how many went up, and what a late result is read with. */
 export interface PendingResults {
   year: { id: string; name: string } | null;
   items: PendingResult[];
+  stayed?: StayedStudent[];
+  promoted?: number;
+  /** Students of this year who have no roll number. */
+  withoutRoll?: number;
+  /** Last year; null for a school that has no year before this one. */
+  fromYear?: { id: string; name: string } | null;
+  exams?: { id: string; name: string }[];
+  resultExam?: { id: string; name: string } | null;
+  passPercent?: number;
+  noStayUpTo?: ClassChoice | null;
+}
+
+/** A student who went up this year: where from, and where they are now. */
+export interface MovedStudent {
+  studentId: string;
+  name: string;
+  admissionNumber: string;
+  from: ClassChoice;
+  now: { classId: string; className: string; sectionName: string | null; sectionCount: number };
+}
+
+/** How results are read: from which exam (null: only the percents typed by hand), what a pass needs, and up to which class nobody is held back (left out: as it was). */
+export interface ResultRuleInput {
+  examId: string | null;
+  passPercent: number;
+  noStayUpTo?: string | null;
+}
+
+/** The same once the new year runs, with the percents typed on the page (null takes one away): they go before the exam. */
+export interface LateResultsInput extends ResultRuleInput {
+  percents?: { studentId: string; percent: number | null }[];
+}
+
+/** The order roll numbers are given in: A to Z, the girls or the boys first, or by admission number. */
+export type RollOrder = "name" | "girls" | "boys" | "admission";
+
+export interface GiveRollNumbersInput {
+  /** Left out: the whole school. */
+  classId?: string;
+  order: RollOrder;
+  /** Whoever has a number keeps it. */
+  onlyMissing: boolean;
 }
 
 export interface PromotionPlace {
@@ -726,13 +791,36 @@ export interface PromotionEntry {
   outcome: PromotionOutcome;
   to: PromotionPlace | null;
   result?: PromotionResult | null;
+  /** Joined after the list was made, and nobody has said yet what happens to them. */
+  newcomer?: boolean;
+  /** Marked Leave because theirs was the last class, and the school has a class above it now. */
+  couldGoOn?: boolean;
+  /** The class chosen for them that was closed since, until somebody decides about them again. */
+  closedClass?: string | null;
+  /** On a list that is done: what happened to them after the year started ("Promoted to Class 6A"). */
+  later?: string | null;
 }
 
 /** The classes of the next year with the sections they have: where a student of the list can be put. */
 export interface PromotionTarget {
   classId: string;
   className: string;
-  sections: { id: string; name: string; capacity: number | null }[];
+  /** `added`: made for the next year only. */
+  sections: { id: string; name: string; capacity: number | null; added?: boolean }[];
+  /** This year's sections that were taken off the next year, by name. */
+  removed?: string[];
+  /** The class's own seats: they count when it has no sections. */
+  capacity?: number | null;
+  /** The class its students go to; null when the school has to choose it, or there is none. */
+  nextId?: string | null;
+  /** The classes to choose from: another stream than the one suggested, or, with none suggested, one of them must be chosen. */
+  choices?: ClassChoice[];
+  /** How high the class stands, to tell a lower class or one left out; null for a class with a name of its own (neither above nor below). */
+  rank?: number | null;
+  /** No class above it: a student who passes leaves. */
+  last?: boolean;
+  /** Why nobody can go on from here yet (Class 11 has no streams). */
+  blocked?: string | null;
 }
 
 type Person = { name: string; role: string };
@@ -740,6 +828,8 @@ type Person = { name: string; role: string };
 /** The list of who goes where when the year ends: made as a draft, sent for approval, approved by the school admin. */
 export interface Promotion {
   id: string;
+  /** Goes up with every change: sent back with Send for approval and Approve, so only the list that was on the screen is sent or approved. */
+  version?: number;
   status: PromotionStatus;
   fromYear: { id: string; name: string };
   toYear: { id: string; name: string };
@@ -748,12 +838,18 @@ export interface Promotion {
   exams?: { id: string; name: string }[];
   resultExam?: { id: string; name: string } | null;
   passPercent?: number;
+  /** Up to this class nobody is made to stay by a result; null: the pass percent counts in every class. */
+  noStayUpTo?: ClassChoice | null;
   createdBy: Person;
   createdAt: string;
   submitted: { by: Person; at: string } | null;
   decision: { outcome: "approved" | "rejected"; by: Person; at: string; note: string | null } | null;
   appliedAt: string | null;
   entries: PromotionEntry[];
+  /** Joined the school after the list was approved: not on it. */
+  joined?: { studentId: string; name: string; className: string }[];
+  /** Said when the list was approved with students who leave owing fees. */
+  dues?: { students: number; reason: string; by: string } | null;
   targets: PromotionTarget[];
 }
 
@@ -765,6 +861,23 @@ export interface PromotionChange {
   sectionId?: string | null;
   /** A percent written by hand; null takes it away. */
   percent?: number | null;
+}
+
+/** How the students who go up to a class are put in its sections: the one of the same name, as many in each, or by result. */
+export type ShareWay = "same" | "equal" | "marks";
+
+/** A list that is done, or one that was cancelled and can still be opened again. */
+export interface PastPromotion {
+  id: string;
+  status: "applied" | "cancelled";
+  fromYear: { id: string; name: string };
+  toYear: { id: string; name: string };
+  summary: Required<Promotion["summary"]>;
+  createdBy: Person;
+  /** Null for students nobody had promoted when the year started, and for a cancelled list. */
+  approvedBy: Person | null;
+  /** When it was carried out, or cancelled. */
+  at: string;
 }
 
 export interface InactiveQuery {

@@ -3,8 +3,10 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { maySchool } from "../../../middleware/permission";
 import { asyncHandler } from "../../../utils/asyncHandler";
+import { publishChange } from "../../../realtime/socket";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
-import type { BusInput, BounceInput, DiscountInput, OwnLinesInput, PaymentInput, PlanInput, RefundInput, SettleInput, StudentListQuery, TypeInput, UploadInput } from "../schemas/fees.schemas";
+import type { BusInput, BounceInput, ConfirmInput, DiscountInput, OwnLinesInput, PaymentInput, PlanInput, RefundInput, SettleInput, StudentListQuery, TypeInput, UploadInput } from "../schemas/fees.schemas";
+import { changerOf, FeeConfirmService } from "../services/feeConfirm.service";
 import { FeeUploadService } from "../services/feeUpload.service";
 import { FeePaymentsService } from "../services/payments.service";
 import { remindOnWhatsApp } from "../services/feeWhatsApp.service";
@@ -27,6 +29,23 @@ const body = <T>(req: Request) => req.validatedBody as T;
 export const studentExists = asyncHandler(async (req: Request, _res: Response, next) => {
   await studentOf(new Types.ObjectId(school(req)), params(req).studentId);
   next();
+});
+
+// ---- the fees that came into the session for single students ----------------------------------------------------------------------------
+export const listToConfirm = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeeConfirmService.list(school(req))));
+export const confirmFees = asyncHandler(async (req: Request, res: Response) => {
+  const input = body<ConfirmInput>(req);
+  const { done, left } = await FeeConfirmService.decide(school(req), who(req), input);
+  const many = `${done} ${done === 1 ? "student" : "students"}`;
+  const said = done === 0 ? "Nothing changed" : input.keep ? `Fees kept for ${many}` : `Class fees brought back for ${many}`;
+  return sendOk(res, { done, left, ...(await FeeConfirmService.list(school(req))) }, said);
+});
+export const listConfirmPeople = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeeConfirmService.people(school(req))));
+export const saveConfirmPeople = asyncHandler(async (req: Request, res: Response) => {
+  const people = await FeeConfirmService.savePeople(school(req), body<{ userIds: string[] }>(req).userIds);
+  // Their open screens get the page in the menu, or lose it, at once.
+  publishChange({ tenantId: school(req), area: "permissions" });
+  return sendOk(res, people, "Saved");
 });
 
 // ---- the upload of money already paid ----------------------------------------------------------------------------------------------------
@@ -55,16 +74,16 @@ export const setOptional = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await StudentFeesService.setOptional(school(req), params(req).studentId, body<{ itemIds: string[] }>(req).itemIds), "Saved")
 );
 export const setDiscount = asyncHandler(async (req: Request, res: Response) =>
-  sendOk(res, await StudentFeesService.setDiscount(school(req), who(req), params(req).studentId, body<DiscountInput>(req)), "Discount saved")
+  sendOk(res, await StudentFeesService.setDiscount(school(req), who(req), params(req).studentId, body<DiscountInput>(req), await changerOf(req.user!)), "Discount saved")
 );
-export const removeDiscount = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.removeDiscount(school(req), params(req).studentId), "Discount removed"));
-export const setOwnLines = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.setOwnLines(school(req), params(req).studentId, body<OwnLinesInput>(req)), "Fees saved"));
-export const setStudentPlan = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.setPlan(school(req), params(req).studentId, body<PlanInput>(req)), "Instalments saved"));
+export const removeDiscount = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.removeDiscount(school(req), params(req).studentId, await changerOf(req.user!)), "Discount removed"));
+export const setOwnLines = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.setOwnLines(school(req), params(req).studentId, body<OwnLinesInput>(req), await changerOf(req.user!)), "Fees saved"));
+export const setStudentPlan = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.setPlan(school(req), params(req).studentId, body<PlanInput>(req), await changerOf(req.user!)), "Instalments saved"));
 export const setBus = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.setBus(school(req), who(req), params(req).studentId, body<BusInput>(req)), "Bus fee saved"));
 export const waiveFine = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await StudentFeesService.waiveFine(school(req), who(req), params(req).studentId, params(req).lineId, body<{ reason: string }>(req).reason), "Fine let go")
 );
-export const resetLines = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.resetLines(school(req), params(req).studentId), "Class fees brought back"));
+export const resetLines = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentFeesService.resetLines(school(req), params(req).studentId, await changerOf(req.user!)), "Class fees brought back"));
 export const takePayment = asyncHandler(async (req: Request, res: Response) =>
   sendCreated(res, await FeePaymentsService.take(school(req), who(req), params(req).studentId, body<PaymentInput>(req), await anyDay(req)), "Payment saved")
 );

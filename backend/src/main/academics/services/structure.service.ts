@@ -197,6 +197,8 @@ export class StructureService {
         })
       );
 
+      if (sections.length > 0) await AcademicYearService.nextInStep(tenantId);
+
       return {
         departmentsCreated: missingDepartments.length,
         classesCreated: classes.length,

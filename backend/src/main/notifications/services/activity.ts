@@ -20,6 +20,8 @@ interface Seen {
   data: Data;
   /** The first id in the address. */
   id: string | null;
+  /** What the answer told the person who saved ("3 students moved to Class 6"). */
+  said: string | null;
 }
 
 interface Rule {
@@ -36,6 +38,8 @@ interface Rule {
   newInClass?: (seen: Seen) => string | null;
   /** Nothing is said when this answers false (a dry run, nothing done). */
   when?: (seen: Seen) => boolean;
+  /** Only named for History: a small step nobody needs to hear of, or one that events.ts tells in better words. */
+  quiet?: boolean;
 }
 
 const ID = "([a-f\\d]{24})";
@@ -60,6 +64,7 @@ const ownPage = ({ data }: Seen) => {
 };
 const studentPage = ({ id, data }: Seen) => `/school/students/${id ?? data.id}`;
 const feesPage = ({ id }: Seen) => `/fees/students/${id}`;
+const said = { detail: ({ said: words }: Seen) => words };
 
 const RULES: Rule[] = [
   // Students
@@ -74,9 +79,24 @@ const RULES: Rule[] = [
   at("POST", "/students/reactivate", "made students active again", "/school/students", { detail: ({ data }) => count(data.reactivated, "student", "students") }),
   at("PUT", "/students/:id/files/[\\w-]+", "uploaded a student's document", studentPage, { studentInPath: true }),
   at("DELETE", "/students/:id/files/[\\w-]+", "removed a student's document", studentPage, { studentInPath: true }),
-  at("POST", "/students/promotions/:id/submit", "sent a promotion list for approval", "/school/promotion"),
-  at("POST", "/students/promotions/:id/approve", "approved a promotion list", "/school/promotion"),
-  at("POST", "/students/promotions/:id/reject", "sent back a promotion list", "/school/promotion"),
+  at("POST", "/students/roll-numbers", "gave out roll numbers", "/school/students", said),
+  // Promotion: the list, and what is done once the new year runs
+  at("POST", "/students/promotions", "made a promotion list", "/school/promotion", { quiet: true }),
+  at("PATCH", "/students/promotions/:id", "changed a promotion list", "/school/promotion", { quiet: true, detail: ({ body }) => count((body.entries as unknown[] | undefined)?.length, "student", "students") }),
+  at("POST", "/students/promotions/:id/results", "checked the results for a promotion list", "/school/promotion", { quiet: true, ...said }),
+  at("POST", "/students/promotions/:id/sections", "arranged a class into sections on a promotion list", "/school/promotion", { quiet: true, ...said }),
+  at("POST", "/students/promotions/:id/submit", "sent a promotion list for approval", "/school/promotion", { quiet: true }),
+  at("POST", "/students/promotions/:id/take-back", "took a promotion list back before it was approved", "/school/promotion"),
+  at("POST", "/students/promotions/:id/approve", "approved a promotion list", "/school/promotion", { quiet: true }),
+  at("POST", "/students/promotions/:id/reopen", "opened an approved promotion list for editing", "/school/promotion"),
+  at("POST", "/students/promotions/:id/reject", "sent back a promotion list", "/school/promotion", { quiet: true, detail: ({ body }) => text(body.note) }),
+  at("POST", "/students/promotions/:id/cancel", "cancelled a promotion list", "/school/promotion"),
+  at("POST", "/students/promotions/:id/restore", "reopened a cancelled promotion list", "/school/promotion"),
+  at("POST", "/students/promotions/pending/results", "checked last year's results for students not promoted yet", "/school/promotion", { quiet: true, ...said }),
+  at("POST", "/students/promotions/pending/promote", "promoted a class", "/school/promotion", { quiet: true, ...said }),
+  at("POST", "/students/promotions/:id/pending/:id", "entered a student's result", "/school/promotion", { quiet: true, ...said }),
+  at("POST", "/students/promotions/:id/pending/:id/undo", "undid Stay for a student", "/school/promotion", { quiet: true, ...said }),
+  at("POST", "/students/promotions/moved/undo", "brought promoted students back to their old class", "/school/promotion", said),
   // Teachers and staff
   at("POST", "/staff/teachers", "added a teacher", "/teachers", { detail: nameIn }),
   at("PATCH", "/staff/teachers/:id", "changed a teacher's details", ({ id }) => `/teachers/${id}`, { detail: nameIn }),
@@ -102,6 +122,9 @@ const RULES: Rule[] = [
   at("POST", "/fees/students/:id/refunds/[a-f\\d]{24}/cancel", "cancelled a fee refund", feesPage, { studentInPath: true }),
   at("POST", "/fees/students/:id/settle", "settled a student's fee account", feesPage, { studentInPath: true }),
   at("(PUT|DELETE)", "/fees/students/:id/(discount|optional|lines|bus)", "changed a student's fees", feesPage, { studentInPath: true }),
+  at("PUT", "/fees/students/:id/plan", "changed how a student pays the yearly fee", feesPage, { studentInPath: true }),
+  at("POST", "/fees/confirm", "confirmed students' special fees for the session", "/fees/confirm", { when: ({ data }) => typeof data.done === "number" && data.done > 0, ...said }),
+  at("PUT", "/fees/confirm/people", "chose who can confirm students' special fees", "/fees/confirm"),
   at("(POST|PUT|DELETE)", "/fees/(structure|reminder|sections)(/.*)?", "changed the fee structure", "/fees/structure"),
   at("POST", "/fees/collection/import", "entered fee payments from a file", "/fees/students"),
   // Salary given without a slip
@@ -111,6 +134,8 @@ const RULES: Rule[] = [
   at("PUT", "/timetable/grid", "saved a class timetable", "/school/timetable"),
   at("PUT", "/timetable/lesson-teacher", "changed a period's teacher", "/school/timetable"),
   at("POST", "/timetable/grid/publish", "published a class timetable", "/school/timetable"),
+  at("PATCH", "/academics/academic-years/:id", "changed the name or last day of an academic year", "/school/academic-years", said),
+  at("(POST|DELETE)", "/academics/(classes/:id/next-sections|next-sections/:id)", "changed a class's sections for the next year", "/school/promotion", { quiet: true, ...said }),
   at("(POST|PATCH|DELETE)", "/academics/(departments|classes|sections)(/.*)?", "changed the classes and sections", "/school-class"),
   at("(POST|PATCH)", "/subjects(/quick-add|/:id)?", "changed the subjects", "/school/timetable/subjects"),
   at("(POST|PATCH|DELETE)", "/transport/(vehicles|drivers|routes)(/.*)?", "changed transport", "/transport/vehicles"),
@@ -132,10 +157,10 @@ function ruleOf(method: string, path: string): { rule: Rule; id: string | null }
  * A save in the bell's words, for the History panel (docs/history.md): what was done ("admitted a student"), the line under it, the page it
  * belongs to, and the student its address names. Null when no rule names it.
  */
-export function describeSave(method: string, path: string, body: Data, data: Data): { did: string; detail: string | null; link: string; studentId: string | null } | null {
+export function describeSave(method: string, path: string, body: Data, data: Data, words: string | null = null): { did: string; detail: string | null; link: string; studentId: string | null } | null {
   const named = ruleOf(method, path);
   if (!named) return null;
-  const seen: Seen = { body, data, id: named.id };
+  const seen: Seen = { body, data, id: named.id, said: words };
   return { did: named.rule.did, detail: named.rule.detail?.(seen) ?? null, link: named.rule.link(seen), studentId: named.rule.studentInPath ? named.id : null };
 }
 
@@ -181,13 +206,16 @@ export function tellActivity(req: Request, res: Response, next: NextFunction): v
   // Read now: the routers further in rewrite req.path.
   const path = req.path.replace(/\/+$/, "");
   const named = ruleOf(req.method, path);
-  if (!named) return next();
+  if (!named || named.rule.quiet) return next();
   const { rule, id } = named;
 
   const json = res.json.bind(res);
   let sent: Data = {};
+  let words: string | null = null;
   res.json = (answer: unknown) => {
-    sent = ((answer as { data?: Data } | undefined)?.data ?? {}) as Data;
+    const told = answer as { data?: Data; message?: unknown } | undefined;
+    sent = (told?.data ?? {}) as Data;
+    words = text(told?.message);
     return json(answer);
   };
   // Before "finish": what the request started is counted by NotificationService.idle() as soon as the answer is on its way.
@@ -195,7 +223,7 @@ export function tellActivity(req: Request, res: Response, next: NextFunction): v
   res.end = ((...args: Parameters<typeof end>) => {
     const user = req.user;
     if (res.statusCode < 300 && user?.tenantId && user.role !== "parent") {
-      const seen: Seen = { body: (req.body ?? {}) as Data, data: sent, id };
+      const seen: Seen = { body: (req.body ?? {}) as Data, data: sent, id, said: words };
       const { tenantId, userId } = user;
       if (rule.when?.(seen) !== false) NotificationService.later(tenantId, userId, () => messagesFor(tenantId, userId, rule, seen));
     }

@@ -14,7 +14,7 @@ export function YearSwitcher() {
   const shown = viewing ?? running;
 
   return (
-    <HeaderMenu icon={History} label={shown?.name} ariaLabel="Academic year" menuLabel="Academic years" caption="Switch year" tone={viewing ? "warning" : "default"} width="w-60">
+    <HeaderMenu icon={History} label={shown?.name} ariaLabel="Academic year" menuLabel="Academic years" caption="Switch year" tone={viewing ? "warning" : "default"} width="w-72">
       {(close) =>
         offered.map((y) => {
           const current = y.status === "active";

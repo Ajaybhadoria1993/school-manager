@@ -15,16 +15,19 @@ import type {
   UpdateClassInput,
   UpdateSectionInput,
 } from "../schemas/academics.schemas";
-import type { AcademicYearInput, NextAcademicYearInput } from "../schemas/academicYear.schemas";
+import type { AcademicYearInput, ChangeYearInput, NextAcademicYearInput } from "../schemas/academicYear.schemas";
 import { YearActivationService } from "../../students/services/yearActivation.service";
 import { AcademicYearService } from "../services/academicYear.service";
 import { AcademicSettingsService } from "../services/academicSettings.service";
 import { ClassService } from "../services/class.service";
 import { DepartmentService } from "../services/department.service";
 import { DivideClassService } from "../services/divide.service";
+import { NextSectionsService } from "../services/nextSections.service";
 import { SectionService } from "../services/section.service";
 import { sectionStudents } from "../../students/services/sectionMove";
 import { StructureService } from "../services/structure.service";
+import { YearDaysService } from "../services/yearDays.service";
+import { yearEndInTurn } from "../services/yearEndQueue";
 
 /** The caller's own school, taken from the signed-in user, never from the request. */
 function tenantOf(req: Request): string {
@@ -54,8 +57,13 @@ export const createNextAcademicYear = asyncHandler(async (req: Request, res: Res
 });
 
 export const activateAcademicYear = asyncHandler(async (req: Request, res: Response) => {
-  const year = await YearActivationService.activate(tenantOf(req), { userId: req.user!.userId, role: req.user!.role }, idOf(req));
+  const year = await yearEndInTurn(tenantOf(req), () => YearActivationService.activate(tenantOf(req), { userId: req.user!.userId, role: req.user!.role }, idOf(req)));
   return sendOk(res, year, `${year.name} is now the school's academic year`);
+});
+
+export const changeAcademicYear = asyncHandler(async (req: Request, res: Response) => {
+  const { year, message } = await yearEndInTurn(tenantOf(req), () => YearDaysService.change(tenantOf(req), idOf(req), body<ChangeYearInput>(req)));
+  return sendOk(res, year, message);
 });
 
 export const setUpFirstAcademicYear = asyncHandler(async (req: Request, res: Response) => {
@@ -139,6 +147,16 @@ export const createSection = asyncHandler(async (req: Request, res: Response) =>
     await SectionService.create(tenantOf(req), idOf(req), body<CreateSectionInput>(req)),
     "Section created"
   );
+});
+
+export const addNextSection = asyncHandler(async (req: Request, res: Response) => {
+  const { section, className, year } = await yearEndInTurn(tenantOf(req), () => NextSectionsService.add(tenantOf(req), idOf(req), body<CreateSectionInput>(req)));
+  return sendCreated(res, section, `Section ${section.name} added to ${className} for ${year}`);
+});
+
+export const removeNextSection = asyncHandler(async (req: Request, res: Response) => {
+  const { name, className, year } = await yearEndInTurn(tenantOf(req), () => NextSectionsService.remove(tenantOf(req), idOf(req)));
+  return sendOk(res, null, `Section ${name} removed from ${className} for ${year}`);
 });
 
 export const updateSection = asyncHandler(async (req: Request, res: Response) => {

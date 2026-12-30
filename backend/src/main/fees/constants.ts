@@ -78,6 +78,12 @@ export const waitingWords = (modes: readonly string[], many = false) => {
   if (!modes.includes("dd")) return `cheque${s}`;
   return modes.includes("cheque") ? `cheque${s} and demand draft${s}` : `demand draft${s}`;
 };
+/**
+ * Fees the software writes once for something that happened in a session (kind "own"): they never go on into the next one
+ * (services/carriedFees.ts).
+ */
+export const BOUNCE_CHARGES = { cheque: "Cheque bounce charge", dd: "Demand draft bounce charge" } as const;
+export const GIVEN_BACK = "Money given back earlier";
 /** Reasons and notes, cheque and transaction numbers. */
 export const MAX_NOTE = 200;
 export const MAX_REFERENCE = 60;

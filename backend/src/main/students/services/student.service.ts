@@ -496,6 +496,11 @@ export class StudentService {
    * class or section changes and no new one is sent, the old one is dropped. Last year's enrolment is never touched.
    */
   static async move(tenantId: string, id: string, input: MoveStudentInput, actor?: Actor): Promise<StudentDetailDto> {
+    return StudentService.get(tenantId, await StudentService.moveTo(tenantId, id, input, actor));
+  }
+
+  /** `move` without reading the student's whole page after it: for a promotion, which moves a class of them. */
+  static async moveTo(tenantId: string, id: string, input: MoveStudentInput, actor?: Actor): Promise<Types.ObjectId> {
     const school = new Types.ObjectId(tenantId);
     const student = await Student.findOne({ _id: id, tenantId: school, status: "active" }).select("_id").lean();
     if (!student) throw STUDENT_NOT_FOUND();
@@ -561,6 +566,6 @@ export class StudentService {
         by: await actorRecord(actor),
       });
     }
-    return StudentService.get(tenantId, student._id);
+    return student._id;
   }
 }

@@ -9,6 +9,7 @@ import type {
   ClassOverviewQuery,
   ExportPreview,
   FormNumberHolder,
+  GiveRollNumbersInput,
   GuardianMatch,
   ImportMatch,
   ImportMatchRow,
@@ -17,12 +18,17 @@ import type {
   ImportSheet,
   InactivePage,
   InactiveQuery,
+  LateResultsInput,
   LeaveFees,
+  MovedStudent,
   MoveStudentInput,
+  PastPromotion,
   PendingResults,
   Promotion,
   PromotionChange,
   ReactivateInput,
+  ResultRuleInput,
+  ShareWay,
   StudentCapacity,
   RollCheck,
   RollCheckQuery,
@@ -44,6 +50,7 @@ import { MAX_ROLL_NUMBER } from "../../constants/students";
 import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
 import { profileLoaded } from "../slices/authSlice";
 import { authApi } from "./authApi";
+import { getApiError } from "../../utils/apiErrors";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { feesApi } from "./feesApi";
 
@@ -73,6 +80,16 @@ async function readSessionAgain(done: Promise<unknown>, dispatch: ThunkDispatch<
     // A refused change changed nothing; a session not read now is read when the window is opened again.
   }
 }
+
+type PromotionTag = "StudentPromotion" | "PromotionPast";
+/**
+ * An action on the promotion list was refused: the list on the screen may not be the one there is any more (somebody changed, sent or
+ * approved it, or a class was closed), so it is read again. Fees due is a question, not such a refusal.
+ */
+const listAgain = (error: unknown): PromotionTag[] => {
+  const said = error ? getApiError(error) : null;
+  return said && [400, 404, 409].includes(said.status) && said.code !== "FEES_DUE" ? ["StudentPromotion"] : [];
+};
 
 /** The name the server gave a downloaded file (Content-Disposition), or null. */
 export function fileNameOf(disposition: string | null): string | null {
@@ -141,7 +158,7 @@ function seatsMoved(draft: StudentCapacity, from: Seat, to: Seat) {
 export const studentsApi = createApi({
   reducerPath: "studentsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList", "Choices"],
+  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "PromotionPast", "StudentProfile", "DocumentList", "Choices"],
   // Like the classes screens: a copy younger than a minute is shown as it is when a screen comes back; our own changes already
   // refresh what they touch.
   refetchOnMountOrArgChange: 60,
@@ -326,7 +343,7 @@ export const studentsApi = createApi({
      * A spreadsheet the server makes (the sample template, the export): saved by the browser under the server's name. Nothing is
      * cached (only a null lands in the store; the file goes straight to the browser).
      */
-    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `/inquiries/people/${string}/resume/file` | `${DocumentsBase}/${string}` | `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
+    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `/inquiries/people/${string}/resume/file` | `${DocumentsBase}/${string}` | `/students/${string}/files/${string}` | `/students/promotions/${string}/export`; params?: Record<string, string>; fallbackName: string }>({
       async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
         const result = await baseQuery({
           url,
@@ -419,72 +436,142 @@ export const studentsApi = createApi({
     }),
 
     /**
-     * Promotion to the next academic year: the open list for the year that waits, and what is done to it. The list is one piece, so every
-     * action answers with the whole list and writes it into the cache (nothing is asked again); the admin's approval also changes what
-     * the next year's classes will hold, but nothing on screen today.
+     * Promotion to the next academic year: the open list for the year that waits, and what is done to it. The list is one piece (it may hold
+     * thousands of students), so every action answers with the whole list and that takes the place of the one on screen (`keepList`): nothing
+     * is asked again. The approval also changes what the next year's classes will hold, but nothing on screen today.
      */
     getPromotion: build.query<ApiResponse<Promotion | null>, string>({
       query: (toAcademicYearId) => ({ url: "/students/promotions", params: { toAcademicYearId } }),
       providesTags: ["StudentPromotion"],
     }),
-    checkResults: build.mutation<ApiResponse<Promotion>, { id: string; examId: string; passPercent: number }>({
-      query: ({ id, ...body }) => ({ url: `/students/promotions/${id}/results`, method: "POST", body }),
-      invalidatesTags: ["StudentPromotion"],
+    /** The next year is made by the server when there is none, so nothing is said about it. */
+    startPromotion: build.mutation<ApiResponse<Promotion>, void>({
+      query: () => ({ url: "/students/promotions", method: "POST", body: {} }),
+      invalidatesTags: (result, error) => (result ? ["PromotionPast"] : listAgain(error)),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
     }),
+    updatePromotion: build.mutation<ApiResponse<Promotion>, { id: string; entries: PromotionChange[] }>({
+      query: ({ id, entries }) => ({ url: `/students/promotions/${id}`, method: "PATCH", body: { entries } }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    /** `kept` in the answer: how many students a person had decided about, who were left as they are; `all` decides about them by the result too. */
+    checkResults: build.mutation<ApiResponse<Promotion & { kept?: number }>, { id: string; all?: boolean } & ResultRuleInput>({
+      query: ({ id, ...body }) => ({ url: `/students/promotions/${id}/results`, method: "POST", body }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    /** Everybody who goes up to a class is put in its sections of the next year again. */
+    shareSections: build.mutation<ApiResponse<Promotion>, { id: string; classId: string; by: ShareWay }>({
+      query: ({ id, ...body }) => ({ url: `/students/promotions/${id}/sections`, method: "POST", body }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    /** `version`: the list as it was on the screen, so nothing somebody else changed meanwhile is sent unseen. */
+    submitPromotion: build.mutation<ApiResponse<Promotion>, { id: string; version?: number }>({
+      query: ({ id, version }) => ({ url: `/students/promotions/${id}/submit`, method: "POST", body: { version } }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    /** Sent too early: it is a draft again, everyone's decision as it was. */
+    takeBackPromotion: build.mutation<ApiResponse<Promotion>, string>({
+      query: (id) => ({ url: `/students/promotions/${id}/take-back`, method: "POST", body: {} }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    rejectPromotion: build.mutation<ApiResponse<Promotion>, { id: string; note?: string }>({
+      query: ({ id, note }) => ({ url: `/students/promotions/${id}/reject`, method: "POST", body: note ? { note } : {} }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    approvePromotion: build.mutation<ApiResponse<Promotion>, { id: string; version?: number; duesReason?: string }>({
+      query: ({ id, version, duesReason }) => ({ url: `/students/promotions/${id}/approve`, method: "POST", body: { version, ...(duesReason ? { duesReason } : {}) } }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    /** An approved list is a draft again, with everyone's decision as it was. */
+    reopenPromotion: build.mutation<ApiResponse<Promotion>, string>({
+      query: (id) => ({ url: `/students/promotions/${id}/reopen`, method: "POST", body: {} }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+    cancelPromotion: build.mutation<ApiResponse<Promotion>, string>({
+      query: (id) => ({ url: `/students/promotions/${id}/cancel`, method: "POST", body: {} }),
+      invalidatesTags: (result, error) => (result ? ["PromotionPast"] : listAgain(error)),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+
+    /** The lists that are done, and the cancelled ones that can still be opened again. */
+    getPastPromotions: build.query<ApiResponse<PastPromotion[]>, void>({
+      query: () => "/students/promotions/history",
+      providesTags: ["PromotionPast"],
+    }),
+    /** One of them, with every student and what became of them since. */
+    getPastPromotion: build.query<ApiResponse<Promotion>, string>({
+      query: (id) => `/students/promotions/${id}`,
+      providesTags: ["PromotionPast"],
+    }),
+    /** One cancelled by mistake is a draft again, everyone's decision as it was. */
+    restorePromotion: build.mutation<ApiResponse<Promotion>, string>({
+      query: (id) => ({ url: `/students/promotions/${id}/restore`, method: "POST", body: {} }),
+      invalidatesTags: (result, error) => (result ? ["PromotionPast"] : ["PromotionPast", ...listAgain(error)]),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepList(queryFulfilled, dispatch),
+    }),
+
+    /**
+     * After the new year has started: who still waits, who stays and how many went up. Every action answers with this as it is now, and that
+     * takes its place (`keepPending`); a student who changed class or left changes the lists of students too.
+     */
     getPendingResults: build.query<ApiResponse<PendingResults>, void>({
       query: () => "/students/promotions/pending",
       providesTags: ["StudentPromotion"],
     }),
-    /** The answer is the new list of who still waits, so it is put in its place; a student who moved up changes the lists of students. */
-    resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; allowOverCapacity: boolean }>({
+    /** Last year's result, read now that the new year runs. Nobody is moved by it. */
+    checkLateResults: build.mutation<ApiResponse<PendingResults>, LateResultsInput>({
+      query: (body) => ({ url: "/students/promotions/pending/results", method: "POST", body }),
+      invalidatesTags: (_result, error) => listAgain(error),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepPending(queryFulfilled, dispatch),
+    }),
+    resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; passedOut?: boolean; duesReason?: string }>({
       query: ({ batchId, studentId, ...body }) => ({ url: `/students/promotions/${batchId}/pending/${studentId}`, method: "POST", body }),
-      invalidatesTags: (result, _error, { studentId }) => (result ? ["StudentList", "Capacity", { type: "Student" as const, id: studentId }] : []),
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
-        } catch {
-          // Refused: whoever asked says why.
-        }
+      invalidatesTags: (result, error, { studentId, passedOut }) =>
+        result ? ["StudentList", "Capacity", "PromotionPast", { type: "Student" as const, id: studentId }, ...(passedOut ? (["StudentInactive"] as const) : [])] : listAgain(error),
+      async onQueryStarted({ passedOut }, { dispatch, queryFulfilled }) {
+        // Who passed out left the school: their fees changed too, as with any student made inactive.
+        if (passedOut) void staleFees(queryFulfilled, dispatch);
+        await keepPending(queryFulfilled, dispatch);
       },
     }),
-    /** Everyone of one class who still waits goes up together; the answer is the new list, as above. */
-    promoteClass: build.mutation<ApiResponse<PendingResults>, { classId: string; toClassId?: string; allowOverCapacity: boolean }>({
+    /** Stay was pressed by mistake (or they passed a second exam): the student waits again. No class changes. */
+    undoStay: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string }>({
+      query: ({ batchId, studentId }) => ({ url: `/students/promotions/${batchId}/pending/${studentId}/undo`, method: "POST", body: {} }),
+      invalidatesTags: (result, error) => (result ? ["PromotionPast"] : listAgain(error)),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepPending(queryFulfilled, dispatch),
+    }),
+    /** Everyone of one class who still waits goes up together (`withHeld`: those who failed or were marked Stay or Leave too). */
+    promoteClass: build.mutation<ApiResponse<PendingResults>, { classId: string; toClassId?: string; withHeld?: boolean; passedOut?: boolean; duesReason?: string }>({
       query: (body) => ({ url: "/students/promotions/pending/promote", method: "POST", body }),
-      invalidatesTags: (result) => (result ? ["StudentList", "Capacity", "Student"] : []),
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
-        } catch {
-          // Refused: whoever asked says why.
-        }
+      invalidatesTags: (result, error, { passedOut }) => (result ? ["StudentList", "Capacity", "Student", "PromotionPast", ...(passedOut ? (["StudentInactive"] as const) : [])] : listAgain(error)),
+      async onQueryStarted({ passedOut }, { dispatch, queryFulfilled }) {
+        if (passedOut) void staleFees(queryFulfilled, dispatch);
+        await keepPending(queryFulfilled, dispatch);
       },
     }),
-    /** The next year is made by the server when there is none, so nothing is said about it. */
-    startPromotion: build.mutation<ApiResponse<Promotion>, void>({
-      query: () => ({ url: "/students/promotions", method: "POST", body: {} }),
-      invalidatesTags: ["StudentPromotion"],
+    /** Those who went up this year: who may be brought back. */
+    getMoved: build.query<ApiResponse<{ items: MovedStudent[] }>, void>({
+      query: () => "/students/promotions/moved",
+      providesTags: ["PromotionPast"],
     }),
-    updatePromotion: build.mutation<ApiResponse<Promotion>, { id: string; entries: PromotionChange[] }>({
-      query: ({ id, entries }) => ({ url: `/students/promotions/${id}`, method: "PATCH", body: { entries } }),
-      invalidatesTags: ["StudentPromotion"],
+    /** Promoted by mistake: back to last year's class, where they wait again. */
+    bringBack: build.mutation<ApiResponse<PendingResults>, { studentIds: string[] }>({
+      query: (body) => ({ url: "/students/promotions/moved/undo", method: "POST", body }),
+      invalidatesTags: (result, error) => (result ? ["StudentList", "Capacity", "Student", "PromotionPast"] : ["PromotionPast", ...listAgain(error)]),
+      onQueryStarted: (_arg, { dispatch, queryFulfilled }) => keepPending(queryFulfilled, dispatch),
     }),
-    submitPromotion: build.mutation<ApiResponse<Promotion>, string>({
-      query: (id) => ({ url: `/students/promotions/${id}/submit`, method: "POST", body: {} }),
-      invalidatesTags: ["StudentPromotion"],
-    }),
-    rejectPromotion: build.mutation<ApiResponse<Promotion>, { id: string; note?: string }>({
-      query: ({ id, note }) => ({ url: `/students/promotions/${id}/reject`, method: "POST", body: note ? { note } : {} }),
-      invalidatesTags: ["StudentPromotion"],
-    }),
-    approvePromotion: build.mutation<ApiResponse<Promotion>, { id: string; allowOverCapacity?: boolean }>({
-      query: ({ id, allowOverCapacity }) => ({ url: `/students/promotions/${id}/approve`, method: "POST", body: { allowOverCapacity: !!allowOverCapacity } }),
-      invalidatesTags: ["StudentPromotion"],
-    }),
-    cancelPromotion: build.mutation<ApiResponse<Promotion>, string>({
-      query: (id) => ({ url: `/students/promotions/${id}/cancel`, method: "POST", body: {} }),
-      invalidatesTags: ["StudentPromotion"],
+    /** Roll numbers for the whole school, or a class, in one go. */
+    giveRollNumbers: build.mutation<ApiResponse<{ updated: number; classes: number }>, GiveRollNumbersInput>({
+      query: (body) => ({ url: "/students/roll-numbers", method: "POST", body }),
+      invalidatesTags: (result) => (result ? ["StudentList", "Capacity", "Student", "StudentPromotion"] : []),
     }),
 
     /** A parent for a student who has none (a bulk upload brings students with only a name and a class); a parent the school has is linked. */
@@ -509,6 +596,34 @@ export const studentsApi = createApi({
     }),
   }),
 });
+
+/** The dispatch RTK Query hands to `onQueryStarted`. */
+type StudentsDispatch = ThunkDispatch<any, any, UnknownAction>;
+
+/** The answer of an action is the whole list: it is put in the place of the one on screen (a cancelled list leaves it). */
+async function keepList(done: Promise<{ data: ApiResponse<Promotion> }>, dispatch: StudentsDispatch): Promise<void> {
+  try {
+    const { data } = await done;
+    const list = data.data;
+    // Not in the store yet when the list was just made: it is put there.
+    dispatch(studentsApi.util.upsertQueryData("getPromotion", list.toYear.id, { ...data, data: list.status === "cancelled" ? null : list }));
+  } catch {
+    // Refused: whoever asked says why.
+  }
+}
+
+/** The same for who still waits once the new year runs. */
+async function keepPending(done: Promise<{ data: ApiResponse<PendingResults> }>, dispatch: StudentsDispatch): Promise<void> {
+  try {
+    const { data } = await done;
+    dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
+  } catch {
+    // Refused: whoever asked says why.
+  }
+}
+
+/** The next year's sections were changed (academicsApi): the promotion list puts its students in them anew. */
+export const promotionChanged = () => studentsApi.util.invalidateTags(["StudentPromotion"]);
 
 /**
  * After a Save that sent several changes with `refresh: false`: marks stale, once, exactly what those changes touched. The student on
@@ -558,13 +673,24 @@ export const {
   useTransferOutStudentMutation,
   useGetPromotionQuery,
   useStartPromotionMutation,
-  useCheckResultsMutation,
-  useGetPendingResultsQuery,
-  useResolveResultMutation,
-  usePromoteClassMutation,
   useUpdatePromotionMutation,
+  useCheckResultsMutation,
+  useShareSectionsMutation,
   useSubmitPromotionMutation,
+  useTakeBackPromotionMutation,
   useRejectPromotionMutation,
   useApprovePromotionMutation,
+  useReopenPromotionMutation,
   useCancelPromotionMutation,
+  useGetPastPromotionsQuery,
+  useGetPastPromotionQuery,
+  useRestorePromotionMutation,
+  useGetPendingResultsQuery,
+  useCheckLateResultsMutation,
+  useResolveResultMutation,
+  usePromoteClassMutation,
+  useUndoStayMutation,
+  useGetMovedQuery,
+  useBringBackMutation,
+  useGiveRollNumbersMutation,
 } = studentsApi;

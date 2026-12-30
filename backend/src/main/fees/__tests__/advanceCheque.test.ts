@@ -150,13 +150,13 @@ describe("an advance at the end of the year", () => {
     await pay(s.token, asha.id, NEW_TOTAL + 2000, { advance: true });
     const next = await request(app).post("/api/v1/academics/academic-years").set(auth(s.token)).send({ name: "2027-2028", startDate: day(201), endDate: day(560) });
     expect(next.status, JSON.stringify(next.body)).toBe(201);
-    await Enrolment.create({ tenantId: s.tenantId, studentId: asha.id, academicYearId: next.body.data.id, classId: s.c1, sectionId: null, enrolledAt: new Date() });
+    await Enrolment.create({ tenantId: s.tenantId, studentId: asha.id, academicYearId: next.body.data.id, classId: s.c2, sectionId: null, enrolledAt: new Date() });
     expect((await request(app).post(`/api/v1/academics/academic-years/${next.body.data.id}/activate`).set(auth(s.token))).status).toBe(200);
 
     const now = books(await account(s.token, asha.id));
     expect(now.year.name).toBe("2027-2028");
     expect(now.payments).toEqual([expect.objectContaining({ number: "Advance of 2026-2027", mode: "advance", amount: 2000, status: "valid", source: "carried" })]);
-    // No fees of 2027-2028 yet: the advance waits for them.
+    // Class 2 has no fees yet (a class that had some keeps them in the new year, 2026-12-30): the advance waits for them.
     expect(now.totals).toMatchObject({ total: 0, paid: 0, advance: 2000 });
     const first = books((await put(s.token, `/students/${asha.id}/lines`, { lines: [{ name: "Tuition", dueDate: day(230), amount: 1500 }] })).body.data);
     expect(first.totals).toMatchObject({ paid: 1500, due: 0, advance: 500 });

@@ -2,23 +2,23 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
-import { CLEARED_LATER, PAY_DAYS_BEFORE_SESSION, waitingWords, type PaymentMode } from "../constants";
+import { BOUNCE_CHARGES, CLEARED_LATER, PAY_DAYS_BEFORE_SESSION, waitingWords, type PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount, type IFeePayment, type Person } from "../models/FeeAccount";
 import { FeeCounter } from "../models/FeeCounter";
 import { FeeStructure } from "../models/FeeStructure";
 import type { PaymentInput, RefundInput, SettleInput } from "../schemas/fees.schemas";
-import { allocate, allocateOnce, fineName, rupees, settleLines, sumOf, type Allocation } from "./accountCalc";
-import { dayOf, lineOf, moneyOfAccount, newId, storedLine, toDate } from "./accountSync";
+import { allocate, allocateOnce, fineName, rupees, sumOf, type Allocation } from "./accountCalc";
+import { dayOf, newId, storedLine, toDate } from "./accountSync";
 import { figureOf, offerOf, refundedOf, structureOf } from "./accountView";
 import { purseOfAccount, receiptsOf, settleAdvance } from "./advance";
 import { sendReceiptOnWhatsApp } from "./feeInvoices.service";
-import { accountOf, answer, changeAccount, problem, studentOf, type Held } from "./studentFees.service";
+import { accountOf, answer, changeAccount, problem, studentOf, writeFinalFee, type Held } from "./studentFees.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const RECEIPT_NOT_FOUND = () => ApiError.notFound("That receipt is not on this student", "FEE_RECEIPT_NOT_FOUND");
 const REFUND_NOT_FOUND = () => ApiError.notFound("That return is not on this student", "FEE_REFUND_NOT_FOUND");
 const DAY_MS = 86_400_000;
-export const bounceCharge = (mode: string) => (mode === "dd" ? "Demand draft bounce charge" : "Cheque bounce charge");
+export const bounceCharge = (mode: string) => (mode === "dd" ? BOUNCE_CHARGES.dd : BOUNCE_CHARGES.cheque);
 
 const plain = (held: Held) => held.doc.toObject<IFeeAccount>();
 
@@ -280,11 +280,7 @@ export class FeePaymentsService {
         const paid = sumOf([{ amount: totals.paid }, { amount: -previousPaid }]);
         const floor = sumOf([{ amount: paid }, { amount: moved }]);
         if (input.total < floor) throw problem("total", moved > 0 ? `The total cannot be less than the ${rupees(floor)} already paid or moved to the next year` : `The total cannot be less than the ${rupees(paid)} already paid`);
-        const lines = settleLines(account.lines.map(lineOf), moneyOfAccount(account), input.total, todayInIndia(), newId);
-        now.doc.set("lines", lines.map(storedLine));
-        now.doc.custom = true;
-        now.doc.set("discount", null);
-        now.doc.set("settlement", { total: input.total, note: input.note, by, at: new Date() });
+        writeFinalFee(now, input.total, input.note, by);
       }
     );
     return answer(school, held);

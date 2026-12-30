@@ -24,6 +24,10 @@ export interface ISection {
   capacity: number | null;
   /** Where it sits: "Room 12", "First floor". */
   room: string | null;
+  /** Of the year that waits: made for it by hand, the running year has no such section (otherwise it would go as a leftover copy). */
+  onlyNext?: boolean;
+  /** Of the running year: the next year does not have it (taken off there by hand), so it is not copied. */
+  notNext?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +40,8 @@ const sectionSchema = new Schema<ISection>(
     nameKey: { type: String, required: true },
     capacity: { type: Number, default: null, min: 1 },
     room: { type: String, default: null, trim: true, maxlength: 30 },
+    onlyNext: { type: Boolean },
+    notNext: { type: Boolean },
   },
   { timestamps: true }
 );

@@ -28,9 +28,12 @@ export function SummaryCard({ icon: Icon, label, value, hint, tone }: { icon: Lu
   );
 }
 
+/** When somebody changed a fee last. Fees that came along from the session before were changed by nobody. */
 function lastUpdated(classes: ClassFees[]) {
-  const latest = classes.filter((c) => c.updatedAt).sort((a, b) => b.updatedAt!.localeCompare(a.updatedAt!))[0];
-  return latest ? { value: dayInIndia(latest.updatedAt!), hint: latest.updatedBy ? `by ${latest.updatedBy}` : undefined } : { value: "Never" };
+  const latest = classes.filter((c) => c.updatedAt && !c.sameAs).sort((a, b) => b.updatedAt!.localeCompare(a.updatedAt!))[0];
+  if (latest) return { value: dayInIndia(latest.updatedAt!), hint: latest.updatedBy ? `by ${latest.updatedBy}` : undefined };
+  const from = classes.find((c) => c.sameAs)?.sameAs;
+  return from ? { value: "Not yet", hint: `Same as ${from}` } : { value: "Never" };
 }
 
 /** The four cards over the fees: for every class, or for the one chosen, in the money of the open tab's students. */

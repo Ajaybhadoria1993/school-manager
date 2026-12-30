@@ -6,6 +6,7 @@ import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { DocumentDialog } from "../../components/documents/DocumentDialog";
 import { BounceDialog, CancelDialog, ClearDialog, DiscountDialog, WaiveDialog, OptionalDialog, OwnFeesDialog, PaymentDialog, RefundDialog, SettleDialog } from "../../components/fees/AccountDialogs";
 import { StudentPlanDialog } from "../../components/fees/StudentPlanDialog";
+import { ReviewNotice } from "../../components/fees/special/ReviewNotice";
 import { BusFeeDialog } from "../../components/fees/BusFeeDialog";
 import { DownloadPaper } from "../../components/accounts/DownloadPaper";
 import { AppModal } from "../../components/ui/AppModal";
@@ -81,7 +82,7 @@ function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?:
   }
   // Amount, Paid and Due side by side on a phone; with a Discount too, two and two.
   const money = cn(NUM, PHONE_LABEL, discount ? "max-sm:col-span-3" : "max-sm:col-span-2");
-  if (account.lines.length === 0) return <p className="border-t border-border px-4 py-5 text-sm text-foreground-muted">No fees yet. Set the class fees in Fee structure.</p>;
+  if (account.lines.length === 0) return <p className="border-t border-border px-4 py-5 text-sm text-foreground-muted">{account.custom ? "This student pays no fees." : "No fees yet. Set the class fees in Fee structure."}</p>;
   return (
     <div className="relative overflow-x-auto">
       <table aria-label="Fees" className="w-full border-collapse max-sm:block sm:min-w-[40rem] text-sm">
@@ -343,8 +344,8 @@ export default function StudentAccountPage() {
   // Whoever may only look (fees.view: the vice principal, the director) sees the fees and the papers, and sends nothing; the list of all students is not theirs.
   const sends = can("fees.collect", "fees.manage");
   const crumbs = sends ? [{ label: "Student fees", to: "/fees/students" }, { label: student.name }] : [{ label: "Students", to: "/school/students" }, { label: student.name }];
-  // Back to the class fees: asked from inside Change fees and How it is paid, only for a student with fees of their own (2026-12-07, owner).
-  const useClassFees = account.custom ? () => setDialog({ kind: "reset" }) : undefined;
+  // Back to the class fees: asked from inside Change fees and How it is paid, only for a student with fees or payment days of their own (2026-12-07, owner).
+  const useClassFees = account.custom || account.ownDays ? () => setDialog({ kind: "reset" }) : undefined;
   const mayManage = can("fees.manage") && !readOnly;
   const mayEdit = mayManage && running;
   const parent = student.guardians[0];
@@ -473,6 +474,8 @@ export default function StudentAccountPage() {
         </div>
       )}
 
+      {!left && <ReviewNotice account={account} />}
+
       {(account.siblings ?? []).length > 0 && (
         <div aria-label="Siblings" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-soft px-4 py-2.5 text-sm font-semibold text-primary-deep">
           <span>
@@ -569,6 +572,7 @@ export default function StudentAccountPage() {
         }
       >
         {account.custom && !account.settlement && <p className="border-t border-border px-4 py-2 text-xs font-semibold text-primary-deep">This student has their own fees. A change of the class fees does not touch them.</p>}
+        {account.ownDays && !account.custom && !account.settlement && <p className="border-t border-border px-4 py-2 text-xs font-semibold text-primary-deep">This family pays the class fees on their own days. If the class fees change, their instalments change too.</p>}
         <FeesTable account={account} collect={mayCollect ? (amount) => setDialog({ kind: "payFor", amount }) : undefined} waive={mayEdit ? (fine) => setDialog({ kind: "waive", fine }) : undefined} />
       </Part>
 
@@ -625,7 +629,9 @@ export default function StudentAccountPage() {
             push("success", "Class fees brought back");
           }}
         >
-          <p>Their own fees go. What is paid stays.</p>
+          <p>
+            {account.custom ? "Their own fees go." : "They'll pay on the class's days again."} What is paid stays{account.discount && ", and so does their concession"}.
+          </p>
         </ConfirmModal>
       )}
       {dialog?.kind === "receipt" && receipt && (
