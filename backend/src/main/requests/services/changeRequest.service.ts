@@ -76,7 +76,7 @@ export const toRequestDto = (r: IChangeRequest): ChangeRequestDto => ({
 const PAGE = 100;
 
 /**
- * Change requests (docs/requests.md, 2026-12-08, the owner): what is given once (a document, a resume, a CW/HW photo, a child's marks) is not
+ * Change requests (docs/requests.md, 2026-12-08, the owner): what is given once (a document, CW/HW, a child's marks, an exam's syllabus) is not
  * changed or deleted again except by the school admin, or through a request the admin accepts, which allows that one change once. The admin
  * may let the principal answer requests too (Permissions page); who answers is never held to the lock.
  */

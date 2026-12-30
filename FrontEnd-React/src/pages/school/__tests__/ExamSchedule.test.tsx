@@ -117,7 +117,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(within(filters as HTMLElement).getByText("Exam")).toBeInTheDocument();
     // The first class is chosen (not all classes); only the days with a paper are rows, and the Saturday left out between them says Gap.
     expect(screen.getByRole("combobox", { name: "Class" })).toHaveValue("Class 1");
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Topic", "Change"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Syllabus", "Change"]);
     expect(rowOf(t, "06.11.2026")).toHaveTextContent("Mathematics");
     expect(rowOf(t, "09.11.2026")).toHaveTextContent("English");
     expect(rowOf(t, "07.11.2026")).toHaveTextContent("Gap");
@@ -133,7 +133,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(prev).toBeDisabled();
     await user.click(next);
     const t = await table("Class 2");
-    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Topic" })).toBeInTheDocument();
+    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Syllabus" })).toBeInTheDocument();
     expect(router.state.location.search).toBe("?class=c2");
     expect(screen.getByRole("combobox", { name: "Class" })).toHaveValue("Class 2");
     expect(screen.getByRole("button", { name: "Next class" })).toBeDisabled();
@@ -148,7 +148,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t = await table("Class 2");
-    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Topic" })).toBeInTheDocument();
+    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Syllabus" })).toBeInTheDocument();
     expect(router.state.location.search).toBe("?class=c2");
   });
 
@@ -240,9 +240,9 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t2 = await table("Class 2");
     const cell = within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[6];
-    expect(cell.textContent).toBe("Topic");
-    await user.click(within(cell).getByRole("button", { name: "Topic" }));
-    const window = await screen.findByRole("dialog", { name: "Topic: Mathematics" });
+    expect(cell.textContent).toBe("Syllabus");
+    await user.click(within(cell).getByRole("button", { name: "Syllabus" }));
+    const window = await screen.findByRole("dialog", { name: "Syllabus: Mathematics" });
     expect(window).toHaveTextContent("Fractions");
     expect(window).toHaveTextContent("Ch 1 to 3");
   });
@@ -319,7 +319,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     const t = await table("Class 2");
     await user.click(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Change Mathematics" }));
     const editing = within(t).getByRole("combobox", { name: "Subject" }).closest("tr") as HTMLElement;
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Topic", "Change"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Syllabus", "Change"]);
     expect(editing).toHaveTextContent("10.11.2026");
     expect(editing.querySelectorAll("input[type=text]").length).toBeGreaterThan(0);
     expect(within(editing).queryByLabelText("Starts")).not.toBeInTheDocument();

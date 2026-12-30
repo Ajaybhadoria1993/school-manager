@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { Clock3, Undo2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useRemoveDepartmentDayMutation, useSaveClassDayMutation, useSaveSchoolDayMutation } from "../../redux/api/timetableApi";
-import { classOwnTimings, outsideSchoolProblem } from "../../utils/classWeek";
+import { classOwnTimings, newSchoolEnd, outsideSchoolProblem } from "../../utils/classWeek";
+import { clock12 } from "../../utils/exams";
 import { deptProblem, deptRows, deptSummary, storedSetup, type DeptSetup } from "../../utils/departmentDay";
 import { departmentRowsBody, rowsSummary, usualDays, type WeekPlan } from "../../utils/schoolWeek";
-import { generateDay } from "../../utils/timings";
+import { generateDay, withoutComingIn } from "../../utils/timings";
 import type { ClassItem, DepartmentItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
@@ -24,7 +25,7 @@ type Choice = "keep" | "match";
 
 /**
  * One department's own timing (2026-11-13: *Change timing* opens this window instead of boxes in the card): the same boxes as the school's
- * day (Pre-Primary: school starts, school ends and a lunch, since periods do not matter there), starting from what the department has now,
+ * day (Pre-Primary: when it starts, when it ends and a lunch, since periods do not matter there), starting from what the department has now,
  * or from the school's day when it has no timing of its own, so only what differs has to be changed. Save writes it for the school's
  * usual days (`PUT /timetable/school-day {departmentId}`) and closes the window; it waits until something is different. **Same as school**
  * (only for a department that has its own timing) takes its own timing away (`DELETE`), after asking. `plan` is the school's week as it is saved.
@@ -47,14 +48,19 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
   const [choices, setChoices] = useState<Record<string, Choice>>({});
 
   const periodMinutes = plan.usual.periodMinutes;
-  const have = useMemo(() => storedSetup(department, schedules, plan.usual), [department, schedules, plan.usual]);
+  const have = useMemo(() => {
+    const { stored, setup } = storedSetup(department, schedules, plan.usual);
+    const one: DeptSetup = setup.kind === "hours" ? { kind: "hours", hours: withoutComingIn(setup.hours) } : { kind: "periods", setup: withoutComingIn(setup.setup) };
+    return { stored, setup: one };
+  }, [department, schedules, plan.usual]);
   const [typed, setTyped] = useState<DeptSetup | null>(null);
   const setup = typed ?? have.setup;
   const changed = typed !== null && JSON.stringify(typed) !== JSON.stringify(have.setup);
   const show = useShowProblem();
   const setupProblem = deptProblem(setup, periodMinutes) ?? (usualDays(plan).length === 0 ? "Set the school's week first: it has no usual day yet" : undefined);
-  // The department's hours stay inside the school's (2026-12-24, owner): before it starts, after it ends, or on a day it is closed.
-  const problem = setupProblem ?? outsideSchoolProblem(departmentRowsBody(plan, deptRows(setup, periodMinutes), department.id).days, schedules, department.name) ?? undefined;
+  // The department does not start before the school, nor run on a day it is closed (2026-12-24, owner).
+  const sentDays = departmentRowsBody(plan, deptRows(setup, periodMinutes), department.id).days;
+  const problem = setupProblem ?? outsideSchoolProblem(sentDays, schedules, department.name) ?? undefined;
   // A period cut short is said by the boxes themselves (with the way to move the break), so it is not said again here.
   const notes = setup.kind === "periods" ? generateDay(setup.setup).notes.filter((n) => !/ is cut to /.test(n)) : [];
 
@@ -68,6 +74,10 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
       })
       .sort((a, b) => a.klass.order - b.klass.order);
   }, [classes, schedules, department.id]);
+  // The school ends with its last class: said before it is saved (2026-12-29). A class with a timing of its own does not follow this one.
+  const own = new Set(ownHere.map((o) => o.klass.id));
+  const following = new Set(classes.filter((c) => c.departmentId === department.id && !own.has(c.id)).map((c) => c.id));
+  const endsSchool = !problem && following.size > 0 ? newSchoolEnd(schedules, classes.map((c) => c.id).filter((id) => !following.has(id)), sentDays) : null;
   const allChosen = ownHere.every((o) => choices[o.klass.id]);
   const lessonsAsked = error?.code === "LESSONS_IN_REMOVED_PERIODS";
   // Teachers who would be in two places are listed with a way to fix each, in place of the one line.
@@ -184,18 +194,19 @@ export function DepartmentTimingDialog({ department, classes, schedules, plan, o
         </div>
       ) : (
         <>
-          {/* The day's figures, as on the School timings page (2026-11-22): school time, class time, periods, lunch. */}
-          <DayFigures compact slots={deptRows(setup, periodMinutes)} />
+          {/* The day's figures, as on the School timings page (2026-11-22): department time and lunch. */}
+          <DayFigures compact of="department" slots={deptRows(setup, periodMinutes)} />
           {setup.kind === "hours" ? (
             <HoursFields idPrefix="dept-window" name={department.name} value={setup.hours} schoolPeriod={periodMinutes} onChange={(next) => edit({ kind: "hours", hours: next })} />
           ) : (
-            <DayFields adaptive idPrefix="dept-window" name={department.name} value={setup.setup} onChange={(next) => edit({ kind: "periods", setup: next })} />
+            <DayFields adaptive showEnd of="department" idPrefix="dept-window" name={department.name} value={setup.setup} onChange={(next) => edit({ kind: "periods", setup: next })} />
           )}
           {notes.map((note) => (
             <p key={note} className="text-xs font-medium text-warning">
               {note}
             </p>
           ))}
+          {endsSchool && <p className="text-sm font-semibold text-foreground">School will end at {clock12(endsSchool)}</p>}
           {changed && problem && (
             <p id="department-timing-problem" tabIndex={-1} role="alert" className="text-sm font-medium text-danger outline-none">
               {problem}

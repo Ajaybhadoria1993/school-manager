@@ -29,7 +29,7 @@ export function BranchSwitcher() {
               navigate("/dashboard");
             }}
           >
-            <span className="block truncate">{b.name}</span>
+            <span className="block">{b.name}</span>
             {/* The whole address, on as many lines as it takes: it is what tells one branch from another. */}
             {b.address && <span className="block whitespace-normal text-xs font-normal leading-snug text-foreground-muted">{b.address}</span>}
           </MenuRow>

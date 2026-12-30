@@ -15,24 +15,40 @@ only): tabs Open, Today, Late, Admitted, Closed; figures Open / Visited / Admitt
 
 - `number` `INQ-0001`, running per school (the highest so far + 1; two written at once cannot share it: a unique index and a retry).
 - The family: parent's name, **mobile** (10 digits, +91 and 0 are taken off), email (lower case).
-- The child: name, date of birth, boy or girl, the **class wanted** (`classId` when the school has it, `className` always; a name typed when there is
-  no such class), the **session** asked for (plain text, "2027-2028"), the present school.
+- **The children** (`children[]`, 1 to 5, 2026-12-29, the owner: "1 s jda bacche h unh ki deatils bhi"): each one's name, date of birth, boy or
+  girl, the **class wanted** (`classId` when the school has it, `className` always; a name typed when there is no such class), the present school,
+  and once admitted `admittedStudentId` and `admittedAt`. The family is talked to once for all of them, so the **session** asked for (plain text,
+  "2027-2028"), the status, the next follow-up and the talks are the inquiry's. An inquiry kept before then (one child, its boxes on the inquiry)
+  is given its list of one when the server starts (`inquiriesWithChildren`, safe to run again).
 - `source`: walk-in, phone call, website, referral, social media, newspaper / hoarding, other. A note.
 - `status`: **New**, **Follow-up**, **Visited**, **Admitted**, **Not interested**. New, Follow-up and Visited are *open*.
 - `nextFollowUp`: the day to ring them again (not before today when set; an old day on an inquiry that is late is not sent again by an edit).
 - `followUps[]`: every talk with the family, in order: when, who, what was said, the status after it. Up to 200. Never edited or removed.
-- `admittedStudentId` once the child is admitted. An inquiry is **never deleted**: a family that does not come is Not interested.
+- An inquiry is **never deleted**: a family that does not come is Not interested.
 - Year-free on purpose (`YEAR_FREE_MODELS`): an inquiry is about a future admission and goes on from one session to the next.
 
 ## Rules
 
 - Saving sends nothing. A **WhatsApp button** thanks the family, with the inquiry's number (a teacher, staff member or other person too, in words of their own), after asking (2026-12-27; `docs/whatsapp.md`).
-- The same child (same mobile and name, any case) cannot have two **open** inquiries: `409 INQUIRY_EXISTS` names the first. Once it is closed
-  (Admitted or Not interested) the family may inquire again.
+- The same child (same mobile and name, any case) cannot have two **open** inquiries: `409 INQUIRY_EXISTS` names the child and the first inquiry.
+  Once it is closed (Admitted or Not interested) the family may inquire again. Two children of one inquiry may not share a name.
+- A change sends the whole `children` list: a child kept sends its `id`, a child without one is new, one left out is taken off. An **admitted child
+  stays** (`409 INQUIRY_CHILD_ADMITTED`); an id that is not on the inquiry is `400 INQUIRY_CHILD_NOT_FOUND`.
 - A follow-up on a **New** inquiry makes it **Follow-up** unless the person chose another status. Closing it (Admitted, Not interested)
   clears the next follow-up day.
-- `POST /:id/admitted { studentId }` points the inquiry at a student of the same school (`STUDENT_NOT_FOUND` otherwise), closes it as Admitted and
-  writes "Admitted to the school" in its talks. Add student does this by itself after an admission that was started from an inquiry.
+- `POST /:id/admitted { studentId, childId? }` points **that child** at a student of the same school (`STUDENT_NOT_FOUND` otherwise) and writes
+  "Aarav admitted to the school" in the talks ("Admitted to the school" for a one-child inquiry). `childId` may be left out while only one child is
+  still waiting (`400 INQUIRY_CHILD_REQUIRED` otherwise). A child already admitted, or every child, is `409 INQUIRY_CHILD_ADMITTED`; a student who is
+  already another child of the inquiry is `409 INQUIRY_STUDENT_TAKEN`. Once **every** child is admitted the inquiry is closed as Admitted; until then
+  its status stays. Add student does this by itself after an admission started from an inquiry's Admit (each child has their own Admit, on the
+  website and the phone). The inquiry's page then carries `family`: the parents' numbers, relations and the address of the first admitted
+  child, and the next child's admission starts with them (the numbers are looked up as if typed).
+- **A brother or sister already studying here** (2026-12-30, the owner): on a new inquiry, once the whole number is typed, the website and the
+  phone ask `POST /inquiries/family { mobile }` once and say under the number "Already studying here: Riya Sharma (Class 5 A)": the children of
+  this school's parent with that number who study now (one who left is not named; another school's parents are never read). Only a help: it
+  saves nothing, and a failure says nothing.
+- The WhatsApp thank-you names every child and their classes in the same order ("Aarav, Anaya" / "Class 3, Nursery").
+- An app from before 2026-12-29 that sends `childName`, `childDob`, ... on the inquiry itself is read as a list of one child.
 - 404 before 400 for every route with an id and a body (`inquiryExists`).
 
 ## API (`/api/v1/inquiries`)
@@ -44,7 +60,8 @@ only): tabs Open, Today, Late, Admitted, Closed; figures Open / Visited / Admitt
 | `POST /` | `inquiries.manage`, never the admin | Write an inquiry. |
 | `PUT /:id` | `inquiries.manage` | Change it: only what is sent; `null` or `""` takes a box away. |
 | `POST /:id/follow-ups` | `inquiries.manage` | `{ note, status?, nextFollowUp? }`: a talk with the family. |
-| `POST /:id/admitted` | `inquiries.manage` | `{ studentId }`. |
+| `POST /:id/admitted` | `inquiries.manage` | `{ studentId, childId? }`: one child admitted. |
+| `POST /family` | `inquiries.manage` | `{ mobile }`: `{ children: [{ name, className }] }`, the children of that number studying here now. |
 
 `inquiries.manage` includes `inquiries.view` (`IMPLIES`) but the admin and the principal cannot use it. `GET /academics/structure` (the classes to choose from) is also open to `inquiries.manage`.
 The school admin and the principal read everything (`FULL_ACCESS_ROLES`) and write nothing here.

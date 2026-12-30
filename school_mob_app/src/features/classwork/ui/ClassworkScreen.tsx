@@ -1,13 +1,16 @@
-/** CW & Homework: a teacher's day. My subjects (class work and homework to write) and, for a class teacher, mother teacher or helper, My class. */
+/**
+ * CW & Homework: a teacher's day. My subjects (class work and homework to write) and, for a class teacher, mother teacher or helper, My class.
+ * The syllabus and the targets have their own page (features/syllabus, 2026-12-30).
+ */
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient } from '@/core/query/queryClient';
 import { useUser } from '@/core/session/sessionStore';
-import { can } from '@/core/utils/permissions';
 import { colors } from '@/core/theme/theme';
 import { clock12, stamp, todayInIndia } from '@/core/utils/dates';
 import { useRootNavigation } from '@/navigation/routes';
+import { changedText } from '@/features/requests/model';
 import { AppText } from '@/shared/ui/AppText';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { Segments } from '@/shared/ui/filters';
@@ -17,11 +20,10 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { TopOn } from '@/shared/ui/scrollTop';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
-import { TargetsView } from '@/features/targets/ui/TargetsView';
 import { classworkApi } from '../api';
 import {
   itemKey,
-  mayChange,
+  mayWrite,
   PART_WORD,
   type DiaryItem,
   type DiaryPart,
@@ -124,20 +126,11 @@ function SubjectCard({
               item.entry.writtenBy.name
             }`}
           </AppText>
-          {item.entry.editedAt !== item.entry.writtenAt && (
+          {item.entry.changes ? (
             <AppText size={11.5} color={colors.muted}>
-              {`Last changed ${stamp(item.entry.editedAt)}`}
-            </AppText>
-          )}
-          {item.locked ? (
-            <AppText size={11.5} weight={700} color={colors.muted}>
-              Cannot be changed now
-            </AppText>
-          ) : item.entry && item.editsLeft > 0 ? (
-            <AppText size={11.5} weight={700} color={colors.link}>
-              {`${item.editsLeft} ${
-                item.editsLeft === 1 ? 'change' : 'changes'
-              } left`}
+              {`${changedText(item.entry.changes)}, last ${stamp(
+                item.entry.editedAt,
+              )}`}
             </AppText>
           ) : null}
         </View>
@@ -179,15 +172,14 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
   const holds = !!user.holdsClass;
   const today = todayInIndia();
   const [date, setDate] = useState(today);
-  const [picked, setPicked] = useState<DiaryView | 'target' | null>(null);
+  const [picked, setPicked] = useState<DiaryView | null>(null);
 
   const mine = useQuery({
     queryKey: ['classwork', 'mine', date],
     queryFn: () => classworkApi.day('mine', date),
-    enabled: picked !== 'target',
   });
   // One who holds a class and teaches no subject of their own opens on My class.
-  const view: DiaryView | 'target' =
+  const view: DiaryView =
     picked ??
     (holds && mine.data && mine.data.items.length === 0 ? 'class' : 'mine');
   const ofClass = useQuery({
@@ -196,10 +188,20 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
     enabled: view === 'class',
   });
   const res = view === 'class' ? ofClass : mine;
+  // One line under the tabs: what the open one is for (2026-12-30, the owner).
+  const myClasses = [
+    ...new Set(ofClass.data?.items.map(i => i.classLabel)),
+  ].join(', ');
+  const about = {
+    mine: 'Class work and homework of the subjects you teach',
+    class: `Class work and homework of every subject in ${
+      myClasses || 'your class'
+    }`,
+  }[view];
   const data = res.data;
 
   const write = (item: DiaryItem) =>
-    mayChange(user, item)
+    mayWrite(user, item)
       ? () => navigation.navigate('DiaryWrite', { item, date })
       : undefined;
 
@@ -223,52 +225,66 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
     >
       <TopOn value={picked} />
       {user.role === 'teacher' && (
-        <Segments
-          items={[
-            { key: 'mine' as const, label: 'My subjects' },
-            ...(holds ? [{ key: 'class' as const, label: 'My class' }] : []),
-            { key: 'target' as const, label: 'Target' },
-          ]}
-          value={view}
-          onChange={setPicked}
-        />
+        <>
+          {holds && (
+            <Segments
+              items={[
+                { key: 'mine' as const, label: 'My subjects' },
+                { key: 'class' as const, label: 'My class' },
+              ]}
+              value={view}
+              onChange={setPicked}
+            />
+          )}
+          <AppText
+            size={13}
+            weight={600}
+            color={colors.muted}
+            style={styles.about}
+          >
+            {about}
+          </AppText>
+        </>
       )}
-      {view === 'target' ? (
-        // Before which exam each chapter is finished: of the whole year, no day.
-        <TargetsView canWrite={can(user, 'classwork.manage')} />
+      <DayStepper date={date} today={today} onChange={setDate} />
+      {!data ? (
+        res.isError ? (
+          <ErrorCard error={res.error} onRetry={() => void res.refetch()} />
+        ) : (
+          <>
+            <Skeleton height={110} />
+            <Skeleton height={110} />
+          </>
+        )
       ) : (
         <>
-          <DayStepper date={date} today={today} onChange={setDate} />
-          {!data ? (
-            res.isError ? (
-              <ErrorCard error={res.error} onRetry={() => void res.refetch()} />
+          {data.holiday ? (
+            <Note text={`Holiday: ${data.holiday}`} tone="sky" icon="cal" />
+          ) : null}
+          {view === 'mine' ? (
+            data.items.length === 0 ? (
+              <EmptyCard icon="book" text="No subject is given to you yet." />
             ) : (
               <>
-                <Skeleton height={110} />
-                <Skeleton height={110} />
-              </>
-            )
-          ) : (
-            <>
-              {data.holiday ? (
-                <Note text={`Holiday: ${data.holiday}`} tone="sky" icon="cal" />
-              ) : null}
-              {view === 'mine' ? (
-                data.items.length === 0 ? (
-                  <EmptyCard
-                    icon="book"
-                    text="No subject is given to you yet."
+                {due.length > 0 && (
+                  <AppText size={12.5} weight={700} color={colors.muted}>
+                    {`${due.filter(i => i.entry).length} of ${
+                      due.length
+                    } written`}
+                  </AppText>
+                )}
+                {due.map(i => (
+                  <SubjectCard
+                    key={itemKey(i)}
+                    item={i}
+                    who={false}
+                    onWrite={write(i)}
                   />
-                ) : (
+                ))}
+                {other.length > 0 && (
                   <>
-                    {due.length > 0 && (
-                      <AppText size={12.5} weight={700} color={colors.muted}>
-                        {`${due.filter(i => i.entry).length} of ${
-                          due.length
-                        } written`}
-                      </AppText>
-                    )}
-                    {due.map(i => (
+                    <SectionTitle title="Not on this day's timetable" />
+                    {other.map(i => (
                       <SubjectCard
                         key={itemKey(i)}
                         item={i}
@@ -276,48 +292,35 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
                         onWrite={write(i)}
                       />
                     ))}
-                    {other.length > 0 && (
-                      <>
-                        <SectionTitle title="Not on this day's timetable" />
-                        {other.map(i => (
-                          <SubjectCard
-                            key={itemKey(i)}
-                            item={i}
-                            who={false}
-                            onWrite={write(i)}
-                          />
-                        ))}
-                      </>
-                    )}
                   </>
-                )
-              ) : classes.length === 0 ? (
-                <EmptyCard
-                  icon="book"
-                  text={
-                    data.items.length === 0
-                      ? 'No subject is given to your class yet.'
-                      : 'No class work for this day.'
-                  }
-                />
-              ) : (
-                classes.map(([key, name]) => (
-                  <React.Fragment key={key}>
-                    <SectionTitle title={name} />
-                    {ofMyClass
-                      .filter(i => `${i.classId}-${i.sectionId ?? ''}` === key)
-                      .map(i => (
-                        <SubjectCard
-                          key={itemKey(i)}
-                          item={i}
-                          who
-                          onWrite={write(i)}
-                        />
-                      ))}
-                  </React.Fragment>
-                ))
-              )}
-            </>
+                )}
+              </>
+            )
+          ) : classes.length === 0 ? (
+            <EmptyCard
+              icon="book"
+              text={
+                data.items.length === 0
+                  ? 'No subject is given to your class yet.'
+                  : 'No class work for this day.'
+              }
+            />
+          ) : (
+            classes.map(([key, name]) => (
+              <React.Fragment key={key}>
+                <SectionTitle title={name} />
+                {ofMyClass
+                  .filter(i => `${i.classId}-${i.sectionId ?? ''}` === key)
+                  .map(i => (
+                    <SubjectCard
+                      key={itemKey(i)}
+                      item={i}
+                      who
+                      onWrite={write(i)}
+                    />
+                  ))}
+              </React.Fragment>
+            ))
           )}
         </>
       )}
@@ -326,6 +329,7 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  about: { paddingHorizontal: 4 },
   card: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   headText: { flex: 1, gap: 2 },

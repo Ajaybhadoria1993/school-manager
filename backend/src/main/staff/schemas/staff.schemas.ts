@@ -36,6 +36,12 @@ export { idParamSchema };
 /** Which medium of the school to add a teacher to. */
 export const addTeacherMediumSchema = z.object({ mediumId: objectId });
 
+/** The other boards / branches a person who leaves is taken off in the same step (leaveSides.service.ts). It goes with leaving and nothing else. */
+export const alsoLeave = z.array(objectId).max(50);
+const leavesAlone = (value: { isActive?: boolean; alsoLeave?: string[] }) =>
+  value.alsoLeave === undefined || (value.isActive === false && Object.keys(value).every((key) => key === "isActive" || key === "alsoLeave"));
+const LEAVES_ALONE = { path: ["alsoLeave"], message: "Other mediums are chosen only when a person leaves" };
+
 /** An empty box means "not given". */
 const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
 
@@ -225,9 +231,10 @@ export const createTeacherSchema = z
 export type CreateTeacherInput = z.infer<typeof createTeacherSchema>;
 
 export const updateTeacherSchema = z
-  .object({ ...fields, isActive: z.boolean() })
+  .object({ ...fields, isActive: z.boolean(), alsoLeave })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change" });
+  .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change" })
+  .refine(leavesAlone, LEAVES_ALONE);
 export type UpdateTeacherInput = z.infer<typeof updateTeacherSchema>;
 
 const optionalText = (max: number) =>
@@ -430,11 +437,13 @@ export const updateStaffMemberSchema = z
     alsoTeacher: z.boolean(),
     subjectIds: fields.subjectIds,
     isActive: z.boolean(),
+    alsoLeave,
     access,
     custom: fields.custom,
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change" });
+  .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change" })
+  .refine(leavesAlone, LEAVES_ALONE);
 export type UpdateStaffMemberInput = z.infer<typeof updateStaffMemberSchema>;
 
 /**

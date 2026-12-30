@@ -1,6 +1,6 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
-import type { TargetsList, TargetWhen } from './model';
+import type { TargetInput, TargetsList } from './model';
 
 export const TARGETS = ['targets'] as const;
 
@@ -13,7 +13,7 @@ export const targetsApi = {
     classId: string;
     sectionId: string | null;
     subjectId: string;
-    lines: { id?: string; chapters: number; by: string; when: TargetWhen }[];
+    lines: TargetInput[];
   }): Promise<void> {
     await authedApi.put(ApiEndpoints.targets, body);
   },

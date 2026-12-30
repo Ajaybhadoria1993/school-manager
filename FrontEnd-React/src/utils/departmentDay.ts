@@ -1,10 +1,10 @@
 import { clock12 } from "./clock";
-import { MAX_LUNCH_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
+import { MAX_BREAK_MINUTES, MAX_LUNCH_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
 import type { Schedule, Slot } from "../types";
 import { daySummaryOf } from "./classWeek";
-import { dayProblem, daySummary, departmentRows, readWeek } from "./schoolWeek";
+import { dayProblem, departmentRows, readWeek, rowsSummary } from "./schoolWeek";
 import { isPrePrimaryName } from "./timetable";
-import { clockToMinutes, formatMinutes, generateDay, slotProblems, wholeRow, type BreakClash, type DaySetup, shiftClock } from "./timings";
+import { ARRIVAL_LABEL, SHORT_BREAK_LABEL, clockToMinutes, formatMinutes, generateDay, minutesToClock, slotProblems, wholeRow, type BreakClash, type DaySetup, shiftClock } from "./timings";
 
 /**
  * A department's own day on the School timings page. Most departments set it like the school's: when school starts, how long a period is,
@@ -23,6 +23,8 @@ export interface Hours {
   periodMinutes?: number;
   /** Time to come in after school starts, before the first period (2026-11-22: school time and class time apart, an "Arrival" row); none when missing. */
   arrivalMinutes?: number;
+  /** An assembly before the first period (2026-12-29, owner: as in a class's timing); none when missing. */
+  assemblyMinutes?: number;
   /** Periods with a time of their own (2026-12-19), by period number; the rest are of the usual length. */
   periodLengths?: Record<number, number>;
 }
@@ -45,15 +47,19 @@ export type DeptSetup = { kind: "periods"; setup: DaySetup } | { kind: "hours"; 
 export const isHoursDepartment = (name: string): boolean => isPrePrimaryName(name);
 
 /**
- * The hours of a day's rows: when the first starts and the last ends, the lunch, how long most of its periods are, and the time before the first
- * period (2026-11-22: the school's arrival and assembly are this day's time to come in, a day set by hours has no assembly).
+ * The hours of a day's rows: when the first starts and the last ends, the lunch, how long most of its periods are, and what comes before the first
+ * period: the time to come in and the assembly.
  */
 export function hoursFromRows(rows: readonly Slot[]): Hours {
   const lunch = rows.find((s) => s.kind === "lunch");
   const length = usualLength(rows);
   const start = rows[0]?.start ?? "";
-  const firstPeriod = rows.find((s) => s.kind === "period");
-  const before = firstPeriod ? (clockToMinutes(firstPeriod.start) ?? 0) - (clockToMinutes(start) ?? 0) : 0;
+  // Before the lunch, when a lunch comes first of all (2026-12-29: its minutes read as time to come in moved the periods on the next save).
+  // A few minutes left before that lunch (the page's own short break) are not time to come in either.
+  const lead = rows.slice(0, Math.max(0, rows.findIndex((s) => s.kind !== "break")));
+  const minutesOf = (arrival: boolean) => lead.reduce((sum, s) => (s.label === SHORT_BREAK_LABEL || (s.label === ARRIVAL_LABEL) !== arrival ? sum : sum + lengthOfRow(s)), 0);
+  const coming = minutesOf(true);
+  const assembly = minutesOf(false);
   // The last period is as long as is left before school ends, so it is a time of its own only when the end alone would not make it: much longer
   // than the usual one (a shorter one, or one a few minutes longer, comes out of the end of school as it is).
   const periods = rows.filter((s) => s.kind === "period");
@@ -67,7 +73,8 @@ export function hoursFromRows(rows: readonly Slot[]): Hours {
     end: rows[rows.length - 1]?.end ?? "",
     lunchStart: lunch?.start ?? null,
     lunchEnd: lunch?.end ?? null,
-    ...(before > 0 ? { arrivalMinutes: before } : {}),
+    ...(coming > 0 ? { arrivalMinutes: coming } : {}),
+    ...(assembly > 0 ? { assemblyMinutes: assembly } : {}),
     ...(length ? { periodMinutes: length } : {}),
     ...(own.length > 0 ? { periodLengths: Object.fromEntries(own) } : {}),
   };
@@ -87,7 +94,7 @@ export function hoursRows(hours: Hours, periodMinutes: number): Slot[] | null {
     periodMinutes: lengthOf(hours, periodMinutes),
     periodLengths: hours.periodLengths,
     periods: MAX_PERIODS,
-    assemblyMinutes: 0,
+    assemblyMinutes: hours.assemblyMinutes ?? 0,
     arrivalMinutes: hours.arrivalMinutes,
     lunchStart: hours.lunchStart,
     lunchEnd: hours.lunchEnd,
@@ -112,8 +119,9 @@ export function hoursRows(hours: Hours, periodMinutes: number): Slot[] | null {
   // A day does not end with a break.
   while (rows.length > 0 && rows[rows.length - 1].kind !== "period") rows.pop();
   // The last period is as long as it is (a lunch it was cut by may have been dropped with the end of the day).
-  if (rows.length > 0) rows[rows.length - 1] = wholeRow(rows[rows.length - 1]);
-  return rows.length > 0 ? rows : null;
+  if (rows.length === 0) return null;
+  rows[rows.length - 1] = wholeRow(rows[rows.length - 1]);
+  return rows;
 }
 
 /**
@@ -144,20 +152,22 @@ export function withHoursPeriodLength(hours: Hours, schoolPeriod: number, period
 function hoursBasics(hours: Hours): string | undefined {
   const from = clockToMinutes(hours.start);
   const to = clockToMinutes(hours.end);
-  if (from === null || to === null) return "Enter when school starts and ends";
-  if (to <= from) return "School must end after it starts";
-  // Classes start after school starts (the time to come in between) and before it ends.
+  if (from === null || to === null) return "Enter when the department starts and ends";
+  if (to <= from) return "The department must end after it starts";
+  // The first period starts after the department does (the time to come in between) and before it ends.
   const arrival = hours.arrivalMinutes ?? 0;
-  if (arrival < 0) return `Classes can start at ${clock12(hours.start)} at the earliest, when school starts`;
-  if (from + arrival >= to) return "Classes must start before school ends";
+  if (arrival < 0) return `Classes can start at ${clock12(hours.start)} at the earliest, when the department starts`;
+  const first = from + arrival + (hours.assemblyMinutes ?? 0);
+  if (first >= to) return "Classes must end after they start";
+  if (arrival > MAX_BREAK_MINUTES) return `Classes start at ${clock12(minutesToClock(from + arrival))}, ${formatMinutes(arrival)} after the department starts at ${clock12(hours.start)}. Keep them within ${formatMinutes(MAX_BREAK_MINUTES)}`;
   if (hours.lunchStart !== null || hours.lunchEnd !== null) {
     const lunchFrom = hours.lunchStart ? clockToMinutes(hours.lunchStart) : null;
     const lunchTo = hours.lunchEnd ? clockToMinutes(hours.lunchEnd) : null;
     if (lunchFrom === null || lunchTo === null) return "Enter the lunch times";
     if (lunchTo <= lunchFrom) return "The lunch must end after it starts";
     if (lunchTo - lunchFrom > MAX_LUNCH_MINUTES) return `The lunch lasts up to ${MAX_LUNCH_MINUTES} minutes`;
-    if (lunchFrom < from || lunchTo > to) return "The lunch must be inside the school hours";
-    if (lunchFrom < from + arrival) return "The lunch must start after classes start";
+    if (lunchFrom < from || lunchTo > to) return "The lunch must be inside the class hours";
+    if (lunchFrom < first) return "The lunch must start after classes start";
   }
   return undefined;
 }
@@ -184,7 +194,7 @@ export function hoursClash(hours: Hours, schoolPeriod: number): { lunch: BreakCl
   if (hoursBasics(hours)) return none;
   const length = lengthOf(hours, schoolPeriod);
   const to = clockToMinutes(hours.end)!;
-  const { slots, clashes } = generateDay({ start: hours.start, periodMinutes: length, periodLengths: hours.periodLengths, periods: MAX_PERIODS, assemblyMinutes: 0, arrivalMinutes: hours.arrivalMinutes, lunchStart: hours.lunchStart, lunchEnd: hours.lunchEnd, breakStart: null, breakEnd: null });
+  const { slots, clashes } = generateDay({ start: hours.start, periodMinutes: length, periodLengths: hours.periodLengths, periods: MAX_PERIODS, assemblyMinutes: hours.assemblyMinutes ?? 0, arrivalMinutes: hours.arrivalMinutes, lunchStart: hours.lunchStart, lunchEnd: hours.lunchEnd, breakStart: null, breakEnd: null });
   const lunch = clashes.find((c) => c.kind === "lunch" && (clockToMinutes(c.periodStart) ?? 0) < to) ?? null;
   if (lunch) return { lunch, end: null };
   let period = 0;
@@ -198,11 +208,11 @@ export function hoursClash(hours: Hours, schoolPeriod: number): { lunch: BreakCl
   return none;
 }
 
-/** "Period 5 is 20 min because school ends at 12:00 PM." */
+/** "Period 5 is 20 min because the department ends at 12:00 PM." */
 export function endMessage(clash: EndClash): string {
   const left = (clockToMinutes(clash.end) ?? 0) - (clockToMinutes(clash.periodStart) ?? 0);
-  if (left < MIN_PERIOD_MINUTES && clash.earlier) return `The last period runs to ${clock12(clash.end)}, when school ends.`;
-  return `Period ${clash.period} is ${formatMinutes(left)} because school ends at ${clock12(clash.end)}.`;
+  if (left < MIN_PERIOD_MINUTES && clash.earlier) return `The last period runs to ${clock12(clash.end)}, when classes end.`;
+  return `Period ${clash.period} is ${formatMinutes(left)} because classes end at ${clock12(clash.end)}.`;
 }
 
 /** The first thing wrong with the hours, said before anything is sent: the hours themselves, then the rows they make. */
@@ -211,6 +221,10 @@ export function hoursProblem(hours: Hours, periodMinutes: number): string | unde
   if (basic) return basic;
   const rows = hoursRows(hours, periodMinutes);
   if (!rows) return "These hours are too short for a period";
+  // The day saved ends with its last period: with short periods the most a day may have is over before the end typed, and a lunch at the very end has
+  // nothing after it. Said (2026-12-29), not saved with another end than the one typed.
+  const last = rows[rows.length - 1].end;
+  if (last !== hours.end) return `The last period ends at ${clock12(last)}, so classes cannot end at ${clock12(hours.end)}. End them at ${clock12(last)}, or change the periods or the lunch`;
   return slotProblems(rows)[0]?.message;
 }
 
@@ -241,12 +255,12 @@ export function deptRows(setup: DeptSetup, periodMinutes: number): Slot[] {
 }
 
 export function deptProblem(setup: DeptSetup, periodMinutes: number): string | undefined {
-  return setup.kind === "periods" ? dayProblem(setup.setup) : hoursProblem(setup.hours, periodMinutes);
+  return setup.kind === "periods" ? dayProblem(setup.setup, "department") : hoursProblem(setup.hours, periodMinutes);
 }
 
 /** The day in a few words: with its periods when it is set by periods, only the hours (and the lunch) when it is set by hours. */
 export function deptSummary(setup: DeptSetup, periodMinutes: number): string {
-  if (setup.kind === "periods") return daySummary(setup.setup);
+  if (setup.kind === "periods") return rowsSummary(generateDay(setup.setup).slots);
   const rows = deptRows(setup, periodMinutes);
   return rows.length === 0 ? "Set the hours" : daySummaryOf(rows);
 }

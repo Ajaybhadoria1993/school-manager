@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useChangeLock } from "../../hooks/useChangeLock";
-import { documentPart, mayChangeNow, runKey } from "../../utils/changeRequests";
+import { documentPart, isFresh, mayChangeNow, runKey } from "../../utils/changeRequests";
+import { ChangeTill } from "../requests/ChangeTill";
 import { LockedActions } from "../requests/LockedActions";
 import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { Download, Pencil, Trash2 } from "lucide-react";
@@ -105,10 +106,10 @@ function PersonProfileCard({ kind, id, name, details, editHref, mayChange, mayGi
   const [working, setWorking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ key: string; label: string; side: Side } | null>(null);
-  const lock = useChangeLock(!!res.data?.data.documents.some((d) => d.file || d.back) || !!resumeRes.data?.data.resume);
+  const lock = useChangeLock(!!res.data?.data.documents.some((d) => d.file || d.back));
   const confirm = useConfirmUpload();
   const documents = res.data?.data.documents;
-  // A file given is locked (docs/requests.md): changing or removing it takes the school admin, or a request the admin accepted.
+  // A document given is locked (docs/requests.md; a resume is not): changing or removing it takes the school admin, or a request the admin accepted.
   const requestTarget = res.data?.data.requestTarget ?? null;
 
   if (!documents) {
@@ -164,10 +165,7 @@ function PersonProfileCard({ kind, id, name, details, editHref, mayChange, mayGi
     if (wrong) return setProblem(wrong);
     await run(
       "resume",
-      async () => {
-        await saveResume({ owner: id, body: resumeForm(chosen) }).unwrap();
-        lock.refresh();
-      },
+      () => saveResume({ owner: id, body: resumeForm(chosen) }).unwrap(),
       "The resume could not be saved. Please try again."
     );
   }
@@ -180,29 +178,30 @@ function PersonProfileCard({ kind, id, name, details, editHref, mayChange, mayGi
 
   const busy = working !== null || locked;
   const photoLabel = teaches ? "Teacher photo" : "Photo";
-  const resumeTarget = { kind: "person_resume" as const, targetId: resumeRes.data?.data.requestTarget ?? requestTarget ?? "", part: "resume" };
-  /** The buttons of a file given: download, upload again (asked first), remove; or Request while it is locked. */
+  /** The buttons of a file given: download, upload again (asked first), remove; or Request while it is locked. `target` null: never locked (the resume). */
   const fileButtons = (
     key: string,
     side: Side,
     label: string,
-    target: { kind: "person_document" | "person_resume"; targetId: string; part: string },
+    target: { kind: "person_document"; targetId: string; part: string } | null,
     url: `/staff/teachers/${string}/resume/file` | `/staff/${"teachers" | "members"}/${string}/documents/${string}`,
-    fileName: string,
+    file: { name: string; changeableUntil?: string },
     accept: string,
     onFile: (file: File) => void
   ) => {
-    const state = target.targetId ? lock.stateOf(target, true) : "free";
+    // Their own file, given less than 15 minutes ago: still theirs to change; then the lock.
+    const state = target?.targetId ? lock.stateOf(target, !isFresh(file)) : "free";
     const open = mayChangeNow(state);
     return (
       <>
         {mayOpenFiles && (
-          <button type="button" className={iconButton} aria-label={`Download ${label}`} title="Download" onClick={() => void run(runKey(key, side), () => download({ url, params: side === "back" ? { side } : undefined, fallbackName: fileName }).unwrap(), "The file could not be downloaded.")}>
+          <button type="button" className={iconButton} aria-label={`Download ${label}`} title="Download" onClick={() => void run(runKey(key, side), () => download({ url, params: side === "back" ? { side } : undefined, fallbackName: file.name }).unwrap(), "The file could not be downloaded.")}>
             <Download className="size-4" aria-hidden />
           </button>
         )}
-        {(mayChange || mayGive) && <LockedActions state={state} target={target} label={label} />}
-        {(mayChange || mayGive) && open && <Choose label={label} accept={accept} again busy={working === runKey(key, side)} disabled={busy} onFile={(f) => confirm.ask(label, () => onFile(f))} />}
+        {target && (mayChange || mayGive) && <LockedActions state={state} target={target} label={label} />}
+        {target && (mayChange || mayGive) && <ChangeTill of={[file]} />}
+        {(mayChange || mayGive) && open && <Choose label={label} accept={accept} again busy={working === runKey(key, side)} disabled={busy} onFile={(f) => (target ? confirm.ask(label, () => onFile(f)) : onFile(f))} />}
         {mayChange && open && (
           <button type="button" className={cn(iconButton, "hover:text-danger")} disabled={busy} aria-label={`Remove ${label}`} title="Remove" onClick={() => setRemoving({ key, label, side })}>
             <Trash2 className="size-4" aria-hidden />
@@ -244,15 +243,15 @@ function PersonProfileCard({ kind, id, name, details, editHref, mayChange, mayGi
         {teaches && (
         <Item label="Resume" done={!!resume} note={resume ? resume.name : undefined}>
           {resume
-            ? fileButtons("resume", "front", "Resume", resumeTarget, `/staff/teachers/${id}/resume/file`, resume.name, RESUME_ACCEPT, (f) => void sendResume(f))
-            : (mayChange || mayGive) && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => confirm.ask("Resume", () => void sendResume(f))} />}
+            ? fileButtons("resume", "front", "Resume", null, `/staff/teachers/${id}/resume/file`, resume, RESUME_ACCEPT, (f) => void sendResume(f))
+            : (mayChange || mayGive) && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => void sendResume(f)} />}
         </Item>
         )}
         {documents.map((d) => (
           <DocumentRows key={d.key} label={d.label} front={d.file} back={d.back ?? null}>
             {(side, file, label) =>
               file
-                ? fileButtons(d.key, side, label, { kind: "person_document", targetId: requestTarget ?? "", part: documentPart(d.key, side) }, `${base}/${d.key}`, file.name, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, label, f, side))
+                ? fileButtons(d.key, side, label, { kind: "person_document", targetId: requestTarget ?? "", part: documentPart(d.key, side) }, `${base}/${d.key}`, file, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, label, f, side))
                 : (mayChange || mayGive) && <Choose label={label} accept={DOCUMENT_ACCEPT} again={false} busy={working === runKey(d.key, side)} disabled={busy} onFile={(f) => confirm.ask(label, () => void sendDocument(d.key, label, f, side))} />
             }
           </DocumentRows>

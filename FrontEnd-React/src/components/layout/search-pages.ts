@@ -25,6 +25,7 @@ const OTHER_WORDS: Record<string, string> = {
   "/my-exams": "exam pariksha date sheet duty",
   "/my-results": "marks marksheet number",
   "/class-tests": "marks unit test",
+  "/my-syllabus": "chapters topics path",
   "/calendar": "holidays events chutti",
   "/super-admin/plans": "price subscription",
   "/super-admin/health": "logs errors",

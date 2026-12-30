@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { markLogSchema, type IMarkLog } from "./markLog";
 
 /**
  * How many times one class's (section's) marks sheet of a paper was saved, and by whom (2026-12-06, the owner's rule): a teacher enters the marks
@@ -18,6 +19,8 @@ export interface IExamMarkSheet {
   saves: number;
   firstBy: { name: string; role: string };
   lastBy: { name: string; role: string };
+  /** Each child's first entry and every change after it, with who and when (2026-12-29). Missing: before that day. */
+  markLog?: IMarkLog[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +37,7 @@ const examMarkSheetSchema = new Schema<IExamMarkSheet>(
     saves: { type: Number, default: 0, min: 0 },
     firstBy: { type: actor, required: true },
     lastBy: { type: actor, required: true },
+    markLog: { type: [markLogSchema], default: [] },
   },
   { timestamps: true }
 );

@@ -1,7 +1,7 @@
 /** Classes, academic years and promotion (the website's Academics and School setup menus). */
 import { dot, fullDay, plural, sentence } from '../format';
 import { read } from '../http';
-import type { PageDef } from '../types';
+import type { PageDef, PRow } from '../types';
 import { classLabel } from '@/features/students/model';
 
 interface Structure {
@@ -27,6 +27,32 @@ interface Structure {
   };
 }
 
+const seatsText = (n: number | null) => (n ? `${n} seats` : '');
+/** "12" is read as "Room 12"; any other name stands as it was written. */
+const roomText = (room?: string | null) =>
+  room && /^\d+$/.test(room) ? `Room ${room}` : room;
+
+/** A class with one section is just the class, its seats and room its own; two or more are named: Section A, Section B (as on the website). */
+const classRow = (c: Structure['classes'][number]): PRow => {
+  const split = c.sections.length > 1;
+  const only = split ? undefined : c.sections[0];
+  return {
+    id: c.id,
+    title: c.name,
+    sub: dot(
+      split ? plural(c.sections.length, 'section') : '',
+      seatsText(only?.capacity ?? c.capacity),
+      roomText(only?.room),
+    ),
+    details: split
+      ? c.sections.map((sec): [string, string] => [
+          `Section ${sec.name}`,
+          dot(roomText(sec.room), seatsText(sec.capacity)),
+        ])
+      : [],
+  };
+};
+
 export const classes: PageDef = {
   title: 'Classes',
   area: 'academics',
@@ -36,23 +62,7 @@ export const classes: PageDef = {
     const sections = s.departments.map(dep => ({
       title: dep.name,
       empty: 'No classes in this department.',
-      rows: s.classes
-        .filter(c => c.departmentId === dep.id)
-        .map(c => ({
-          id: c.id,
-          title: c.name,
-          sub: dot(
-            plural(c.sections.length, 'section'),
-            c.capacity ? `${c.capacity} seats` : '',
-          ),
-          details: c.sections.map(
-            sec =>
-              [
-                `Section ${sec.name}`,
-                dot(sec.room, sec.capacity ? `${sec.capacity} seats` : ''),
-              ] as [string, string],
-          ),
-        })),
+      rows: s.classes.filter(c => c.departmentId === dep.id).map(classRow),
     }));
     const loose = s.classes.filter(
       c => !s.departments.some(d => d.id === c.departmentId),
@@ -61,20 +71,22 @@ export const classes: PageDef = {
       sections.push({
         title: 'Other classes',
         empty: '',
-        rows: loose.map(c => ({
-          id: c.id,
-          title: c.name,
-          sub: plural(c.sections.length, 'section'),
-          details: [],
-        })),
+        rows: loose.map(classRow),
       });
     }
+    // Only the sections of classes split into two or more are counted.
+    const split = s.classes.reduce(
+      (n, c) => n + (c.sections.length > 1 ? c.sections.length : 0),
+      0,
+    );
     return {
       note: s.academicYear ? `Academic year ${s.academicYear.name}` : undefined,
       stats: [
         { value: s.totals.departments, label: 'Departments', tone: 'violet' },
         { value: s.totals.classes, label: 'Classes', tone: 'blue' },
-        { value: s.totals.sections, label: 'Sections', tone: 'green' },
+        ...(split
+          ? [{ value: split, label: 'Sections', tone: 'green' as const }]
+          : []),
       ],
       sections,
     };

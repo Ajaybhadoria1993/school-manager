@@ -6,7 +6,7 @@ import { DAY_SHORT, DAY_NAMES } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetSchedulesQuery, useGetSpecialDaysQuery, useSaveSchoolDayMutation } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
-import { classOwnTimings, periodCount } from "../../utils/classWeek";
+import { classOwnTimings, periodCount, schoolEnd } from "../../utils/classWeek";
 import { clock12 } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { deptRows, deptSummary, storedSetup } from "../../utils/departmentDay";
@@ -126,7 +126,7 @@ function PreviewWeekModal({ plan, onClose }: { plan: WeekPlan; onClose: () => vo
  * holiday, and back). Every school day has the same timing (2026-12-24, the owner: no "Set different Saturday timing"; a short Saturday is
  * made by leaving its last periods empty in the timetable).
  */
-function WeekDays({ plan, setMode }: { plan: WeekPlan; setMode: (day: number, mode: DayMode) => void }) {
+function WeekDays({ plan, endOf, setMode }: { plan: WeekPlan; /** When the school ends that day: with its last class. */ endOf: (day: number) => string | null; setMode: (day: number, mode: DayMode) => void }) {
   const open = WEEK_DAYS.filter((d) => plan.days[d].mode !== "off");
   const line = `${open.length}-day week · every day has the same timing`;
 
@@ -142,7 +142,7 @@ function WeekDays({ plan, setMode }: { plan: WeekPlan; setMode: (day: number, mo
           const on = plan.days[d].mode !== "off";
           const setup = setupOf(plan, d);
           const slots = setup ? generateDay(setup).slots : [];
-          const hours = on && slots.length > 0 ? `${clock12(slots[0].start)}–${clock12(slots[slots.length - 1].end)}` : "Holiday";
+          const hours = on && slots.length > 0 ? `${clock12(slots[0].start)}–${clock12(endOf(d) ?? slots[slots.length - 1].end)}` : "Holiday";
           return (
             <button
               key={d}
@@ -416,15 +416,16 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const ownClasses = new Set(classOwnTimings(schedules).map((o) => o.classId));
   const ownDepartments = new Set(rows.filter((r) => r.own).map((r) => r.department.id));
   const followers = classes.filter((c) => !ownClasses.has(c.id) && !(c.departmentId && ownDepartments.has(c.departmentId))).length;
-  // A department's timing covers the school's usual days (a holiday of its own stays): when the school's week is saved with other usual days,
-  // it is given them in the same save (2026-12-19: one request, so a refusal leaves nothing half saved).
+  // A department's or a class's own timing covers the school's usual days (a holiday of its own stays): when the school's week is saved with other usual days,
+  // it is given them (a class too since 2026-12-29: a Saturday made a holiday was refused because of it, and a new school day ran at the school's hours) in the same save (2026-12-19: one request, so a refusal leaves nothing half saved).
   const usual = usualDays(plan);
-  const holidaysOf = (departmentId: string) => schedules.filter((s) => s.departmentId === departmentId && periodCount(s.slots) === 0).flatMap((s) => s.days);
-  /** The days a group's department is to be given; none for a class, and when its days are those already. */
+  const holidaysOf = (own: Schedule) =>
+    schedules.filter((s) => s.scope === "only" && periodCount(s.slots) === 0 && s.departmentId === own.departmentId && (own.departmentId || s.classIds.join() === own.classIds.join())).flatMap((s) => s.days);
+  /** The days a group is to be given; none when its days are those already (or it is an old timing made for several classes). */
   const newDaysOf = (g: MovableGroup): number[] => {
-    const departmentId = g.timings[0].departmentId;
-    if (!departmentId || !schoolEdited || !dirty) return [];
-    const off = holidaysOf(departmentId);
+    const own = g.timings[0];
+    if ((!own.departmentId && (own.scope !== "only" || own.classIds.length !== 1)) || !schoolEdited || !dirty) return [];
+    const off = holidaysOf(own);
     const want = usual.filter((day) => !off.includes(day));
     const have = [...new Set(g.timings.flatMap((s) => s.days))].sort((a, b) => a - b);
     return JSON.stringify(have) === JSON.stringify(want) ? [] : want;
@@ -524,6 +525,21 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const windowDepartment = windowOf ? departments.find((d) => d.id === windowOf) : undefined;
   // The rows of the usual day: its figures (School time, Class time, Periods, Lunch) and its bar are worked out from them.
   const usualSlots = generateDay(plan.usual).slots;
+  // The week as it will be once saved, to say when the school ends: with its last class (2026-12-29, owner).
+  const retimedDays = new Map(retimed.map((r) => [r.id, r.days]));
+  const willBe: Schedule[] = [
+    ...(usual.length > 0 ? [{ id: "usual", name: "", scope: "all" as const, classIds: [], departmentId: null, days: usual, slots: usualSlots, periods: periodCount(usualSlots) }] : []),
+    ...schedules
+      .filter((s) => s.scope !== "all")
+      .flatMap((s) => retimedDays.get(s.id)?.map((d) => ({ ...s, days: [d.day], slots: d.slots })) ?? [s]),
+  ];
+  const classIds = classes.map((c) => c.id);
+  const ends = new Map(usual.flatMap((day) => {
+    const end = schoolEnd(willBe, classIds, day);
+    return end ? [[day, end] as const] : [];
+  }));
+  const latest = [...ends.values()].sort((a, b) => b.end.localeCompare(a.end))[0];
+  const till = latest && latest.last.length > 0 ? { end: latest.end, who: latest.last.length === 1 ? `${classNameOf(latest.last[0]) ?? "1 class"} ends last` : `${latest.last.length} classes end last` } : undefined;
 
   return (
     <div className={cn("space-y-5", !hasFooter && "pb-24")}>
@@ -554,7 +570,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
               </Button>
             </div>
 
-            <DayFigures slots={usualSlots} />
+            <DayFigures slots={usualSlots} till={till} />
             {/* No "Your day at a glance" bar here (2026-12-26, owner): the periods and breaks below show the same, in its colours. */}
 
             <div className="border-t border-border pt-5">
@@ -569,7 +585,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} lunch={lunchMoved} clashOf={clashOf} />}
           </Card>
 
-          <WeekDays plan={plan} setMode={setMode} />
+          <WeekDays plan={plan} endOf={(day) => ends.get(day)?.end ?? null} setMode={setMode} />
 
           {read.handMade.length > 0 && (
             <p className="flex items-start gap-2 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">

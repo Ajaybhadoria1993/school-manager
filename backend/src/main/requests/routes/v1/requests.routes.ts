@@ -6,8 +6,8 @@ import { createRequest, decideRequest, deciders, getSettings, listRequests, myRe
 import { createRequestSchema, decideSchema, idParamSchema, listRequestsSchema, settingsSchema } from "../../schemas/requests.schemas";
 
 /**
- * `/api/v1/requests` (docs/requests.md): asking the school admin to change what is locked once given (a document, a resume, a CW/HW photo, a
- * child's marks), and the admin's answers. Who answers: the school admin, and the principal when the admin allows it (`/settings`).
+ * `/api/v1/requests` (docs/requests.md): asking the school admin to change what is locked once given (a document, CW/HW, a child's
+ * marks, an exam's syllabus), and the admin's answers. Who answers: the school admin, and the principal when the admin allows it (`/settings`).
  */
 const router = Router();
 router.use(requireAuth, yearView);

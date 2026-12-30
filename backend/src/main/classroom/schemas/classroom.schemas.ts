@@ -1,6 +1,6 @@
 import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
-import { MAX_CHAPTER_NAME, MAX_CHAPTERS } from "../models/ClassWork";
+import { MAX_CHAPTER_NAME, MAX_CHAPTERS, MAX_SAVED_CHAPTER_NAME } from "../models/ClassWork";
 import { MAX_TARGET_CHAPTERS, MAX_TARGETS, TARGET_WHEN } from "../models/SubjectTarget";
 import { ATTENDANCE_STATUSES, MAX_PERIODS, MAX_REASON } from "../models/AttendanceDay";
 import { CALENDAR_KINDS } from "../models/CalendarEvent";
@@ -81,9 +81,16 @@ export type RecordLeaveInput = z.infer<typeof recordLeaveSchema>;
 export const studentIdParamSchema = z.object({ studentId: objectId });
 
 /** A note about a child (docs/feedback.md): words, trimmed, not endless. */
+const feedbackText = z.string({ required_error: "Write the feedback" }).trim().min(1, "Write the feedback").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`);
 export const addFeedbackSchema = z.object({
   studentId: objectId,
-  text: z.string({ required_error: "Write the feedback" }).trim().min(1, "Write the feedback").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`),
+  text: feedbackText,
+  /** The school's note may also go to some of the child's subject teachers (2026-12-30): their teacher ids. A teacher's own note sends none. */
+  alsoTeachers: z.array(objectId).max(30, "Choose up to 30 teachers").optional(),
+});
+/** An answer under a note (2026-12-30). */
+export const feedbackReplySchema = z.object({
+  text: z.string({ required_error: "Write the reply" }).trim().min(1, "Write the reply").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`),
 });
 export type AddFeedbackInput = z.infer<typeof addFeedbackSchema>;
 /** The school's list of all feedback: a page of `limit` notes older than the one at `before` (its time) and `beforeId` (its id). */
@@ -93,6 +100,10 @@ export const feedbackInboxQuerySchema = z
     /** The id of the last note read: with `before` it is the cursor, so notes of the same millisecond are not skipped. */
     beforeId: objectId.optional(),
     limit: z.coerce.number().int().min(1).max(100).default(30),
+    /** Only the notes about the children of this class (2026-12-30). */
+    classId: objectId.optional(),
+    /** Who wrote them: "school", or a teacher's id. */
+    by: z.union([z.literal("school"), objectId]).optional(),
   })
   .refine((v) => !v.beforeId || !!v.before, { message: "Give the time with the id", path: ["before"] });
 export type FeedbackInboxQuery = z.infer<typeof feedbackInboxQuerySchema>;
@@ -234,7 +245,7 @@ export const saveSyllabusSchema = z.object({
     .array(
       z.object({
         id: objectId.optional(),
-        name: z.string({ required_error: "Write the chapter's name" }).trim().min(1, "Write the chapter's name").max(MAX_CHAPTER_NAME, `A chapter's name is up to ${MAX_CHAPTER_NAME} letters`),
+        name: z.string({ required_error: "Write the chapter's name" }).trim().min(1, "Write the chapter's name").max(MAX_SAVED_CHAPTER_NAME, `A chapter's name is up to ${MAX_CHAPTER_NAME} letters`),
         done: z.boolean().optional(),
         // The day it is to be finished by: left out, the chapter keeps its own; null takes it away.
         plannedOn: dayText("planned day").nullable().optional(),
@@ -312,23 +323,38 @@ export const childDiaryQuerySchema = z.object({ date: dayText("day").optional() 
 export const childDiaryFileParamsSchema = z.object({ id: objectId, fileId: objectId });
 
 // ---- Subject targets (docs/teaching-progress.md > Targets) -----------------------------------------------------------------------------
-/** The whole list of one subject's targets: a line with an id is one saved before, one without is new. */
+const chapterNo = (missing: string) =>
+  z.number({ required_error: missing, invalid_type_error: missing }).int("A whole number").min(1, `1 to ${MAX_TARGET_CHAPTERS}`).max(MAX_TARGET_CHAPTERS, `1 to ${MAX_TARGET_CHAPTERS}`);
+/**
+ * The whole list of one subject's targets: a line with an id is one saved before, one without is new. A line says its first and last chapter
+ * (and their names, if wanted), or only how many (`chapters`: a target of before 2026-12-30, an older app).
+ */
 export const saveTargetsSchema = z.object({
   classId: objectId,
   sectionId: objectId.nullable().optional(),
   subjectId: objectId,
   lines: z
     .array(
-      z.object({
-        id: objectId.optional(),
-        chapters: z
-          .number({ required_error: "Enter how many chapters", invalid_type_error: "Enter how many chapters" })
-          .int("A whole number")
-          .min(1, `1 to ${MAX_TARGET_CHAPTERS}`)
-          .max(MAX_TARGET_CHAPTERS, `1 to ${MAX_TARGET_CHAPTERS}`),
-        by: dayText("target date"),
-        when: z.enum(TARGET_WHEN, { errorMap: () => ({ message: "Choose when" }) }),
-      })
+      z
+        .object({
+          id: objectId.optional(),
+          chapters: chapterNo("Enter how many chapters").optional(),
+          from: chapterNo("Enter the first chapter").optional(),
+          to: chapterNo("Enter the last chapter").optional(),
+          names: z.array(z.string().trim().max(MAX_CHAPTER_NAME, `Up to ${MAX_CHAPTER_NAME} letters`)).max(MAX_TARGET_CHAPTERS).optional(),
+          by: dayText("target date"),
+          when: z.enum(TARGET_WHEN, { errorMap: () => ({ message: "Choose when" }) }),
+        })
+        .superRefine((l, ctx) => {
+          const wrong = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+          if (l.from === undefined && l.to === undefined) {
+            if (l.chapters === undefined) wrong("from", "Enter the first chapter");
+            else if (l.names?.some(Boolean)) wrong("names", "Enter the first and the last chapter");
+          } else if (l.from === undefined) wrong("from", "Enter the first chapter");
+          else if (l.to === undefined) wrong("to", "Enter the last chapter");
+          else if (l.to < l.from) wrong("to", "The last chapter cannot be before the first");
+          else if ((l.names?.length ?? 0) > l.to - l.from + 1) wrong("names", "More names than chapters");
+        })
     )
     .max(MAX_TARGETS, `Up to ${MAX_TARGETS} targets`),
 });

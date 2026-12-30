@@ -17,6 +17,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField, ToggleRow } from '@/shared/ui/forms';
 import { Card, Note, Stats } from '@/shared/ui/kit';
+import { useToWrong, WrongSpot } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
@@ -178,6 +179,7 @@ function PaymentForm({
   const [keepAdvance, setKeepAdvance] = useState(false);
   // The same payment sent again must not make a second receipt.
   const [key] = useState(newPaymentKey);
+  const toWrong = useToWrong();
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
   // An optional late fee on one fee that is late on the day paid. It starts from the school's own rule (an amount for a day, after the days of
@@ -271,6 +273,7 @@ function PaymentForm({
         fields[k] = String(d.message);
       }
       setProblems(fields);
+      toWrong();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -287,6 +290,7 @@ function PaymentForm({
       found.amount = 'Tick that the rest goes to next year';
     }
     setProblems(found);
+    toWrong();
     setRefused(null);
     const paid = amountOf(amount);
     if (Object.keys(found).length === 0 && paid !== null) {
@@ -429,6 +433,7 @@ function PaymentForm({
           />
         ) : (
           <View style={styles.today}>
+            <WrongSpot on={!!problems.day} />
             <AppText size={12.5} weight={700}>
               Paid on
             </AppText>

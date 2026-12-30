@@ -14,9 +14,9 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
 import { classworkApi } from '../api';
 import {
-  confirmWords,
   nothingToSave,
   PART_WORD,
+  SAVE_WORDS,
   type DiaryFile,
   type DiaryItem,
   type DiaryPart,
@@ -24,11 +24,15 @@ import {
 } from '../model';
 import { PhotoBox } from './PhotoBox';
 import {
+  isFresh,
   mayChangeNow,
-  sureWords,
   type ChangeTarget,
 } from '@/features/requests/model';
-import { RequestWindow } from '@/features/requests/ui/LockedActions';
+import {
+  LockedActions,
+  RequestWindow,
+} from '@/features/requests/ui/LockedActions';
+import { ChangeTill } from '@/features/requests/ui/MarkHistory';
 import { useChangeLock } from '@/features/requests/useChangeLock';
 
 const TEXT_MAX = 2000;
@@ -56,8 +60,19 @@ export function DiaryWriteScreen({
     homework: [],
   });
   const [tried, setTried] = useState(false);
-  // A photo saved is locked (docs/requests.md): taking it off takes the school admin, or a request the admin accepted.
-  const lock = useChangeLock((item.entry?.files ?? []).length > 0);
+  // Each half and each photo is its giver's to change for 15 minutes (docs/requests.md); then it takes the school admin, or a request the admin accepted.
+  const lock = useChangeLock(!!item.entry);
+  const halfOf = (key: DiaryPart) => {
+    const half = item.entry?.halves?.[key];
+    const target: ChangeTarget = {
+      kind: 'diary_entry',
+      targetId: item.entry?.id ?? '',
+      part: key,
+    };
+    const state = lock.stateOf(target, !!half?.given && !isFresh(half));
+    return { half, target, state, open: mayChangeNow(state) };
+  };
+  const cwOpen = halfOf('taught').open;
   const [asking, setAsking] = useState<ChangeTarget | null>(null);
   const photoTarget = (f: DiaryFile): ChangeTarget => ({
     kind: 'diary_photo',
@@ -65,10 +80,10 @@ export function DiaryWriteScreen({
     part: 'photo',
   });
   const lockedIds = (item.entry?.files ?? [])
-    .filter(f => !mayChangeNow(lock.stateOf(photoTarget(f), true)))
+    .filter(f => !mayChangeNow(lock.stateOf(photoTarget(f), !isFresh(f))))
     .map(f => f.id);
   const takeOff = (f: DiaryFile) => {
-    const state = lock.stateOf(photoTarget(f), true);
+    const state = lock.stateOf(photoTarget(f), !isFresh(f));
     if (mayChangeNow(state)) {
       setRemoved(ids => [...ids, f.id]);
     } else if (state === 'asked') {
@@ -110,9 +125,7 @@ export function DiaryWriteScreen({
       ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['classwork'] });
-      if (removed.length > 0) {
-        lock.refresh();
-      }
+      lock.refresh();
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${item.subjectName} of ${item.classLabel} is saved.`);
       onBack();
@@ -124,34 +137,33 @@ export function DiaryWriteScreen({
     },
   });
 
-  // Before saving, one more look: whether it can still be changed after.
+  // Before saving, one more look: until when it can still be changed after. The admin is never locked, so not asked.
   const submit = () => {
     setTried(true);
     if (!empty && !save.isPending) {
-      const { title, message } = confirmWords(item);
-      const newPhotos = added.taught.length + added.homework.length > 0;
-      Alert.alert(
-        title,
-        newPhotos && !lock.decides
-          ? `${message}\n\n${sureWords('every photo')}`
-          : message,
-        [
-          { text: 'Check again', style: 'cancel' },
-          { text: 'Save', onPress: () => save.mutate() },
-        ],
-      );
+      if (lock.decides) {
+        save.mutate();
+        return;
+      }
+      Alert.alert(SAVE_WORDS.title, SAVE_WORDS.message, [
+        { text: 'Check again', style: 'cancel' },
+        { text: 'Save', onPress: () => save.mutate() },
+      ]);
     }
   };
 
   // Class work any time; the homework until the next school day begins (2026-12-08, the server keeps it: HOMEWORK_CLOSED).
   const homeworkOpen = item.homeworkOpen ?? true;
-  const part = (key: DiaryPart, text: string, set: (v: string) => void) => (
+  const part = (key: DiaryPart, text: string, set: (v: string) => void) => {
+    const { half, target, state, open } = halfOf(key);
+    const dayOpen = key === 'taught' || homeworkOpen;
+    return (
     <Card style={styles.card}>
       <AppTextInput
         label={PART_WORD[key]}
         value={text}
         onChangeText={set}
-        editable={key === 'taught' || homeworkOpen}
+        editable={dayOpen && open}
         multiline
         maxLength={TEXT_MAX}
         placeholder={
@@ -160,6 +172,14 @@ export function DiaryWriteScreen({
         style={styles.multi}
         autoCorrect
       />
+      {dayOpen && half?.given && <ChangeTill of={[half]} />}
+      {dayOpen && !open && (
+        <LockedActions
+          state={state}
+          target={target}
+          label={key === 'taught' ? 'The class work' : 'The homework'}
+        />
+      )}
       {key === 'homework' && !homeworkOpen && (
         <AppText size={11.5} color={colors.muted}>
           Homework is given on the day, or before the next school day. Class
@@ -181,7 +201,8 @@ export function DiaryWriteScreen({
         }
       />
     </Card>
-  );
+    );
+  };
 
   return (
     <PageScreen
@@ -205,9 +226,14 @@ export function DiaryWriteScreen({
                     setTicked(null);
                   }}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
+                  disabled={!cwOpen}
+                  accessibilityState={{ selected: on, disabled: !cwOpen }}
                   accessibilityLabel={c.id ? `${i}. ${c.name}` : c.name}
-                  style={[styles.chip, on && styles.chipOn]}
+                  style={[
+                    styles.chip,
+                    on && styles.chipOn,
+                    !cwOpen && !on && styles.chipOff,
+                  ]}
                 >
                   <AppText
                     size={12.5}
@@ -280,6 +306,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   chipOn: { backgroundColor: tones.blue[0], borderColor: tones.blue[0] },
+  chipOff: { opacity: 0.45 },
   tick: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   box: {
     width: 22,

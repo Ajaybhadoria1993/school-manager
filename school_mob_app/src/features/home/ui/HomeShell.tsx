@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession, useUser } from '@/core/session/sessionStore';
 import { roleName } from '@/core/utils/permissions';
 import { classPostLine, type MyClassLine } from '@/features/home/model';
+import { SideSwitch } from '@/features/side/SideSwitch';
+import { useSides } from '@/features/side/useSides';
 import { useUnread } from '@/features/notifications/api';
 import { read } from '@/features/pages/http';
 import { useRootNavigation } from '@/navigation/routes';
@@ -19,12 +21,13 @@ export function HomeShell({
 }) {
   const user = useUser();
   const school = useSession(s => s.tenant?.name);
+  const sides = useSides();
   const navigation = useRootNavigation();
   const client = useQueryClient();
   const unread = useUnread();
   const [refreshing, setRefreshing] = useState(false);
 
-  // A class teacher is told whose they are, under their name.
+  // A class teacher is told whose they are, beside their name.
   const held = useQuery({
     queryKey: ['home', 'my-classes'],
     queryFn: () => read<{ items: MyClassLine[] }>('/classroom/my-classes'),
@@ -46,7 +49,9 @@ export function HomeShell({
     <HomeScreen
       name={user.name}
       post={post}
-      sub={[post ? '' : roleName(user), school].filter(Boolean).join(' · ')}
+      role={user.role === 'school_admin' && !user.roleLabel ? 'Admin' : roleName(user)}
+      school={school ?? ''}
+      below={sides ? <SideSwitch /> : null}
       unread={unread}
       onProfile={onProfile}
       onNotifications={() => navigation.navigate('Notifications')}

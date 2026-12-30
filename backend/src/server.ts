@@ -17,6 +17,7 @@ import { logger, reportError, setErrorSink } from "./utils/logger";
 import { SchoolLogs } from "./main/monitoring/services/schoolLog.service";
 import { seedSuperAdmin } from "./seed/superAdmin.seed";
 import { makeDraftsLive } from "./main/timetable/services/drafts";
+import { inquiriesWithChildren } from "./main/inquiries/services/inquiryChildren";
 
 async function main() {
   await connectDB();
@@ -31,6 +32,12 @@ async function main() {
       if (n > 0) logger.info(`Draft timetables made live: ${n}`);
     })
     .catch((err) => reportError(err, { source: "makeDraftsLive" }));
+  // An inquiry names its children in a list (2026-12-29): one kept with a single child before then gets its list.
+  await inquiriesWithChildren()
+    .then((n) => {
+      if (n > 0) logger.info(`Inquiries given a list of children: ${n}`);
+    })
+    .catch((err) => reportError(err, { source: "inquiriesWithChildren" }));
   // Hosts without a shell (Render's free plan) cannot run `npm run seed:superadmin`: create the super admin here when its
   // credentials are set. An existing one is left alone; changing its password still needs the seed's --reset-password.
   if (process.env.SUPER_ADMIN_EMAIL && process.env.SUPER_ADMIN_PASSWORD) {

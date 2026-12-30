@@ -47,13 +47,15 @@ export type RootRoutes = {
   /** What a student lacks after a bulk upload, to fill in (features/students/fillIn). */
   StudentFillIn: { id: string };
   /** Add student: the form in steps (features/students/admit). */
-  AdmitStudent: { inquiryId?: string } | undefined;
+  /** `inquiryChildId`: which child of the inquiry is being admitted (2026-12-29: an inquiry may name several). */
+  AdmitStudent: { inquiryId?: string; inquiryChildId?: string } | undefined;
   /** Add teacher: the form in steps (features/teachers/add). */
   AddTeacher: undefined;
   /** Add staff: a person who works for the school without teaching (features/staff/add). */
   AddStaff: undefined;
   /** Write down a family that asked about admission, or (kind) a teacher, a staff member or anyone else who came (features/inquiries). */
-  AddInquiry: { kind?: 'teacher' | 'staff' | 'other' } | undefined;
+  /** `inquiryId`: Change a family's inquiry on the same screen (its children added and taken off). */
+  AddInquiry: { kind?: 'teacher' | 'staff' | 'other'; inquiryId?: string } | undefined;
   /** Hand a child over at the gate: who has come, a photo, Save (features/office/ui/PickupScreen). */
   Pickup: { studentId?: string } | undefined;
   /** Take a fee payment for a student, then send the receipt (features/accounts). */
@@ -83,6 +85,7 @@ export type RootRoutes = {
   /** A page that shows the school's data (features/pages). */
   Page: { title: string };
   Classwork: undefined;
+  SyllabusTarget: undefined;
   /** One class's week of periods with their times, subjects and teachers (Class timetables). */
   ClassTimetable: { classId: string; sectionId: string | null; label: string };
   /** One exam's time table: days, papers, time and classes (Exam). */
@@ -96,6 +99,8 @@ export type RootRoutes = {
   StudentFeedback: { studentId: string; name: string };
   /** The school's list of all feedback (features/feedback). */
   FeedbackInbox: undefined;
+  /** The school writes feedback (2026-12-30): find the child, then their feedback page. */
+  PickFeedbackChild: undefined;
   /** A class test: its marks entered or read, and the test taken away (features/classtests). */
   ClassTestMarks: { id: string; title: string };
   /** Add a class test, or change the one of `id` (features/classtests). */
@@ -159,6 +164,8 @@ export function openPage(
     navigation.navigate('MyClass', { view: 'attendance' });
   } else if (title === 'CW & Homework') {
     navigation.navigate('Classwork');
+  } else if (title === 'Syllabus & Target') {
+    navigation.navigate('SyllabusTarget');
   } else if (title === 'Events & functions') {
     navigation.navigate('Events');
   } else if (title === 'Student attendance') {

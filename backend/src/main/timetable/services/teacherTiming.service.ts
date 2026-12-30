@@ -8,7 +8,7 @@ import { TeacherTiming } from "../models/TeacherTiming";
 import type { TeacherTimingInput } from "../schemas/timetable.schemas";
 import { clock12, clockToMinutes, dayRange, minutesToClock } from "../time";
 import { loadRules } from "./schedule.service";
-import { FUTURE_CLASS, resolveSchedule, type ScheduleRule } from "./scheduleRules";
+import { FUTURE_CLASS, resolveSchedule, schoolSpan, type ScheduleRule } from "./scheduleRules";
 import { loadWorld, shownLabelOf, unitDays } from "./world";
 
 const asId = (id: string) => new Types.ObjectId(id);
@@ -46,12 +46,11 @@ export interface LessonHours {
   last: { teacher: string; label: string; start: string; end: string; week: number | null };
 }
 
-/** The day of a class (or, for `FUTURE_CLASS`, the school's own) on a weekday, first row to last. */
+/** The day of a class on a weekday, first row to last. */
 function daySpan(rules: readonly ScheduleRule[], classId: string, weekday: number): Span | null {
   const schedule = resolveSchedule(rules, classId, weekday);
   return schedule ? { start: schedule.slots[0].start, end: schedule.slots[schedule.slots.length - 1].end } : null;
 }
-const schoolSpan = (rules: readonly ScheduleRule[], weekday: number) => daySpan(rules, FUTURE_CLASS, weekday);
 const covering = (spans: readonly Span[]): Span => ({ start: Math.min(...spans.map((s) => s.start)), end: Math.max(...spans.map((s) => s.end)) });
 
 const clockSpan = (span: Span) => ({ start: minutesToClock(span.start), end: minutesToClock(span.end) });
@@ -107,8 +106,9 @@ export class TeacherTimingService {
       TeacherTiming.find({ tenantId: school }).lean(),
       SchoolClass.find({ tenantId: school, status: { $ne: "inactive" } }).select("departmentId").lean(),
     ]);
+    // The days of the school's own timing; each ends with its last class (2026-12-29).
     const spans = DAYS.flatMap((day) => {
-      const span = schoolSpan(rules, day);
+      const span = resolveSchedule(rules, FUTURE_CLASS, day) ? schoolSpan(rules, classes.map((c) => c._id.toString()), day) : null;
       return span ? [{ day, span }] : [];
     });
     // The usual day: the span most days of the week have (a short Saturday is not it).
@@ -202,13 +202,15 @@ export class TeacherTimingService {
     const school = asId(tenantId);
     const own = await TeacherTiming.find({ tenantId: school }).lean();
     if (own.length === 0 || classIds.length === 0) return () => null;
-    const classes = await SchoolClass.find({ tenantId: school, _id: { $in: classIds.map(asId) } }).select("departmentId").lean();
+    const all = await SchoolClass.find({ tenantId: school }).select("departmentId status").lean();
+    const classes = all.filter((c) => classIds.includes(c._id.toString()));
+    const active = all.filter((c) => c.status !== "inactive").map((c) => c._id.toString());
     const departments = [...new Set(classes.map((c) => c.departmentId?.toString() ?? null))];
     const ownOf = new Map(own.map((o) => [o.departmentId.toString(), o]));
     return (weekday) => {
       const theirs = departments.map((id) => {
         const timing = id ? ownOf.get(id) : undefined;
-        return timing?.days.includes(weekday) ? { own: true, span: { start: timing.start, end: timing.end } } : { own: false, span: schoolSpan(rules, weekday) };
+        return timing?.days.includes(weekday) ? { own: true, span: { start: timing.start, end: timing.end } } : { own: false, span: schoolSpan(rules, active, weekday) };
       });
       if (!theirs.some((t) => t.own)) return null;
       return covering(theirs.flatMap((t) => (t.span ? [t.span] : [])));

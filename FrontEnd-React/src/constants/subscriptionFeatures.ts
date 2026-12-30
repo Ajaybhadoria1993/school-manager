@@ -5,7 +5,7 @@ export const SUBSCRIPTION_FEATURES: { title: string; detail: string }[] = [
   { title: "Teachers & staff", detail: "Profiles, logins, permissions and documents" },
   { title: "Timetable", detail: "School timings, class timetables and arrangements" },
   { title: "Attendance", detail: "Students, teachers and staff, QR code and leave" },
-  { title: "Class work & homework", detail: "Daily diary, topics and the teacher's daily report" },
+  { title: "Class work & homework", detail: "Daily diary, syllabus and the teacher's daily report" },
   { title: "Exams & results", detail: "Exam time table, rooms, duty, marks and results" },
   { title: "Fees", detail: "Fee structure, student accounts and collection" },
   { title: "Transport", detail: "Vehicles, drivers, routes and live tracking" },

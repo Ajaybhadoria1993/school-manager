@@ -82,21 +82,18 @@ describe("a class's own periods in a day", () => {
     expect(own.map((t) => `${t.name} ${t.days.join(",")} ${t.periods}`)).toEqual(["Nursery 1,2 5"]);
   });
 
-  it("will not keep a class at school after the school ends, before it starts, or on a day the school is closed (2026-12-24)", async () => {
+  it("will not start a class before the school, or on a day the school is closed (2026-12-24); it may end after the school's own day (2026-12-29)", async () => {
     const r = await ready();
-    const late = [...REGULAR_DAY, { kind: "period", start: "14:20", end: "15:00" }];
-    const after = await put(r.token, { classId: r.one, days: [day(3, late)] });
-    expect(after.status).toBe(409);
-    expect(after.body.code).toBe("OUTSIDE_SCHOOL_TIME");
-    expect(after.body.message).toBe("Class 1 cannot go on till 3:00 PM: the school ends at 2:20 PM");
     const early = await put(r.token, { classId: r.one, days: [day(3, [{ kind: "period", start: "07:00", end: "07:40" }])] });
     expect(early.status).toBe(409);
-    expect(early.body.message).toBe("Class 1 cannot start at 7:00 AM: the school starts at 8:30 AM");
+    expect(early.body.message).toMatch(/^Class 1 starts at 7:00 AM, but the school starts at 8:30 AM\./);
     const sunday = await put(r.token, { classId: r.one, days: [day(7, FOUR)] });
     expect(sunday.status).toBe(409);
     expect(sunday.body.message).toBe("Class 1 has school on Sunday, but the school is closed that day");
     // Nothing was written.
     expect((await list(r.token)).filter((t) => t.scope === "only")).toHaveLength(0);
+    const late = [...REGULAR_DAY, { kind: "period", start: "14:20", end: "15:00" }];
+    expect((await put(r.token, { classId: r.one, days: [day(3, late)] })).status).toBe(200);
   });
 
   it("can give a class more periods than the school's day has, when they are shorter and stay inside the school's hours", async () => {
@@ -227,8 +224,8 @@ describe("a class's own periods when lessons are already in the timetable", () =
     const res = await put(r.token, { classId: r.two.id, days: [day(1, FIVE)] });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("LESSONS_IN_REMOVED_PERIODS");
-    expect(res.body.message).toBe("Class 2 has 3 lessons in periods that would no longer be there (Class 2 - A: 2, Class 2 - B: 1).");
-    expect(res.body.details).toEqual([{ path: "lessons", message: "Class 2 - A: 2, Class 2 - B: 1", lessons: 3 }]);
+    expect(res.body.message).toBe("Class 2 has a subject in 3 periods that will no longer be there.");
+    expect(res.body.details).toMatchObject([{ path: "lessons", periods: 2, unit: "Class 2A" }, { path: "lessons", periods: 1, unit: "Class 2B" }]);
     expect(await gridDays(r.token, r.two.id, r.two.sections[0].id)).toEqual(["1:8", "2:8", "3:8", "4:8", "5:8", "6:8"]);
     expect(await cellsOf(r.tenantId, r.two.id, r.two.sections[0].id)).toEqual(["1:1", "1:6", "1:8", "2:7"]);
   });
@@ -246,7 +243,7 @@ describe("a class's own periods when lessons are already in the timetable", () =
     const r = await withLessons();
     const holidayRes = await put(r.token, { classId: r.two.id, days: [holiday(2)] });
     expect(holidayRes.status).toBe(409);
-    expect(holidayRes.body.message).toBe("Class 2 has 1 lesson in periods that would no longer be there (Class 2 - A: 1).");
+    expect(holidayRes.body.message).toBe("Class 2 has a subject in 1 period that will no longer be there.");
     expect((await put(r.token, { classId: r.two.id, days: [holiday(2)], removeLessons: true })).status).toBe(200);
     expect(await gridDays(r.token, r.two.id, r.two.sections[0].id)).toEqual(["1:8", "3:8", "4:8", "5:8", "6:8"]);
 
@@ -255,7 +252,7 @@ describe("a class's own periods when lessons are already in the timetable", () =
     await saveGrid(r.token, { classId: r.one, sectionId: null }, [cell(1, 9, r.maths)]);
     const back = await put(r.token, { classId: r.one, days: [] });
     expect(back.status).toBe(409);
-    expect(back.body.message).toBe("Class 1 has 1 lesson in periods that would no longer be there.");
+    expect(back.body.message).toBe("Class 1 has a subject in 1 period that will no longer be there.");
     expect((await put(r.token, { classId: r.one, days: [], removeLessons: true })).status).toBe(200);
     expect(await gridDays(r.token, r.one)).toEqual(["1:8", "2:8", "3:8", "4:8", "5:8", "6:8"]);
   });

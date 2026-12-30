@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useChangeLock } from "../../hooks/useChangeLock";
-import { documentPart, mayChangeNow, runKey } from "../../utils/changeRequests";
+import { documentPart, isFresh, mayChangeNow, runKey } from "../../utils/changeRequests";
+import { diaryTime } from "../../utils/diaryEdits";
 import { LockedActions } from "../requests/LockedActions";
 import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { Download, Trash2 } from "lucide-react";
@@ -81,7 +82,9 @@ export function DocumentList({ base, personName, mayChange, mayRemove, mayOpenFi
   /** The buttons of one side of a paper: download, upload (asked first), remove; or Request while it is locked. */
   function sideActions(key: string, label: string, side: Side, file: PersonDocument["file"]) {
     const target = { kind: "person_document" as const, targetId: requestTarget ?? "", part: documentPart(key, side) };
-    const state = requestTarget ? lock.stateOf(target, !!file) : "free";
+    // Their own paper, given less than 15 minutes ago: still theirs to change (2026-12-30); then the lock.
+    const fresh = isFresh(file);
+    const state = requestTarget && !fresh ? lock.stateOf(target, !!file) : "free";
     const open = mayChangeNow(state);
     const busyKey = runKey(key, side);
     return (
@@ -92,6 +95,7 @@ export function DocumentList({ base, personName, mayChange, mayRemove, mayOpenFi
           </button>
         )}
         {file && mayChange && <LockedActions state={state} target={target} label={label} />}
+        {fresh && file?.changeableUntil && <span className="text-[11px] font-semibold text-warning">{`Change till ${diaryTime(file.changeableUntil)}`}</span>}
         {mayChange && open && <Choose label={label} accept={DOCUMENT_ACCEPT} again={!!file} busy={working === busyKey} disabled={busy} onFile={(f) => confirm.ask(label, () => void send(key, label, f, side))} />}
         {file && mayRemove && open && (
           <button type="button" className={cn(iconButton, "hover:text-danger")} disabled={busy} aria-label={`Remove ${label}`} title="Remove" onClick={() => setRemoving({ key, label, side })}>

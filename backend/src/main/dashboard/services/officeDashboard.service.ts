@@ -32,7 +32,10 @@ export interface OfficeDashboardDto {
     /** Everything that went out on those days, by head, most first: the expense heads, "Salaries" and "Fees given back"; past TOP_HEADS the rest is "Others". */
     spentOn: { head: string; amount: number }[];
   } | null;
-  /** The admission inquiries asked and admitted on the days picked, and on the days just before. */
+  /**
+   * The admission inquiries on the days picked, and on the days just before: `asked` counts the inquiries written (one family, one inquiry),
+   * `admitted` the children of inquiries admitted (2026-12-30, the owner: counted as children, like New students beside it).
+   */
   inquiries: { asked: number; askedBefore: number; admitted: number; admittedBefore: number } | null;
 }
 
@@ -73,8 +76,17 @@ export class OfficeDashboardService {
 
   private static async inquiries(tenantId: string, from: string, to: string, previous: { from: string; to: string }): Promise<NonNullable<OfficeDashboardDto["inquiries"]>> {
     const school = asId(tenantId);
-    // Admitted on those days: the talk that closed it as Admitted.
-    const admittedOn = (a: string, b: string) => Inquiry.countDocuments({ tenantId: school, followUps: { $elemMatch: { status: "admitted", at: indiaBounds(a, b) } } });
+    // Admitted on those days: each child of an inquiry admitted then, so two of one family on one day are 2, as New students counts them.
+    const admittedOn = async (a: string, b: string) => {
+      const when = indiaBounds(a, b);
+      const [row] = await Inquiry.aggregate<{ n: number }>([
+        { $match: { tenantId: school, "children.admittedAt": when } },
+        { $unwind: "$children" },
+        { $match: { "children.admittedAt": when } },
+        { $count: "n" },
+      ]);
+      return row?.n ?? 0;
+    };
     const [asked, askedBefore, admitted, admittedBefore] = await Promise.all([
       Inquiry.countDocuments({ tenantId: school, createdAt: indiaBounds(from, to) }),
       Inquiry.countDocuments({ tenantId: school, createdAt: indiaBounds(previous.from, previous.to) }),

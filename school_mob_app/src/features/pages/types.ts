@@ -4,6 +4,7 @@
  * all; a page is a `PageDef` that says what to read and how to show it.
  */
 import type { ChaptersRef } from '@/features/exams/ui/PaperCard';
+import type { TimingCardData } from '@/features/timetable/timingModel';
 import type { Tone } from '@/core/theme/theme';
 import type { Bar } from '@/shared/ui/BarChart';
 import type { StatItem } from '@/shared/ui/kit';
@@ -43,6 +44,8 @@ export interface RowAction {
   features?: string[];
   /** The window's boxes; read first when they need something from the server (a person's salary). */
   ask?: () => AskSpec | Promise<AskSpec>;
+  /** Opens a screen of its own instead (an inquiry's Change: its children are added and taken off there). */
+  go?: { route: 'AddInquiry'; params: { inquiryId: string } };
 }
 
 /** A bar chart of a page or of an opened row. */
@@ -147,14 +150,16 @@ export interface PRow {
   fees?: { studentId: string; name: string };
   /** Opens one class's fees, where they are changed (Fee structure). */
   classFees?: { id: string; name: string };
-  /** Opens Add student with what the family said already in it (Inquiries > Admit). */
-  admit?: { inquiryId: string };
+  /** Opens Add student with what the family said already in it (Inquiries > Admit): one Admit for each child still to be admitted. */
+  admit?: { inquiryId: string; children?: { id: string; name: string }[] };
   /** P · A · L · H · Lv under a teacher's or a staff member's name on one day (Teacher / Staff attendance, whoever has attendance.markPeople). */
   personMarks?: PersonMarks;
   /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
   decide?: { id: string };
   /** Write or change the chapters of one of the teacher's exam papers, in the opened row (My exams > My papers). */
   chapters?: ChaptersRef;
+  /** A timing with who follows it, drawn as its own card (School timings). */
+  timing?: TimingCardData;
 }
 
 export interface PSection {

@@ -30,6 +30,8 @@ export interface AuthUser {
 export interface SchoolSide {
   id: string;
   label: string;
+  /** Only in a school with more than one branch. */
+  branch?: { key: string; name: string; address: string };
 }
 
 export interface Tenant {

@@ -1,18 +1,17 @@
 /** School timings, class timetables and the daily class work (Academics menu). */
 import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
 import {
+  chapterNames,
   targetText,
-  topicsText,
+  syllabusText,
   WHEN_LABEL,
   type TargetsList,
 } from '@/features/targets/model';
-import { dot, plural, timeRange } from '../format';
+import { doneOf, nowText } from '@/features/syllabus/model';
+import { syllabusApi } from '@/features/syllabus/api';
+import { day, dot, plural, timeRange } from '../format';
 import {
-  classesTitle,
-  groupClasses,
-  groupDetails,
-  groupSummary,
-  type TimingClass,
+  timingCards,
   type TimingSchedule,
 } from '@/features/timetable/timingModel';
 import { read } from '../http';
@@ -30,8 +29,8 @@ interface Structure {
 }
 
 /**
- * Which hours each class or department keeps, and what a day is made of (Assembly, Period 1, Period 2 ...). Classes that follow the same timing
- * on every day are one row; the school's usual timing is the rows of the classes that have no timing of their own.
+ * The whole school's timing on top with the classes that follow it, and under it only the departments and classes whose timing is different
+ * (2026-12-29, the owner). Each card says how many periods and how many minutes each, and opens to the day's rows.
  */
 export const timings: PageDef = {
   title: 'School timings',
@@ -41,35 +40,29 @@ export const timings: PageDef = {
       read<{ items: TimingSchedule[] }>('/timetable/schedules'),
       read<Structure>('/academics/structure'),
     ]);
-    const departments = [
-      ...structure.departments,
-      { id: '', name: 'Other classes' },
-    ];
-    const sections = departments.flatMap(dep => {
-      const mine: TimingClass[] = structure.classes.filter(c =>
-        dep.id
-          ? c.departmentId === dep.id
-          : !structure.departments.some(d => d.id === c.departmentId),
-      );
-      if (mine.length === 0) {
-        return [];
-      }
-      return [
-        {
-          title: dot(dep.name, plural(mine.length, 'class', 'classes')),
-          rows: groupClasses(list.items, mine).map(group => ({
-            id: `${dep.id}:${group.classes.map(c => c.id).join(',')}`,
-            title: classesTitle(group.classes, mine.length),
-            sub: groupSummary(group),
-            details: groupDetails(group),
-          })),
-        },
-      ];
-    });
+    const { school, own } = timingCards(
+      list.items,
+      structure.departments,
+      structure.classes,
+    );
     return {
-      sections: sections.length
-        ? sections
-        : [{ empty: 'No timing is set yet.', rows: [] }],
+      sections: [
+        {
+          rows: [{ id: 'school', title: school.title, timing: school }],
+        },
+        ...(own.length
+          ? [
+              {
+                title: 'Different timing',
+                rows: own.map(card => ({
+                  id: card.id,
+                  title: card.title,
+                  timing: card,
+                })),
+              },
+            ]
+          : []),
+      ],
     };
   },
 };
@@ -339,8 +332,71 @@ export const teacherTimetables: PageDef = {
 };
 
 /**
+ * Syllabus (docs/teaching-progress.md > Syllabus): every class's subjects, each
+ * with its teacher and how many chapters are done; opened, every chapter. The
+ * teachers write it in Syllabus & Target. One read; the class is chosen here.
+ */
+export const syllabus: PageDef = {
+  title: 'Syllabus',
+  area: 'classroom',
+  search: 'Search class, subject or teacher',
+  async load() {
+    const all = await syllabusApi.list();
+    const unit = (r: (typeof all)[number]) =>
+      `${r.classId}-${r.sectionId ?? ''}`;
+    const classes = [...new Map(all.map(r => [unit(r), r.classLabel]))];
+    const written = all.filter(r => r.chapters.length > 0).length;
+    return {
+      stats: [
+        { value: written, label: 'Written', tone: 'green' },
+        { value: all.length - written, label: 'Not written', tone: 'grey' },
+      ],
+      filters:
+        classes.length > 1
+          ? [
+              {
+                key: 'class',
+                all: 'All classes',
+                choices: classes.map(([id, name]) => ({ id, name })),
+              },
+            ]
+          : [],
+      sections: [
+        {
+          rows: all.map(r => {
+            const total = r.chapters.length;
+            const done = doneOf(r.chapters);
+            return {
+              id: `${unit(r)}-${r.subjectId}`,
+              title: `${r.classLabel} · ${r.subjectName}`,
+              sub: dot(r.teacherName ?? 'No teacher', total > 0 && nowText(r)),
+              lead: initialsOf(r.subjectName),
+              tag: total === 0 ? 'Not written' : `${done} of ${total} done`,
+              tone: total === 0 ? 'grey' : done === total ? 'green' : 'blue',
+              only: { class: unit(r) },
+              details: r.chapters.map(
+                c =>
+                  [
+                    `${c.number}. ${c.name}`,
+                    c.done
+                      ? dot('Done', c.completedOn && day(c.completedOn))
+                      : c.late
+                      ? 'Not done, late'
+                      : 'Not done',
+                  ] as [string, string],
+              ),
+            };
+          }),
+          empty: 'No subject is given to a class yet.',
+        },
+      ],
+    };
+  },
+};
+
+/**
  * Teacher targets (docs/teaching-progress.md > Targets): each subject with its
- * teacher, the topics done and the targets the teacher wrote ("4 chapters by
+ * teacher, the chapters done and the targets the teacher wrote ("Chapter 1 to 4 by
  * 30 Sep · Month end"). One read.
  */
 export const teacherTargets: PageDef = {
@@ -352,12 +408,16 @@ export const teacherTargets: PageDef = {
     const rows: PRow[] = o.rows.map(r => ({
       id: `${r.classId}-${r.sectionId ?? ''}-${r.subjectId}`,
       title: `${r.classLabel} · ${r.subjectName}`,
-      sub: dot(r.teacherName ?? 'No teacher', topicsText(r)),
+      sub: dot(r.teacherName ?? 'No teacher', syllabusText(r)),
       lead: initialsOf(r.subjectName),
       tag: r.lines.length === 0 ? 'Not set' : plural(r.lines.length, 'target'),
       tone: r.lines.length === 0 ? 'grey' : 'green',
       details: r.lines.map(
-        l => [targetText(l), WHEN_LABEL[l.when]] as [string, string],
+        l =>
+          [
+            targetText(l),
+            dot(WHEN_LABEL[l.when], chapterNames(l).join(', ')),
+          ] as [string, string],
       ),
     }));
     const set = o.rows.filter(r => r.lines.length > 0).length;

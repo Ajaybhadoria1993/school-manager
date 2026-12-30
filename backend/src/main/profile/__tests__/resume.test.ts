@@ -88,7 +88,7 @@ describe("a teacher's resume on the school's pages", () => {
     expect((await download(of(s.meena), s.token)).status).toBe(404);
   });
 
-  it("is not for another teacher or a parent; only add gives one where there is none", async () => {
+  it("is not for another teacher or a parent; who may only add teachers gives and replaces one, and removes none", async () => {
     const s = await classroomSchool();
     await put(of(s.meena), s.token);
     for (const token of [s.tokens.dev, s.tokens.ravi]) {
@@ -102,8 +102,7 @@ describe("a teacher's resume on the school's pages", () => {
     await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["teachers.view", "teachers.add"] });
     const rita = await signInAs(emailOf("sun.rita"));
     expect((await put(of(s.dev), rita)).status).toBe(200);
-    // Given once, it is locked (docs/requests.md).
-    expect((await put(of(s.dev), rita)).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    expect((await put(of(s.dev), rita)).status).toBe(200);
     expect((await del(of(s.dev), rita)).status).toBe(403);
     expect((await download(of(s.dev), rita)).status).toBe(200);
     expect((await put(of(s.kiran), await addColleague(s.tenantId, "principal"))).status).toBe(200);
@@ -126,9 +125,8 @@ describe("a teacher's own resume", () => {
     await put(of(s.meena), s.token, DOCX, "from-school.docx");
     expect((await get(MINE, s.tokens.meena)).body.data.resume.name).toBe("from-school.docx");
     expect((await download(MINE, s.tokens.meena)).status).toBe(200);
-    // Taking it away is locked for the teacher (docs/requests.md); the school admin may.
-    expect((await del(MINE, s.tokens.meena)).body.code).toBe("CHANGE_NEEDS_REQUEST");
-    await del(of(s.meena), s.token);
+    // The school gave this one; the teacher takes it away all the same (2026-12-29: no lock, no request).
+    expect((await del(MINE, s.tokens.meena)).body.data).toEqual({ resume: null });
     expect((await get(of(s.meena), s.token)).body.data.resume).toBeNull();
   });
 

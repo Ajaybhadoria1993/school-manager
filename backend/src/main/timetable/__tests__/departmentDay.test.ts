@@ -126,22 +126,21 @@ describe("a department's own timing", () => {
     expect(res.body.details).toEqual([{ path: "days.0.slots.0.end", message: "A period lasts 10 to 60 minutes" }]);
   });
 
-  it("stays inside the school's hours, and the school cannot be changed to leave it outside (2026-12-24)", async () => {
+  it("does not start before the school nor run on a closed day, and the school cannot be changed to make it so (2026-12-24); it may end later (2026-12-29)", async () => {
     const r = await ready();
     const early = await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5].map((d) => day(d, [{ kind: "period", start: "07:30", end: "08:10" }])) });
     expect(early.status).toBe(409);
     expect(early.body.code).toBe("OUTSIDE_SCHOOL_TIME");
-    expect(early.body.message).toBe("Pre-Primary cannot start at 7:30 AM: the school starts at 8:30 AM");
-    const late = await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5].map((d) => day(d, [{ kind: "period", start: "13:40", end: "14:30" }])) });
-    expect(late.body.message).toBe("Pre-Primary cannot go on till 2:30 PM: the school ends at 2:20 PM");
+    expect(early.body.message).toMatch(/^Pre-Primary starts at 7:30 AM, but the school starts at 8:30 AM\./);
     expect((await list(r.token)).some((t) => t.departmentId === r.pre)).toBe(false);
+    expect((await put(r.token, { departmentId: r.pre, days: [1, 2, 3, 4, 5].map((d) => day(d, [{ kind: "period", start: "13:40", end: "14:30" }])) })).status).toBe(200);
 
     // Pre-Primary 09:00 to 11:40 is inside; the school then cannot start after it, nor close on a day Pre-Primary works.
     await put(r.token, preWeek(r.pre));
     const tenOclock = [{ kind: "period", start: "10:00", end: "10:40" }, { kind: "period", start: "10:40", end: "11:20" }];
     const laterStart = await put(r.token, { days: [1, 2, 3, 4, 5, 6].map((d) => day(d, tenOclock)) });
     expect(laterStart.status).toBe(409);
-    expect(laterStart.body.message).toBe("Pre-Primary cannot start at 9:00 AM: the school starts at 10:00 AM");
+    expect(laterStart.body.message).toMatch(/^Pre-Primary starts at 9:00 AM, but the school starts at 10:00 AM\./);
     const noMonday = await put(r.token, { days: [2, 3, 4, 5, 6].map((d) => day(d)) });
     expect(noMonday.status).toBe(409);
     expect(noMonday.body.message).toBe("Pre-Primary has school on Monday, but the school is closed that day");

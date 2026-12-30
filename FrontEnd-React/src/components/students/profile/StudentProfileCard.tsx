@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Eye, ListChecks, Pencil, Trash2 } from "lucide-react";
 import { useCan } from "../../../hooks/useCan";
 import { useChangeLock } from "../../../hooks/useChangeLock";
-import { documentPart, mayChangeNow, runKey } from "../../../utils/changeRequests";
+import { documentPart, isFresh, mayChangeNow, runKey } from "../../../utils/changeRequests";
+import { diaryTime } from "../../../utils/diaryEdits";
 import { LockedActions } from "../../requests/LockedActions";
 import { useConfirmUpload } from "../../requests/useConfirmUpload";
 import { useGetStudentPhotoQuery, useSaveStudentPhotoMutation } from "../../../redux/api/documentsApi";
@@ -118,7 +119,9 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
   /** The buttons of one side of a paper: preview (with Download inside), upload (asked first), remove; or Request while it is locked. */
   function sideActions(key: string, label: string, side: Side, file: StudentFileInfo | null) {
     const target = { kind: "student_document" as const, targetId: student.id, part: documentPart(key, side) };
-    const state = lock.stateOf(target, !!file);
+    // Their own paper, given less than 15 minutes ago: still theirs to change (2026-12-30); then the lock.
+    const fresh = isFresh(file);
+    const state = fresh ? "free" : lock.stateOf(target, !!file);
     const open = mayChangeNow(state);
     const busyKey = runKey(key, side);
     return (
@@ -129,10 +132,11 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
           </button>
         )}
         {file && mayGive && <LockedActions state={state} target={target} label={label} />}
+        {fresh && file?.changeableUntil && <span className="text-[11px] font-semibold text-warning">{`Change till ${diaryTime(file.changeableUntil)}`}</span>}
         {mayGive && open && (
           <Choose label={label} accept={ACCEPT} again={!!file} busy={working === busyKey} disabled={working !== null} onFile={(f) => confirm.ask(label, () => void sendDocument(key, label, f, side))} />
         )}
-        {file && mayChange && open && (
+        {file && mayGive && open && (
           <button type="button" className={cn(iconButton, "hover:text-danger")} disabled={working !== null} aria-label={`Remove ${label}`} title="Remove" onClick={() => setRemoving({ key, label, side })}>
             <Trash2 className="size-4" aria-hidden />
           </button>

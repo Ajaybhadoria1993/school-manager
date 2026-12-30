@@ -115,6 +115,10 @@ export const MENU: MenuEntry[] = [
     teachersOnly: true,
   }),
   entry('Teaching', 'Feedback', 'Feedback', 'chat', 'violet', ['teacher']),
+  entry('Teaching', 'Syllabus & Target', 'Syllabus & Target', 'chart', 'blue', [], {
+    permission: ['classwork.view'],
+    teachersOnly: true,
+  }),
 
   entry(
     'People',
@@ -174,7 +178,7 @@ export const MENU: MenuEntry[] = [
   entry(
     'Academics',
     'School timings',
-    'Timings',
+    'School timing',
     'clock',
     'sky',
     HEADS,
@@ -243,6 +247,9 @@ export const MENU: MenuEntry[] = [
     HEADS,
     { permission: ['progress.view'] },
   ),
+  entry('Academics', 'Syllabus', 'Syllabus', 'file', 'sky', HEADS, {
+    permission: ['progress.view'],
+  }),
   entry('Academics', 'Teacher targets', 'Targets', 'chart', 'green', HEADS, {
     permission: ['progress.view'],
   }),

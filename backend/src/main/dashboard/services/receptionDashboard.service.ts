@@ -140,12 +140,12 @@ export class ReceptionDashboardService {
     const [today, followUpsDue, followUps] = await Promise.all([
       Inquiry.countDocuments({ tenantId: school, createdAt: { $gte: new Date(`${date}T00:00:00.000+05:30`), $lte: new Date(`${date}T23:59:59.999+05:30`) } }),
       Inquiry.countDocuments(due),
-      Inquiry.find(due).sort({ nextFollowUp: 1, seq: 1 }).limit(RECEPTION_LINES).select("number parentName childName className mobile nextFollowUp").lean(),
+      Inquiry.find(due).sort({ nextFollowUp: 1, seq: 1 }).limit(RECEPTION_LINES).select("number parentName children.name children.className mobile nextFollowUp").lean(),
     ]);
     return {
       today,
       followUpsDue,
-      followUps: followUps.map((q) => ({ id: q._id.toString(), number: q.number, parentName: q.parentName, childName: q.childName, className: q.className, mobile: q.mobile, nextFollowUp: q.nextFollowUp! })),
+      followUps: followUps.map((q) => ({ id: q._id.toString(), number: q.number, parentName: q.parentName, childName: q.children.map((c) => c.name).join(", "), className: q.children.some((c) => c.className) ? q.children.map((c) => c.className || "Not decided yet").join(", ") : null, mobile: q.mobile, nextFollowUp: q.nextFollowUp! })),
     };
   }
 }

@@ -296,7 +296,7 @@ describe("the Periods & time box: how many periods a class has", () => {
     expect(sent.days[0].slots).toEqual(FIVE_ROWS);
   });
 
-  it("more periods than the school's day would go on after it ends: Save says so and sends nothing (2026-12-24)", async () => {
+  it("more periods than the school's day end after it, and are saved: the school ends with its last class (2026-12-29)", async () => {
     const { calls, user } = openPage();
     const dialog = await openBox(user);
     await user.click(more(dialog));
@@ -304,8 +304,8 @@ describe("the Periods & time box: how many periods a class has", () => {
     expect(clockOf(ends(dialog))).toBe("3:00 PM");
     expect(save(dialog)).toBeEnabled();
     await user.click(save(dialog));
-    expect(await within(dialog).findByText("Class 5 cannot go on till 3:00 PM: the school ends at 2:20 PM")).toBeInTheDocument();
-    expect(classDays(calls)).toHaveLength(0);
+    await waitFor(() => expect(classDays(calls)).toHaveLength(1));
+    expect((classDays(calls)[0].body as Sent).days.map((d) => `${d.day}:${periodCount(d.slots)}`)).toEqual(["1:9", "2:9", "3:9", "4:9", "5:9"]);
   });
 
   it("the number follows the hours typed: an end of 12:20 is five periods", async () => {

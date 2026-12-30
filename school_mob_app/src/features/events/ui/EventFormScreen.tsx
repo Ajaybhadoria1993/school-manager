@@ -12,6 +12,7 @@ import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChipsField, DateField } from '@/shared/ui/forms';
 import { Segments } from '@/shared/ui/filters';
 import { Card, Note } from '@/shared/ui/kit';
+import { useToWrong } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
@@ -66,6 +67,7 @@ function Form({
     queryFn: eventsApi.classes,
   });
   const [form, setForm] = useState<EventForm>(() => formOf(event));
+  const toWrong = useToWrong();
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
   const set = <K extends keyof EventForm>(key: K, value: EventForm[K]) => {
@@ -93,6 +95,7 @@ function Form({
       const fields: Problems = {};
       for (const d of said.details) fields[String(d.path)] = String(d.message);
       setProblems(fields);
+      toWrong();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -100,6 +103,7 @@ function Form({
   const submit = () => {
     const found = checkEvent(form);
     setProblems(found);
+    toWrong();
     setRefused(null);
     if (Object.keys(found).length === 0) save.mutate();
   };

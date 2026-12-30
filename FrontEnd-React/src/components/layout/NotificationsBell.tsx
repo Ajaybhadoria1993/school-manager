@@ -71,12 +71,12 @@ export function NotificationsBell() {
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="sm:relative">
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         aria-expanded={open}
-        className="bell-ring relative flex size-10 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground"
+        className="bell-ring relative flex size-10 max-sm:size-9 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground"
       >
         <Bell className="size-5" aria-hidden />
         {unread > 0 && (
@@ -92,7 +92,7 @@ export function NotificationsBell() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="pop-in fixed inset-x-3 top-16 z-30 overflow-hidden rounded-2xl border border-border bg-surface shadow-float sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-96 sm:origin-top-right"
+          className="pop-in absolute inset-x-3 top-full z-30 overflow-hidden rounded-2xl border border-border bg-surface shadow-float sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-96 sm:origin-top-right"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <p className="text-sm font-bold text-foreground">Notifications</p>
@@ -127,7 +127,7 @@ export function NotificationsBell() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className={cn("block text-sm text-foreground", n.readAt ? "font-medium" : "font-bold")}>{n.title}</span>
-                          {n.body && <span className="mt-0.5 line-clamp-2 block text-xs text-foreground-muted">{n.body}</span>}
+                          {n.body && <span className="mt-0.5 block text-xs text-foreground-muted">{n.body}</span>}
                           <span className="mt-1 block text-[11px] text-foreground-muted">{timeAgo(n.createdAt)}</span>
                         </span>
                         {!n.readAt && (

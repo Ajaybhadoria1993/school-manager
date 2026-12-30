@@ -22,12 +22,10 @@ import { KIND_WORD, ROLE_WORD, type ChangeRequest } from '../model';
 const WHAT_COMES = [
   'Student documents',
   'Teacher and staff documents',
-  'Resumes',
-  'Inquiry resumes',
   'CW/HW photos',
   'Exam marks',
-  'Targets',
-  'Exam chapters',
+  'Class test marks',
+  'Exam syllabus',
 ];
 
 const STATUS: Record<
@@ -137,7 +135,7 @@ export function RequestsScreen({ onBack }: { onBack: () => void }) {
           Requests to change something already given
         </AppText>
         <AppText size={12.5} color={colors.muted}>
-          A teacher or staff member gives these once, then they are locked. To change one, they send a request with a reason. Accept lets them change it one time; Decline keeps it as it is.
+          A teacher or staff member can change these for 15 minutes, then they are locked. To change one after that, they send a request with a reason. Accept lets them change it one time; Decline keeps it as it is.
         </AppText>
         <View style={styles.kinds}>
           {WHAT_COMES.map(k => (

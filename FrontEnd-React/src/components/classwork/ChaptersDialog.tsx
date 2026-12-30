@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, ListOrdered, Trash2 } from "lucide-react";
+import { Copy, ListOrdered } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { MAX_CHAPTERS, MAX_CHAPTER_NAME } from "../../constants/classwork";
 import { useLazyGetChapterSourcesQuery, useSaveSyllabusMutation } from "../../redux/api/classroomApi";
@@ -24,7 +24,7 @@ function saidWrong(error: ApiError | null): string | null {
 }
 
 /** "Copy from": the other sections' and earlier years' lists of this subject, asked for only when wanted. */
-function CopyFrom({ classId, sectionId, subjectId, noun, onPick }: { classId: string; sectionId: string | null; subjectId: string; noun: string; onPick: (chapters: { name: string; plannedOn: string | null }[]) => void }) {
+function CopyFrom({ classId, sectionId, subjectId, onPick }: { classId: string; sectionId: string | null; subjectId: string; onPick: (chapters: { name: string; plannedOn: string | null }[]) => void }) {
   const [ask, res] = useLazyGetChapterSourcesQuery();
   const sources = res.data?.data;
 
@@ -39,7 +39,7 @@ function CopyFrom({ classId, sectionId, subjectId, noun, onPick }: { classId: st
       </div>
     );
   }
-  if (sources.length === 0) return <p className="text-sm text-foreground-muted">{`No other ${noun}s to copy`}</p>;
+  if (sources.length === 0) return <p className="text-sm text-foreground-muted">No other chapters to copy</p>;
   return (
     <Field id="chapters-copy" label="Copy from">
       <Select
@@ -66,19 +66,15 @@ export function ChaptersDialog({
   subject,
   classId,
   sectionId,
-  noun = "chapter",
   onClose,
   onSaved,
 }: {
   subject: Pick<Subject, "subjectId" | "subjectName" | "chapters">;
   classId: string;
   sectionId: string | null;
-  /** What a school calls them here: "chapter" (the class diary) or "topic" (the Topics tab). */
-  noun?: "chapter" | "topic";
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const Noun = noun === "topic" ? "Topic" : "Chapter";
   const [save] = useSaveSyllabusMutation();
   const [rows, setRows] = useState<ChapterDraft[]>(() => subject.chapters.map((c, i) => ({ key: i, id: c.id, name: c.name, done: c.done, plannedOn: c.plannedOn ?? "" })));
   const [total, setTotal] = useState(subject.chapters.length > 0 ? String(subject.chapters.length) : "");
@@ -87,6 +83,11 @@ export function ChaptersDialog({
   const count = Math.min(Math.max(Math.trunc(Number(total)) || 0, 0), MAX_CHAPTERS);
   const shown = rows.slice(0, count);
   const missing = total.trim() === "";
+  // Saved chapters that this save would take off (a smaller total): not without a tick (2026-12-30, the owner's rule for a target).
+  const kept = new Set(shown.map((r) => r.id));
+  const removed = subject.chapters.filter((c) => !kept.has(c.id));
+  const [sure, setSure] = useState(false);
+  const unsure = !missing && removed.length > 0 && !sure;
 
   function changeTotal(text: string) {
     const next = text === "" ? "" : String(Math.min(Math.max(Math.trunc(Number(text)) || 0, 0), MAX_CHAPTERS));
@@ -101,12 +102,6 @@ export function ChaptersDialog({
 
   const change = (key: number, patch: Partial<ChapterDraft>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  function remove(key: number) {
-    const left = shown.filter((r) => r.key !== key);
-    setRows(left);
-    setTotal(String(left.length));
-  }
-
   function copy(chapters: { name: string; plannedOn: string | null }[]) {
     const next = copyChapters(shown, chapters);
     setRows(next);
@@ -115,13 +110,13 @@ export function ChaptersDialog({
 
   function send() {
     setTried(true);
-    if (missing) return;
+    if (missing || unsure) return;
     void run(async () => {
       await save({
         classId,
         sectionId,
         subjectId: subject.subjectId,
-        chapters: shown.map((r, i) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim() || `${Noun} ${i + 1}`, done: r.done, plannedOn: r.plannedOn || null })),
+        chapters: shown.map((r, i) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim() || `Chapter ${i + 1}`, done: r.done, plannedOn: r.plannedOn || null })),
       }).unwrap();
       onSaved();
     });
@@ -129,7 +124,7 @@ export function ChaptersDialog({
 
   return (
     <AppModal
-      title={`${Noun}s of ${subject.subjectName}`}
+      title={`Chapters of ${subject.subjectName}`}
       icon={ListOrdered}
       size="lg"
       wide
@@ -144,45 +139,51 @@ export function ChaptersDialog({
         </>
       }
     >
-      <Field id="chapters-total" label={`Total ${noun}s`} error={tried && missing ? `Enter how many ${noun}s there are` : undefined}>
+      <Field id="chapters-total" label="Total chapters" error={tried && missing ? "Enter how many chapters there are" : undefined}>
         <Input id="chapters-total" type="number" inputMode="numeric" min={0} max={MAX_CHAPTERS} placeholder="12" value={total} onChange={(e) => changeTotal(e.target.value)} />
       </Field>
-      <CopyFrom classId={classId} sectionId={sectionId} subjectId={subject.subjectId} noun={noun} onPick={copy} />
+      <CopyFrom classId={classId} sectionId={sectionId} subjectId={subject.subjectId} onPick={copy} />
       {shown.length > 0 && (
         <div className="space-y-2">
           <div aria-hidden className="flex gap-2 pl-8 text-xs font-semibold uppercase tracking-wide text-foreground-muted">
-            <span className="flex-1">{Noun}</span>
+            <span className="flex-1">Chapter</span>
             <span className="w-44 shrink-0">Finish by</span>
-            <span className="w-[5.75rem] shrink-0" />
+            <span className="w-[3.25rem] shrink-0" />
           </div>
           <ol className="space-y-2">
             {shown.map((r, i) => (
               <li key={r.key} className="flex flex-wrap items-center gap-2">
                 <span className="w-6 shrink-0 text-right text-sm font-semibold text-foreground-muted">{i + 1}</span>
                 <div className="min-w-[10rem] flex-1">
-                  <Input aria-label={`Name of ${noun} ${i + 1}`} placeholder={`${Noun} ${i + 1}`} maxLength={MAX_CHAPTER_NAME} value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} />
+                  <Input aria-label={`Name of chapter ${i + 1}`} placeholder={`Chapter ${i + 1}`} maxLength={MAX_CHAPTER_NAME} value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} />
                 </div>
                 <div className="w-44 shrink-0">
                   <span id={`chapter-${r.key}-by-label`} className="sr-only">
-                    {`Finish by day of ${noun} ${i + 1}`}
+                    {`Finish by day of chapter ${i + 1}`}
                   </span>
-                  <DateBox id={`chapter-${r.key}-by`} label={`Finish by day of ${noun} ${i + 1}`} value={r.plannedOn} onChange={(plannedOn) => change(r.key, { plannedOn })} />
+                  <DateBox id={`chapter-${r.key}-by`} label={`Finish by day of chapter ${i + 1}`} value={r.plannedOn} onChange={(plannedOn) => change(r.key, { plannedOn })} />
                 </div>
                 <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                  <input type="checkbox" aria-label={`${Noun} ${i + 1} finished`} className="size-4 accent-primary" checked={r.done} onChange={(e) => change(r.key, { done: e.target.checked })} />
+                  <input type="checkbox" aria-label={`Chapter ${i + 1} finished`} className="size-4 accent-primary" checked={r.done} onChange={(e) => change(r.key, { done: e.target.checked })} />
                   Done
                 </label>
-                <button
-                  type="button"
-                  aria-label={`Remove ${noun} ${i + 1}`}
-                  onClick={() => remove(r.key)}
-                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-foreground-muted hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </button>
               </li>
             ))}
           </ol>
+        </div>
+      )}
+      {!missing && removed.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm">
+          <p className="font-semibold text-danger">{`This removes: ${removed.map((c) => c.name).join(", ")}`}</p>
+          <label className="flex cursor-pointer items-center gap-2.5 font-semibold text-foreground">
+            <input type="checkbox" className="size-4 accent-primary" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+            {removed.length === 1 ? "Yes, remove this chapter" : `Yes, remove ${removed.length} chapters`}
+          </label>
+          {tried && unsure && (
+            <p role="alert" className="text-danger">
+              Tick the box to remove
+            </p>
+          )}
         </div>
       )}
       <ModalError message={saidWrong(error)} />

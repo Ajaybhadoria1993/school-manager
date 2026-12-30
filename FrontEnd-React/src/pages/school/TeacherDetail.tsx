@@ -19,6 +19,7 @@ import { PersonAttendanceDialog } from "../../components/attendance/PersonAttend
 import { TeacherClassesBlock } from "../../components/teachers/TeacherClassesBlock";
 import { AssignPeriodsDialog } from "../../components/teachers/AssignPeriodsDialog";
 import { useCan } from "../../hooks/useCan";
+import { useWorksAlso } from "../../components/people/useLeaveSides";
 import { TeacherMediumsBlock } from "../../components/teachers/TeacherMediumsBlock";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
@@ -37,6 +38,19 @@ import { canOnSchool } from "../../utils/permissions";
 
 const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
+
+/** Offered once they have left every board / branch they worked on (2026-12-29); until then it says where they still work. */
+function ExperienceLetterLink({ teacher }: { teacher: Teacher }) {
+  const { sides, loading } = useWorksAlso("teacher", teacher.id, !!teacher.login || !!teacher.onStaff);
+  if (loading) return null;
+  if (sides.length > 0) return <Badge>Still works in {sides.map((s) => s.label).join(", ")}</Badge>;
+  return (
+    <Link to={`/letters?experience=${teacher.id}`} className={linkClass}>
+      <FilePen className="size-4" aria-hidden />
+      Experience letter
+    </Link>
+  );
+}
 
 const addressText = (a: Teacher["address"]) => [a.line1, a.city, a.state, a.pincode].filter(Boolean).join(", ");
 // No Timetable tab (2026-12-26, owner: "time table tab hatao"): Assign class puts the periods in, from the Classes tab.
@@ -159,12 +173,7 @@ export default function TeacherDetailPage() {
             ) : t.stoppedTeaching ? null : (
               <>
                 {/* A teacher who left: their experience letter (docs/letters.md). */}
-                {can("letters.view") && (
-                  <Link to={`/letters?experience=${t.id}`} className={linkClass}>
-                    <FilePen className="size-4" aria-hidden />
-                    Experience letter
-                  </Link>
-                )}
+                {can("letters.view") && <ExperienceLetterLink teacher={t} />}
                 {!readOnly && mayChange && maySwitch(t) && (
                   <Button onClick={() => setDialog("back")}>
                     <RotateCcw className="size-4" aria-hidden />

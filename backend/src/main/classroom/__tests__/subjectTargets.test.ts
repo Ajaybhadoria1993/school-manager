@@ -7,7 +7,7 @@ import { auth } from "../../../test/timetable";
 
 /**
  * Subject targets (2026-12-08, the owner; docs/teaching-progress.md > Targets): the subject teacher writes "how many chapters, by which
- * date, when" for their subject; a line once saved is locked (a change needs a request the admin accepts); the class teacher sees every
+ * date, when" for their subject, and changes it any time (2026-12-29: no lock, no request); the class teacher sees every
  * subject of their class, the school every class.
  */
 
@@ -25,7 +25,6 @@ interface Row {
   subjectName: string;
   teacherName: string | null;
   mine: boolean;
-  targetId: string | null;
   topicsDone: number;
   topicsTotal: number;
   lines: Line[];
@@ -53,12 +52,11 @@ describe("subject targets", () => {
       .put(`${API}/classroom/syllabus`)
       .set(auth(s.tokens.dev))
       .send({ ...s.a, subjectId: s.english, chapters: [{ name: "Poems", done: true }, { name: "Letters" }] });
-    expect((await english(s.tokens.dev))).toMatchObject({ mine: true, targetId: null, lines: [], topicsDone: 1, topicsTotal: 2 });
+    expect((await english(s.tokens.dev))).toMatchObject({ mine: true, lines: [], topicsDone: 1, topicsTotal: 2 });
     const res = await save(s, s.tokens.dev, [HALF, SEPT]);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const row = await english(s.tokens.dev);
-    expect(row.targetId).not.toBeNull();
-    expect(row.lines.map(({ id: _id, ...l }) => l)).toEqual([SEPT, HALF]);
+    expect(row.lines.map(({ chapters, by, when }) => ({ chapters, by, when }))).toEqual([SEPT, HALF]);
     // Dev teaches English only: no other subject is his to see.
     expect((await list(s.tokens.dev)).map((r) => r.subjectName)).toEqual(["English"]);
   });
@@ -83,30 +81,20 @@ describe("subject targets", () => {
     expect((await save(s, s.tokens.kiran, [SEPT])).status).toBe(403);
   });
 
-  it("is locked once saved: a new line is free, a change needs a request the admin accepts (one save)", async () => {
+  it("is added to, changed and taken off any time, by its teacher or the school; no request is taken for it (2026-12-29)", async () => {
     const s = await classroomSchool();
-    await save(s, s.tokens.dev, [SEPT]);
+    await save(s, s.token, [SEPT]);
     const [first] = (await english(s.tokens.dev)).lines;
-    expect((await save(s, s.tokens.dev, [first, HALF])).status).toBe(200);
+    expect((await save(s, s.tokens.dev, [first, HALF])).body.data).toEqual({ saved: true });
     const saved = (await english(s.tokens.dev)).lines;
-    // Moving a date, or taking a line off, is not free.
-    const moved = await save(s, s.tokens.dev, [{ ...saved[0], by: "2026-10-15" }, saved[1]]);
-    expect(moved.status).toBe(409);
-    expect(moved.body.code).toBe("CHANGE_NEEDS_REQUEST");
-    expect((await save(s, s.tokens.dev, [saved[0]])).body.code).toBe("CHANGE_NEEDS_REQUEST");
-
-    const row = await english(s.tokens.dev);
-    const asked = await request(app).post(`${API}/requests`).set(auth(s.tokens.dev)).send({ kind: "subject_target", targetId: row.targetId, part: "targets", reason: "Poems take longer" });
-    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
-    expect(asked.body.data).toMatchObject({ title: "Targets of English", detail: "Class 5 · 2 targets" });
-    expect((await request(app).post(`${API}/requests/${asked.body.data.id}/decide`).set(auth(s.token)).send({ approve: true })).status).toBe(200);
-
+    expect((await save(s, s.tokens.dev, saved)).body.data).toEqual({ saved: false });
+    // A line the school wrote is the teacher's to change too, and a line keeps its id when it is changed.
     expect((await save(s, s.tokens.dev, [{ ...saved[0], by: "2026-10-15" }, saved[1]])).status).toBe(200);
-    const after = (await english(s.tokens.dev)).lines;
-    expect(after[0]).toMatchObject({ by: "2026-10-15" });
-    // The request was used up; the admin changes them without asking.
-    expect((await save(s, s.tokens.dev, [after[1]])).body.code).toBe("CHANGE_NEEDS_REQUEST");
-    expect((await save(s, s.token, [after[1]])).status).toBe(200);
+    expect((await english(s.tokens.dev)).lines[0]).toEqual({ ...first, by: "2026-10-15" });
+    expect((await save(s, s.tokens.dev, [saved[1]])).status).toBe(200);
+    expect((await english(s.tokens.dev)).lines).toEqual([saved[1]]);
+    const asked = await request(app).post(`${API}/requests`).set(auth(s.tokens.dev)).send({ kind: "subject_target", targetId: s.english, part: "targets", reason: "Poems take longer" });
+    expect(asked.body.code).toBe("NO_REQUEST_NEEDED");
   });
 
   it("refuses a line that is not the subject's, and a wrong line", async () => {

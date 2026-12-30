@@ -5,6 +5,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { schoolDayAfter, schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { auth } from "../../../test/timetable";
+import { graceOver } from "../../../test/grace";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { Enrolment } from "../../students/models/Enrolment";
 import { todayInIndia } from "../../students/schemas/students.schemas";
@@ -258,59 +259,64 @@ describe("the days a class test form does not offer", () => {
   });
 });
 
-describe("the marks of a class test: entered once, changed twice, then final", () => {
+describe("the marks of a class test: changed for 15 minutes by who gave them, then with an accepted request (2026-12-29)", () => {
+  const put = (token: string, id: string, marks: { studentId: string; marks: number | null; absent: boolean }[]) => request(app).put(`${api}/tests/${id}/marks`).set(auth(token)).send({ marks });
   const both = (s: School, id: string, asha: number | null, kabir: number | null) =>
-    request(app)
-      .put(`${api}/tests/${id}/marks`)
-      .set(auth(s.tokens.dev))
-      .send({ marks: [{ studentId: s.asha.id, marks: asha, absent: false }, { studentId: s.kabir.id, marks: kabir, absent: false }] });
-  const one = (s: School, id: string, studentId: string, marks: number) => request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId, marks, absent: false }] });
-  const read = async (s: School, id: string) => (await request(app).get(`${api}/tests/${id}`).set(auth(s.tokens.dev))).body.data as { editsLeft: number; locked: boolean; students: { id: string; marks: number | null }[] };
+    put(s.tokens.dev, id, [{ studentId: s.asha.id, marks: asha, absent: false }, { studentId: s.kabir.id, marks: kabir, absent: false }]);
+  const one = (s: School, id: string, studentId: string, marks: number | null, token = s.tokens.dev) => put(token, id, [{ studentId, marks, absent: false }]);
+  type Child = { id: string; marks: number | null; locked: boolean; changeableUntil?: string; history: { from: string | null; to: string | null; at: string; by: string }[] };
+  const read = async (s: School, id: string, token = s.tokens.dev) => (await request(app).get(`${api}/tests/${id}`).set(auth(token))).body.data as { canMark: boolean; students: Child[] };
+  const child = async (s: School, id: string, studentId = s.asha.id, token = s.tokens.dev) => (await read(s, id, token)).students.find((c) => c.id === studentId)!;
 
-  it("the first entry is free, the next two changes are allowed, the third is refused and the marks stay", async () => {
+  it("are changed as often as needed for 15 minutes, then locked", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s, "2026-09-17")).body.data.id;
-    const first = await both(s, id, 15, 12);
-    expect(first.status, JSON.stringify(first.body)).toBe(200);
-    expect(first.body.data).toMatchObject({ editsLeft: 2, locked: false });
-
-    expect((await one(s, id, s.asha.id, 16)).body.data).toMatchObject({ editsLeft: 1, locked: false });
-    expect((await one(s, id, s.kabir.id, 14)).body.data).toMatchObject({ editsLeft: 0, locked: true });
-
-    const third = await one(s, id, s.asha.id, 17);
-    expect([third.status, third.body.code, third.body.message]).toEqual([409, "MARKS_LOCKED", "The marks of this test have been changed twice, so they are final now."]);
-    const now = await read(s, id);
-    expect(now).toMatchObject({ editsLeft: 0, locked: true });
-    expect(now.students.map((c) => [c.id, c.marks])).toEqual(expect.arrayContaining([[s.asha.id, 16], [s.kabir.id, 14]]));
+    expect((await both(s, id, 15, 12)).status).toBe(200);
+    for (const marks of [16, 17, 18]) expect((await one(s, id, s.asha.id, marks)).status).toBe(200);
+    expect(await child(s, id)).toMatchObject({ marks: 18, locked: false, changeableUntil: expect.any(String) });
+    await graceOver();
+    const late = await one(s, id, s.asha.id, 19);
+    expect([late.status, late.body.code]).toEqual([409, "CHANGE_NEEDS_REQUEST"]);
+    expect(late.body.message).toContain("Asha Verma");
+    expect(await child(s, id)).toMatchObject({ marks: 18, locked: true });
   });
 
-  it("saving the same marks again is not a change", async () => {
+  it("each change is on the record with what it was, what it became, who and when; the same marks again are no change", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s, "2026-09-17")).body.data.id;
     await both(s, id, 15, 12);
-    expect((await both(s, id, 15, 12)).body.data.editsLeft).toBe(2);
-    expect((await both(s, id, 15, 12)).body.data.editsLeft).toBe(2);
+    await both(s, id, 15, 12);
+    await both(s, id, 16, 12);
+    await one(s, id, s.asha.id, null);
+    const { history } = await child(s, id);
+    expect(history.map((h) => [h.from, h.to, h.by])).toEqual([[null, "15 / 20", "Dev Patel"], ["15 / 20", "16 / 20", "Dev Patel"], ["16 / 20", null, "Dev Patel"]]);
+    expect(history.every((h) => !Number.isNaN(Date.parse(h.at)))).toBe(true);
+    expect((await child(s, id, s.kabir.id)).history).toHaveLength(1);
   });
 
-  it("a child with no mark yet is filled in at any time, as entering and not as changing; once locked, only such blanks can be filled", async () => {
+  it("a child with no mark yet is filled in at any time, beside a locked one", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s, "2026-09-17")).body.data.id;
     await one(s, id, s.asha.id, 15);
-    await one(s, id, s.asha.id, 16);
-    await one(s, id, s.asha.id, 17);
-    expect((await read(s, id)).locked).toBe(true);
-    // Kabir was never marked: his first mark is an entry, and the lock does not stop it.
-    const filled = await one(s, id, s.kabir.id, 11);
+    await graceOver();
+    const filled = await both(s, id, 15, 11);
     expect(filled.status, JSON.stringify(filled.body)).toBe(200);
-    expect((await one(s, id, s.kabir.id, 12)).body.code).toBe("MARKS_LOCKED");
+    // Kabir's own 15 minutes begin now; Asha's stay over.
+    expect((await one(s, id, s.kabir.id, 12)).status).toBe(200);
+    expect((await one(s, id, s.asha.id, 16)).body.code).toBe("CHANGE_NEEDS_REQUEST");
   });
 
-  it("taking a mark away (clearing it) is a change too", async () => {
+  it("a request the admin accepts allows one change of that child", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s, "2026-09-17")).body.data.id;
     await both(s, id, 15, 12);
-    await request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId: s.asha.id, marks: null, absent: false }] });
-    expect((await read(s, id)).editsLeft).toBe(1);
+    await graceOver();
+    const asked = await request(app).post("/api/v1/requests").set(auth(s.tokens.dev)).send({ kind: "test_marks", targetId: id, part: s.asha.id, reason: "Added wrongly" });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    expect((await request(app).post(`/api/v1/requests/${asked.body.data.id}/decide`).set(auth(s.token)).send({ approve: true })).status).toBe(200);
+    expect((await one(s, id, s.kabir.id, 13)).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    expect((await one(s, id, s.asha.id, 16)).status).toBe(200);
+    expect((await one(s, id, s.asha.id, 17)).body.code).toBe("CHANGE_NEEDS_REQUEST");
   });
 
   it("the parents hear a changed mark, and a refused save tells nobody", async () => {
@@ -318,21 +324,24 @@ describe("the marks of a class test: entered once, changed twice, then final", (
     const id = (await addTest(s, "2026-09-17")).body.data.id;
     await both(s, id, 15, 12);
     await one(s, id, s.asha.id, 16);
-    await one(s, id, s.asha.id, 17);
+    await graceOver();
     const before = (await bell(s.tokens.ravi)).filter((n) => n.kind === "marks.saved").length;
     expect((await one(s, id, s.asha.id, 18)).status).toBe(409);
     expect((await bell(s.tokens.ravi)).filter((n) => n.kind === "marks.saved")).toHaveLength(before);
   });
 
-  it("the school and the class teacher only read, so they have no change to make: the same count shows to them", async () => {
+  it("the school admin changes marks that are in at any time, on the record; the class teacher only reads", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s, "2026-09-17")).body.data.id;
+    // Before any mark is in, giving them is the subject teacher's.
+    expect((await read(s, id, s.token)).canMark).toBe(false);
     await both(s, id, 15, 12);
-    await one(s, id, s.asha.id, 16);
-    for (const token of [s.tokens.admin, s.tokens.meena]) {
-      const seen = (await request(app).get(`${api}/tests/${id}`).set(auth(token))).body.data;
-      expect(seen).toMatchObject({ editsLeft: 1, locked: false });
-    }
+    await graceOver();
+    expect((await read(s, id, s.token)).canMark).toBe(true);
+    expect((await one(s, id, s.asha.id, 16, s.token)).status).toBe(200);
+    expect((await child(s, id)).history.map((h) => [h.from, h.to])).toEqual([[null, "15 / 20"], ["15 / 20", "16 / 20"]]);
+    expect((await read(s, id, s.tokens.meena)).canMark).toBe(false);
+    expect((await one(s, id, s.asha.id, 17, s.tokens.meena)).status).toBe(403);
   });
 });
 

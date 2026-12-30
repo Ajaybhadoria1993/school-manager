@@ -6,6 +6,7 @@ import store from "../../../../redux/store";
 import { fakeApi } from "../../../../test/fakeApi";
 import { signInAs, signOut } from "../../../../test/session";
 import { StudentFeedbackCard } from "../StudentFeedbackCard";
+import { ToastProvider } from "../../../ui/toast-context";
 
 /** Feedback about a child (2026-12-18): the teachers' notes, read by the school on the student's page; never written here. */
 
@@ -22,7 +23,9 @@ function show(who: "school_admin" | "principal" | "receptionist" | "teacher", fe
   const calls = fakeApi({ "GET /classroom/feedback": () => feedback });
   render(
     <Provider store={store}>
-      <StudentFeedbackCard studentId="s1" />
+      <ToastProvider>
+        <StudentFeedbackCard studentId="s1" />
+      </ToastProvider>
     </Provider>,
   );
   return calls;

@@ -357,6 +357,8 @@ export interface TeacherWeek {
 export interface ReplaceTeacherInput {
   withTeacherId: string;
   deactivate?: boolean;
+  /** Only with `deactivate`: the other boards / branches they leave with it. */
+  alsoLeave?: string[];
 }
 
 // ---- The set-up at a glance ----------------------------------------------------------------------------------------------------

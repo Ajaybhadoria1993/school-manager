@@ -300,7 +300,7 @@ export type SaveExamMarksInput = z.infer<typeof saveExamMarksSchema>;
 export const examChaptersSchema = z.object({
   classId: z.string({ required_error: "Choose the class" }).regex(OBJECT_ID, "Invalid id"),
   /** May be left empty when there is a photo (checked by the service). */
-  text: z.string({ invalid_type_error: "Write the chapters" }).trim().max(MAX_EXAM_CHAPTERS, `Up to ${MAX_EXAM_CHAPTERS} letters`).default(""),
+  text: z.string({ invalid_type_error: "Write the syllabus" }).trim().max(MAX_EXAM_CHAPTERS, `Up to ${MAX_EXAM_CHAPTERS} letters`).default(""),
   /** The saved photos that stay; left out (a plain save), they all stay. */
   keep: z.array(z.string().regex(OBJECT_ID, "Invalid id")).max(MAX_CHAPTER_FILES * 2).optional(),
 });

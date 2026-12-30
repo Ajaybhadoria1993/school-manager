@@ -590,12 +590,28 @@ export const Notify = {
     });
   },
 
-  /** A teacher wrote feedback about a child: the child's class teacher and the school hear it (never the parent, never the class's other teachers). */
-  studentFeedback(tenantId: string, actorId: string, facts: { studentId: string; studentName: string; writer: string; text: string; unit: UnitRef }) {
+  /**
+   * Feedback about a child: the child's class teacher and the school hear it (never the parent, never the class's other teachers), and the subject
+   * teachers the school sent its note to (`alsoTeacherIds`, 2026-12-30).
+   */
+  studentFeedback(tenantId: string, actorId: string, facts: { studentId: string; studentName: string; writer: string; text: string; unit: UnitRef; alsoTeacherIds?: string[] }) {
     NotificationService.later(tenantId, actorId, async () => {
       const title = `${facts.writer} wrote feedback about ${facts.studentName}`;
+      const teachers = [...(await Audience.classTeachersOf(tenantId, facts.unit)), ...(await Audience.teacherLogins(tenantId, facts.alsoTeacherIds ?? []))];
       return [
-        { kind: "student.feedback" as const, title, body: facts.text, link: classWorkLink(facts.unit), to: await Audience.classTeachersOf(tenantId, facts.unit) },
+        { kind: "student.feedback" as const, title, body: facts.text, link: classWorkLink(facts.unit), to: teachers },
+        { kind: "student.feedback" as const, title, body: facts.text, link: `/school/students/${facts.studentId}`, to: "admins" as const },
+      ];
+    });
+  },
+
+  /** An answer under a note about a child (2026-12-30): the others on it hear it: the class teacher, the note's writer and the teachers it went to, and the school. */
+  feedbackReply(tenantId: string, actorId: string, facts: { studentId: string; studentName: string; writer: string; text: string; unit: UnitRef; teacherIds: string[] }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const title = `${facts.writer} replied about ${facts.studentName}`;
+      const teachers = [...(await Audience.classTeachersOf(tenantId, facts.unit)), ...(await Audience.teacherLogins(tenantId, facts.teacherIds))];
+      return [
+        { kind: "student.feedback" as const, title, body: facts.text, link: classWorkLink(facts.unit), to: teachers },
         { kind: "student.feedback" as const, title, body: facts.text, link: `/school/students/${facts.studentId}`, to: "admins" as const },
       ];
     });

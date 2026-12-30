@@ -7,7 +7,8 @@ login, and where a person who leaves gets an **experience letter**; it shows who
 ## The rules
 
 * A **joining letter** is for a person who works at the school (an inactive one: 409 `PERSON_LEFT`). An **experience letter** is only for one who has left: make them inactive
-  first (409 `PERSON_STILL_WORKING`).
+  first (409 `PERSON_STILL_WORKING`). One who works on more than one board or branch must have left them all (2026-12-29): the refusal names where
+  they still work, and the list says it in place of Make (`worksIn`).
 * A person has **one valid letter of a kind** (409 `LETTER_EXISTS`; a unique index, so a double click makes one). A letter is never edited or deleted: a wrong one is
   **cancelled with a reason**, stays on record marked cancelled, and a new one takes the next number. A person who joins again gets a new letter the same way (cancel the old one).
 * Numbers run per kind and session: `JL/2026-2027/0001`, `EL/2026-2027/0001`. The school needs a running academic year (409 `NO_ACADEMIC_YEAR`).

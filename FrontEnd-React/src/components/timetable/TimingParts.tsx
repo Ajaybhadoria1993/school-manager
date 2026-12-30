@@ -1,7 +1,7 @@
 import { clock12 } from "../../utils/clock";
 import type { ReactNode } from "react";
 import { CalendarDays, Hourglass, Minus, Plus, UsersRound, UtensilsCrossed, type LucideIcon } from "lucide-react";
-import { clockToMinutes, formatMinutes, isArrival, withoutArrival } from "../../utils/timings";
+import { DAY_WORDS, clockToMinutes, formatMinutes, withoutArrival, type DayOf } from "../../utils/timings";
 import { cn } from "../../utils/helpers";
 import { TONES, type Tone } from "../../constants/tones";
 import type { Slot } from "../../types";
@@ -184,9 +184,10 @@ export function MiniBar({ slots }: { slots: readonly Slot[] }) {
  * how long). Four on the School timings page; two in a row when the box they are in is narrow. `compact` is for a department's and a special day's window
  * (2026-12-19, owner: the cards were too tall there): three small cards in one line, without Periods (the window lists every period).
  */
-export function DayFigures({ slots, compact = false }: { slots: readonly Slot[]; compact?: boolean }) {
+export function DayFigures({ slots, of = "school", compact = false, till }: { slots: readonly Slot[]; /** The school ends later than these rows, with its last class (2026-12-29): "18:20", "Class 8 ends last". */ till?: { end: string; who: string }; /** Whose day it is: a department's window says "Department time" (2026-12-29). */ of?: DayOf; compact?: boolean }) {
   const length = (s: Slot) => (clockToMinutes(s.end) ?? 0) - (clockToMinutes(s.start) ?? 0);
-  const first = slots[0];
+  // A department's time is from its first period, as its window's "Department class starts" (2026-12-29).
+  const first = of === "department" ? slots.find((s) => s.kind === "period") : slots[0];
   const last = slots[slots.length - 1];
   const periods = slots.filter((s) => s.kind === "period");
   const firstPeriod = periods[0];
@@ -198,14 +199,15 @@ export function DayFigures({ slots, compact = false }: { slots: readonly Slot[];
   const mixed = counts.size > 1;
   const before = firstPeriod ? slots.slice(0, slots.indexOf(firstPeriod)) : [];
   // What comes before the classes, each with its times (2026-11-22, user chose this over "After arrival 5 min + assembly 15 min").
-  const between = before.map((s) => `${isArrival(s) ? "Arrival" : s.label || "Break"} ${shortRange(s.start, s.end)}`).join(" · ");
+  const between = before.map((s) => `${s.label || "Break"} ${shortRange(s.start, s.end)}`).join(" · ");
   const open = first && last ? length({ ...first, end: last.end }) : 0;
   return (
     <div className="@container">
       {/* Class time is the widest: its line says the arrival and the assembly. */}
-      <div className={cn("grid", compact ? "grid-cols-1 gap-2 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-cols-2 gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,1fr)]")}>
-        <FigureTile oneLine={!compact} small={compact} icon={CalendarDays} label="School time" value={first && last ? `${clock12(first.start)}–${clock12(last.end)}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
-        <FigureTile oneLine={!compact} small={compact} icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
+      <div className={cn("grid", compact ? of === "department" ? "grid-cols-1 gap-2 @lg:grid-cols-2" : "grid-cols-1 gap-2 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-cols-2 gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,1fr)]")}>
+        <FigureTile oneLine={!compact} small={compact} icon={CalendarDays} label={DAY_WORDS[of].time} value={first && last ? `${clock12(first.start)}–${clock12(till?.end ?? last.end)}` : "–"} hint={till ? till.who : open > 0 ? formatMinutes(open) : undefined} tone="info" />
+        {/* A department has one start and one end, so one time (2026-12-29). */}
+        {of !== "department" && <FigureTile oneLine={!compact} small={compact} icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />}
         {!compact && <FigureTile oneLine icon={Hourglass} label="Periods" value={periods.length > 0 && usual ? (mixed ? `${periods.length} periods` : `${periods.length} × ${usual} min`) : "–"} hint={mixed ? `${Math.min(...counts.keys())}–${Math.max(...counts.keys())} min each` : undefined} tone="success" />}
         {/* From when to when the lunch is, and how long (2026-11-22: "lunch kitne baje se kitne baje tak hai"). */}
         <FigureTile oneLine={!compact} small={compact} icon={UtensilsCrossed} label="Lunch" value={lunch ? `${clock12(lunch.start)}–${clock12(lunch.end)}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />

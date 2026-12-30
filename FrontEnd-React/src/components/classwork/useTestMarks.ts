@@ -1,5 +1,8 @@
+import { useChangeLock } from "../../hooks/useChangeLock";
 import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useGetTestQuery, useSaveMarksMutation } from "../../redux/api/classroomApi";
+import type { ClassTestDetail } from "../../types";
+import { isLocked, mayChangeNow } from "../../utils/changeRequests";
 import { useSave } from "../classes/useSave";
 
 export const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
@@ -22,19 +25,14 @@ export function useTestMarks(testId: string) {
     return !!m && (differs(m, s));
   });
 
-  // 2026-12-18: marks go in once and may change twice. A child's mark already in is one the school has (a number or absent).
-  const entered = (s: { marks: number | null; absent: boolean }) => s.absent || s.marks !== null;
-  const hasEntered = !!test?.students.some(entered);
-  /** Save would change a mark that is already in: it uses one of the changes. */
-  const changing = !!test?.students.some((s) => {
-    const m = marks[s.id];
-    return entered(s) && !!m && (differs(m, s));
-  });
-  /** The marks are final: a child's mark that is in cannot be typed over; one that is still empty can be filled. */
-  const frozen = (id: string) => {
-    const s = test?.students.find((x) => x.id === id);
-    return !!test?.locked && !!s && entered(s);
+  // 2026-12-29: a child's marks are their giver's to change for 15 minutes; then they take the school admin, or a request the admin accepted.
+  const lock = useChangeLock(!!test?.students.some(isLocked));
+  const lockOf = (s: ClassTestDetail["students"][number]) => {
+    const target = { kind: "test_marks" as const, targetId: testId, part: s.id };
+    const state = lock.stateOf(target, isLocked(s));
+    return { target, state, open: mayChangeNow(state) };
   };
+  const canMark = !!test && (test.canMark ?? test.canWrite);
 
   function send(onSaved: (average: number | null) => void) {
     if (!test || over) return;
@@ -42,15 +40,17 @@ export function useTestMarks(testId: string) {
       const saved = (
         await save({
           id: testId,
-          marks: test.students.map((s) => {
-            const m = marks[s.id] ?? { marks: "", absent: false };
-            return { studentId: s.id, marks: m.absent || m.marks === "" ? null : Number(m.marks), absent: m.absent };
+          // Only what was changed here: a mark the school changed meanwhile is not sent back as it was.
+          marks: test.students.flatMap((s) => {
+            const m = marks[s.id];
+            return m && differs(m, s) ? [{ studentId: s.id, marks: m.absent || m.marks === "" ? null : Number(m.marks), absent: m.absent }] : [];
           }),
         }).unwrap()
       ).data;
+      lock.refresh();
       onSaved(saved.average);
     });
   }
 
-  return { res, test, marks, setMarks, over, dirty, send, busy, error, hasEntered, changing, frozen };
+  return { res, test, marks, setMarks, over, dirty, send, busy, error, canMark, lockOf };
 }

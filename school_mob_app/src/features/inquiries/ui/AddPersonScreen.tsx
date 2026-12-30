@@ -13,14 +13,13 @@ import {
   type PickedResume,
 } from '@/core/device/resume';
 import { colors } from '@/core/theme/theme';
-import { useChangeLock } from '@/features/requests/useChangeLock';
 import { refusalOf } from '@/features/students/admit/api';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Card } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
-import { TopOn } from '@/shared/ui/scrollTop';
+import { ToWrong, TopOn, useRefusals } from '@/shared/ui/scrollTop';
 import { showToast } from '@/shared/ui/toast';
 import { confirmWhatsApp } from '@/features/accounts/confirmWhatsApp';
 import { inquiryApi, THANKS } from '../api';
@@ -49,8 +48,7 @@ export function AddPersonScreen({
   const [values, setValues] = useState<PersonValues>(emptyPerson);
   const [problems, setProblems] = useState<PersonProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
-  // Counts the refusals: what is wrong is said at the top of the page.
-  const [refusals, setRefusals] = useState(0);
+  const [refusals, refuse] = useRefusals();
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState<{
     id: string;
@@ -88,22 +86,15 @@ export function AddPersonScreen({
     setProblems(({ [key]: _gone, ...rest }) => rest);
   };
 
-  // A resume given is locked (docs/requests.md): "Are you sure?" first; a new one later takes the school admin's leave.
-  const { askSure } = useChangeLock(false);
-
   function save() {
     const wrong = checkPerson(values);
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
       setFormError(WRONG);
-      setRefusals(n => n + 1);
+      refuse();
       return;
     }
-    if (resume) {
-      askSure('the resume', () => void saveNow());
-    } else {
-      void saveNow();
-    }
+    void saveNow();
   }
 
   async function saveNow() {
@@ -134,7 +125,7 @@ export function AddPersonScreen({
       }
       setProblems(mine);
       setFormError(Object.keys(mine).length > 0 ? WRONG : refusal.message);
-      setRefusals(n => n + 1);
+      refuse();
     } finally {
       setSending(false);
     }
@@ -152,7 +143,8 @@ export function AddPersonScreen({
 
   return (
     <PageScreen title={words.title} onBack={onBack}>
-      <TopOn value={`${saved?.id ?? ''}-${refusals}`} />
+      <TopOn value={saved?.id ?? null} />
+      <ToWrong refusals={refusals} orTop />
       {saved ? (
         <>
           <Card style={styles.group}>

@@ -9,7 +9,7 @@ import { accountQuerySchema } from "../../../fees/schemas/fees.schemas";
 import { documentKeyParamSchema, fileSideQuerySchema } from "../../../students/schemas/students.schemas";
 import { documentFile } from "../../../../middleware/uploadDocument";
 import { childPickupParamsSchema, childPickupsQuerySchema } from "../../../studentPickup/schemas/studentPickup.schemas";
-import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, getChildDocument, getChildPickupPhoto, listChildPickups, listChildDocuments, listChildLeaves, mayGiveDocument, saveChildDocument, listChildren, listSchools } from "../../controllers/parents.controller";
+import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, getChildDocument, getChildPickupPhoto, listChildPickups, listChildDocuments, listChildLeaves, mayGiveDocument, removeChildDocument, saveChildDocument, listChildren, listSchools } from "../../controllers/parents.controller";
 
 /**
  * `/api/v1/parent`: what a signed-in parent reads and sends (their children, one child's record, its published timetable, its leave).
@@ -51,6 +51,8 @@ router.get("/children/:id/report-card", requirePermission("child.documents"), va
 router.get("/children/:id/documents", requirePermission("child.documents"), listChildDocuments);
 router.get("/children/:id/documents/:key", requirePermission("child.documents"), validate(documentKeyParamSchema, "params"), validate(fileSideQuerySchema, "query"), getChildDocument);
 router.put("/children/:id/documents/:key", requirePermission("child.documents"), validate(documentKeyParamSchema, "params"), validate(fileSideQuerySchema, "query"), mayGiveDocument, documentFile, saveChildDocument);
+// Their own paper, within 15 minutes of giving it (2026-12-30).
+router.delete("/children/:id/documents/:key", requirePermission("child.documents"), validate(documentKeyParamSchema, "params"), validate(fileSideQuerySchema, "query"), mayGiveDocument, removeChildDocument);
 
 // Who took the child home, and when (2026-12-27). Not behind a parent permission: a parent always sees who collected their own child.
 router.get("/children/:id/pickups", validate(childPickupsQuerySchema, "query"), listChildPickups);

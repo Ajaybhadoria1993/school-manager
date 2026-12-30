@@ -182,13 +182,13 @@ export function ExamTimetableScreen({
                       <Pressable
                         onPress={() => setReading(p)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Topic of ${p.subject}`}
+                        accessibilityLabel={`Syllabus of ${p.subject}`}
                         hitSlop={6}
                         style={styles.topic}
                       >
                         <Icon name="book" size={14} color={colors.link} />
                         <AppText size={12} weight={700} color={colors.link}>
-                          Topic
+                          Syllabus
                         </AppText>
                       </Pressable>
                     )}

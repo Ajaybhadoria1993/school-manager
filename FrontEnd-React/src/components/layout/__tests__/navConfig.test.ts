@@ -36,7 +36,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
 
   it("a teacher's own leave and letters stand together under My work, above Account", () => {
     expect(headingsOf(person("teacher"))).toEqual([
-      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Calendar"]],
+      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Syllabus & Target", "Calendar"]],
       ["Attendance & leave", ["Student leave"]],
       ["My work", ["My leave", "My letters", "My documents", "My salary"]],
       ["Account", ["Settings"]],
@@ -200,7 +200,7 @@ describe("the menu of the people who run a school", () => {
   });
 
   it("gives teachers the Calendar and the leave requests, parents the Calendar (2026-11-04), and nothing of the school's setup, until the school says otherwise", () => {
-    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Syllabus & Target", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("parent"))).toEqual(["Dashboard", "Calendar", "Settings"]);
   });
 

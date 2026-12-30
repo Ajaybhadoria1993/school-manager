@@ -14,6 +14,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
+import { useToWrong } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
@@ -105,6 +106,7 @@ function Form({
   });
   /** The letter as it was rewritten; null while it follows the template and the boxes. */
   const [own, setOwn] = useState<string | null>(null);
+  const toWrong = useToWrong();
   const [problems, setProblems] = useState<LetterProblems>({});
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -148,6 +150,7 @@ function Form({
         said.details.map(d => [String(d.path), String(d.message)]),
       ) as LetterProblems;
       setProblems(fields);
+      toWrong();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -155,6 +158,7 @@ function Form({
   const submit = () => {
     const found = checkLetter(kind, boxes, body, today);
     setProblems(found);
+    toWrong();
     setRefused(null);
     if (Object.keys(found).length === 0) {
       make.mutate();

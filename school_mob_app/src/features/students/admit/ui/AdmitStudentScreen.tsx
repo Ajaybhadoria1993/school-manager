@@ -26,7 +26,7 @@ import {
 } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
-import { TopOn, useScrollTop } from '@/shared/ui/scrollTop';
+import { TopOn, useScrollTop, useToWrong } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { inquiryApi } from '@/features/inquiries/api';
@@ -65,6 +65,7 @@ import {
   stepOfPath,
   stepsOf,
   toAdmission,
+  inquiryChildOf,
   valuesFromInquiry,
   type CustomFieldDef,
   type Draft,
@@ -115,11 +116,14 @@ const LENGTH: Record<string, number> = {
 
 export function AdmitStudentScreen({
   inquiryId,
+  inquiryChildId,
   onBack,
   onDone,
 }: {
   /** Admit on an inquiry: the form starts with what the family said, and the inquiry is closed once the child is admitted. */
   inquiryId?: string;
+  /** Which child of the inquiry (2026-12-29: an inquiry may name several). */
+  inquiryChildId?: string;
   onBack: () => void;
   onDone: (id: string) => void;
 }) {
@@ -152,7 +156,7 @@ export function AdmitStudentScreen({
           </AppText>
         </Card>
       ) : (
-        <Form setup={setup.data} onDone={onDone} />
+        <Form setup={setup.data} inquiryChildId={inquiryChildId} onDone={onDone} />
       )}
     </PageScreen>
   );
@@ -160,17 +164,22 @@ export function AdmitStudentScreen({
 
 function Form({
   setup,
+  inquiryChildId,
   onDone,
 }: {
   setup: AdmitSetup;
+  inquiryChildId?: string;
   onDone: (id: string) => void;
 }) {
   const client = useQueryClient();
   const toTop = useScrollTop();
+  const toWrong = useToWrong();
   const { settings, classes, inquiry } = setup;
   const [values, setValues] = useState<Values>(() => {
     const empty = emptyValues(settings.fields);
-    return inquiry ? valuesFromInquiry(empty, inquiry, classes) : empty;
+    return inquiry
+      ? valuesFromInquiry(empty, inquiry, classes, inquiryChildId)
+      : empty;
   });
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -273,7 +282,7 @@ function Form({
     if (Object.keys(mine).length > 0) {
       setErrors(mine);
       setFormError('Some boxes need a change: see the messages in red.');
-      toTop();
+      toWrong(true);
       return;
     }
     setErrors({});
@@ -290,7 +299,11 @@ function Form({
       if (inquiry) {
         // The child is admitted whatever happens here: an inquiry left open is closed by hand.
         try {
-          await inquiryApi.admitted(inquiry.id, done.id);
+          await inquiryApi.admitted(
+            inquiry.id,
+            done.id,
+            inquiryChildOf(inquiry, inquiryChildId)?.id,
+          );
         } catch {
           showToast(
             `${done.name} admitted, but the inquiry is still open: close it under Inquiries.`,
@@ -370,7 +383,7 @@ function Form({
         }
         setErrors(mine);
         setFormError('Some boxes need a change: see the messages in red.');
-        toTop();
+        toWrong(true);
         showStep(stepOfPath(Object.keys(mine)[0], placements));
       } else {
         setFormError(refusal.message);
@@ -386,7 +399,7 @@ function Form({
     if (Object.keys(all).length > 0) {
       setErrors(all);
       setFormError('Some boxes need a change: see the messages in red.');
-      toTop();
+      toWrong(true);
       const firstStep = steps.find(s =>
         Object.keys(all).some(p => stepOfPath(p, placements) === s.key),
       );
@@ -728,7 +741,9 @@ function Form({
           clear('classId', 'sectionId');
         }}
       />
-      {!!klass?.sections.length && (
+      {/* The only section of a class is picked on its own and not named; it stands here only when it is not picked or is refused. */}
+      {!!klass?.sections.length &&
+        (klass.sections.length > 1 || !values.sectionId || !!err('sectionId')) && (
         <ChoiceField
           label="Section *"
           value={values.sectionId}
@@ -846,6 +861,21 @@ function Form({
       // The admission asks again: a parent already in the school is told then.
     }
   };
+  // The parents an inquiry brought (the one who came, or a brother's or sister's): their numbers are looked up once, as if typed.
+  const lookedUpFirst = useRef(false);
+  useEffect(() => {
+    if (lookedUpFirst.current || !inquiry) {
+      return;
+    }
+    lookedUpFirst.current = true;
+    values.guardians.forEach((g, i) => {
+      if (isMobile(g.mobile) && g.mobile !== g.lookedUp) {
+        void lookUp(i, g.mobile);
+      }
+    });
+    // Once, as the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** A parent's Name, Alternate mobile, Email and Occupation: for a new parent, or for a relative's child that keeps its own parent. */
   const detailBoxes = (g: Draft, i: number) => {

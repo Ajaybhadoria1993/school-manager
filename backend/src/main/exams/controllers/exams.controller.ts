@@ -141,7 +141,7 @@ export const writeChapters = asyncHandler(async (req: Request, res: Response) =>
   const input = body<ExamChaptersInput>(req);
   const uploads = (req.files as Express.Multer.File[] | undefined) ?? [];
   const saved = await ExamChaptersService.write(tenantOf(req), callerOf(req), marksPaperIdOf(req), input, uploads);
-  return sendOk(res, saved, "Chapters saved");
+  return sendOk(res, saved, "Exam syllabus saved");
 });
 export const saveMarks = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.save(tenantOf(req), callerOf(req), marksPaperIdOf(req), body<SaveExamMarksInput>(req)), "Marks saved"));
 

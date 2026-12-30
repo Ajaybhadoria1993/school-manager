@@ -403,7 +403,7 @@ export function PickupScreen({
           <Skeleton height={80} />
           <Skeleton height={140} />
         </>
-      ) : family.isError ? (
+      ) : family.isError && !family.data ? (
         <>
           <ErrorCard
             error={family.error}

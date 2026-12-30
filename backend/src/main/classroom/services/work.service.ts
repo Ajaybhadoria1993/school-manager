@@ -1,5 +1,7 @@
 import { Types } from "mongoose";
-import { ChangeRequestService } from "../../requests/services/changeRequest.service";
+import { changeableUntil } from "../../requests/constants";
+import { logByChild, logOf, pushLog, resultText } from "../../exams/models/markLog";
+import { ChangeRequestService, type ChangeTarget } from "../../requests/services/changeRequest.service";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService, calendarDayOf } from "../../academics/services/academicYear.service";
@@ -19,12 +21,12 @@ import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusPr
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery, UpdateTestInput } from "../schemas/classroom.schemas";
 import { readDay } from "../../timetable/services/arrangement.service";
 import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, ownSubjects, teacherOfUser, TEST_TEACHER_ONLY, timetableTeaching, unitFilter, worksOnAllClasses } from "./access";
-import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryDto } from "./diaryRules";
+import { DIARY_SAVED_MEANWHILE, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, entryDto, halfGiven, halfUntil, homeworkState } from "./diaryRules";
 import { examsOnDay } from "../../exams/services/onDay";
 import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "../../exams/services/holidays";
 import { shortDay } from "../../exams/services/text";
 import { eventsBetween } from "./testDays";
-import { MARKS_LOCKED, MAX_MARK_CHANGES, TEST_LOCKED } from "./testRules";
+import { MARKS_SAVED_MEANWHILE, TEST_LOCKED } from "./testRules";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
@@ -44,6 +46,9 @@ const averageOf = (values: (number | null)[]) => {
   return real.length === 0 ? null : Math.round(real.reduce((a, b) => a + b, 0) / real.length);
 };
 const isEntered = (m: { marks: number | null; absent: boolean }) => m.absent || m.marks !== null;
+type TestMark = IClassTest["marks"][number];
+/** Until when `userId` may still change this mark on their own (they entered it, within 15 minutes), or null. */
+const markUntil = (m: TestMark, userId: string) => changeableUntil({ createdAt: m.givenAt, uploadedBy: m.givenBy }, userId);
 
 /** The tests still to be held, each with why its day is no longer a school day (a holiday declared since). */
 async function offOfTests(tenantId: string, tests: IClassTest[]): Promise<Map<string, string>> {
@@ -56,7 +61,6 @@ async function offOfTests(tenantId: string, tests: IClassTest[]): Promise<Map<st
 /** `marked` counts the children of `here` (those in the class now); `hasMarks` also the marks of one who has left, which hold the test. */
 function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean, off: Map<string, string> = new Map(), here?: Set<string>) {
   const entered = t.marks.filter(isEntered);
-  const editsLeft = Math.max(0, MAX_MARK_CHANGES - (t.marksChanges ?? 0));
   return {
     id: t._id.toString(),
     subjectId: t.subjectId.toString(),
@@ -69,9 +73,6 @@ function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean, o
     average: averageOf(entered.filter((m) => !m.absent).map((m) => percentOf(m.marks, t.maxMarks))),
     holiday: off.get(t._id.toString()) ?? null,
     canWrite,
-    /** How many times marks already entered may still be changed (2026-12-18), and whether they are final now. */
-    editsLeft,
-    locked: entered.length > 0 && editsLeft === 0,
     /** Whether its day, topic and size may still change: not once marks are in or its day has passed. */
     detailsOpen: entered.length === 0 && !dayPassed(toDay(t.date)),
   };
@@ -105,7 +106,7 @@ export class WorkService {
     const access = await accessTo(tenantId, caller, unit, [], query.date);
     const [entries, files, names, plans, openFor] = await Promise.all([
       DiaryEntry.find({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }).lean(),
-      diaryFilesOf({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }),
+      diaryFilesOf({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }, caller.userId),
       subjectNames(tenantId, access.allotments.map((a) => a.subjectId)),
       Syllabus.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId }).lean(),
       diaryOpenOn(tenantId, query.date),
@@ -121,8 +122,8 @@ export class WorkService {
           subjectName: names.get(a.subjectId.toString()) ?? "A subject",
           canWrite: access.subjects.has(a.subjectId.toString()),
           chapters: (chaptersOf.get(a.subjectId.toString()) ?? []).map(chapterDto),
-          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,
-          ...editsOf(open, e),
+          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? [], caller.userId) : null,
+          ...homeworkState(open),
         };
       })
       .sort((x, y) => x.subjectName.localeCompare(y.subjectName));
@@ -148,7 +149,7 @@ export class WorkService {
     if (input.chapterId && !numberedChapter(plan?.chapters, input.chapterId)) throw CHAPTER_NOT_FOUND();
     const place = { ...unitFilter(tenantId, unit), date: fromDay(input.date), subjectId };
     // Only this subject's own photos of this day can be taken off.
-    const earlier = await DiaryFile.find(place).select("part").lean();
+    const earlier = await DiaryFile.find(place).select("part createdAt uploadedBy").lean();
     const removed = earlier.filter((f) => input.removeFileIds.includes(f._id.toString()));
     const added = DIARY_PARTS.flatMap((part) =>
       (uploads[`${part}Files`] ?? []).map((f) => ({ part, data: f.buffer, size: f.buffer.length, contentType: diaryFileType(f.buffer), fileName: diaryFileName(f.originalname) }))
@@ -158,27 +159,57 @@ export class WorkService {
     if (!input.taught && !input.homework && !input.chapterId && left.length === 0) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "taught", message: "Write what was taught or the homework" }]);
     }
-    // The rule is the server's (services/diaryRules.ts): written then changed up to EDITS_TODAY times; class work any time, the homework
-    // (its words and photos) only until the next school day begins.
-    const written = await DiaryEntry.findOne(place).select("editCount homework").lean();
+    // The rule is the server's (services/diaryRules.ts): what is given is its giver's for 15 minutes, then a request; class work any time, the
+    // homework (its words and photos) only until the next school day begins.
+    const written = await DiaryEntry.findOne(place).lean();
     const open = (await diaryOpenOn(tenantId, input.date))(unit.classId);
-    if (written && editsOf(open, written).editsLeft === 0) throw DIARY_LOCKED();
     const homeworkChanged = input.homework !== (written?.homework ?? "") || [...added, ...removed].some((f) => f.part === "homework");
     if (!open && homeworkChanged) throw HOMEWORK_CLOSED();
+    const wasChapter = written?.chapterId?.toString() ?? null;
+    const nextChapter = input.chapterId === undefined ? wasChapter : input.chapterId || null;
+    /** What was given and is different now; filling what was empty is not a change. */
+    const changed = {
+      taught: !!written && ((written.taught !== "" && written.taught !== input.taught) || (wasChapter !== null && nextChapter !== wasChapter)),
+      homework: !!written && written.homework !== "" && written.homework !== input.homework,
+    };
+    const halves = (["taught", "homework"] as const).filter((half) => changed[half] && !halfUntil(written!, half, caller.userId));
+    const lockedPhotos = removed.filter((f) => !changeableUntil(f, caller.userId));
+    const locked: ChangeTarget[] = [
+      ...halves.map((half) => ({ kind: "diary_entry" as const, targetId: written!._id.toString(), part: half })),
+      ...lockedPhotos.map((f) => ({ kind: "diary_photo" as const, targetId: f._id.toString(), part: "photo" })),
+    ];
+    const lockedName = halves.length === 0 ? "This photo" : halves.length === 2 ? "This class work and homework" : halves[0] === "taught" ? "This class work" : "This homework";
+    const now = new Date();
+    const me = new Types.ObjectId(caller.userId);
+    const after = { taught: input.taught, homework: input.homework, chapterId: nextChapter ? new Types.ObjectId(nextChapter) : null };
+    /** When each half was given and by whom: new for a half that was empty, the writer's for one changed, nothing for one emptied. */
+    const givenOf = (half: "taught" | "homework"): [Date | null, Types.ObjectId | null] => {
+      const at = half === "taught" ? written?.taughtAt : written?.homeworkAt;
+      const by = half === "taught" ? written?.taughtBy : written?.homeworkBy;
+      if (!halfGiven(after, half)) return [null, null];
+      if (!halfGiven(written, half) || (written![half] === "" && after[half] !== "")) return [now, me];
+      return [at ?? null, changed[half] ? me : (by ?? null)];
+    };
+    const [taughtAt, taughtBy] = givenOf("taught");
+    const [homeworkAt, homeworkBy] = givenOf("homework");
     const user = await User.findById(caller.userId).select("name").lean();
     // The new photos are stored first, so a storage failure changes nothing; they are taken out again if the diary is not written.
     const before = await withKeptFiles("diary", tenantId, added, async (kept) => {
-      // A photo given is locked (docs/requests.md): taking it off takes the school admin or a request the admin accepted, one per photo.
-      await ChangeRequestService.unlockAll(tenantId, caller, removed.map((f) => ({ kind: "diary_photo", targetId: f._id.toString(), part: "photo" })), "This photo");
+      // After the giver's 15 minutes (docs/requests.md) a change takes the school admin or a request the admin accepted, one per half and per photo.
+      await ChangeRequestService.unlockAll(tenantId, caller, locked, lockedName);
       const entry = await DiaryEntry.findOneAndUpdate(
-        // A change still counts only while one is left (two saves at once cannot both take the last).
-        written ? { ...place, editCount: written.editCount === undefined ? { $exists: false } : written.editCount } : place,
+        // Only onto what this save was checked against (two saves at once cannot both go in).
+        { ...place, updatedAt: written ? { $eq: written.updatedAt } : { $exists: false } },
         {
-          ...(written ? { $inc: { editCount: 1 } } : {}),
+          ...(changed.taught || changed.homework || (written && removed.length > 0) ? { $inc: { editCount: 1 } } : {}),
           $set: {
             academicYearId: unit.yearId,
             taught: input.taught,
             homework: input.homework,
+            taughtAt,
+            taughtBy,
+            homeworkAt,
+            homeworkBy,
             writtenBy: { name: user?.name ?? "The school", role: caller.role },
             ...(input.chapterId === undefined ? {} : { chapterId: input.chapterId ? new Types.ObjectId(input.chapterId) : null }),
           },
@@ -188,9 +219,9 @@ export class WorkService {
         .lean()
         // Another save came in between: the entry is no longer the one this save was checked against.
         .catch((e: { code?: number }) => {
-          throw e.code === 11000 ? DIARY_LOCKED() : e;
+          throw e.code === 11000 ? DIARY_SAVED_MEANWHILE() : e;
         });
-      if (kept.length > 0) await DiaryFile.insertMany(kept.map((f) => ({ ...place, ...f, academicYearId: unit.yearId })));
+      if (kept.length > 0) await DiaryFile.insertMany(kept.map((f) => ({ ...place, ...f, academicYearId: unit.yearId, uploadedBy: me })));
       return entry;
     });
     if (removed.length > 0) await deleteFileRecords(DiaryFile, { ...place, _id: { $in: removed.map((f) => f._id) } });
@@ -392,21 +423,33 @@ export class WorkService {
     const marks = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
     const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, children.map((c) => c.id));
     const on = onTest(takers, test, children.map((c) => c.id));
+    const decides = await ChangeRequestService.mayDecide(tenantId, caller);
+    const logs = logByChild(test.markLog);
+    /** A child's mark that is in: whether it is locked for the caller, or until when it is theirs to change. */
+    const lockOf = (id: string) => {
+      const m = marks.get(id);
+      const until = m && !decides ? markUntil(m, caller.userId) : null;
+      return { locked: !decides && !!m && isEntered(m) && !until, ...(until ? { changeableUntil: until.toISOString() } : {}), history: logs.get(id) ?? [] };
+    };
     return {
       ...testDto(test, names, canWrite, off, on),
+      /** May write marks here: the subject's teacher; the school admin (whoever answers requests) once marks are in, to put them right. */
+      canMark: canWrite || (decides && test.marks.some(isEntered)),
       classId: unit.classId,
       label: await shownName(tenantId, unit),
-      students: children.filter((c) => on.has(c.id)).map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false })),
+      students: children.filter((c) => on.has(c.id)).map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false, ...lockOf(c.id) })),
     };
   }
 
   static async saveMarks(tenantId: string, caller: Caller, id: string, input: SaveMarksInput) {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
-    if (!canWrite) throw TEST_TEACHER_ONLY();
+    // The school admin puts marks that are in right (2026-12-29); entering them is the teacher's.
+    if (!canWrite && !(test.marks.some(isEntered) && (await ChangeRequestService.mayDecide(tenantId, caller)))) throw TEST_TEACHER_ONLY();
     if (toDay(test.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the test is held.", "TEST_NOT_HELD");
     const over = input.marks.find((m) => m.marks !== null && m.marks > test.maxMarks);
     if (over) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "marks", message: `Marks are out of ${test.maxMarks}` }]);
-    const children = new Set((await childrenOf(tenantId, unit)).map((c) => c.id));
+    const names = new Map((await childrenOf(tenantId, unit)).map((c) => [c.id, c.name]));
+    const children = new Set(names.keys());
     if (input.marks.some((m) => !children.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
     // Nothing is written for a child who does not take the subject; taking away what is there is always allowed.
     const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, input.marks.map((m) => m.studentId));
@@ -415,21 +458,40 @@ export class WorkService {
     const given = new Map(input.marks.map((m) => [m.studentId, m]));
     // A mark that was entered and is now different (or taken away) is a change; a first mark for a child, or the same mark again, is not (2026-12-18).
     const old = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
-    const changesEntered = input.marks.some((m) => {
+    const marksOf = (m: { marks: number | null; absent: boolean }) => (m.absent ? null : m.marks);
+    const changedOnes = [...given.values()].filter((m) => {
       const was = old.get(m.studentId);
-      return !!was && isEntered(was) && (was.marks !== (m.absent ? null : m.marks) || was.absent !== m.absent);
+      return !!was && isEntered(was) && (was.marks !== marksOf(m) || was.absent !== m.absent);
     });
-    if (changesEntered && (test.marksChanges ?? 0) >= MAX_MARK_CHANGES) throw MARKS_LOCKED();
+    const locked = changedOnes.filter((m) => !markUntil(old.get(m.studentId)!, caller.userId));
+    if (locked.length > 0) {
+      const what = locked.length === 1 ? `The marks of ${names.get(locked[0].studentId) ?? "this child"}` : "The marks of these children";
+      await ChangeRequestService.unlockAll(tenantId, caller, locked.map((m) => ({ kind: "test_marks", targetId: id, part: m.studentId })), what);
+    }
+    const now = new Date();
+    const me = new Types.ObjectId(caller.userId);
+    const isChanged = new Set(changedOnes.map((m) => m.studentId));
+    /** The mark as it is kept: with when it was entered and who wrote it last. */
+    const rowOf = (m: { studentId: string; marks: number | null; absent: boolean }): TestMark => {
+      const next = { studentId: new Types.ObjectId(m.studentId), marks: marksOf(m), absent: m.absent };
+      const was = old.get(m.studentId);
+      if (!isEntered(next)) return { ...next, givenAt: null, givenBy: null };
+      if (!was || !isEntered(was)) return { ...next, givenAt: now, givenBy: me };
+      return { ...next, givenAt: was.givenAt ?? null, givenBy: isChanged.has(m.studentId) ? me : (was.givenBy ?? null) };
+    };
+    const user = await User.findById(caller.userId).select("name").lean();
+    const log = logOf([...given.values()].map((m) => ({ studentId: m.studentId, from: resultText(old.get(m.studentId), test.maxMarks), to: resultText(m, test.maxMarks) })), caller, user?.name ?? "The school", now);
     const kept = test.marks.filter((m) => !given.has(m.studentId.toString()));
-    const next = [...kept, ...input.marks.map((m) => ({ studentId: new Types.ObjectId(m.studentId), marks: m.absent ? null : m.marks, absent: m.absent }))];
-    await ClassTest.updateOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) }, { $set: { marks: next }, ...(changesEntered ? { $inc: { marksChanges: 1 } } : {}) });
+    const next = [...kept, ...[...given.values()].map(rowOf)];
+    // Only onto the marks this save was checked against.
+    const wrote = await ClassTest.updateOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId), updatedAt: test.updatedAt }, { $set: { marks: next }, ...(changedOnes.length > 0 ? { $inc: { marksChanges: 1 } } : {}), ...pushLog(log) });
+    if (wrote.matchedCount === 0) throw MARKS_SAVED_MEANWHILE();
     const saved = await WorkService.test(tenantId, caller, id);
     // The parents of the children whose marks are new or different hear them; the others are not told again.
     const nameOf = new Map(saved.students.map((c) => [c.id, c.name]));
     const changed = input.marks
       .map((m) => ({ id: m.studentId, name: nameOf.get(m.studentId) ?? "Your child", marks: m.absent ? null : m.marks, absent: m.absent }))
       .filter((m) => (m.absent || m.marks !== null) && ((old.get(m.id)?.marks ?? null) !== m.marks || (old.get(m.id)?.absent ?? false) !== m.absent));
-    const user = await User.findById(caller.userId).select("name").lean();
     Notify.marksSaved(tenantId, caller.userId, {
       unit,
       subjectName: saved.subjectName,

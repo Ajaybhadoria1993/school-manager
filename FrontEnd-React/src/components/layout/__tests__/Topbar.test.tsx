@@ -19,7 +19,7 @@ import { Topbar } from "../Topbar";
  * the medium, the bell and the account.
  */
 
-function openBar(props: { kicker?: string } = {}, photo: string | null = null, subscription?: SessionSubscription, role = "school_admin") {
+function openBar(props: { kicker?: string } = {}, photo: string | null = null, subscription?: SessionSubscription, role = "school_admin", mediums = ["English Medium", "Hindi Medium"]) {
   setTokens("token-1", "refresh-1");
   store.dispatch(
     sessionStarted({
@@ -30,10 +30,7 @@ function openBar(props: { kicker?: string } = {}, photo: string | null = null, s
         approvalStatus: "approved",
         isActive: true,
         subscription,
-        mediums: [
-          { id: "t1", label: "English Medium" },
-          { id: "t2", label: "Hindi Medium" },
-        ],
+        mediums: mediums.map((label, i) => ({ id: `t${i + 1}`, label })),
       },
     } as never)
   );
@@ -92,33 +89,33 @@ describe("the top bar", () => {
     expect(screen.getByText("Students")).toBeInTheDocument();
   });
 
-  it("shows a kind of page (People, Daily register...) above the page's name when the page has one, instead of the school's name", async () => {
+  it("shows a kind of page (People, Daily register...) with the page's name, and the school's name stays (2026-12-30)", async () => {
     openBar({ kicker: "People" });
     expect(await screen.findByText("People")).toBeInTheDocument();
     expect(screen.getByText("Students")).toBeInTheDocument();
-    expect(screen.queryByText("Sunrise Public School")).not.toBeInTheDocument();
+    expect(screen.getByText("Sunrise Public School")).toBeInTheDocument();
   });
 
-  it("has, at the right and in this order: New, the time and date, the medium, the bell, the account", async () => {
-    const { container } = openBar();
+  it("has, at the right and in this order: New, the time and date, the bell, the account", async () => {
+    const { container } = openBar({}, null, undefined, "school_admin", []);
     const add = await screen.findByRole("button", { name: "New" });
     const clock = container.querySelector("time")!;
-    const medium = await screen.findByRole("button", { name: "Medium" });
     const bell = await screen.findByRole("button", { name: /^Notifications/ });
     const account = screen.getByRole("button", { name: "Account menu" });
-    expect(clock).not.toBeNull();
     expect(clock.textContent).toMatch(/\d{1,2}:\d{2} (AM|PM)/);
+    // The date is under the time, once.
+    expect(clock.textContent!.match(/\b20\d\d\b/g)).toHaveLength(1);
     expect(before(add, clock)).toBe(true);
-    expect(before(clock, medium)).toBe(true);
-    expect(before(medium, bell)).toBe(true);
+    expect(before(clock, bell)).toBe(true);
     expect(before(bell, account)).toBe(true);
   });
 
-  it("the old date chip is gone: the date is under the time now, once", async () => {
+  it("with a medium to switch has neither New nor the clock (2026-12-30)", async () => {
     const { container } = openBar();
-    await screen.findByRole("button", { name: "New" });
-    const today = container.querySelector("time")!.textContent!;
-    expect(today.match(/\b20\d\d\b/g)).toHaveLength(1);
+    const medium = await screen.findByRole("button", { name: "Medium" });
+    expect(before(medium, await screen.findByRole("button", { name: /^Notifications/ }))).toBe(true);
+    expect(screen.queryByRole("button", { name: "New" })).not.toBeInTheDocument();
+    expect(container.querySelector("time")).toBeNull();
   });
 });
 

@@ -78,6 +78,17 @@ export function TeacherHome({
       page: 'Feedback',
       onPress: open('Feedback'),
     },
+    ...(can(user, 'classwork.view')
+      ? [
+          {
+            label: 'Syllabus & Target',
+            icon: 'chart',
+            tone: 'blue',
+            page: 'Syllabus & Target',
+            onPress: open('Syllabus & Target'),
+          } as const,
+        ]
+      : []),
   ];
 
   return (

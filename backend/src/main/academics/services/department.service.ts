@@ -6,6 +6,7 @@ import { Department } from "../models/Department";
 import { SchoolClass } from "../models/SchoolClass";
 import { NOT_INACTIVE, isInactive } from "../models/status";
 import type { AddClassesInput } from "../schemas/academics.schemas";
+import { ScheduleService } from "../../timetable/services/schedule.service";
 import { ClassService } from "./class.service";
 import { departmentInactive, nameTaken } from "./guards";
 import { isDuplicateKey, toDepartmentDto, type DepartmentDto } from "./shared";
@@ -54,6 +55,8 @@ export class DepartmentService {
     let created = false;
     const existing = await Department.findOne({ tenantId, nameKey }).select("name status").lean();
     if (existing && isInactive(existing)) throw departmentInactive(existing.name);
+    // A new department has no timing of its own yet: its classes follow the school's.
+    await ScheduleService.assertClassesCanMove(tenantId, ids, existing ? existing._id.toString() : null);
     if (!existing) {
       try {
         await DepartmentService.create(tenantId, name);
@@ -100,6 +103,7 @@ export class DepartmentService {
     }
 
     if (ids.length > 0) {
+      await ScheduleService.assertClassesCanMove(tenantId, ids, department._id.toString());
       await SchoolClass.updateMany({ tenantId, _id: { $in: ids } }, { $set: { departmentId: department._id } });
     }
     for (const name of wanted.values()) {

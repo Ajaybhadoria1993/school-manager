@@ -7,6 +7,7 @@ import { Notify } from "../../notifications/services/events";
 import { staffRoleLabel } from "../../staff/constants";
 import { StaffMember, type IStaffMember } from "../../staff/models/StaffMember";
 import { Teacher, type ITeacher } from "../../staff/models/Teacher";
+import { otherSidesWorked, otherSidesWorkedBy } from "../../staff/services/personSides";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Tenant } from "../../tenants/models/Tenant";
 import { personOf } from "../../users/services/personOf";
@@ -48,6 +49,8 @@ export interface PersonRow extends Omit<Person, "id" | "userId"> {
   key: string;
   id: string;
   hasLogin: boolean;
+  /** Someone who left here and still works on another board or branch: its names. Their experience letter waits until they leave it too. */
+  worksIn: string[];
   joining: LetterRef | null;
   experience: LetterRef | null;
 }
@@ -138,11 +141,13 @@ export class LetterService {
     ]);
     const onStaff = new Set(staff.flatMap((s) => (s.teacherId ? [s.teacherId.toString()] : [])));
     const has = new Map(letters.map((l) => [`${l.personId.toString()}:${l.kind}`, refOf(l)]));
-    const people = [...teachers.filter((t) => !onStaff.has(t._id.toString())).map(teacherPerson), ...staff.map(staffPerson)]
+    const everyone = [...teachers.filter((t) => !onStaff.has(t._id.toString())).map(teacherPerson), ...staff.map(staffPerson)];
+    const elsewhere = await otherSidesWorkedBy(tenantId, everyone.flatMap((p) => (!p.working && p.userId ? [p.userId] : [])));
+    const people = everyone
       .sort((a, b) => Number(b.working) - Number(a.working) || a.name.localeCompare(b.name))
       .map(({ id, userId, ...p }): PersonRow => {
         const key = id.toString();
-        return { ...p, key: `${p.type === "teacher" ? "t" : "s"}:${key}`, id: key, hasLogin: !!userId, joining: has.get(`${key}:joining`) ?? null, experience: has.get(`${key}:experience`) ?? null };
+        return { ...p, key: `${p.type === "teacher" ? "t" : "s"}:${key}`, id: key, hasLogin: !!userId, worksIn: p.working ? [] : (elsewhere.get(String(userId)) ?? []), joining: has.get(`${key}:joining`) ?? null, experience: has.get(`${key}:experience`) ?? null };
       });
     return { schoolName: tenant?.name ?? "", people, templates };
   }
@@ -154,6 +159,11 @@ export class LetterService {
     if (input.kind === "joining" && !person.working) throw ApiError.conflict(`${person.name} has left the school. Make an experience letter instead.`, "PERSON_LEFT");
     if (input.kind === "experience" && person.working) {
       throw ApiError.conflict(`An experience letter is for a person who has left. Make ${person.name} inactive first.`, "PERSON_STILL_WORKING");
+    }
+    // One person on two boards or branches leaves the school only when they have left them all (2026-12-29).
+    if (input.kind === "experience" && person.userId) {
+      const still = await otherSidesWorked(tenantId, person.userId);
+      if (still.length) throw ApiError.conflict(`${person.name} still works in ${still.map((s) => s.label).join(", ")}. Make them inactive there first.`, "PERSON_STILL_WORKING");
     }
     const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name").lean();
     if (!year) throw ApiError.conflict("Set up the school's academic year first", "NO_ACADEMIC_YEAR");

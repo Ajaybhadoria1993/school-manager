@@ -14,17 +14,23 @@ import { AppText } from '@/shared/ui/AppText';
 import { SearchBox } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, WrongSpot, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import {
+  isLocked,
+  mayChangeNow,
+  type ChangeTarget,
+} from '@/features/requests/model';
+import { LockedActions } from '@/features/requests/ui/LockedActions';
+import { ChangeTill, MarkHistory } from '@/features/requests/ui/MarkHistory';
+import { useChangeLock } from '@/features/requests/useChangeLock';
 import { classTestsApi } from '../api';
 import {
-  changeAfter,
-  changesMarksIn,
-  editsLine,
-  hasEnteredMarks,
   savedTestEntry,
   testMarksProblem,
+  typedAnew,
   type TestEntry,
   type TestStudent,
 } from '../model';
@@ -52,20 +58,27 @@ export function ClassTestMarksScreen({
   const sheet = query.data;
   const [rows, setRows] = useState<Record<string, TestEntry>>({});
   const [tried, setTried] = useState(false);
+  const [refusals, refuse] = useRefusals();
   const [search, setSearch] = useState('');
 
   const students = sheet?.students ?? [];
   const entryOf = (s: TestStudent): TestEntry =>
     rows[s.id] ?? savedTestEntry(s);
   const held = !!sheet && sheet.date <= todayInIndia();
-  const editable = !!sheet && sheet.canWrite && held;
+  const marks = !!sheet && (sheet.canMark ?? sheet.canWrite);
+  const editable = marks && held;
   const problem = sheet
     ? testMarksProblem(sheet.maxMarks, students.map(entryOf))
     : null;
-  // 2026-12-18: marks go in once and may change twice; a child's mark that is in cannot be typed over once they are final.
-  const changing = changesMarksIn(students, entryOf);
-  const frozen = (s: TestStudent) =>
-    !!sheet?.locked && (s.absent || s.marks !== null);
+  // 2026-12-29: a child's marks are their giver's to change for 15 minutes; then they take the school admin, or a request the admin accepted.
+  const lock = useChangeLock(students.some(isLocked));
+  const targetOf = (s: TestStudent): ChangeTarget => ({
+    kind: 'test_marks',
+    targetId: id,
+    part: s.id,
+  });
+  const stateOf = (s: TestStudent) => lock.stateOf(targetOf(s), isLocked(s));
+  const changed = students.filter(s => typedAnew(s, entryOf(s)));
 
   const done = () => {
     void client.invalidateQueries({ queryKey: ['classtests'] });
@@ -76,7 +89,7 @@ export function ClassTestMarksScreen({
     mutationFn: () =>
       classTestsApi.saveMarks(
         id,
-        students.map(s => {
+        changed.map(s => {
           const e = entryOf(s);
           return {
             studentId: s.id,
@@ -87,6 +100,8 @@ export function ClassTestMarksScreen({
       ),
     onSuccess: saved => {
       done();
+      // An accepted request is used up by the change.
+      lock.refresh();
       showToast(
         saved.average === null
           ? 'Marks saved.'
@@ -94,7 +109,11 @@ export function ClassTestMarksScreen({
       );
       onBack();
     },
-    onError: e => showToast(apiErrorMessage(e), true),
+    onError: e => {
+      // The server may have locked it meanwhile: read the sheet again.
+      void client.invalidateQueries({ queryKey: ['classtests'] });
+      showToast(apiErrorMessage(e), true);
+    },
   });
 
   const remove = useMutation({
@@ -109,19 +128,19 @@ export function ClassTestMarksScreen({
 
   const submit = () => {
     setTried(true);
+    if (sheet && problem) {
+      setSearch('');
+      showToast(problem, true);
+      refuse();
+    }
     if (!sheet || problem || save.isPending) {
       return;
     }
-    Alert.alert(
-      changing ? 'This changes marks that are already in' : 'Save the marks?',
-      changing
-        ? changeAfter(sheet.editsLeft)
-        : 'Please check every child once.',
-      [
-        { text: 'Check again', style: 'cancel' },
-        { text: 'Save', onPress: () => save.mutate() },
-      ],
-    );
+    if (changed.length === 0) {
+      showToast('Nothing changed in the marks.');
+      return;
+    }
+    lock.askSure('these marks', () => save.mutate(), true);
   };
 
   const askRemove = () =>
@@ -157,6 +176,7 @@ export function ClassTestMarksScreen({
       sub={sheet ? sheet.label : undefined}
       onBack={onBack}
     >
+      <ToWrong refusals={refusals} />
       {query.isPending ? (
         <>
           <Skeleton />
@@ -179,15 +199,7 @@ export function ClassTestMarksScreen({
                   }`
                 : 'No marks yet'}
             </AppText>
-            {hasEnteredMarks(students) && !!editsLine(sheet) && (
-              <AppText
-                size={12}
-                weight={700}
-                color={sheet.locked ? colors.danger : colors.muted}
-              >
-                {editsLine(sheet)}
-              </AppText>
-            )}
+            {editable && !lock.decides && <ChangeTill of={students} />}
           </Card>
           {!!sheet.holiday && (
             <Note text={`Holiday: ${sheet.holiday}`} tone="amber" />
@@ -197,7 +209,7 @@ export function ClassTestMarksScreen({
               text="Marks are entered once the test day has come."
               tone="amber"
             />
-          ) : !sheet.canWrite ? (
+          ) : !marks ? (
             <Note
               text="You can only look at these marks: another teacher enters them."
               tone="sky"
@@ -211,13 +223,19 @@ export function ClassTestMarksScreen({
           <Card style={styles.sheet}>
             {shown.map(s => {
               const e = entryOf(s);
+              const state = stateOf(s);
+              const open = editable && mayChangeNow(state);
               const wrong =
                 editable &&
                 !e.absent &&
                 e.marks !== '' &&
                 Number(e.marks) > sheet.maxMarks;
               return (
-                <View key={s.id} style={styles.child}>
+                <View key={s.id} style={styles.childBox}>
+                  <View style={styles.child}>
+                  <WrongSpot
+                    on={editable && testMarksProblem(sheet.maxMarks, [e]) !== null}
+                  />
                   <AppText
                     size={12}
                     weight={700}
@@ -233,10 +251,11 @@ export function ClassTestMarksScreen({
                     <AppText size={11.5} color={colors.muted}>
                       {s.admissionNumber}
                     </AppText>
+                    <MarkHistory name={s.name} history={s.history} />
                   </View>
                   <TextInput
                     value={e.absent ? '' : e.marks}
-                    editable={editable && !e.absent && !frozen(s)}
+                    editable={open && !e.absent}
                     onChangeText={v =>
                       setRows(r => ({
                         ...r,
@@ -250,7 +269,7 @@ export function ClassTestMarksScreen({
                     maxFontSizeMultiplier={1.3}
                     style={[
                       styles.markBox,
-                      (!editable || e.absent || frozen(s)) && styles.off,
+                      (!open || e.absent) && styles.off,
                       wrong && styles.wrong,
                     ]}
                   />
@@ -261,11 +280,11 @@ export function ClassTestMarksScreen({
                         [s.id]: { ...e, absent: !e.absent },
                       }))
                     }
-                    disabled={!editable || frozen(s)}
+                    disabled={!open}
                     accessibilityRole="checkbox"
                     accessibilityState={{
                       checked: e.absent,
-                      disabled: !editable || frozen(s),
+                      disabled: !open,
                     }}
                     accessibilityLabel={`${s.name} was absent`}
                     style={[styles.absent, e.absent && styles.absentOn]}
@@ -286,6 +305,14 @@ export function ClassTestMarksScreen({
                       Absent
                     </AppText>
                   </Pressable>
+                  </View>
+                  {editable && (
+                    <LockedActions
+                      state={state}
+                      target={targetOf(s)}
+                      label={`the marks of ${s.name}`}
+                    />
+                  )}
                 </View>
               );
             })}
@@ -334,15 +361,14 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   card: { gap: 4 },
   sheet: { padding: 0, overflow: 'hidden' },
-  child: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  childBox: {
+    gap: 4,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  child: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roll: { minWidth: 22 },
   markBox: {
     ...font(700),

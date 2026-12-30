@@ -66,6 +66,7 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
   'Class timetables': list('Class timetables', 'timetable', 'subjects'),
   'Teacher timetable': list('Teacher timetable', 'timetable'),
   'Teacher Daily Report': list('Daily report', 'classroom'),
+  Syllabus: list('Syllabus', 'classroom'),
   'Teacher targets': list('Teacher targets', 'classroom'),
   Exam: list('Exam', 'exams'),
   'Exam timetable': list('Exam timetable', 'exams'),
@@ -139,6 +140,8 @@ export function historyScopeOf(
     case 'Classwork':
     case 'DiaryRead':
       return list('CW & HW', 'classroom');
+    case 'SyllabusTarget':
+      return list('Syllabus & Target', 'classroom');
     case 'Calendar':
       return list('Calendar', 'classroom');
     case 'Page': {

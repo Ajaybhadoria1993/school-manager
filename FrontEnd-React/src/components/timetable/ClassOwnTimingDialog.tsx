@@ -3,10 +3,10 @@ import { useMemo, useState } from "react";
 import { Check, Clock3, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useSaveClassDayMutation } from "../../redux/api/timetableApi";
-import { classDayBody, classOwnTimings, classWeek, outsideSchoolProblem, usualRows } from "../../utils/classWeek";
+import { classDayBody, classOwnTimings, classWeek, newSchoolEnd, outsideSchoolProblem, usualRows } from "../../utils/classWeek";
 import { cn } from "../../utils/helpers";
 import { dayProblem } from "../../utils/schoolWeek";
-import { describeDay, generateDay, setupFromSlots, withoutArrival, type DaySetup } from "../../utils/timings";
+import { describeDay, firstPeriodAt, generateDay, setupFromSlots, withoutArrival, withoutComingIn, type DaySetup } from "../../utils/timings";
 import type { ClassItem, Schedule } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
@@ -54,10 +54,10 @@ export function ClassOwnTimingDialog({
   const klass = classes.find((c) => c.id === chosen) ?? null;
   const days = useMemo(() => (chosen ? classWeek(schedules, chosen) : []), [schedules, chosen]);
   // What the class has now (its own day, or the school's it follows): the boxes start from it.
-  const base = useMemo(() => setupFromSlots(usualRows(days)), [days]);
+  const base = useMemo(() => withoutComingIn(setupFromSlots(usualRows(days))), [days]);
   const setup = typed && typed.classId === chosen ? typed.setup : base;
   const hasOwn = chosen !== "" && owned.has(chosen);
-  const setupProblem = chosen ? dayProblem(setup) : undefined;
+  const setupProblem = chosen ? dayProblem(setup, "class") : undefined;
   const body = chosen && !setupProblem ? classDayBody(chosen, days, generateDay(setup).slots, false) : null;
   // The hours stay inside the school's: before it starts, after it ends or on a day it is closed is said here, and refused by the server too.
   const problem = setupProblem ?? (body && klass ? (outsideSchoolProblem(body.days, schedules, klass.name) ?? undefined) : undefined);
@@ -65,7 +65,7 @@ export function ClassOwnTimingDialog({
   // Stays on when the numbers are wrong (2026-12-24): Save then takes you to the message.
   const show = useShowProblem();
   const edited = JSON.stringify(setup) !== JSON.stringify(base);
-  const canSave = problem ? edited : body !== null && (hasOwn ? edited : body.days.length > 0);
+  const canSave = problem ? edited : body !== null && edited && (hasOwn || body.days.length > 0);
 
   const asked = error?.code === "LESSONS_IN_REMOVED_PERIODS";
   const clashes = useMemo(() => timingClashes(error), [error]);
@@ -83,7 +83,9 @@ export function ClassOwnTimingDialog({
   const FEW = 6;
   const shownChips = allShown ? free : free.slice(0, FEW);
   const preview = klass ? generateDay(setup).slots : [];
-  const hours = describeDay(preview);
+  const hours = { ...describeDay(preview), start: firstPeriodAt(preview) };
+  // The school ends with its last class: said before it is saved, so a PM meant as AM is seen (2026-12-29).
+  const endsSchool = body && !problem ? newSchoolEnd(schedules, classes.map((c) => c.id).filter((id) => id !== chosen), body.days) : null;
   let period = 0;
 
   return (
@@ -167,6 +169,7 @@ export function ClassOwnTimingDialog({
                 <DayFields
                   adaptive
                   showEnd
+                  of="class"
                   idPrefix="class-own"
                   name={klass.name}
                   value={setup}
@@ -215,6 +218,7 @@ export function ClassOwnTimingDialog({
                       <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
                       <span>
                         <strong className="text-success">No clashes.</strong> {hours.periods} {hours.periods === 1 ? "period fits" : "periods fit"} between {clock12(hours.start)} and {clock12(hours.end)}.
+                        {endsSchool && <strong className="mt-1 block text-foreground">School will end at {clock12(endsSchool)}</strong>}
                       </span>
                     </p>
                   )

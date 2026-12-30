@@ -32,7 +32,8 @@ export interface IExamMark {
   parts?: IMarkPart[];
   /** What this class's sheet is out of, when its teacher wrote something other than the paper's own (2026-12-04); null follows the paper. */
   outOf: number | null;
-  enteredBy: { name: string; role: string };
+  /** Who wrote it last; `userId` (since 2026-12-29) may change it for 15 minutes after `createdAt` (docs/requests.md). */
+  enteredBy: { userId?: Types.ObjectId | null; name: string; role: string };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,7 +56,7 @@ const examMarkSchema = new Schema<IExamMark>(
     grade: { type: String, default: null },
     parts: { type: [markPart], default: [] },
     outOf: { type: Number, default: null, min: 1, max: 1000 },
-    enteredBy: { type: new Schema({ name: String, role: String }, { _id: false }), required: true },
+    enteredBy: { type: new Schema({ userId: { type: Schema.Types.ObjectId, default: null }, name: String, role: String }, { _id: false }), required: true },
   },
   { timestamps: true }
 );

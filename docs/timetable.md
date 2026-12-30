@@ -66,6 +66,16 @@ School timings, `/class-subjects` and `/class/:classId/:sectionId` to Class time
    then the same boxes as the school's day) and changed with its pencil; *Use the school's timing* takes its own days away; lessons in periods it will no
    longer have are asked about first (`LESSONS_IN_REMOVED_PERIODS`). A class follows its own timing, else its department's, else the school's. The
    Class timetables page keeps its *Periods & time* button. Tests: `TimetableOwnTimings.test.tsx`, `TimetableTimings.test.tsx`, `utils/__tests__/departmentDay.test.ts`.
+   **The school ends with its last class (2026-12-29, owner):** a class or a department may end after the school's own day (7 periods where the school has 5) and is
+   saved; the school's end is then the latest end of the active classes, in Usual Timings, Teacher Timings, the app's School Timing and teachers' attendance
+   (`schoolSpan`, `schoolEnd`, `schoolDays.ts`). The other classes keep their own end. Still refused: starting before the school, or a day it is closed.
+   A class's window has one start, no box for the first period. A department's window says *Department class starts / Department class ends*,
+   and Pre-Primary's has the Assembly switch too, as a class's (the owner, 2026-12-29). *Class starts* (and *Department class starts*) is when PERIOD 1 starts: the assembly comes
+   before it (`withClassesAt`), and the cards of a class or a department, on the web and in the app, run from Period 1 too. Only the school's own time counts the assembly.
+   **Whose day it is (2026-12-29):** only the Usual Timings tab says *School starts / Classes start / School ends*. A class's window says *Class starts / Class ends*,
+   a department's *Department class starts / ends* (`DAY_WORDS` in `utils/timings.ts`). Before the school starts, both sides say the two starts ("Nursery starts at ..., but the school
+   starts at ..."). When the school's days change, a class's own timing is given the new days in the same save, as a department's is. A class moved to another department is refused
+   when it would lose filled periods or put a teacher in two places (`ScheduleService.assertClassesCanMove`). A Pre-Primary end its periods cannot reach is said, not cut.
 2. **Class timetables** page: every class or section on the left (search, and All / Not started / Draft / Published), the one picked on the
    right with its week as a table. **Click a period** and a box opens right under it (2026-11-03; before, a subject was picked above the
    week first and then the periods were clicked, and there was an Eraser): type the first letters of the subject and press Enter, or click it.

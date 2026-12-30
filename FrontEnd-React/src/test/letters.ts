@@ -24,6 +24,7 @@ export const person = (over: Partial<LetterPerson> = {}): LetterPerson => ({
   working: true,
   alsoTeaches: false,
   hasLogin: true,
+  worksIn: [],
   joining: null,
   experience: null,
   ...over,

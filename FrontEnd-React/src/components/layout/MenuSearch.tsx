@@ -256,10 +256,10 @@ export function MenuSearch({
                       <Icon className="size-[17px]" aria-hidden />
                     </span>
                     <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block truncate text-[15px] font-medium">
+                      <span className="block text-[15px] leading-tight font-medium">
                         <Marked text={page.label} query={query} deepMenu={deepMenu} />
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-foreground-muted">{page.place}</span>
+                      <span className="mt-0.5 block text-[11px] text-foreground-muted">{page.place}</span>
                     </span>
                   </Link>
                 </li>

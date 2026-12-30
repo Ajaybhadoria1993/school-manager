@@ -32,7 +32,11 @@ export interface DocumentFile {
   uploadedAt: string;
   /** A student's paper: given by the school's staff or by the parent from the parent app (2026-12-27). */
   uploadedBy?: 'school' | 'parent';
+  /** Until when I may still change or remove it on my own (I gave it, within 15 minutes, 2026-12-30). */
+  changeableUntil?: string;
 }
+
+export { isFresh } from '@/features/requests/model';
 
 /** Under a paper: who gave a student's and when ("Uploaded by parent · 27 Dec 2026, 1:24 pm"), else its name and day. */
 export function givenLine(file: DocumentFile): string | null {

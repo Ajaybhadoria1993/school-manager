@@ -7,10 +7,11 @@ import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
+import { graceOver as aged } from "../../../test/grace";
 
 /**
- * Change requests (2026-12-08, the owner): what is given once (a document's front or back, a resume, a CW/HW photo) is neither replaced nor
- * deleted again, except by the school admin, or through a request with a reason the admin accepts, which allows that one change once. The admin
+ * Change requests (2026-12-08, the owner): what is given once (a document's front or back, a CW/HW photo) is neither replaced nor
+ * deleted again 15 minutes after, except by the school admin, or through a request with a reason the admin accepts, which allows that one change once. The admin
  * sees every request, the newest on top, with who asked and what it is about; the admin may let the principal answer them too.
  */
 const API = "/api/v1";
@@ -48,6 +49,9 @@ describe("a student's document: front and back, locked once given", () => {
 
   it("is not replaced or deleted by anyone but the admin without an accepted request; the request allows one change", async () => {
     await upload(desk, s.asha.id, "aadhaarCard");
+    // Within 15 minutes the person who gave it puts it right on their own (2026-12-30); another person may not.
+    expect((await upload(desk, s.asha.id, "aadhaarCard", PNG)).status).toBe(200);
+    await aged();
     const again = await upload(desk, s.asha.id, "aadhaarCard", PNG);
     expect(again.status).toBe(409);
     expect(again.body.code).toBe("CHANGE_NEEDS_REQUEST");
@@ -58,6 +62,7 @@ describe("a student's document: front and back, locked once given", () => {
     expect(asked.body.data.detail).toContain("Class 5");
     // The back side is its own thing: a request for the front does not open it.
     await upload(desk, s.asha.id, "aadhaarCard", PNG, "back");
+    await aged();
     expect((await upload(desk, s.asha.id, "aadhaarCard", PDF, "back")).body.code).toBe("CHANGE_NEEDS_REQUEST");
 
     expect((await decide(s.token, asked.body.data.id, true, "Go ahead")).body.data).toMatchObject({ status: "approved", note: "Go ahead" });
@@ -135,17 +140,13 @@ describe("the admin's Requests", () => {
 });
 
 describe("other things locked once given", () => {
-  it("a resume left at the desk", async () => {
+  it("a resume is not: it is replaced any time, and no request is taken for one (2026-12-29)", async () => {
     const person = (await request(app).post(`${API}/inquiries/people`).set(auth(desk)).send({ kind: "teacher", name: "Kavita Rao", mobile: "9876500011" })).body.data;
-    const put = () => request(app).put(`${API}/inquiries/people/${person.id}/resume`).set(auth(desk)).attach("resume", PDF, "cv.pdf");
-    expect((await put()).status).toBe(200);
-    expect((await put()).body.code).toBe("CHANGE_NEEDS_REQUEST");
-    expect((await request(app).delete(`${API}/inquiries/people/${person.id}/resume`).set(auth(desk))).body.code).toBe("CHANGE_NEEDS_REQUEST");
-    const asked = await ask(desk, { kind: "inquiry_resume", targetId: person.id, part: "resume" });
-    expect(asked.body.data).toMatchObject({ title: "Resume of Kavita Rao" });
-    expect(asked.body.data.detail).toContain("Teacher");
-    await decide(s.token, asked.body.data.id);
-    expect((await put()).status).toBe(200);
+    const left = () => request(app).put(`${API}/inquiries/people/${person.id}/resume`).set(auth(desk)).attach("resume", PDF, "cv.pdf");
+    const own = () => request(app).put(`${API}/profile/resume`).set(auth(s.tokens.meena)).attach("resume", PDF, "cv.pdf");
+    for (const put of [left, own, left, own]) expect((await put()).status).toBe(200);
+    expect((await ask(desk, { kind: "inquiry_resume", targetId: person.id, part: "resume" })).body.code).toBe("NO_REQUEST_NEEDED");
+    expect((await ask(s.tokens.meena, { kind: "person_resume", targetId: s.meena, part: "resume" })).body.code).toBe("NO_REQUEST_NEEDED");
   });
 
   it("a teacher's own joining document, front and back, and the record its requests are kept against", async () => {
@@ -155,7 +156,8 @@ describe("other things locked once given", () => {
     expect((await mine("panCard", PNG, "back")).status).toBe(200);
     const listed = (await request(app).get(`${API}/profile/documents`).set(auth(s.tokens.meena))).body.data;
     expect(listed.requestTarget).toBe(s.meena);
-    expect(listed.documents.find((d: { key: string }) => d.key === "panCard")).toMatchObject({ file: { contentType: "application/pdf" }, back: { contentType: "image/png" } });
+    expect(listed.documents.find((d: { key: string }) => d.key === "panCard")).toMatchObject({ file: { contentType: "application/pdf", changeableUntil: expect.any(String) }, back: { contentType: "image/png" } });
+    await aged();
     expect((await mine("panCard", PNG, "back")).body.code).toBe("CHANGE_NEEDS_REQUEST");
     const asked = await ask(s.tokens.meena, { kind: "person_document", targetId: s.meena, part: "panCard:back" });
     expect(asked.status, JSON.stringify(asked.body)).toBe(201);
@@ -164,18 +166,6 @@ describe("other things locked once given", () => {
     expect((await mine("panCard", PDF, "back")).status).toBe(200);
     // The school's page answers the same: the admin replaces freely.
     expect((await request(app).put(`${API}/staff/teachers/${s.meena}/documents/panCard`).set(auth(s.token)).attach("document", PNG, "pan.png")).status).toBe(200);
-  });
-
-  it("a teacher's resume", async () => {
-    const put = () => request(app).put(`${API}/profile/resume`).set(auth(s.tokens.meena)).attach("resume", PDF, "cv.pdf");
-    expect((await put()).status).toBe(200);
-    expect((await put()).body.code).toBe("CHANGE_NEEDS_REQUEST");
-    const info = (await request(app).get(`${API}/profile/resume`).set(auth(s.tokens.meena))).body.data;
-    const asked = await ask(s.tokens.meena, { kind: "person_resume", targetId: info.requestTarget, part: "resume" });
-    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
-    expect(asked.body.data.title).toBe("Resume of Meena Singh");
-    await decide(s.token, asked.body.data.id);
-    expect((await put()).status).toBe(200);
   });
 
   it("a CW/HW photo is not taken off without an accepted request", async () => {
@@ -191,6 +181,7 @@ describe("other things locked once given", () => {
     const saved = await save({}, JPEG);
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     const photo = saved.body.data.subjects.find((x: { subjectName: string }) => x.subjectName === "Mathematics").entry.files[0];
+    await aged();
     const refused = await save({ removeFileIds: [photo.id] });
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe("CHANGE_NEEDS_REQUEST");

@@ -2,6 +2,7 @@
 import { clock12 } from '@/core/utils/dates';
 import type { AuthUser } from '@/core/session/types';
 import { can } from '@/core/utils/permissions';
+import { GRACE_MINUTES } from '@/features/requests/model';
 
 export type DiaryPart = 'taught' | 'homework';
 export type DiaryView = 'mine' | 'class';
@@ -12,6 +13,14 @@ export interface DiaryFile {
   name: string;
   contentType: string;
   size: number;
+  /** Mine to take off until then (ISO): I added it, within 15 minutes. */
+  changeableUntil?: string;
+}
+
+/** One half of a written day: something is given in it, and until when I may still change it on my own. */
+export interface DiaryHalf {
+  given: boolean;
+  changeableUntil?: string;
 }
 
 export interface Chapter {
@@ -33,12 +42,13 @@ export interface DiaryItem {
   due: boolean;
   canWrite: boolean;
   chapters: Chapter[];
-  /** The server keeps the rule (backend: classroom/services/diaryRules.ts): changes still allowed, and written with none left. */
-  editsLeft: number;
-  locked: boolean;
   /** The homework can still be written (2026-12-08: until the next school day begins; class work any time). Missing from an older server: yes. */
   homeworkOpen?: boolean;
   entry: {
+    id?: string;
+    /** How many times it was changed. */
+    changes?: number;
+    halves?: Record<DiaryPart, DiaryHalf>;
     taught: string;
     homework: string;
     chapterId: string | null;
@@ -78,32 +88,11 @@ export const PART_WORD: Record<DiaryPart, string> = {
 export const mayWrite = (user: AuthUser, item: DiaryItem) =>
   can(user, 'classwork.manage') && item.canWrite;
 
-/** May write or change now: allowed to write the subject, and the server has not locked it. */
-export const mayChange = (user: AuthUser, item: DiaryItem) =>
-  mayWrite(user, item) && !item.locked;
-
 /** What Save says first, so the teacher checks the page once more (the website says the same). */
-export function confirmWords(item: Pick<DiaryItem, 'entry' | 'editsLeft'>): {
-  title: string;
-  message: string;
-} {
-  // The first save is free; a change after it takes one of the changes left.
-  const after = item.entry ? item.editsLeft - 1 : item.editsLeft;
-  if (after <= 0) {
-    return {
-      title: item.entry ? 'This is the last change' : 'Save once',
-      message:
-        'After saving, this class work and homework cannot be edited again. Please cross-check it once.',
-    };
-  }
-  return {
-    title: 'Save this?',
-    message:
-      after === 1
-        ? 'After saving you can edit it once more, until the next school day.'
-        : `After saving you can edit it ${after} more times, until the next school day.`,
-  };
-}
+export const SAVE_WORDS = {
+  title: 'Save this?',
+  message: `You can change it for ${GRACE_MINUTES} minutes after it is first saved. After that it cannot be changed without the school admin's permission.`,
+};
 
 export const itemKey = (
   i: Pick<DiaryItem, 'classId' | 'sectionId' | 'subjectId'>,

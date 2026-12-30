@@ -28,6 +28,7 @@ export interface LiveHandlers {
 const ENDED: Record<string, SessionEndReason> = {
   suspended: 'school',
   disabled: 'disabled',
+  reset: 'reset',
 };
 
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000];

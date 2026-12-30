@@ -3,22 +3,24 @@ import { indiaNow } from "../../../utils/clock";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import type { IDiaryEntry } from "../models/ClassWork";
 import { CalendarService } from "./calendar.service";
+import { changeableUntil } from "../../requests/constants";
 
 /**
  * When a diary can be written and changed (the owner's rules, kept by the server so the website and the phone agree):
- * - 2026-12-06: written, then changed up to `EDITS_TODAY` times while its day is open;
- * - 2026-12-08, class work (CW): written any time ("CW to kabhi bhi, 2-3 din ka ek saath"), with the same changes;
+ * - 2026-12-29 ("har cheez 15 min tk hi rhe, fir admin s approve"; before, two changes a day): what is given (the class work with its chapter, the
+ *   homework, each photo) is changed or taken off by who gave it for 15 minutes, then with a request the school admin accepted (docs/requests.md,
+ *   `diary_entry` and `diary_photo`). Filling an empty half, or adding a photo, is giving, not changing;
+ * - 2026-12-08, class work (CW): written any time ("CW to kabhi bhi, 2-3 din ka ek saath");
  * - 2026-12-08, homework (HW: its words and its photos): only while its day is open ("HW usi din, ya agar next day off ya koi function hai
  *   to agle din"). A day stays open until the next day of school begins: Saturday's homework can be written on Sunday morning, not on
  *   Monday. A day is no school for a class when it is a Sunday, a holiday of the calendar, or a special day of that class with no classes
  *   or a function (program). Closed, the homework is not written, changed or taken off (photos too, even with a request the admin accepted).
  */
-export const EDITS_TODAY = 2;
-
 /** No run of days off is longer than this (a long vacation); past it the day is closed. */
 const LONGEST_BREAK = 62;
 
-export const DIARY_LOCKED = () => ApiError.conflict("This class work and homework was saved before and cannot be changed any more.", "DIARY_LOCKED");
+/** Two saves at the same moment: the second was made looking at what is no longer there. */
+export const DIARY_SAVED_MEANWHILE = () => ApiError.conflict("This was saved from another place a moment ago. Open it again and check.", "DIARY_SAVED_MEANWHILE");
 export const HOMEWORK_CLOSED = () =>
   ApiError.conflict("The day is over: homework is given on the day, or before the next school day. Class work can still be written.", "HOMEWORK_CLOSED");
 
@@ -63,18 +65,28 @@ export async function diaryOpenOn(tenantId: string, date: string, today = diaryT
     );
 }
 
-/**
- * How many more saves may change the day's entry: `editsLeft`, whether it is `locked` (written, and no change left), and whether its
- * homework may still be written (`homeworkOpen`). Without an entry yet it is what is left after the first save, which is free.
- */
-export function editsOf(open: boolean, entry: Pick<IDiaryEntry, "editCount"> | null | undefined) {
-  const editsLeft = Math.max(0, EDITS_TODAY - (entry?.editCount ?? 0));
-  return { editsLeft, locked: !!entry && editsLeft === 0, homeworkOpen: open };
-}
+/** Whether the homework may still be written. `editsLeft` and `locked` are only for the phone app from before 2026-12-29, which reads them. */
+export const homeworkState = (open: boolean) => ({ editsLeft: 0, locked: false, homeworkOpen: open });
 
-/** The diary of a subject as the reads show it: the words, who wrote them, and when (first written, last changed). */
-export function entryDto(e: IDiaryEntry, files: unknown[]) {
+type Halves = Pick<IDiaryEntry, "taught" | "homework" | "chapterId" | "taughtAt" | "taughtBy" | "homeworkAt" | "homeworkBy">;
+export type DiaryHalf = "taught" | "homework";
+
+/** Something is given in this half: words, or the chapter for the class work. */
+export const halfGiven = (e: Halves | null | undefined, half: DiaryHalf): boolean => !!e && (half === "taught" ? e.taught !== "" || !!e.chapterId : e.homework !== "");
+/** Until when `userId` may still change what is given in this half on their own, or null. */
+export const halfUntil = (e: Halves, half: DiaryHalf, userId: string | undefined): Date | null =>
+  halfGiven(e, half) ? changeableUntil(half === "taught" ? { createdAt: e.taughtAt, uploadedBy: e.taughtBy } : { createdAt: e.homeworkAt, uploadedBy: e.homeworkBy }, userId) : null;
+
+/** The diary of a subject as the reads show it: the words, who wrote them, and when (first written, last changed), how many times, and what of it is open to the person looking. */
+export function entryDto(e: IDiaryEntry, files: unknown[], viewerId?: string) {
+  const half = (h: DiaryHalf) => {
+    const until = halfUntil(e, h, viewerId);
+    return { given: halfGiven(e, h), ...(until ? { changeableUntil: until.toISOString() } : {}) };
+  };
   return {
+    id: e._id.toString(),
+    changes: e.editCount ?? 0,
+    halves: { taught: half("taught"), homework: half("homework") },
     taught: e.taught,
     homework: e.homework,
     chapterId: e.chapterId?.toString() ?? null,
