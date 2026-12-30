@@ -31,7 +31,7 @@ what today; the class teacher sees which teacher taught what in their class." Bo
 | --- | --- | --- | --- |
 | **CW & Homework** (`/class-diary`) | teacher, Main (`classwork.view`) | every teacher | **My subjects**: every class and subject they teach, the day's periods first with their times, "n of m written", **Write / Change** (the diary window). Subjects not on that day's timetable stand apart |
 | same, tab **My class** | | class / Mother teacher, helper | every subject of their class that day: time, subject, teacher (Absent / On leave), class work, homework, or "Not written yet". The class teacher writes only the subjects they teach, and reads the rest; the helper looks |
-| **Teacher Daily Report** (`/teacher-activity`) | school, Academics (`progress.view` for staff) | school admin, principal, allowed staff | one day, teacher by teacher (who has written first; 10 a page): figures (teachers who wrote, written, not written), filters teacher, class, written or not. Looks only. The admin and the principal also have **Reminder**. With no subject given to any class it says so (**Assign subjects**) |
+| **Teacher Daily Report** (`/teacher-activity`) | school, Academics (`progress.view` for staff) | school admin, principal, allowed staff | one day, teacher by teacher (who has written first; 10 a page): figures (teachers who wrote, class work given, homework given, not given, away) of the teacher and class chosen; a row per subject with its **class work** and **homework** beside each other, open: the words (a long one behind **Show more**), chapter and photos in green, or **Not given** / **Not yet** / **Away**; "CW 1 of 2" and "HW 1 of 2" beside each name (2026-12-30; the app's list says CW + HW, Only CW, Only HW, Not given); filters teacher, class, status (Teacher and Class follow each other: a teacher chosen leaves only their classes of the day in the list, a class only its teachers). Looks only. The admin and the principal also have **Reminder**. With no subject given to any class it says so (**Assign subjects**) |
 
 * Any day up to today (arrows). The address keeps the day, tab and filters.
 * A class teacher or helper who teaches no subject of their own opens on **My class** (My subjects is still there to choose).
@@ -76,21 +76,25 @@ One `Syllabus` list per class subject (the chapters above); the word "topic" is 
 
 | Page | Tab | What |
 | --- | --- | --- |
-| **Syllabus & Target** (every teacher; web `/my-syllabus`, a sidebar row after Class tests; app: a button after Feedback, in More and on the home) | **Syllabus** | one card for each class and subject they teach: how many chapters, how many done, the one going on; each chapter **Complete** / **Undo** (app: under *Show chapters*); **Write syllabus** / **Edit list** opens the window: **Total chapters** and a name for each |
-| **Teacher Daily Report** (web) | **Syllabus** | **one class at a time** (a **Class** dropdown with arrows, kept as `?class=`): the class's Chapters, Done, Left and No syllabus; its subjects (teacher, chapter now, done, left) on the left, the chosen subject's chapters with the day each was done on the right (under the list on a phone) |
-| **Academics > Syllabus** (app; the school admin, the principal, staff with `progress.view`) | | the class chips, a row per subject (teacher, chapter now, "3 of 12 done"); opened, every chapter with the day it was done |
+| **Syllabus & Target** (every teacher; web `/my-syllabus`, a sidebar row after Class tests; app: a button after Feedback, in More and on the home) | **Syllabus** | one card for each class and subject they teach: how many chapters, how many done; each chapter **Complete** / **Undo** (app: under *Show chapters*); **Write syllabus** / **Edit list** opens the window: **Total chapters** and a name for each |
+| **Teacher Daily Report** (web) | **Syllabus** | **one class at a time** (a **Class** dropdown with arrows, kept as `?class=`): the class's Chapters, Done, Left and No syllabus; its subjects (teacher, done, left) on the left, the chosen subject's chapters with the day each was done on the right (under the list on a phone) |
+| **Academics > Syllabus** (app; the school admin, the principal, staff with `progress.view`) | | the class chips, a row per subject (teacher, "3 of 12 done"); opened, every chapter with the day it was done |
 
-* **Chapter now**: the one the diary taught last while not finished; else the first not done ("Going on" once one is done, "Next" before).
+* **No chapter is said to be going on, and none is highlighted** (2026-12-30, the owner): a teacher may leave chapter 2 for later and teach 5, so a
+  guess misleads. A chapter is only done or not done. The **Class** dropdown has class names only.
 * A chapter left without a name is saved as "Chapter 3". A name is up to 50 letters (a longer one saved before 2026-12-30
   stays). Taking saved chapters off (a smaller total: the last ones go) needs a tick ("Yes, remove
   2 chapters") before Save; one that was taught is never taken off (`409 CHAPTER_IN_USE`).
 * **Finish by** and **Copy from another section or year** are on the website's window only; a planned day is kept when the app saves.
-* **Undo** asks first ("Undo this chapter?", **Yes, undo**), so a press by mistake takes nothing back. The **Complete** of the chapter to do
-  next is the blue one; the others have only a border.
+* **Undo** asks first ("Undo this chapter?", **Yes, undo**), so a press by mistake takes nothing back.
 * Until 2026-12-30 Syllabus and Target were tabs of CW & Homework, which now has only **My subjects** and (for who holds a class) **My class**;
   with no class of their own there are no tabs. The old web addresses go to the new page.
 * One line under the tabs of both pages (web and app) says what the open tab is for; **My class** names the class(es).
 * No day to choose: the syllabus is of the whole year. A year that is over is only read.
+* **A new session (2026-12-30, the owner)** starts with the same chapters, all **Not done**: when the year changes by itself
+  (`docs/academic-years.md`), `copySyllabusToYear` gives each class subject last session's names in the same order, without done or planned
+  days. **Targets, class work and homework start empty.** The old session keeps its own lists, done days, targets and diary, read with the
+  year picker. The diary of a class without sections is read for its own session too, so a day of March does not show last session's class.
 * The class diary's chapter picker, the targets, the parent's page and the late-chapter bell read the same list.
 * `GET /progress` and `GET /targets` say `mine` for a subject the signed-in teacher teaches: given to them, or named for it in the
   published timetable.
@@ -152,7 +156,7 @@ page calls them); the page is in git history if it is wanted back.
 
 The Chapters window lists the same subject's chapters of the class's other sections and of any section of the class in an earlier year.
 Choosing one **adds** its chapters to the window (a name already there is not added twice); nothing is saved until **Save**. Planned days
-come along only from this year's lists; "finished" never does. For a new year: open the section's diary > Chapters > Copy from last year.
+come along only from this year's lists; "finished" never does. For a new year nothing has to be copied: the lists come along by themselves (above).
 
 ## The diary reminder (`diary.reminder`)
 
@@ -181,7 +185,7 @@ Models: `Syllabus` (classroom/models/ClassWork.ts), `DiaryEntry.chapterId`, `Cla
 
 ## Decisions (not confirmed by the user)
 
-* Chapters are kept per section and year; copying is by hand from the Chapters window.
+* Chapters are kept per section and year; a new year gets last year's by itself, another section's are copied by hand from the Chapters window.
 * The class teacher gets a bell when another teacher writes their class's diary.
 * Writing a diary stays optional; the reminder asks, nothing forces.
 * The reminder is on by default for every school.

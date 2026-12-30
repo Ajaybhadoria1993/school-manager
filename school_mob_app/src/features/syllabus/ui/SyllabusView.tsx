@@ -21,8 +21,6 @@ import { SYLLABUS, syllabusApi } from '../api';
 import {
   doneOf,
   listMarked,
-  nextOf,
-  nowText,
   type ChapterInput,
   type SubjectSyllabus,
   type SyllabusChapter,
@@ -32,13 +30,10 @@ import { SyllabusWindow, UndoWindow } from './SyllabusWindow';
 /** One chapter: its number (a tick once done), its name, and Complete or Undo. */
 function ChapterLine({
   chapter,
-  next,
   busy,
   onMark,
 }: {
   chapter: SyllabusChapter;
-  /** The one to complete next: its button is the blue one. */
-  next: boolean;
   busy: boolean;
   /** Left out: only to read. */
   onMark?: (done: boolean) => void;
@@ -74,7 +69,7 @@ function ChapterLine({
         <SmallButton
           label={done ? 'Undo' : 'Complete'}
           says={`${done ? 'Undo' : 'Complete'} ${name}`}
-          look={next ? 'main' : 'plain'}
+          look="plain"
           disabled={busy}
           onPress={() => onMark(!done)}
         />
@@ -97,7 +92,6 @@ function SyllabusCard({
   const title = `${row.classLabel}, ${row.subjectName}`;
   const { chapters } = row;
   const done = doneOf(chapters);
-  const next = nextOf(row);
   const save = useMutation({
     mutationFn: (list: ChapterInput[]) =>
       syllabusApi.save({
@@ -131,9 +125,11 @@ function SyllabusCard({
           <AppText size={15} weight={700}>
             {title}
           </AppText>
-          <AppText size={12} color={colors.muted}>
-            {nowText(row)}
-          </AppText>
+          {chapters.length === 0 && (
+            <AppText size={12} color={colors.muted}>
+              No syllabus yet
+            </AppText>
+          )}
         </View>
         {canWrite && (
           <SmallButton
@@ -178,7 +174,6 @@ function SyllabusCard({
                 <ChapterLine
                   key={c.id}
                   chapter={c}
-                  next={c.number === next?.number}
                   busy={save.isPending}
                   onMark={
                     canWrite

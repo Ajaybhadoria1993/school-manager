@@ -7,7 +7,6 @@ import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
-import { chapterNow, chapterWords } from "../../utils/syllabus";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { ChapterBar } from "../progress/ChapterBar";
 import { Badge } from "../ui/Badge";
@@ -37,7 +36,6 @@ function SyllabusCard({ mine, progress, canWrite, reading }: { mine: Mine; progr
   // Until the list is read again after a save, a second change would be written over a stale list.
   const busy = isLoading || reading;
   const title = `${mine.label}, ${mine.subjectName}`;
-  const now = chapterNow({ chapters, current: progress?.current ?? null });
 
   /** The server keeps one list: it is sent whole (a planned day left out stays as it is). */
   const put = (list: { id?: string; name: string; done: boolean }[]) => save({ classId: mine.classId, sectionId: mine.sectionId, subjectId: mine.subjectId, chapters: list }).unwrap();
@@ -66,7 +64,7 @@ function SyllabusCard({ mine, progress, canWrite, reading }: { mine: Mine; progr
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-bold text-foreground">{title}</h3>
-          <p className="text-sm text-foreground-muted">{chapterWords(now)}</p>
+          {chapters.length === 0 && <p className="text-sm text-foreground-muted">No syllabus yet</p>}
         </div>
         {canWrite && (
           <Button variant="outline" size="sm" aria-label={`Edit the list of ${mine.label} ${mine.subjectName}`} disabled={busy} onClick={() => setEditing(true)}>
@@ -101,8 +99,7 @@ function SyllabusCard({ mine, progress, canWrite, reading }: { mine: Mine; progr
                     Undo
                   </Button>
                 ) : (
-                  // Blue only on the one to complete next, so it is seen at once.
-                  <Button variant={"number" in now && now.number === c.number ? "primary" : "outline"} size="sm" className="h-8 px-2.5 text-xs" aria-label={`Complete ${c.name}`} disabled={busy} onClick={() => void send(marked(c.id, true))}>
+                  <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" aria-label={`Complete ${c.name}`} disabled={busy} onClick={() => void send(marked(c.id, true))}>
                     <Check className="size-4" aria-hidden />
                     Complete
                   </Button>

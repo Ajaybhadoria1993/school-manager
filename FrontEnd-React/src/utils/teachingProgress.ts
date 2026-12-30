@@ -1,11 +1,23 @@
 import { MAX_CHAPTERS } from "../constants/classwork";
-import type { ChapterDraft, ChapterSource } from "../types";
+import type { ChapterDraft, ChapterSource, DayDiaryItem, DiaryPart } from "../types";
 import { clock12 } from "./exams";
 
 /** The query of a class chosen in the filter, written "classId:sectionId" ("classId:none" for a class without sections). */
 export const classKey = (c: { classId: string; sectionId: string | null }) => `${c.classId}:${c.sectionId ?? "none"}`;
 /** The key of one subject of one class (a row of a day's class work). */
 export const subjectKey = (c: { classId: string; sectionId: string | null; subjectId: string }) => `${classKey(c)}:${c.subjectId}`;
+
+/** How the class work or the homework of a subject stands on a day. `none`: nothing was expected of it that day. */
+export type HalfState = "given" | "missing" | "notyet" | "away" | "none";
+
+/** Given: words, a photo, or (class work) the chapter taught. Nothing given is only "missing" once the subject's periods are over and its teacher was here. */
+export function halfState(item: Pick<DayDiaryItem, "entry" | "teacherAway" | "over" | "due">, part: DiaryPart): HalfState {
+  const { entry } = item;
+  if (entry && (entry[part].trim() || entry.files?.some((f) => f.part === part) || (part === "taught" && entry.chapterId))) return "given";
+  if (item.teacherAway) return "away";
+  if (!item.due) return "none";
+  return item.over ? "missing" : "notyet";
+}
 
 /** A subject's periods of a day as stretches of the clock: periods that follow each other are one (a Mother teacher's day is one subject). */
 export function joinedTimes(times: { start: string; end: string }[]) {

@@ -93,7 +93,8 @@ The school asked not to make years by hand: when one ends the next should start,
   ("2027-2028"), with the running year's sections. It is made when a promotion list is started, or when the running year ends.
 - **The switch** (`students/services/yearRollover.service.ts`, started by `server.ts`, every 15 minutes and when the server comes up):
   once the running year's last day is over (India time), an approved promotion takes effect; everyone it does not speak for keeps their
-  class and waits to be promoted; what each class studies (with its teachers) and its timetable are copied, live like any saved one; the year is closed and the next one
+  class and waits to be promoted; what each class studies (with its teachers) and its timetable are copied, live like any saved one; each subject's
+  syllabus is copied with nothing done (`copySyllabusToYear`); the year is closed and the next one
   started (the same step as `activate`). One year per run; suspended schools wait until they are active again. It runs only while the
   server runs, and catches up when it comes back.
 - **A switch that was cut short** (2026-12-29: the server went down in the middle) finishes itself: every run starts with
@@ -113,6 +114,7 @@ The school asked not to make years by hand: when one ends the next should start,
 - **The fees stay the same** (2026-12-30, owner): every class starts with last year's fees, instalments and discount, with the dates moved to
   the new year ([fees.md](fees.md) > Copy, sessions). The school can change them whenever it likes. A student's bus fee, own fees, concession and own payment
   days carry over as well. The school admin is asked who keeps them, except for the bus fee ([fees.md](fees.md) > Special fees in a new session).
+- **Not carried over:** targets, class work, homework and tests start empty.
 - The endpoints `POST /academics/academic-years` and `.../:id/activate` still exist; the website no longer calls them.
 
 ### Changing a year's name or last day (2026-12-29)

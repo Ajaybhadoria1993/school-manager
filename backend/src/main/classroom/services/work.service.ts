@@ -104,9 +104,11 @@ export class WorkService {
   static async diaryDay(tenantId: string, caller: Caller, query: UnitDayQuery) {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
     const access = await accessTo(tenantId, caller, unit, [], query.date);
+    // Of this session only: a class without sections is the same record every year, so a day of March would show last session's class.
+    const ofDay = { ...unitFilter(tenantId, unit), academicYearId: unit.yearId, date: fromDay(query.date) };
     const [entries, files, names, plans, openFor] = await Promise.all([
-      DiaryEntry.find({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }).lean(),
-      diaryFilesOf({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }, caller.userId),
+      DiaryEntry.find(ofDay).lean(),
+      diaryFilesOf(ofDay, caller.userId),
       subjectNames(tenantId, access.allotments.map((a) => a.subjectId)),
       Syllabus.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId }).lean(),
       diaryOpenOn(tenantId, query.date),
@@ -528,13 +530,11 @@ export class WorkService {
   static async childDiary(tenantId: string, userId: string, studentId: string, date?: string) {
     const day = date ?? todayInIndia();
     const { place, school, yearId } = await WorkService.childUnit(tenantId, userId, studentId);
-    if (!place) return { date: day, entries: [], progress: [] };
-    const unit = { tenantId: school, classId: new Types.ObjectId(place.classId), sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null };
-    const [entries, plans] = await Promise.all([
-      DiaryEntry.find({ ...unit, date: fromDay(day) }).lean(),
-      yearId ? Syllabus.find({ ...unit, academicYearId: yearId }).lean() : Promise.resolve([]),
-    ]);
-    const progress = yearId ? await syllabusProgress({ ...unit, academicYearId: yearId }, plans) : [];
+    if (!place || !yearId) return { date: day, entries: [], progress: [] };
+    // The class of this session only: last session's children of the same class had their own diary.
+    const unit = { tenantId: school, academicYearId: yearId, classId: new Types.ObjectId(place.classId), sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null };
+    const [entries, plans] = await Promise.all([DiaryEntry.find({ ...unit, date: fromDay(day) }).lean(), Syllabus.find(unit).lean()]);
+    const progress = await syllabusProgress(unit, plans);
     const [names, files] = await Promise.all([subjectNames(tenantId, [...entries.map((e) => e.subjectId), ...plans.map((p) => p.subjectId)]), diaryFilesOf({ ...unit, date: fromDay(day) })]);
     const nameOf = (id: Types.ObjectId) => names.get(id.toString()) ?? "A subject";
     const chaptersOf = new Map(plans.map((p) => [p.subjectId.toString(), p.chapters]));
@@ -560,11 +560,12 @@ export class WorkService {
 
   /** One photo of the diary of the child's class; another class's is not there. */
   static async childDiaryFile(tenantId: string, userId: string, studentId: string, fileId: string) {
-    const { place, school } = await WorkService.childUnit(tenantId, userId, studentId);
-    if (!place) throw DIARY_FILE_NOT_FOUND();
+    const { place, school, yearId } = await WorkService.childUnit(tenantId, userId, studentId);
+    if (!place || !yearId) throw DIARY_FILE_NOT_FOUND();
     const found = await DiaryFile.findOne({
       _id: fileId,
       tenantId: school,
+      academicYearId: yearId,
       classId: new Types.ObjectId(place.classId),
       sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null,
     }).lean();

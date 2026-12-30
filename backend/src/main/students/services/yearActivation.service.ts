@@ -7,6 +7,7 @@ import { NOT_INACTIVE } from "../../academics/models/status";
 import { AcademicYearService, toAcademicYearDto, type AcademicYearDto } from "../../academics/services/academicYear.service";
 import { settleSections } from "../../academics/services/nextYearSections";
 import { isDuplicateKey } from "../../academics/services/shared";
+import { copySyllabusToYear } from "../../classroom/services/syllabusYearCopy";
 import { syncRunningYear } from "../../fees/services/accountSync";
 import { FeeConfirmService } from "../../fees/services/feeConfirm.service";
 import { FeeStructureService } from "../../fees/services/feeStructure.service";
@@ -37,7 +38,7 @@ const NO_REASON = "no reason was given, because the fees became due after the pr
  * list): nobody is left without a class by accident. After the switch the students who leave are made inactive ("Passed out after
  * 2026-2027" from a class with none above it, "Not continuing in 2027-2028" from another) and the list is marked done. One who still
  * owes fees that day leaves with that on their record, and the reason given at the approval. Each class keeps its class teacher, each child
- * the subjects they chose, and the fees of a class stay the same until the school changes them. A class or section with more students than
+ * the subjects they chose, each subject its chapters with none done, and the fees of a class stay the same until the school changes them. A class or section with more students than
  * seats gets the seats for them, and the people who run the school are told how the year began. Nothing is deleted: every record of the closed year stays with that year. A switch that was cut short
  * (the server went down in the middle) is finished by `recover`: the list stays `approved` until everything after the switch is done.
  */
@@ -78,6 +79,8 @@ export class YearActivationService {
     await ClassTeacherService.keepForYear(school, running._id, to._id);
     await FeeStructureService.carryToYear(school, running, to);
     await copyChoicesToYear(school, running._id, to._id);
+    // Each subject has its chapters again, with none done.
+    await copySyllabusToYear(school, running._id, to._id);
 
     // The switch: close the running year, then switch the waiting one on; if the second fails, the first is taken back.
     const closed = await AcademicYear.updateOne({ _id: running._id, tenantId: school, status: "active" }, { $set: { status: "closed", closedAt: new Date() } });
