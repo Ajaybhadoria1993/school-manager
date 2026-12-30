@@ -181,19 +181,11 @@ describe('the screen', () => {
     expect(words()).toContain('20 KB');
     await typeIn('Name *', 'Kavita Rao');
     await typeIn('Mobile number *', '9876500011');
-    // Asked first (2026-12-08): a resume given is changed only with the school admin's leave.
-    const sure = jest
-      .spyOn(Alert, 'alert')
-      .mockImplementation((_t, _m, buttons) => {
-        buttons?.find(b => b.text === 'Yes, upload')?.onPress?.();
-      });
+    // Nothing is asked first (2026-12-29: a resume is changed any time).
+    const sure = jest.spyOn(Alert, 'alert');
     await press('Save');
     await settle();
-    expect(sure).toHaveBeenCalledWith(
-      'Are you sure?',
-      expect.stringContaining('the resume'),
-      expect.anything(),
-    );
+    expect(sure).not.toHaveBeenCalled();
     expect(posted).toHaveLength(1);
     expect(uploaded.map(u => u.url)).toEqual(['/inquiries/people/p1/resume']);
     expect(uploaded[0].form).toBeInstanceOf(FormData);

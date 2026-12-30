@@ -39,7 +39,8 @@ export function HeaderMenu({
   const ref = useDismiss(open, close);
 
   return (
-    <div ref={ref} className="relative">
+    // Below a desktop's width the card hangs from the bar's own right edge: from a button at the left of the bar it would leave the screen.
+    <div ref={ref} className="xl:relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -48,17 +49,17 @@ export function HeaderMenu({
         aria-expanded={open}
         title={title}
         className={cn(
-          "inline-flex h-10 max-w-[11rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border bg-surface px-3 text-sm font-semibold transition-colors sm:max-w-[16rem]",
+          "inline-flex min-h-10 max-w-[16rem] items-center gap-2 rounded-xl border bg-surface px-3 py-1 text-left text-sm font-semibold leading-tight transition-colors max-sm:min-h-9 max-sm:gap-1 max-sm:px-2 max-sm:text-xs",
           tone === "warning" ? "border-warning-line bg-warning-soft text-warning" : "text-foreground",
           tone === "default" && (open ? "border-primary" : "border-border hover:border-primary/40")
         )}
       >
         <Icon className="hidden size-[18px] shrink-0 sm:block" aria-hidden />
-        <span className="min-w-0 truncate">{label}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-foreground-muted transition-transform duration-200", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
-        <div role="menu" aria-label={menuLabel} className={cn("pop-in absolute right-0 top-12 z-30 origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float", width)}>
+        <div role="menu" aria-label={menuLabel} className={cn("pop-in absolute right-4 top-full z-30 mt-1 max-w-[calc(100%-2rem)] origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float xl:right-0 xl:mt-2 xl:max-w-none", width)}>
           <p className="px-3 pb-2 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground-muted">{caption}</p>
           <div aria-hidden className="mx-1 mb-1.5 h-px bg-border" />
           {children(close)}
@@ -101,7 +102,7 @@ export function MenuRow({
       <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", selected ? "bg-primary-soft text-primary" : "bg-surface-muted text-foreground-muted")}>
         <Icon className="size-[18px]" aria-hidden />
       </span>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{children}</span>
       {trailing}
       {selected && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
     </button>

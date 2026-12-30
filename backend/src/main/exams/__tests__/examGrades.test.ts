@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { graceOver } from "../../../test/grace";
 
 /**
  * A grade where marks would be, the lines of a subject (Written, Oral) from the school's marksheet template, and the class's marksheets drawn on
@@ -176,7 +177,7 @@ describe("a grade where marks would be", () => {
     expect((await save(paper.id, s.tokens.dev, give)).status).toBe(200);
     const asha = (await sheet(paper.id, s.tokens.dev)).students.find((c: { id: string }) => c.id === s.asha.id);
     // A is 80 to 89 per cent: 84.5 per cent of 50, to the nearest half.
-    expect(asha).toMatchObject({ grade: "A", marks: 42.5, locked: true });
+    expect(asha).toMatchObject({ grade: "A", marks: 42.5, locked: false });
     expect((await sheet(paper.id, s.tokens.dev)).scale).toEqual(SCALE);
   });
 
@@ -188,6 +189,7 @@ describe("a grade where marks would be", () => {
     await setScale({ gradeBands: [{ min: 70, grade: "A" }, { min: 50, grade: "B" }, { min: 0, grade: "E" }] });
     expect((await save(paper.id, s.tokens.dev, [{ studentId: s.asha.id, marks: null, grade: "A" }])).status).toBe(200);
     expect((await sheet(paper.id, s.tokens.dev)).students.find((c: { id: string }) => c.id === s.asha.id).marks).toBe(42.5);
+    await graceOver();
     expect((await save(paper.id, s.tokens.dev, [{ studentId: s.asha.id, marks: null, grade: "B" }])).body.code).toBe("CHANGE_NEEDS_REQUEST");
   });
 

@@ -175,32 +175,49 @@ describe("the Class tests page", () => {
     expect(screen.getByLabelText("Marks of Kabir Rao")).toHaveValue("7");
     await user.click(screen.getByLabelText("Kabir Rao was absent"));
     await user.click(save);
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Yes, save" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ marks: [{ studentId: "s1", marks: 15, absent: false }, { studentId: "s2", marks: null, absent: true }] });
     expect(await screen.findByRole("dialog", { name: "Marks saved" })).toHaveTextContent("75%");
     expect(router.state.location.pathname).toBe("/class-tests/t2");
   });
 
-  it("a test with marks in says how many changes are left, and warns before a change is saved (2026-12-18)", async () => {
-    const held = { ...DUE, marked: 2, editsLeft: 2, locked: false, detailsOpen: false };
+  it("marks in are changed for 15 minutes; Save asks first, sends only the child changed, and the record is behind Changed once (2026-12-29)", async () => {
+    const held = { ...DUE, marked: 2, detailsOpen: false };
+    const till = new Date(Date.now() + 5 * 60_000).toISOString();
+    const sheet = sheetOf(held, [15, 12]);
+    const line = (from: string | null, to: string, at: string) => ({ from, to, at, by: "Meena Singh", role: "teacher" });
+    const history = [line(null, "14 / 20", "2026-12-06T05:02:00.000Z"), line("14 / 20", "15 / 20", "2026-12-06T05:10:00.000Z")];
+    const students = sheet.students.map((s, i) => ({ ...s, locked: false, changeableUntil: till, history: i === 0 ? history : [] }));
     const { user, calls } = openTests({
-      extra: { "GET /classroom/tests/t2": () => ({ ...sheetOf(held, [15, 12]), editsLeft: 2, locked: false }), "PUT /classroom/tests/t2/marks": () => ({ ...sheetOf(held, [16, 12]), editsLeft: 1, locked: false }) },
+      extra: { "GET /classroom/tests/t2": () => ({ ...sheet, canMark: true, students }), "PUT /classroom/tests/t2/marks": () => ({ ...sheetOf(held, [16, 12]), canMark: true }) },
       at: "/class-tests/t2",
     });
-    expect(await screen.findByText("2 changes left")).toBeInTheDocument();
     const box = await screen.findByLabelText("Marks of Asha Verma");
-    expect(screen.queryByText(/This changes marks that are already in/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Change till \d/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Changed once: marks of Asha Verma" }));
+    const record = await screen.findByRole("dialog", { name: "Marks of Asha Verma" });
+    expect(within(record).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Entered 14 / 206 Dec, 10:32 am by Meena Singh", "14 / 20 → 15 / 206 Dec, 10:40 am by Meena Singh"]);
+    await user.click(within(record).getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Marks of Asha Verma" })).not.toBeInTheDocument());
     await user.clear(box);
     await user.type(box, "16");
-    expect(await screen.findByText("This changes marks that are already in. After this, 1 more change.")).toHaveAttribute("role", "status");
     await user.click(screen.getByRole("button", { name: "Save marks" }));
+    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    expect(ask).toHaveTextContent("15 minutes");
+    await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ marks: [{ studentId: "s1", marks: 16, absent: false }] });
   });
 
-  it("final marks cannot be typed over, a child with no mark yet still can be filled in (2026-12-18)", async () => {
-    const held = { ...DUE, marked: 1, editsLeft: 0, locked: true, detailsOpen: false };
-    openTests({ extra: { "GET /classroom/tests/t2": () => ({ ...sheetOf(held, [15, null]), editsLeft: 0, locked: true }) }, at: "/class-tests/t2" });
-    expect(await screen.findByText("The marks are final")).toBeInTheDocument();
+  it("marks past their 15 minutes cannot be typed over and have a Request; a child with no mark yet still can be filled in (2026-12-29)", async () => {
+    const held = { ...DUE, marked: 1, detailsOpen: false };
+    const sheet = sheetOf(held, [15, null]);
+    openTests({
+      extra: { "GET /classroom/tests/t2": () => ({ ...sheet, canMark: true, students: sheet.students.map((s, i) => ({ ...s, locked: i === 0, history: [] })) }), "GET /requests/mine": () => ({ items: [], pending: 0 }) },
+      at: "/class-tests/t2",
+    });
+    expect(await screen.findByRole("button", { name: "Request to change Marks of Asha Verma" })).toBeInTheDocument();
     expect(await screen.findByLabelText("Marks of Asha Verma")).toBeDisabled();
     expect(screen.getByLabelText("Asha Verma was absent")).toBeDisabled();
     expect(screen.getByLabelText("Marks of Kabir Rao")).toBeEnabled();

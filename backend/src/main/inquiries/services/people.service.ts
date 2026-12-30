@@ -1,5 +1,4 @@
 import { Types } from "mongoose";
-import { ChangeRequestService, type RequestCaller } from "../../requests/services/changeRequest.service";
 import { ApiError } from "../../../utils/ApiError";
 import { documentType, resumeFileName } from "../../profile/services/resume.service";
 import { personOf } from "../../users/services/personOf";
@@ -121,18 +120,11 @@ export class PeopleInquiryService {
     return dtoOf(changed as IPersonInquiry);
   }
 
-  /** A PDF or Word file (checked by its bytes). The file is written first, then the record says it has one. */
-  /** A resume given is locked (docs/requests.md): replacing or deleting it takes the school admin or a request the admin accepted. */
-  private static async unlock(school: string, caller: RequestCaller, id: string) {
-    const given = await PersonInquiry.exists({ _id: asId(id), tenantId: asId(school), resume: { $ne: null } });
-    if (given) await ChangeRequestService.unlock(school, caller, { kind: "inquiry_resume", targetId: id, part: "resume" }, "The resume");
-  }
-
-  static async saveResume(school: string, caller: RequestCaller, id: string, file: { buffer: Buffer; originalname: string } | undefined): Promise<PersonInquiryDto> {
+  /** A PDF or Word file (checked by its bytes), the first one or a new one in its place, any time (2026-12-29, the owner: no lock, no request). The file is written first, then the record says it has one. */
+  static async saveResume(school: string, id: string, file: { buffer: Buffer; originalname: string } | undefined): Promise<PersonInquiryDto> {
     if (!file || file.buffer.length === 0) throw bad("RESUME_MISSING", "Choose a file for the resume.");
     const contentType = documentType(file.buffer);
     if (!contentType) throw bad("RESUME_NOT_DOCUMENT", "The resume must be a PDF or Word file.");
-    await PeopleInquiryService.unlock(school, caller, id);
     const tenantId = asId(school);
     const inquiryId = asId(id);
     const fileName = resumeFileName(file.originalname, contentType);
@@ -152,8 +144,7 @@ export class PeopleInquiryService {
     return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
   }
 
-  static async removeResume(school: string, caller: RequestCaller, id: string): Promise<PersonInquiryDto> {
-    await PeopleInquiryService.unlock(school, caller, id);
+  static async removeResume(school: string, id: string): Promise<PersonInquiryDto> {
     const tenantId = asId(school);
     const changed = await PersonInquiry.findOneAndUpdate({ _id: asId(id), tenantId }, { $set: { resume: null } }, { new: true }).lean();
     if (!changed) throw NOT_FOUND();

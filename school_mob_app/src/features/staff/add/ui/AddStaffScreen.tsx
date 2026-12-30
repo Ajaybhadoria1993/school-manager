@@ -19,7 +19,7 @@ import {
 } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
-import { useScrollTop } from '@/shared/ui/scrollTop';
+import { useScrollTop, useToWrong } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { OwnFieldBox } from '@/features/teachers/add/ui/OwnFieldBox';
@@ -45,6 +45,7 @@ import {
   type StaffValues,
 } from '../model';
 
+const NO_ROUTE = 'Choose the school bus route, or switch the bus off.';
 const GENDERS = ['Male', 'Female', 'Other'].map(id => ({ id, label: id }));
 const WRONG = 'Some boxes need a change: see the messages in red.';
 
@@ -73,6 +74,7 @@ export function AddStaffScreen({ onBack }: { onBack: () => void }) {
 function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
   const client = useQueryClient();
   const toTop = useScrollTop();
+  const toWrong = useToWrong();
   const [values, setValues] = useState<StaffValues>(emptyStaff);
   const [problems, setProblems] = useState<StaffProblems>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -134,12 +136,12 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);
       setFormError(WRONG);
-      toTop();
+      toWrong(true);
       return;
     }
     if (values.role !== 'driver' && bus.on && !bus.routeId) {
-      setFormError('Choose the school bus route, or switch the bus off.');
-      toTop();
+      setFormError(NO_ROUTE);
+      toWrong(true);
       return;
     }
     if (above) {
@@ -192,7 +194,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       if (Object.keys(mine).length > 0) {
         setProblems(mine);
         setFormError(WRONG);
-        toTop();
+        toWrong(true);
       } else {
         setFormError(refusal.message);
         toTop();
@@ -413,6 +415,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           <PersonBusFields
             on={bus.on}
             routeId={bus.routeId}
+            error={formError === NO_ROUTE ? 'Choose the route' : null}
             onChange={next => {
               setBus(next);
               setFormError(null);

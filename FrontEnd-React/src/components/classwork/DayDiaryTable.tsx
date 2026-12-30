@@ -74,7 +74,7 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
               )}
               {writes && (
                 <td className={`${cell} text-right`}>
-                  {i.canWrite && !i.locked && (
+                  {i.canWrite && (
                     <Button variant="outline" size="sm" aria-label={`${i.entry ? "Change" : "Write"} ${i.classLabel} ${i.subjectName}`} onClick={() => onWrite!(i)}>
                       <NotebookPen className="size-4" aria-hidden />
                       {i.entry ? "Change" : "Write"}

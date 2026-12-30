@@ -8,6 +8,7 @@ import {
   outsideSchoolMessage,
   periodsOf,
   resolveSchedule,
+  schoolSpan,
   slotProblems,
   weekPeriods,
   type ScheduleRule,
@@ -197,12 +198,16 @@ describe("a class's or department's hours against the school's (2026-12-24)", ()
   const own = (id: string, slots: Slot[], over: Partial<ScheduleRule> = {}) => rule(id, { scope: "only", classIds: ["c1"], slots, ...over });
   const DAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-  it("finds a start before the school, an end after it, and a day the school is closed; hours inside are fine", () => {
+  it("finds a start before the school and a day the school is closed; hours inside, and a later end, are fine (the school ends with its last class, 2026-12-29)", () => {
     expect(outsideSchool([school, own("inside", [period("09:00", "10:00")])])).toEqual([]);
     expect(outsideSchool([school, own("edge", [period("08:30", "09:10"), period("09:10", "12:00")])])).toEqual([]);
     const early = outsideSchool([school, own("early", [period("07:00", "07:40")], { days: [1] })]);
-    expect(early).toEqual([{ id: "early", name: "early", day: 1, kind: "start", at: t("07:00"), school: { start: t("08:30"), end: t("12:00") } }]);
-    expect(outsideSchool([school, own("late", [period("11:00", "13:00")], { days: [2] })])[0]).toMatchObject({ kind: "end", at: t("13:00") });
+    expect(early).toEqual([{ id: "early", name: "early", day: 1, kind: "start", own: { start: t("07:00"), end: t("07:40") }, classes: t("07:00"), school: { start: t("08:30"), end: t("12:00") } }]);
+    const late = own("late", [period("11:00", "13:00")], { days: [2] });
+    expect(outsideSchool([school, late])).toEqual([]);
+    expect(schoolSpan([school, late], ["c1"], 2)).toEqual({ start: t("08:30"), end: t("13:00") });
+    expect(schoolSpan([school, late], [], 2)).toEqual({ start: t("08:30"), end: t("12:00") });
+    expect(schoolSpan([school, late], ["c1"], 7)).toBeNull();
     expect(outsideSchool([school, own("sun", [period("09:00", "10:00")], { days: [7] })])[0]).toMatchObject({ kind: "closed", day: 7, school: null });
   });
 
@@ -215,10 +220,10 @@ describe("a class's or department's hours against the school's (2026-12-24)", ()
 
   it("says it in words: AM / PM, the day only when the school's hours differ from day to day", () => {
     const early = outsideSchool([school, own("early", [period("07:00", "07:40")], { days: [1] })])[0];
-    expect(outsideSchoolMessage(early, "Class 5", DAY_NAMES, false)).toBe("Class 5 cannot start at 7:00 AM: the school starts at 8:30 AM");
-    expect(outsideSchoolMessage(early, "Class 5", DAY_NAMES, true)).toBe("Class 5 cannot start at 7:00 AM on Monday: the school starts at 8:30 AM");
-    const late = outsideSchool([school, own("late", [period("11:00", "13:00")], { days: [2] })])[0];
-    expect(outsideSchoolMessage(late, "Class 5", DAY_NAMES, false)).toBe("Class 5 cannot go on till 1:00 PM: the school ends at 12:00 PM");
+    expect(outsideSchoolMessage(early, "Class 5", DAY_NAMES, false)).toBe("Class 5 starts at 7:00 AM, but the school starts at 8:30 AM. Change Class 5's time, or the school's time in Usual Timings");
+    expect(outsideSchoolMessage(early, "Class 5", DAY_NAMES, true)).toBe("Class 5 starts at 7:00 AM, but on Monday the school starts at 8:30 AM. Change Class 5's time, or the school's time in Usual Timings");
+    const assembly = outsideSchool([school, own("assembly", [{ kind: "break", label: "Assembly", start: t("08:15"), end: t("08:30") }, period("08:30", "09:10")], { days: [1] })])[0];
+    expect(outsideSchoolMessage(assembly, "Class 5", DAY_NAMES, false)).toBe("Class 5's assembly starts at 8:15 AM, but the school starts at 8:30 AM. Change Class 5's time, or the school's time in Usual Timings");
     const sun = outsideSchool([school, own("sun", [period("09:00", "10:00")], { days: [7] })])[0];
     expect(outsideSchoolMessage(sun, "Class 5", DAY_NAMES, false)).toBe("Class 5 has school on Sunday, but the school is closed that day");
   });

@@ -36,10 +36,13 @@ import {
   mayChangeNow,
   type ChangeTarget,
 } from '@/features/requests/model';
+import { chatTime } from '@/core/utils/dates';
+import { Alert } from 'react-native';
 import { useChangeLock } from '@/features/requests/useChangeLock';
 import { officeApi } from '../api';
 import {
   givenLine,
+  isFresh,
   isPhoto,
   MAX_DOCUMENT_BYTES,
   type DocumentFile,
@@ -137,8 +140,29 @@ function Row({
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
-  const state = target ? lock.stateOf(target, !!doc.file) : 'free';
+  // My own paper, given less than 15 minutes ago: still mine to change or remove (2026-12-30); then the lock.
+  const fresh = isFresh(doc.file);
+  const state = target && !fresh ? lock.stateOf(target, !!doc.file) : 'free';
   const mayChange = mayChangeNow(state);
+  // A paper the school keeps (a student's, a teacher's or staff member's on the school's pages) can be taken off; one's own My documents cannot.
+  const removable = base !== ApiEndpoints.myDocuments;
+
+  const drop = useMutation({
+    mutationFn: () => officeApi.remove(base, doc.key, doc.side),
+    onSuccess: () => {
+      showToast(`${doc.label} is removed.`);
+      void client.invalidateQueries({ queryKey: ['office'] });
+      // An accepted request is used up.
+      lock.refresh();
+      setOpen(false);
+    },
+    onError: e => showToast(apiErrorMessage(e), true),
+  });
+  const askRemove = () =>
+    Alert.alert(`Remove ${doc.label}?`, 'The file is taken off.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => drop.mutate() },
+    ]);
 
   const save = useMutation({
     mutationFn: (photo: DocumentPhoto) =>
@@ -244,6 +268,11 @@ function Row({
           {target && (
             <LockedActions state={state} target={target} label={doc.label} />
           )}
+          {fresh && doc.file?.changeableUntil ? (
+            <AppText size={12} weight={600} color={tones.amber[0]}>
+              {`You can change or remove it till ${chatTime(doc.file.changeableUntil)}.`}
+            </AppText>
+          ) : null}
           {mayChange && (
             <FeatureGate features={['documentUpload']} style={styles.actions}>
               <AppButton
@@ -271,6 +300,15 @@ function Row({
               </AppText>
             </FeatureGate>
           )}
+          {doc.file && mayChange && removable ? (
+            <AppButton
+              title="Remove"
+              icon="close"
+              ghost
+              loading={drop.isPending}
+              onPress={askRemove}
+            />
+          ) : null}
         </Card>
       )}
       {viewing && (

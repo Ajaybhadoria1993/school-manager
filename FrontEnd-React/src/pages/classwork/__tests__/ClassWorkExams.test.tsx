@@ -206,7 +206,7 @@ describe("what each paper offers", () => {
 /** A teacher is asked first (2026-12-08, docs/requests.md): marks saved are changed only with the admin's leave. */
 async function yesSave(user: ReturnType<typeof userEvent.setup>) {
   const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
-  expect(ask).toHaveTextContent("cannot be changed or deleted without the school admin");
+  expect(ask).toHaveTextContent("change them for 15 minutes");
   await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
 }
 

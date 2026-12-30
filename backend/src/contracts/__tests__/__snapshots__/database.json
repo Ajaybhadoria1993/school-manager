@@ -1322,7 +1322,9 @@
           "person_resume",
           "inquiry_resume",
           "diary_photo",
+          "diary_entry",
           "marks",
+          "test_marks",
           "subject_target",
           "exam_chapters"
         ]
@@ -1610,6 +1612,46 @@
         "type": "Date",
         "required": true
       },
+      "markLog": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "at": {
+            "type": "Date",
+            "required": true
+          },
+          "by": {
+            "type": "Embedded",
+            "required": true,
+            "fields": {
+              "name": {
+                "type": "String"
+              },
+              "role": {
+                "type": "String"
+              },
+              "userId": {
+                "type": "ObjectId",
+                "required": true,
+                "ref": "User"
+              }
+            }
+          },
+          "from": {
+            "type": "String",
+            "default": null
+          },
+          "studentId": {
+            "type": "ObjectId",
+            "required": true,
+            "ref": "Student"
+          },
+          "to": {
+            "type": "String",
+            "default": null
+          }
+        }
+      },
       "marks": {
         "type": "Array",
         "default": [],
@@ -1617,6 +1659,14 @@
           "absent": {
             "type": "Boolean",
             "default": false
+          },
+          "givenAt": {
+            "type": "Date",
+            "default": null
+          },
+          "givenBy": {
+            "type": "ObjectId",
+            "default": null
           },
           "marks": {
             "type": "Number",
@@ -2081,6 +2131,14 @@
         "trim": true,
         "default": ""
       },
+      "homeworkAt": {
+        "type": "Date",
+        "default": null
+      },
+      "homeworkBy": {
+        "type": "ObjectId",
+        "default": null
+      },
       "sectionId": {
         "type": "ObjectId",
         "ref": "Section",
@@ -2096,6 +2154,14 @@
         "maxlength": 500,
         "trim": true,
         "default": ""
+      },
+      "taughtAt": {
+        "type": "Date",
+        "default": null
+      },
+      "taughtBy": {
+        "type": "ObjectId",
+        "default": null
       },
       "tenantId": {
         "type": "ObjectId",
@@ -2210,6 +2276,11 @@
       },
       "updatedAt": {
         "type": "Date"
+      },
+      "uploadedBy": {
+        "type": "ObjectId",
+        "ref": "User",
+        "default": null
       }
     }
   },
@@ -3163,13 +3234,14 @@
         "required": true,
         "ref": "Exam"
       },
+      "givenAt": {
+        "type": "Date",
+        "default": null
+      },
       "paperId": {
         "type": "ObjectId",
         "required": true,
         "ref": "ExamPaper"
-      },
-      "sends": {
-        "type": "Number"
       },
       "subjectId": {
         "type": "ObjectId",
@@ -3333,6 +3405,10 @@
           },
           "role": {
             "type": "String"
+          },
+          "userId": {
+            "type": "ObjectId",
+            "default": null
           }
         }
       },
@@ -3470,6 +3546,46 @@
           },
           "role": {
             "type": "String"
+          }
+        }
+      },
+      "markLog": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "at": {
+            "type": "Date",
+            "required": true
+          },
+          "by": {
+            "type": "Embedded",
+            "required": true,
+            "fields": {
+              "name": {
+                "type": "String"
+              },
+              "role": {
+                "type": "String"
+              },
+              "userId": {
+                "type": "ObjectId",
+                "required": true,
+                "ref": "User"
+              }
+            }
+          },
+          "from": {
+            "type": "String",
+            "default": null
+          },
+          "studentId": {
+            "type": "ObjectId",
+            "required": true,
+            "ref": "Student"
+          },
+          "to": {
+            "type": "String",
+            "default": null
           }
         }
       },
@@ -5373,41 +5489,64 @@
       "_id": {
         "type": "ObjectId"
       },
-      "admittedStudentId": {
-        "type": "ObjectId",
-        "ref": "Student",
-        "default": null
-      },
-      "childDob": {
-        "type": "String",
-        "default": null
-      },
-      "childGender": {
-        "type": "String",
-        "enum": [
-          "male",
-          "female",
-          "other",
-          null
-        ],
-        "default": null
-      },
-      "childName": {
-        "type": "String",
-        "required": true,
-        "maxlength": 80,
-        "trim": true
-      },
-      "classId": {
-        "type": "ObjectId",
-        "ref": "SchoolClass",
-        "default": null
-      },
-      "className": {
-        "type": "String",
-        "maxlength": 80,
-        "trim": true,
-        "default": null
+      "children": {
+        "type": "Array",
+        "validate": {
+          "validator": "(code)",
+          "message": "An inquiry is about 1 to 5 children"
+        },
+        "checks": 1,
+        "fields": {
+          "_id": {
+            "type": "ObjectId"
+          },
+          "admittedAt": {
+            "type": "Date",
+            "default": null
+          },
+          "admittedStudentId": {
+            "type": "ObjectId",
+            "ref": "Student",
+            "default": null
+          },
+          "classId": {
+            "type": "ObjectId",
+            "ref": "SchoolClass",
+            "default": null
+          },
+          "className": {
+            "type": "String",
+            "maxlength": 80,
+            "trim": true,
+            "default": null
+          },
+          "dob": {
+            "type": "String",
+            "default": null
+          },
+          "gender": {
+            "type": "String",
+            "enum": [
+              "male",
+              "female",
+              "other",
+              null
+            ],
+            "default": null
+          },
+          "name": {
+            "type": "String",
+            "required": true,
+            "maxlength": 80,
+            "trim": true
+          },
+          "previousSchool": {
+            "type": "String",
+            "maxlength": 120,
+            "trim": true,
+            "default": null
+          }
+        }
       },
       "createdAt": {
         "type": "Date",
@@ -5504,12 +5643,6 @@
         "required": true,
         "maxlength": 80,
         "trim": true
-      },
-      "previousSchool": {
-        "type": "String",
-        "maxlength": 120,
-        "trim": true,
-        "default": null
       },
       "seq": {
         "type": "Number",
@@ -10804,6 +10937,14 @@
       {
         "keys": {
           "tenantId": 1,
+          "classId": 1,
+          "createdAt": -1
+        },
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
           "studentId": 1,
           "createdAt": -1
         },
@@ -10830,10 +10971,14 @@
             "type": "String",
             "required": true
           },
+          "role": {
+            "type": "String",
+            "default": null
+          },
           "teacherId": {
             "type": "ObjectId",
-            "required": true,
-            "ref": "Teacher"
+            "ref": "Teacher",
+            "default": null
           },
           "userId": {
             "type": "ObjectId",
@@ -10851,10 +10996,68 @@
         "type": "Date",
         "immutable": true
       },
+      "replies": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "_id": {
+            "type": "ObjectId"
+          },
+          "author": {
+            "type": "Embedded",
+            "required": true,
+            "fields": {
+              "name": {
+                "type": "String",
+                "required": true
+              },
+              "role": {
+                "type": "String",
+                "default": null
+              },
+              "teacherId": {
+                "type": "ObjectId",
+                "ref": "Teacher",
+                "default": null
+              },
+              "userId": {
+                "type": "ObjectId",
+                "required": true,
+                "ref": "User"
+              }
+            }
+          },
+          "createdAt": {
+            "type": "Date",
+            "required": true
+          },
+          "text": {
+            "type": "String",
+            "required": true,
+            "maxlength": 1000,
+            "trim": true
+          }
+        }
+      },
       "sectionId": {
         "type": "ObjectId",
         "ref": "Section",
         "default": null
+      },
+      "sharedWith": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "name": {
+            "type": "String",
+            "required": true
+          },
+          "teacherId": {
+            "type": "ObjectId",
+            "required": true,
+            "ref": "Teacher"
+          }
+        }
       },
       "studentId": {
         "type": "ObjectId",
@@ -11749,6 +11952,25 @@
           "chapters": {
             "type": "Number",
             "required": true,
+            "min": 1,
+            "max": 60
+          },
+          "from": {
+            "type": "Number",
+            "min": 1,
+            "max": 60
+          },
+          "names": {
+            "type": "Array",
+            "default": [],
+            "items": {
+              "type": "String",
+              "maxlength": 50,
+              "trim": true
+            }
+          },
+          "to": {
+            "type": "Number",
             "min": 1,
             "max": 60
           },
@@ -14195,6 +14417,9 @@
         "default": true
       },
       "lastLoginAt": {
+        "type": "Date"
+      },
+      "loginResetAt": {
         "type": "Date"
       },
       "name": {

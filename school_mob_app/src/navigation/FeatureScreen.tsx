@@ -23,6 +23,7 @@ const SCREEN_FEATURES: Record<string, string[]> = {
   AddInquiry: ['inquiries'],
   Pickup: ['studentPickup'],
   Classwork: ['classwork'],
+  SyllabusTarget: ['classwork'],
   DiaryWrite: ['classwork'],
   DiaryRead: ['classwork'],
   ClassTimetable: ['timetable'],

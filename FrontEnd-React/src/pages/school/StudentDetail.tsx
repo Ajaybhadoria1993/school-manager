@@ -282,7 +282,7 @@ function StudentView({
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />
           {/* What the child's teachers wrote about them: for the people who run the school only. */}
-          <StudentFeedbackCard studentId={student.id} />
+          <StudentFeedbackCard studentId={student.id} studentName={student.name} writable={student.status === "active" && !!student.place} />
         </div>
       </div>
 

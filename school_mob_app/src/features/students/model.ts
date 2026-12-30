@@ -26,6 +26,9 @@ export interface StudentRow {
   missingCount?: number;
   /** The student's photo (`data:image/...`), or null: the list shows it, and it opens large (2026-12-27). */
   photo?: string | null;
+  /** The father's name, and the primary parent (the list, 2026-12-30): with the class they tell children of one name apart. */
+  fatherName?: string | null;
+  primaryGuardian?: { name: string; relation: string } | null;
 }
 
 export interface InactiveStudent {

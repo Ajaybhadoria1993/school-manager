@@ -6,6 +6,7 @@ import { LOGIN_PASSWORD, admit, classroomSchool, signInAs } from "../../../test/
 import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 import { emailOf, postStaff } from "../../../test/logins";
+import { StudentFile } from "../../students/models/StudentFile";
 
 /**
  * The receptionist's desk, end to end (2026-12-06): every call the website's and the app's pages of a Receptionist make, with the default list
@@ -206,13 +207,17 @@ describe("her work, done for real (not only reached)", () => {
 });
 
 describe("papers, letters, staff and the timetable (2026-12-07)", () => {
-  it("gives a student's first paper, but cannot change it; the admin can", async () => {
+  it("gives a student's first paper, puts it right within 15 minutes, then cannot change or remove it; the admin can", async () => {
     const put = (token: string) => request(app).put(`${api}/students/${school.asha.id}/files/birthCertificate`).set(auth(token)).attach("document", PDF, "scan.pdf");
+    const del = (token: string) => request(app).delete(`${api}/students/${school.asha.id}/files/birthCertificate`).set(auth(token));
     expect((await put(desk)).status).toBe(200);
-    // Given once, it is locked (docs/requests.md): changed only with a request the admin accepted.
+    // Her own paper, within 15 minutes (2026-12-30): given again freely.
+    expect((await put(desk)).status).toBe(200);
+    await StudentFile.collection.updateMany({}, { $set: { createdAt: new Date(Date.now() - 16 * 60_000) } });
+    // Then it is locked (docs/requests.md): changed or removed only with a request the admin accepted (she may ask to remove it too, 2026-12-30).
     expect((await put(desk)).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    expect((await del(desk)).body.code).toBe("CHANGE_NEEDS_REQUEST");
     expect((await put(school.token)).status).toBe(200);
-    expect((await request(app).delete(`${api}/students/${school.asha.id}/files/birthCertificate`).set(auth(desk))).status).toBe(403);
   });
 
   it("gives a teacher's and a staff member's paper", async () => {

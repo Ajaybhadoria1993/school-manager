@@ -9,6 +9,7 @@ import { SchoolClass, type ISchoolClass } from "../models/SchoolClass";
 import { Section, type ISection } from "../models/Section";
 import { NOT_INACTIVE, isInactive } from "../models/status";
 import type { CreateClassInput, ListClassesQuery, UpdateClassInput } from "../schemas/academics.schemas";
+import { ScheduleService } from "../../timetable/services/schedule.service";
 import { AcademicYearService } from "./academicYear.service";
 import { classInactive, departmentInactive, nameTaken } from "./guards";
 import { assertClassHolds, assertSeatsHold, seatsHeldBySections } from "./seats";
@@ -191,10 +192,14 @@ export class ClassService {
 
   static async update(tenantId: string, id: string, input: UpdateClassInput): Promise<ClassDto> {
     // 404 first, then an inactive class is read, not changed.
-    const current = await SchoolClass.findOne({ _id: id, tenantId }).select("name status").lean();
+    const current = await SchoolClass.findOne({ _id: id, tenantId }).select("name status departmentId").lean();
     if (!current) throw NOT_FOUND();
     if (isInactive(current)) throw classInactive(current.name);
     await assertDepartment(tenantId, input.departmentId);
+    // Another department may have a timing of its own: no filled period is lost, and no teacher put in two places, by the move.
+    if (input.departmentId !== undefined && (input.departmentId ?? null) !== (current.departmentId?.toString() ?? null)) {
+      await ScheduleService.assertClassesCanMove(tenantId, [id], input.departmentId ?? null);
+    }
 
     const changes: Record<string, unknown> = {};
     if (input.name !== undefined) Object.assign(changes, { name: input.name, nameKey: nameKeyOf(input.name) });

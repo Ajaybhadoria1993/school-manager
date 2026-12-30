@@ -57,7 +57,10 @@ export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
         <p className="px-5 pb-5 pt-4 text-sm text-foreground-muted">No department yet</p>
       ) : (
         <ul aria-label="Teacher timings of the departments" className="mt-4 grid gap-3 px-5 pb-4 sm:grid-cols-2">
-          {data.departments.map((d) => (
+          {data.departments.map((d) => {
+            // The school's timing may have moved since (2026-12-29): a teacher's period now outside these hours is said here too, not only in the window.
+            const outside = d.timing ? Object.values(teacherLessonProblems(d.timing, d.lessonHours ?? [])).filter((x): x is string => x !== null) : [];
+            return (
             <li key={d.departmentId}>
               <section aria-label={`${d.name} teachers`} className="h-full space-y-2.5 rounded-xl border border-border px-4 py-3.5">
                 <div className="flex items-center justify-between gap-3">
@@ -77,9 +80,15 @@ export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
                   <Badge tone={d.timing ? "warning" : "neutral"}>{d.timing ? "Own timing" : "Same as school"}</Badge>
                   <p className="text-sm tabular-nums text-foreground">{d.timing ? `${clock12(d.timing.start)} to ${clock12(d.timing.end)} · ${dayRange(d.timing.days)}` : `${clock12(school.start)} to ${clock12(school.end)}`}</p>
                 </div>
+                {outside.map((line) => (
+                  <p key={line} className="text-xs font-medium text-danger">
+                    {line}
+                  </p>
+                ))}
               </section>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {open && <TeacherTimingDialog key={open.departmentId} department={open} school={school} schoolDays={data.days} onClose={() => setChanging(null)} />}

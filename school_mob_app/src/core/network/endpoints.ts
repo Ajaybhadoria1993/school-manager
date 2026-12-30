@@ -46,6 +46,8 @@ export const ApiEndpoints = {
   dayDiary: '/classroom/day-diary',
   diary: '/classroom/diary',
   targets: '/classroom/targets',
+  syllabus: '/classroom/syllabus',
+  progress: '/classroom/progress',
   examChapters: (paperId: string) => `/exams/papers/${paperId}/chapters`,
   chapterFile: (id: string) => `/exams/chapter-files/${id}`,
   diaryFile: (id: string) => `/classroom/diary/files/${id}`,

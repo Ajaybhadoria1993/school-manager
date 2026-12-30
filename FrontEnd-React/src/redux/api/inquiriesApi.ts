@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, FollowUpBody, Inquiry, InquiryBody, InquiryList, InquiryQuery, PersonBody, PersonInquiry, PersonInquiryList, PersonKind } from "../../types";
+import type { ApiResponse, FollowUpBody, Inquiry, InquiryBody, InquiryFamilyHere, InquiryList, InquiryQuery, PersonBody, PersonInquiry, PersonInquiryList, PersonKind } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -48,8 +48,11 @@ export const inquiriesApi = createApi({
         invalidatesTags: ["Inquiries"],
       }),
       removePersonResume: build.mutation<ApiResponse<PersonInquiry>, string>({ query: (id) => ({ url: `/inquiries/people/${id}/resume`, method: "DELETE" }), invalidatesTags: ["Inquiries"] }),
-      markInquiryAdmitted: build.mutation<ApiResponse<Inquiry>, { id: string; studentId: string }>({
-        query: ({ id, studentId }) => ({ url: `/inquiries/${id}/admitted`, method: "POST", body: { studentId } }),
+      // Which children of this number already study here (2026-12-30): a POST, so the number stays out of the address. Changes nothing.
+      lookupInquiryFamily: build.mutation<ApiResponse<InquiryFamilyHere>, string>({ query: (mobile) => ({ url: "/inquiries/family", method: "POST", body: { mobile } }) }),
+      // `childId`: which child of the inquiry was admitted (2026-12-29: an inquiry may name several).
+      markInquiryAdmitted: build.mutation<ApiResponse<Inquiry>, { id: string; studentId: string; childId?: string }>({
+        query: ({ id, studentId, childId }) => ({ url: `/inquiries/${id}/admitted`, method: "POST", body: { studentId, ...(childId ? { childId } : {}) } }),
         invalidatesTags: (result) => keep(result),
       }),
     };
@@ -63,6 +66,7 @@ export const {
   useUpdateInquiryMutation,
   useAddFollowUpMutation,
   useMarkInquiryAdmittedMutation,
+  useLookupInquiryFamilyMutation,
   useThankOnWhatsAppMutation,
   useGetPeopleQuery,
   useCreatePersonMutation,

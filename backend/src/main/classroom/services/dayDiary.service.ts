@@ -13,7 +13,7 @@ import { diaryFilesOf, diaryKey } from "./diaryFiles";
 import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, teachesIn, timetableTeaching, worksOnAllClasses } from "./access";
 import { fromDay } from "./calendar.service";
 import { chapterDto } from "./chapters";
-import { diaryOpenOn, editsOf, entryDto } from "./diaryRules";
+import { diaryOpenOn, entryDto, homeworkState } from "./diaryRules";
 import type { Caller } from "./leave.service";
 
 const SUNDAY = 7;
@@ -107,7 +107,7 @@ export class DayDiaryService {
     const [entries, plans, files, openFor] = await Promise.all([
       found.length === 0 ? [] : DiaryEntry.find(ofDay).lean(),
       found.length === 0 ? [] : Syllabus.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).lean(),
-      diaryFilesOf(ofDay),
+      diaryFilesOf(ofDay, caller.userId),
       // Open until the next school day (services/diaryRules.ts).
       diaryOpenOn(tenantId, date),
     ]);
@@ -137,8 +137,8 @@ export class DayDiaryService {
           over: date < now.date || (date === now.date && f.lessons.length > 0 && f.lessons.every((l) => l.end <= now.minutes)),
           canWrite: f.canWrite,
           chapters: (chaptersOf.get(key) ?? []).map(chapterDto),
-          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,
-          ...editsOf(openFor(f.at.classId), e),
+          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? [], caller.userId) : null,
+          ...homeworkState(openFor(f.at.classId)),
         };
       })
       .sort((a, b) => {

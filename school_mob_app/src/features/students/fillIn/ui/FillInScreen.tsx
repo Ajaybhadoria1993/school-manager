@@ -12,6 +12,7 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
@@ -44,6 +45,7 @@ export function FillInScreen({
     queryFn: fillInApi.customFields,
   });
   const [values, setValues] = useState<FillValues>({ 'add.relation': 'Father' });
+  const [refusals, refuse] = useRefusals();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const data = student.data;
@@ -70,6 +72,7 @@ export function FillInScreen({
     const wrong = checkFill(boxes, values);
     if (Object.keys(wrong).length > 0) {
       setErrors(wrong);
+      refuse();
       return;
     }
     const sent = requestsFor(boxes, values, data);
@@ -110,6 +113,7 @@ export function FillInScreen({
       refreshing={student.isRefetching}
       onRefresh={reload}
     >
+      <ToWrong refusals={refusals} />
       {student.isPending || own.isPending ? (
         <>
           <Skeleton />

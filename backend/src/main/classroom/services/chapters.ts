@@ -21,6 +21,9 @@ export function numberedChapter(chapters: IChapter[] | undefined, id: string | n
   return at < 0 ? null : { number: at + 1, chapter: chapters![at] };
 }
 
+/** The chapters' own names in order, "" for one nobody named (it was saved as "Chapter 3"). */
+export const ownNames = (chapters: Pick<IChapter, "name">[]) => chapters.map((c) => (/^(chapter|topic)\s*\d+$/i.test(c.name) ? "" : c.name));
+
 /** "Chapter 2: Fractions". */
 export const chapterText = (found: { number: number; chapter: IChapter }) => `Chapter ${found.number}: ${found.chapter.name}`;
 

@@ -2,11 +2,13 @@
  * The child's papers (2026-12-27, the owner: "parent app se bachche ke documents upload karein to school side ho jaayein, aur school ne jo upload
  * kiye wo parent bhi dekh paaye"). Every paper the school asks for, with who gave it and when. A paper still missing is given here (a photo, or
  * a PDF from the phone's files) and goes straight to the school; a paper given opens in the app (a picture, or a PDF page by page). A paper
- * already given is the school's to change.
+ * already given is the school's to change, except one the parent gave less than 15 minutes ago (2026-12-30, the owner): they may give it again
+ * or take it off; "Are you sure?" says so before it goes.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -21,7 +23,7 @@ import {
 } from '@react-native-documents/picker';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { apiErrorMessage } from '@/core/network/apiClient';
-import { colors } from '@/core/theme/theme';
+import { colors, tones } from '@/core/theme/theme';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
@@ -37,11 +39,15 @@ import type {
 } from '../child/types';
 import {
   givenLine,
+  GRACE_MINUTES,
+  isFresh,
   isPhoto,
   MAX_DOCUMENT_BYTES,
+  tillTime,
   useChildDocuments,
   useDocumentFile,
   useGiveDocument,
+  useRemoveDocument,
 } from './api';
 import { PdfView } from './PdfView';
 
@@ -164,20 +170,113 @@ function Viewer({
   );
 }
 
+/** A PDF chosen on the phone, as base64 for PdfView; null while it is read, '' when it cannot be read here. */
+function useLocalPdf(file: PickedFile) {
+  const [base64, setBase64] = useState<string | null>(null);
+  useEffect(() => {
+    if (isPhoto(file.type)) {
+      return;
+    }
+    let live = true;
+    (async () => {
+      try {
+        const blob = await (await fetch(file.uri)).blob();
+        const url = await new Promise<string>((done, fail) => {
+          const reader = new FileReader();
+          reader.onload = () => done(String(reader.result));
+          reader.onerror = () => fail(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        if (live) {
+          setBase64(url.slice(url.indexOf(',') + 1));
+        }
+      } catch {
+        if (live) {
+          setBase64('');
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  return base64;
+}
+
+/**
+ * The paper chosen, shown before it goes (2026-12-30, the owner: the parent sees what they put, and checks it): the photo large, or the PDF page by
+ * page, with what happens after: 15 minutes to change or remove it, then only the school. Upload sends it; Choose again closes it.
+ */
+function CheckBeforeUpload({
+  file,
+  label,
+  busy,
+  onUpload,
+  onAgain,
+}: {
+  file: PickedFile;
+  label: string;
+  busy: boolean;
+  onUpload: () => void;
+  onAgain: () => void;
+}) {
+  const pdf = useLocalPdf(file);
+  const photo = isPhoto(file.type);
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onAgain}>
+      <View style={styles.viewer}>
+        <View style={styles.check}>
+          <AppText size={16} weight={700}>
+            {`Check ${label}`}
+          </AppText>
+          <AppText size={12.5} color={colors.muted}>
+            {`Is it the right paper, and can every word be read? You can change or remove it for ${GRACE_MINUTES} minutes after uploading. After that only the school can change it.`}
+          </AppText>
+        </View>
+        {photo ? (
+          <Image
+            source={{ uri: file.uri }}
+            style={styles.preview}
+            resizeMode="contain"
+            accessibilityLabel={`${label}, chosen`}
+          />
+        ) : pdf ? (
+          <View style={styles.previewPdf}>
+            <PdfView base64={pdf} label={`${label}, chosen`} />
+          </View>
+        ) : pdf === '' ? (
+          <AppText color={colors.white} weight={600} style={styles.center}>
+            {`${file.name}: the PDF cannot be shown here. Open it after uploading with See the document.`}
+          </AppText>
+        ) : (
+          <ActivityIndicator color={colors.white} />
+        )}
+        <View style={styles.checkButtons}>
+          <AppButton title="Upload" icon="check" loading={busy} onPress={onUpload} />
+          <AppButton title="Choose again" ghost disabled={busy} onPress={onAgain} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 function Row({ childId, doc }: { childId: string; doc: Paper }) {
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
+  // The paper chosen, shown before it goes.
+  const [checking, setChecking] = useState<PickedFile | null>(null);
   const give = useGiveDocument(childId);
+  const drop = useRemoveDocument(childId);
+  // My own paper, given less than 15 minutes ago: still mine to change or remove.
+  const fresh = isFresh(doc.file);
 
   const choose = async (how: 'camera' | 'gallery' | 'pdf') => {
     try {
       const file =
         how === 'pdf' ? await pickPdf(doc.key) : await pickPhoto(how, doc.key);
       if (file) {
-        give.mutate(
-          { key: doc.key, side: doc.side, file },
-          { onSuccess: () => setOpen(false) },
-        );
+        // Seen and checked first (2026-12-30): after a few minutes only the school changes it.
+        setChecking(file);
       }
     } catch (e) {
       showToast(e instanceof Error ? e.message : apiErrorMessage(e), true);
@@ -206,39 +305,66 @@ function Row({ childId, doc }: { childId: string; doc: Paper }) {
       {open && (
         <Card style={styles.actions}>
           {doc.file ? (
-            <>
-              <AppButton
-                title="See the document"
-                icon="eye"
-                ghost
-                onPress={() => setViewing(true)}
-              />
-              <AppText size={11.5} color={colors.muted}>
-                To change it, ask the school.
-              </AppText>
-            </>
+            <AppButton
+              title="See the document"
+              icon="eye"
+              ghost
+              onPress={() => setViewing(true)}
+            />
+          ) : null}
+          {doc.file && !fresh ? (
+            <AppText size={11.5} color={colors.muted}>
+              To change it, ask the school.
+            </AppText>
           ) : (
             <>
+              {fresh && doc.file?.changeableUntil ? (
+                <AppText size={12} weight={600} color={tones.amber[0]}>
+                  {`You can change or remove it till ${tillTime(doc.file.changeableUntil)}. After that only the school can change it.`}
+                </AppText>
+              ) : null}
               <AppButton
-                title="Take a photo"
+                title={doc.file ? 'Take a new photo' : 'Take a photo'}
                 icon="camera"
                 loading={give.isPending}
                 onPress={() => void choose('camera')}
               />
               <AppButton
-                title="Choose from photos"
+                title={doc.file ? 'Choose a new photo' : 'Choose from photos'}
                 icon="image"
                 ghost
                 disabled={give.isPending}
                 onPress={() => void choose('gallery')}
               />
               <AppButton
-                title="Choose a PDF file"
+                title={doc.file ? 'Choose a new PDF file' : 'Choose a PDF file'}
                 icon="file"
                 ghost
                 disabled={give.isPending}
                 onPress={() => void choose('pdf')}
               />
+              {fresh ? (
+                <AppButton
+                  title="Remove"
+                  icon="close"
+                  ghost
+                  loading={drop.isPending}
+                  onPress={() =>
+                    Alert.alert(`Remove ${doc.label}?`, 'The file is taken off.', [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Remove',
+                        style: 'destructive',
+                        onPress: () =>
+                          drop.mutate(
+                            { key: doc.key, side: doc.side },
+                            { onSuccess: () => setOpen(false) },
+                          ),
+                      },
+                    ])
+                  }
+                />
+              ) : null}
               <AppText size={11.5} color={colors.muted}>
                 A photo or a PDF, up to 2 MB. It goes to the school at once.
               </AppText>
@@ -248,6 +374,25 @@ function Row({ childId, doc }: { childId: string; doc: Paper }) {
       )}
       {viewing && (
         <Viewer childId={childId} doc={doc} onClose={() => setViewing(false)} />
+      )}
+      {checking && (
+        <CheckBeforeUpload
+          file={checking}
+          label={doc.label}
+          busy={give.isPending}
+          onAgain={() => setChecking(null)}
+          onUpload={() =>
+            give.mutate(
+              { key: doc.key, side: doc.side, file: checking },
+              {
+                onSuccess: () => {
+                  setChecking(null);
+                  setOpen(false);
+                },
+              },
+            )
+          }
+        />
       )}
     </View>
   );
@@ -324,4 +469,14 @@ const styles = StyleSheet.create({
   full: { width: '100%', height: '80%' },
   pdf: { width: '100%', height: '86%', marginTop: 40 },
   close: { position: 'absolute', top: 40, right: 20, padding: 8 },
+  check: {
+    width: '90%',
+    gap: 6,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: colors.white,
+  },
+  preview: { width: '100%', height: '58%', marginVertical: 12 },
+  previewPdf: { width: '100%', height: '58%', marginVertical: 12 },
+  checkButtons: { width: '90%', gap: 10 },
 });

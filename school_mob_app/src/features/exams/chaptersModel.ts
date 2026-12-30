@@ -18,8 +18,10 @@ export interface ChaptersState {
   /** The chapters; null while none were written, "" when only photos were. */
   approved: string | null;
   approvedFiles?: ChapterFile[];
-  /** How many more times a teacher may change them (the server counts); missing from an older server. */
-  changesLeft?: number;
+  /** What a request to change them names; null while none were written. */
+  id?: string | null;
+  /** Until when the reader may still change them on their own (ISO); missing: a change takes the school admin. */
+  changeableUntil?: string;
   /** When they were first written and last saved again (null: not since), and who saved them last; missing from an older server. */
   writtenAt?: string | null;
   changedAt?: string | null;

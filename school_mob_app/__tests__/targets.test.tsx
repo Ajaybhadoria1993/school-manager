@@ -1,6 +1,6 @@
-/** Targets on the phone (docs/teaching-progress.md > Targets): the teacher's Target tab in CW & Homework, and the school's Teacher targets page. */
+/** Targets on the phone (docs/teaching-progress.md > Targets): the teacher's Target tab in Syllabus & Target, and the school's Teacher targets page. */
 import React from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -8,14 +8,13 @@ import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
 import { teacherTargets } from '@/features/pages/defs/timing';
 import {
-  changesSaved,
-  draftOf,
-  lineProblem,
-  linesOf,
+  formOf,
+  formProblems,
+  inputOf,
   targetText,
   type SubjectTargets,
 } from '@/features/targets/model';
-import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
+import { SyllabusTargetScreen } from '@/features/syllabus/ui/SyllabusTargetScreen';
 
 jest.mock('@/navigation/routes', () => ({
   useRootNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
@@ -29,7 +28,6 @@ const row = (over: Partial<SubjectTargets>): SubjectTargets => ({
   subjectName: 'Hindi',
   teacherName: 'Poonam',
   mine: true,
-  targetId: 't1',
   setBy: { name: 'Poonam', at: '2026-12-01T05:00:00.000Z' },
   topicsDone: 1,
   topicsTotal: 6,
@@ -42,7 +40,6 @@ const ENGLISH = row({
   subjectName: 'English',
   teacherName: 'Dev Patel',
   mine: false,
-  targetId: null,
   lines: [],
 });
 
@@ -52,7 +49,6 @@ const asked: {
   params: Record<string, unknown>;
   body: unknown;
 }[] = [];
-let myRequests: object[] = [];
 
 function serve() {
   authedApi.defaults.adapter = async config => {
@@ -65,9 +61,7 @@ function serve() {
       body: config.data,
     });
     let data: unknown = {};
-    if (url === '/requests/mine') {
-      data = { items: myRequests };
-    } else if (url === '/classroom/targets') {
+    if (url === '/classroom/targets') {
       data = { classes: [], rows: [HINDI, ENGLISH] };
     } else if (url === '/classroom/day-diary') {
       data = { date: params.date, holiday: null, items: [] };
@@ -148,7 +142,7 @@ async function show() {
   await act(async () => {
     tree = ReactTestRenderer.create(
       <QueryClientProvider client={client}>
-        <ClassworkScreen />
+        <SyllabusTargetScreen />
       </QueryClientProvider>,
     );
   });
@@ -158,10 +152,6 @@ async function show() {
 
 beforeEach(() => {
   asked.length = 0;
-  myRequests = [];
-  jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-    buttons?.find(b => b.text === 'Yes, save')?.onPress?.();
-  });
   serve();
   useSession.setState({
     user: {
@@ -181,50 +171,60 @@ afterEach(async () => {
 });
 
 describe('targets: the rules', () => {
-  it('says a target in plain words and what a save changes', () => {
+  it('says a target in plain words, checks its boxes and keeps a name with its chapter', () => {
     expect(targetText(HINDI.lines[0])).toBe('4 chapters by 30 Sep');
-    const draft = draftOf(HINDI);
-    const added = [
-      ...draft,
-      { key: 'n', chapters: '2', by: '2026-10-31', when: 'month_end' as const },
-    ];
-    expect(changesSaved(HINDI, added)).toBe(false);
-    expect(changesSaved(HINDI, [])).toBe(true);
-    expect(lineProblem({ key: 'n', chapters: '3', by: '', when: '' })).toBe(
-      'Choose the target date',
-    );
-    expect(linesOf(added)).toEqual([
-      { id: 'a', chapters: 4, by: '2026-09-30', when: 'month_end' },
-      { chapters: 2, by: '2026-10-31', when: 'month_end' },
-    ]);
+    const line = {
+      id: 'b',
+      chapters: 3,
+      from: 5,
+      to: 7,
+      names: ['Poems', '', 'Letters'],
+      by: '2026-10-31',
+      when: 'month_end' as const,
+    };
+    expect(targetText(line)).toBe('Chapter 5 to 7 by 31 Oct');
+    expect(formProblems({ ...formOf(line), to: '2' })).toEqual({
+      to: '5 or more',
+    });
+    expect(inputOf({ ...formOf(line), from: '7', to: '8' }, 'b')).toEqual({
+      id: 'b',
+      from: 7,
+      to: 8,
+      names: ['Letters', ''],
+      by: '2026-10-31',
+      when: 'month_end',
+    });
   });
 });
 
-describe('CW & Homework > Target', () => {
-  it('shows my subject with its saved target locked, and the other subjects of my class to read', async () => {
+describe('Syllabus & Target > Target', () => {
+  it('shows my subject with its saved target to edit or remove (no lock), and the other subjects of my class to read', async () => {
     await show();
-    expect(words()).toContain('1 of 6 topics done');
-    expect(words()).toContain('4 chapters by 30 Sep');
+    expect(words()).toContain('1 of 6 chapters done');
     expect(words()).toContain('My class: Class 8');
     expect(words()).toContain('No target yet');
-    expect(labelled('Chapters', 'onChangeText')).toHaveLength(0);
-    expect(
-      labelled('Request to change the targets of Class 8, Hindi').length,
-    ).toBeGreaterThan(0);
+    expect(words()).toContain('4 chapters');
+    expect(words()).toContain('By 30 Sep · Month end');
+    expect(labelled('Edit 4 chapters by 30 Sep')).not.toHaveLength(0);
+    expect(words()).not.toMatch(/Request/);
+    expect(asked.some(a => a.url === '/requests/mine')).toBe(false);
   });
 
-  it('Add target: a new line is checked, then saved after Are you sure', async () => {
+  it('Add target: a window with the chapters, their names, the date and when; checked, then saved', async () => {
     await show();
-    await press('Add target');
-    await press('Save targets');
-    expect(words()).toContain('Enter 1 to 60 chapters');
-    await type('Chapters', '3');
+    await press('Add target, Class 8, Hindi');
+    await press('Save target');
+    expect(words()).toContain('Enter the first chapter');
+    expect(asked.some(a => a.method === 'put')).toBe(false);
+    await type('From chapter', '5');
+    await type('To chapter', '6');
+    await press('Chapter names (optional)');
+    await type('Chapter 6', 'Letters');
     await type('Target date day', '31');
     await type('Target date month', '10');
     await type('Target date year', '2026');
-    await press('When');
     await press('Month end');
-    await press('Save targets');
+    await press('Save target');
     const put = asked.find(
       a => a.method === 'put' && a.url === '/classroom/targets',
     );
@@ -234,30 +234,33 @@ describe('CW & Homework > Target', () => {
       subjectId: 'hindi',
       lines: [
         { id: 'a', chapters: 4, by: '2026-09-30', when: 'month_end' },
-        { chapters: 3, by: '2026-10-31', when: 'month_end' },
+        {
+          from: 5,
+          to: 6,
+          names: ['', 'Letters'],
+          by: '2026-10-31',
+          when: 'month_end',
+        },
       ],
     });
+    expect(labelled('Save target')).toHaveLength(0);
   });
 
-  it("with the admin's yes a saved target can be changed once", async () => {
-    myRequests = [
-      {
-        id: 'r1',
-        kind: 'subject_target',
-        targetId: 't1',
-        part: 'targets',
-        status: 'approved',
-        createdAt: '2026-12-08T05:00:00.000Z',
-      },
-    ];
+  it('Remove asks first, and works only after its box is ticked', async () => {
     await show();
-    expect(words()).toContain('You can change it once');
-    expect(labelled('Chapters', 'onChangeText').length).toBeGreaterThan(0);
+    await press('Remove 4 chapters by 30 Sep');
+    expect(words()).toContain('Are you sure you want to remove it?');
+    expect(labelled('Remove').at(-1)?.props.disabled).toBe(true);
+    await press('Yes, remove this target');
+    expect(labelled('Remove').at(-1)?.props.disabled).toBe(false);
+    await press('Remove');
+    const put = asked.find(a => a.method === 'put');
+    expect(JSON.parse(String(put?.body)).lines).toEqual([]);
   });
 });
 
 describe('Teacher targets (the school)', () => {
-  it('lists every subject with its teacher, topics done and targets, in one read', async () => {
+  it('lists every subject with its teacher, chapters done and targets, in one read', async () => {
     const view = await teacherTargets.load({
       tab: '',
       date: '',
@@ -269,8 +272,8 @@ describe('Teacher targets (the school)', () => {
     });
     expect(asked.filter(a => a.url === '/classroom/targets')).toHaveLength(1);
     expect(view.sections[0].rows.map(r => [r.title, r.sub, r.tag])).toEqual([
-      ['Class 8 · Hindi', 'Poonam · 1 of 6 topics done', '1 target'],
-      ['Class 8 · English', 'Dev Patel · 1 of 6 topics done', 'Not set'],
+      ['Class 8 · Hindi', 'Poonam · 1 of 6 chapters done', '1 target'],
+      ['Class 8 · English', 'Dev Patel · 1 of 6 chapters done', 'Not set'],
     ]);
     expect(view.sections[0].rows[0].details).toEqual([
       ['4 chapters by 30 Sep', 'Month end'],

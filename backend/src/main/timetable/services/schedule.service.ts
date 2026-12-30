@@ -253,6 +253,29 @@ export class ScheduleService {
     throw await ScheduleService.orphanError(tenantId, found);
   }
 
+  /**
+   * Classes put in a department follow its timing from then on, unless they have one of their own (2026-12-29). Before, nothing was checked: a class
+   * moved to a department with a shorter day lost its last periods without a word, and a teacher could be in two places. Refused as a change of
+   * the timings is, for what this move brings; what was already so is not blamed on it. `null`: in no department (the school's timing).
+   */
+  static async assertClassesCanMove(tenantId: string, classIds: readonly string[], departmentId: string | null): Promise<void> {
+    if (classIds.length === 0) return;
+    const rules = await loadRules(tenantId);
+    if (!rules.some((r) => r.departmentId)) return;
+    const moving = new Set(classIds);
+    const proposed = rules.map((r) => {
+      if (!r.departmentId) return r;
+      const others = r.classIds.filter((id) => !moving.has(id));
+      return { ...r, classIds: r.departmentId === departmentId ? [...others, ...classIds] : others };
+    });
+    const known = new Set((await ScheduleService.findOrphans(tenantId, rules)).flatMap((u) => u.cells.map((c) => `${u.timetableId}:${c.day}:${c.period}`)));
+    const lost = (await ScheduleService.findOrphans(tenantId, proposed))
+      .map((u) => ({ ...u, cells: u.cells.filter((c) => !known.has(`${u.timetableId}:${c.day}:${c.period}`)) }))
+      .filter((u) => moving.has(u.classId) && u.cells.length > 0);
+    if (lost.length > 0) throw await ScheduleService.orphanError(tenantId, lost);
+    await assertNoNewClashes(tenantId, proposed);
+  }
+
   private static async orphanError(tenantId: string, found: OrphanedUnit[]): Promise<ApiError> {
     const school = new Types.ObjectId(tenantId);
     const periods = found.reduce((n, u) => n + u.cells.length, 0);
@@ -433,8 +456,8 @@ export class ScheduleService {
 
     const proposed = [...kept.filter((r) => !gone.has(r.id)).map((r) => changed.get(r.id) ?? r), ...extra, ...named];
     await ScheduleService.assertNoClashes(tenantId, proposed, [...named, ...changed.values(), ...extra]);
-    // A department's week stays inside the school's hours; a school week must not leave a class's or a department's timing outside them (one that
-    // was already outside is not blamed on this save).
+    // A department's week does not start before the school, nor run on a day it is closed; a school week must not leave a class's or a department's
+    // timing so (one that was already so is not blamed on this save).
     const wasOutside = new Set(outsideSchool(rules).map(outsideKey));
     const ours = new Set(named.map((r) => r.id));
     ScheduleService.assertInsideSchool(proposed, (o) => (departmentId ? ours.has(o.id) : !ours.has(o.id) && !wasOutside.has(outsideKey(o))), department ? () => department.name : (o) => o.name);

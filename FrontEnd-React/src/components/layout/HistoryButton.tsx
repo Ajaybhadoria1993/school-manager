@@ -223,7 +223,7 @@ export function HistoryButton() {
         onClick={() => setOpen(true)}
         aria-label="History"
         title="History"
-        className="flex size-10 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground"
+        className="flex size-10 items-center justify-center rounded-full text-foreground-muted transition-colors max-sm:size-9 hover:bg-surface-muted hover:text-foreground"
       >
         <History className="size-5" aria-hidden />
       </button>

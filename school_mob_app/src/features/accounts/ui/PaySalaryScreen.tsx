@@ -10,6 +10,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
 import { accountsApi } from '../api';
@@ -32,6 +33,7 @@ export function PaySalaryScreen({
   const [day, setDay] = useState(today);
   const [mode, setMode] = useState('bank_transfer');
   const [reference, setReference] = useState('');
+  const [refusals, refuse] = useRefusals();
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
   const [paid, setPaid] = useState(false);
@@ -57,6 +59,7 @@ export function PaySalaryScreen({
         );
       }
       setProblems(fields);
+      refuse();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -68,6 +71,7 @@ export function PaySalaryScreen({
       today,
     );
     setProblems(found);
+    refuse();
     setRefused(null);
     if (Object.keys(found).length === 0) {
       pay.mutate();
@@ -90,6 +94,7 @@ export function PaySalaryScreen({
 
   return (
     <PageScreen title="Pay salary" sub={name} onBack={onBack}>
+      <ToWrong refusals={refusals} />
       <Note text={`Net pay ${rupees(net)}`} tone="sky" icon="rupee" />
       <Card style={styles.card}>
         <DateField

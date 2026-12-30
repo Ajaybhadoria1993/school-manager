@@ -6,6 +6,7 @@ import { classroomSchool as makeSchool } from "../../../test/classroom";
 import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { addSubject, auth } from "../../../test/timetable";
+import { graceOver } from "../../../test/grace";
 import { Notification } from "../models/Notification";
 import { NotificationService } from "../services/notification.service";
 
@@ -289,7 +290,8 @@ describe("marks", () => {
     await put([{ studentId: s.asha.id, marks: null, absent: true }, { studentId: s.kabir.id, marks: 30, absent: false }]);
     expect(await examKinds(s.tokens.ravi)).toEqual([]);
     expect(await examKinds(s.tokens.sita)).toEqual([]);
-    // An entered mark is locked for the teacher; the school changes it, and only that child's parent hears.
+    await graceOver();
+    // 15 minutes on, an entered mark is locked for the teacher; the school changes it, and only that child's parent hears.
     expect((await put([{ studentId: s.kabir.id, marks: 35, absent: false }])).body.code).toBe("CHANGE_NEEDS_REQUEST");
     expect((await put([{ studentId: s.kabir.id, marks: 35, absent: false }], s.token)).status).toBe(200);
     expect(await examKinds(s.tokens.sita)).toEqual(["exam.marks"]);

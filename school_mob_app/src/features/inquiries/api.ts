@@ -4,6 +4,7 @@ import { ApiEndpoints } from '@/core/network/endpoints';
 import { withProgress } from '@/core/network/uploadProgress';
 import type { PickedResume } from '@/core/device/resume';
 import type { ClassItem } from '@/features/students/model';
+import type { InquiryInput } from './model';
 
 export interface SavedInquiry {
   id: string;
@@ -11,6 +12,24 @@ export interface SavedInquiry {
   childName: string;
   parentName: string;
   mobile: string;
+}
+
+/** A family's inquiry as its Change screen starts (GET /inquiries/:id). */
+export interface InquiryToChange extends SavedInquiry {
+  email: string | null;
+  session: string | null;
+  source: string;
+  notes: string | null;
+  nextFollowUp: string | null;
+  children: {
+    id: string;
+    name: string;
+    dob: string | null;
+    gender: string | null;
+    classId: string | null;
+    previousSchool: string | null;
+    admittedStudentId: string | null;
+  }[];
 }
 
 /** What the thank-you is called in the question before it goes. */
@@ -26,8 +45,18 @@ export const inquiryApi = {
       return [];
     }
   },
-  add: async (body: Record<string, string>) =>
+  add: async (body: InquiryInput) =>
     unwrap<SavedInquiry>((await authedApi.post('/inquiries', body)).data),
+  /** The children of this number who already study here (a brother or a sister), as the number is typed: a POST, the number stays out of the address. */
+  studyingHere: async (mobile: string) =>
+    unwrap<{ children: { name: string; className: string | null }[] }>(
+      (await authedApi.post('/inquiries/family', { mobile })).data,
+    ).children,
+  one: async (id: string) =>
+    unwrap<InquiryToChange>((await authedApi.get(`/inquiries/${id}`)).data),
+  /** Only what changed; the children go as the whole list when one of them did. */
+  change: async (id: string, body: Record<string, unknown>) =>
+    unwrap<SavedInquiry>((await authedApi.put(`/inquiries/${id}`, body)).data),
   /** A teacher, a staff member or anyone else who came. */
   addPerson: async (body: Record<string, string>) =>
     unwrap<{ id: string; name: string; mobile: string }>(
@@ -44,9 +73,12 @@ export const inquiryApi = {
     const r = await authedApi.post(`/inquiries/people/${id}/resume/share`, {});
     await Linking.openURL(unwrap<{ url: string }>(r.data).url);
   },
-  /** Closes the inquiry as admitted and points it at the student. */
-  admitted: async (id: string, studentId: string) => {
-    await authedApi.post(`/inquiries/${id}/admitted`, { studentId });
+  /** That child of the inquiry is admitted and points at the student; the inquiry closes once every child is. */
+  admitted: async (id: string, studentId: string, childId?: string) => {
+    await authedApi.post(`/inquiries/${id}/admitted`, {
+      studentId,
+      ...(childId ? { childId } : {}),
+    });
   },
   /** Their resume (optional), sent once they are saved. */
   saveResume: async (id: string, file: PickedResume) => {

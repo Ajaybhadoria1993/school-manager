@@ -38,7 +38,7 @@ export function useChangeLock(needed = true) {
       void client.invalidateQueries({ queryKey: MY_REQUESTS });
     }
   }, [client, decides]);
-  /** "Are you sure?" before giving something that is then locked; the admin is not asked. */
+  /** "Are you sure?" before giving something that is locked 15 minutes later; the admin is not asked. */
   const askSure = useCallback(
     (what: string, go: () => void, saving = false) => {
       if (decides) {

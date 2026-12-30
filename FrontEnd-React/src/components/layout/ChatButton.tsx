@@ -16,7 +16,7 @@ export function ChatButton() {
     <Link
       to="/chat"
       aria-label={unread > 0 ? `Chat, ${unread} unread` : "Chat"}
-      className="relative flex size-10 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground"
+      className="relative flex size-10 max-sm:size-9 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground"
     >
       <MessageCircle className="size-5" aria-hidden />
       {unread > 0 && (

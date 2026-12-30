@@ -610,10 +610,11 @@ export class TeacherService {
     if (input.isActive === false && current.isActive) await ClassTeacherService.release(tenantId, id);
     // A staff member who also teaches (Staff > Add staff) is on and off with their teacher record, on both lists.
     if (input.isActive !== undefined) await StaffMember.updateOne({ tenantId, teacherId: current._id, status: { $ne: "invited" } }, { $set: { status: input.isActive ? "active" : "inactive" } });
-    // A staff member who keeps a login of their own beside the teacher record (a principal): it closes and opens with them too.
+    // A staff member who keeps a login of their own beside the teacher record (a principal): it closes and opens with them too (and
+    // stays open while they work on another side of the school).
     if (input.isActive !== undefined) {
       const staff = await StaffMember.findOne({ tenantId, teacherId: current._id }).select("userId").lean();
-      if (staff?.userId && String(staff.userId) !== String(current.userId ?? "")) await TeacherLogin.setActive(staff.userId, input.isActive);
+      if (staff?.userId && String(staff.userId) !== String(current.userId ?? "")) await TeacherMediumService.loginFollows(tenantId, staff.userId, input.isActive);
     }
     const dto = await TeacherService.get(tenantId, id);
     return leaving?.emptied ? { ...dto, emptiedPeriods: leaving.emptied } : dto;

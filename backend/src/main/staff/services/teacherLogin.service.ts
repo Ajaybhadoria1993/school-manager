@@ -117,8 +117,12 @@ export class TeacherLogin {
    */
   static async reset(userId: Types.ObjectId, email: string): Promise<void> {
     const passwordHash = await hashUnusablePassword();
+    const now = new Date();
     try {
-      await User.updateOne({ _id: userId }, { $set: { email, passwordHash, passwordChangedAt: new Date(), invitePending: true }, $unset: { username: "", emailVerifiedAt: "" } });
+      await User.updateOne(
+        { _id: userId },
+        { $set: { email, passwordHash, passwordChangedAt: now, loginResetAt: now, invitePending: true }, $unset: { username: "", emailVerifiedAt: "" } }
+      );
     } catch (err) {
       throw explain(err);
     }

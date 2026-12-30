@@ -60,10 +60,18 @@ describe("a teacher writes feedback about a child of their class", () => {
     expect((await write(s.tokens.dev, "not-an-id", "Hello")).status).toBe(400);
   });
 
-  it("a parent and the school do not write (the school only reads)", async () => {
+  it("a parent does not write; the school does (2026-12-30), and its note reaches the child's class teacher, not a subject teacher", async () => {
     const s = await classroomSchool();
     expect((await write(s.tokens.ravi, s.asha.id, "Hello")).status).toBe(403);
-    expect((await write(s.tokens.admin, s.asha.id, "Hello")).status).toBe(403);
+    const made = await write(s.tokens.admin, s.asha.id, "Please talk to the parents");
+    expect(made.status).toBe(201);
+    expect(made.body.data).toMatchObject({ mine: true, author: { role: "School admin" }, classTeachers: ["Meena Singh"] });
+    const texts = (res: request.Response) => res.body.data.items.map((i: { text: string }) => i.text);
+    expect(texts(await read(s.tokens.meena, s.asha.id))).toEqual(["Please talk to the parents"]);
+    expect(texts(await read(s.tokens.dev, s.asha.id))).toEqual([]);
+    await NotificationService.idle();
+    expect((await bell(s.tokens.meena)).filter((n) => n.kind === "student.feedback")).toHaveLength(1);
+    expect((await bell(s.tokens.dev)).filter((n) => n.kind === "student.feedback")).toHaveLength(0);
   });
 });
 

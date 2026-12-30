@@ -176,7 +176,8 @@ router.get("/:id/profile", readers, validate(idParamSchema, "params"), getStuden
 const side = validate(fileSideQuerySchema, "query");
 router.put("/:id/files/:key", requirePermission("students.add", "students.edit"), validate(documentKeyParamSchema, "params"), side, studentExists, documentFile, saveStudentFile);
 router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), side, getStudentFile);
-router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), side, studentExists, removeStudentFile);
+// Whoever gives the papers also takes one off (2026-12-30, the owner: the reception removes too): their own for 15 minutes, then with an accepted request.
+router.delete("/:id/files/:key", requirePermission("students.add", "students.edit"), validate(documentKeyParamSchema, "params"), side, studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
 router.patch("/:id/primary-guardian", editors, validate(idParamSchema, "params"), studentExists, validate(primaryGuardianSchema), setPrimaryGuardian);

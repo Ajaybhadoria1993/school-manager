@@ -1,7 +1,8 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList, TargetWhen } from "../../types";
-import type { FeedbackInboxPage, FeedbackList } from "../../types";
+import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList } from "../../types";
+import type { FeedbackInboxFilter, FeedbackInboxPage, FeedbackList, FeedbackNote, FeedbackTeachers, SavedSchoolFeedback } from "../../types";
 import { diaryForm } from "../../utils/diaryFiles";
+import type { TargetInput } from "../../utils/targets";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -43,10 +44,22 @@ export const classroomApi = createApi({
       providesTags: (_result, _error, studentId) => [{ type: "Feedback", id: studentId }],
     }),
 
+    // The school writes a note about a child (2026-12-30): it goes to the child's class teacher. The child's notes and the Inbox are read again.
+    addSchoolFeedback: build.mutation<ApiResponse<SavedSchoolFeedback>, { studentId: string; text: string; alsoTeachers?: string[] }>({
+      query: (body) => ({ url: "/classroom/feedback", method: "POST", body }),
+      invalidatesTags: (_result, _error, { studentId }) => ["Feedback", { type: "Feedback", id: studentId }],
+    }),
     // The school's list of all feedback (Feedback Inbox): a page, newest first; `before` and `beforeId` are the time and the id of the last note read.
-    getFeedbackInbox: build.query<ApiResponse<FeedbackInboxPage>, { before: string; beforeId: string } | void>({
-      query: (args) => ({ url: "/classroom/feedback/all", params: args ?? {} }),
+    getFeedbackInbox: build.query<ApiResponse<FeedbackInboxPage>, (FeedbackInboxFilter & { before?: string; beforeId?: string }) | void>({
+      query: (args) => ({ url: "/classroom/feedback/all", params: Object.fromEntries(Object.entries(args ?? {}).filter(([, v]) => !!v)) }),
       providesTags: ["Feedback"],
+    }),
+    // The teachers of a child's class, for Write feedback's "Also send to" (2026-12-30).
+    getFeedbackTeachers: build.query<ApiResponse<FeedbackTeachers>, string>({ query: (studentId) => ({ url: "/classroom/feedback/teachers", params: { studentId } }) }),
+    // An answer under a note (2026-12-30): the note and the Inbox are read again.
+    replyToFeedback: build.mutation<ApiResponse<FeedbackNote>, { id: string; text: string; studentId: string }>({
+      query: ({ id, text }) => ({ url: `/classroom/feedback/${id}/replies`, method: "POST", body: { text } }),
+      invalidatesTags: (_result, _error, { studentId }) => ["Feedback", { type: "Feedback", id: studentId }],
     }),
 
     // ---- Leave (the school's side): a class teacher's classes', or every one for the people who run the school ----------------------
@@ -172,7 +185,7 @@ export const classroomApi = createApi({
       query: (body) => ({ url: "/classroom/syllabus", method: "PUT", body }),
       invalidatesTags: ["Diary", "Progress", "Targets"],
     }),
-    // Every class subject the caller may see with its chapters (the Topics tabs). The days asked only matter to counts not shown here.
+    // Every class subject the caller may see with its chapters (the Syllabus tabs). The days asked only matter to counts not shown here.
     getTeachingProgress: build.query<ApiResponse<{ rows: SubjectProgress[] }>, string>({
       query: (day) => ({ url: "/classroom/progress", params: { from: day, to: day } }),
       providesTags: ["Progress"],
@@ -182,7 +195,7 @@ export const classroomApi = createApi({
       query: (params) => ({ url: "/classroom/targets", params: params ?? {} }),
       providesTags: ["Targets"],
     }),
-    saveTargets: build.mutation<ApiResponse<{ saved: boolean }>, { classId: string; sectionId: string | null; subjectId: string; lines: { id?: string; chapters: number; by: string; when: TargetWhen }[] }>({
+    saveTargets: build.mutation<ApiResponse<{ saved: boolean }>, { classId: string; sectionId: string | null; subjectId: string; lines: TargetInput[] }>({
       query: (body) => ({ url: "/classroom/targets", method: "PUT", body }),
       invalidatesTags: ["Targets"],
     }),
@@ -245,6 +258,9 @@ export const {
   useGetStudentFeedbackQuery,
   useGetFeedbackInboxQuery,
   useLazyGetFeedbackInboxQuery,
+  useAddSchoolFeedbackMutation,
+  useGetFeedbackTeachersQuery,
+  useReplyToFeedbackMutation,
   useCreateEventMutation,
   useUpdateEventMutation,
   useDeleteEventMutation,

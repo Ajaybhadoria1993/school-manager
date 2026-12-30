@@ -6,8 +6,8 @@ const personUrl = ({ kind, id }: PhotoPerson) => `/staff/${kind === "teacher" ? 
 
 /** "mine": the signed-in teacher's own; else a teacher's id. */
 const resumeUrl = (owner: string) => (owner === "mine" ? "/profile/resume" : `/staff/teachers/${owner}/resume`);
+type ResumeAnswer = ApiResponse<{ resume: ResumeInfo | null }>;
 /** `requestTarget`: the record a change request about these files names (docs/requests.md). */
-type ResumeAnswer = ApiResponse<{ resume: ResumeInfo | null; requestTarget?: string | null }>;
 type DocumentsAnswer = ApiResponse<{ documents: PersonDocument[]; requestTarget?: string | null }>;
 
 /**

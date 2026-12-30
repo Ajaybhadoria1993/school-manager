@@ -1,6 +1,6 @@
 /**
  * The marks of one paper for one class: each child's marks out of what the paper is out of, or Absent; one Save, checked first. A child's
- * marks saved are locked (docs/requests.md): changed only with a request the school admin accepted.
+ * marks are its giver's to change for 15 minutes (docs/requests.md): then changed only with a request the school admin accepted.
  */
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -13,10 +13,16 @@ import { AppText } from '@/shared/ui/AppText';
 import { SearchBox, Segments } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, WrongSpot, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
-import { mayChangeNow, type ChangeTarget } from '@/features/requests/model';
+import {
+  isLocked,
+  mayChangeNow,
+  type ChangeTarget,
+} from '@/features/requests/model';
+import { ChangeTill, MarkHistory } from '@/features/requests/ui/MarkHistory';
 import { LockedActions } from '@/features/requests/ui/LockedActions';
 import { useChangeLock } from '@/features/requests/useChangeLock';
 import { examsApi } from '../api';
@@ -65,6 +71,7 @@ export function ExamMarksScreen({
   const [outText, setOutText] = useState<string | null>(null);
   const [rows, setRows] = useState<Record<string, Entry>>({});
   const [tried, setTried] = useState(false);
+  const [refusals, refuse] = useRefusals();
   const [search, setSearch] = useState('');
   // Number or grade, where the school leaves it to the teacher. A grade already given shows as the grade either way.
   const [chosen, setWay] = useState<'number' | 'grade'>('number');
@@ -92,19 +99,24 @@ export function ExamMarksScreen({
     });
   const students = sheet?.students ?? [];
   const editable = !!sheet && sheet.held && sheet.canWrite;
-  const lock = useChangeLock(students.some(s => s.locked));
+  const lock = useChangeLock(students.some(isLocked));
   const targetOf = (s: MarksStudent): ChangeTarget => ({
     kind: 'marks',
     targetId: sheetRef.paperId,
     part: s.id,
   });
-  const stateOf = (s: MarksStudent) => lock.stateOf(targetOf(s), !!s.locked);
+  const stateOf = (s: MarksStudent) => lock.stateOf(targetOf(s), isLocked(s));
   const outEditable = editable && !!sheet && !outOfLocked(sheet);
   const problem = !editable
     ? null
     : lines.length > 0
     ? linesProblem(lines, students.map(entryOf))
     : sheetProblem(out, students.map(entryOf));
+
+  const outWrong = lines.length === 0 && sheetProblem(out, []) !== null;
+  const isWrong = (e: Entry) =>
+    (lines.length > 0 ? linesProblem(lines, [e]) : sheetProblem(out, [e])) !==
+    null;
 
   const save = useMutation({
     mutationFn: () =>
@@ -134,6 +146,11 @@ export function ExamMarksScreen({
 
   const submit = () => {
     setTried(true);
+    if (sheet && problem) {
+      setSearch('');
+      showToast(problem, true);
+      refuse();
+    }
     if (!sheet || problem || save.isPending) {
       return;
     }
@@ -214,6 +231,7 @@ export function ExamMarksScreen({
       sub={sheet ? `${sheet.label} · ${sheet.exam.name}` : undefined}
       onBack={onBack}
     >
+      <ToWrong refusals={refusals} />
       {query.isPending ? (
         <>
           <Skeleton />
@@ -234,6 +252,7 @@ export function ExamMarksScreen({
                 .join(' · ')}
             </AppText>
             <View style={styles.outRow}>
+              <WrongSpot on={editable && outWrong} />
               <AppText size={13} weight={700}>
                 Marks out of
               </AppText>
@@ -272,6 +291,7 @@ export function ExamMarksScreen({
                     }`}
                   </AppText>
                 )}
+                {editable && <ChangeTill of={students} />}
               </View>
             )}
           </Card>
@@ -285,9 +305,9 @@ export function ExamMarksScreen({
               text="You can only look at these marks: another teacher enters them."
               tone="sky"
             />
-          ) : sheet.limited && students.some(s => s.locked) ? (
+          ) : sheet.limited && students.some(isLocked) ? (
             <Note
-              text="Marks saved are locked. To change a child's marks, send a request to the school admin."
+              text="Marks are locked 15 minutes after they are saved. To change a child's marks, send a request to the school admin."
               tone="amber"
               icon="lock"
             />
@@ -314,6 +334,7 @@ export function ExamMarksScreen({
               const open = editable && mayChangeNow(state);
               return (
                 <View key={s.id} style={styles.childBox}>
+                  <WrongSpot on={editable && isWrong(e)} />
                   <View style={styles.child}>
                     <AppText
                       size={12}
@@ -330,6 +351,7 @@ export function ExamMarksScreen({
                       <AppText size={11.5} color={colors.muted}>
                         {s.admissionNumber}
                       </AppText>
+                      <MarkHistory name={s.name} history={s.history} />
                     </View>
                     {lines.length === 0 && boxOf(s, null, open)}
                     <Pressable

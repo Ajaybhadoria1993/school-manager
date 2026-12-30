@@ -1,11 +1,12 @@
 import { Schema, model, type Types } from "mongoose";
+import { MAX_CHAPTER_NAME } from "./ClassWork";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
 
 /**
  * `SubjectTarget` (2026-12-08, the owner): the subject teacher writes how far the course of a subject will go and by when, in plain lines:
- * "5 chapters, by 30 Sep, Before month end". The class teacher sees the targets of their class, the school sees all. Not tied to the exam
- * timetable: the "When" is just words the teacher picks. One per subject of a class (or section) in a year. A line once saved is locked:
- * adding a line is free, changing or taking one off needs a request the school admin accepts (requests module, kind `subject_target`).
+ * "Chapter 1 to 5, by 30 Sep, Before month end" (from which chapter to which, with their names if the teacher likes: 2026-12-30). The class teacher sees the targets of their class, the school sees all. Not tied to the exam
+ * timetable: the "When" is just words the teacher picks. One per subject of a class (or section) in a year. Its
+ * teacher adds, changes and takes off lines any time: no lock and no request (2026-12-29, the owner).
  * docs/teaching-progress.md > Targets.
  */
 export const TARGET_WHEN = ["before_month_end", "month_end", "before_quarterly_exam", "before_half_yearly_exam", "before_annual_exam"] as const;
@@ -17,6 +18,11 @@ export interface ITargetLine {
   _id: Types.ObjectId;
   /** How many chapters will be finished. */
   chapters: number;
+  /** The first and the last chapter, both or neither (a target written before 2026-12-30 says only how many). */
+  from?: number;
+  to?: number;
+  /** The chapters' names in order from `from`, "" for one not named; empty when none is. */
+  names?: string[];
   /** The target date. */
   by: Date;
   when: TargetWhen;
@@ -45,6 +51,9 @@ const subjectTargetSchema = new Schema<ISubjectTarget>(
       type: [
         new Schema({
           chapters: { type: Number, required: true, min: 1, max: MAX_TARGET_CHAPTERS },
+          from: { type: Number, min: 1, max: MAX_TARGET_CHAPTERS },
+          to: { type: Number, min: 1, max: MAX_TARGET_CHAPTERS },
+          names: { type: [{ type: String, trim: true, maxlength: MAX_CHAPTER_NAME }], default: [] },
           by: { type: Date, required: true },
           when: { type: String, enum: TARGET_WHEN, required: true },
         }),

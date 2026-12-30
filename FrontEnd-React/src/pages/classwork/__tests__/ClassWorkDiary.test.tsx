@@ -22,8 +22,8 @@ const DAY: DiaryDay = {
   label: "Class 5 - A",
   date: today,
   subjects: [
-    { subjectId: "english", subjectName: "English", canWrite: false, chapters: [], editsLeft: 2, locked: false, entry: { taught: "Poem: The Kite", homework: "", chapterId: null, writtenBy: { name: "Dev Patel", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z" } },
-    { subjectId: "maths", subjectName: "Mathematics", canWrite: true, chapters: [], editsLeft: 2, locked: false, entry: null },
+    { subjectId: "english", subjectName: "English", canWrite: false, chapters: [], entry: { taught: "Poem: The Kite", homework: "", chapterId: null, writtenBy: { name: "Dev Patel", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z" } },
+    { subjectId: "maths", subjectName: "Mathematics", canWrite: true, chapters: [], entry: null },
   ],
 };
 /** Mathematics with its chapters: the first finished, yesterday's entry on the second. */
@@ -39,8 +39,6 @@ const CHAPTERS_DAY: DiaryDay = {
         { id: "ch1", name: "Numbers", done: true, plannedOn: null, late: false },
         { id: "ch2", name: "Fractions", done: false, plannedOn: "2026-04-10", late: true },
       ],
-      editsLeft: 2,
-      locked: false,
       entry: null,
     },
   ],
@@ -106,27 +104,40 @@ describe("the diary of a class", () => {
     expect(await screen.findByRole("dialog", { name: "Class 5 - A · English" })).toHaveTextContent("Poem: The Kite");
   });
 
-  it("a page written before shows when it was written, and one with no change left has no Change button", async () => {
-    const locked = { ...DAY, subjects: [{ ...DAY.subjects[0], canWrite: true, locked: true, editsLeft: 0 }, { ...DAY.subjects[1], editsLeft: 1, entry: { taught: "Fractions", homework: "", chapterId: null, writtenBy: { name: "Meena Singh", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:40:00.000Z" } }] };
-    openPage("/class-work/c5?section=c5-A", { "GET /classroom/diary": () => locked });
-    const english = await screen.findByRole("article", { name: "English" });
-    expect(english).toHaveTextContent("Written 6 Dec, 10:32 am by Dev Patel");
-    expect(english).toHaveTextContent("Cannot be changed now");
-    expect(within(english).queryByRole("button", { name: /^(Write|Change)/ })).not.toBeInTheDocument();
-    const maths = screen.getByRole("article", { name: "Mathematics" });
-    expect(maths).toHaveTextContent("Last changed 6 Dec, 11:10 am");
-    expect(maths).toHaveTextContent("1 change left");
-    expect(within(maths).getByRole("button", { name: "Write Mathematics" })).toBeInTheDocument();
+  it("a page written before shows when it was written and how often it was changed; a half past its 15 minutes has a Request in place of its box (2026-12-29)", async () => {
+    const till = new Date(Date.now() + 5 * 60_000).toISOString();
+    const maths = {
+      id: "e1",
+      changes: 2,
+      halves: { taught: { given: true }, homework: { given: true, changeableUntil: till } },
+      taught: "Fractions",
+      homework: "Page 4",
+      chapterId: null,
+      writtenBy: { name: "Meena Singh", role: "teacher" },
+      writtenAt: "2026-12-06T05:02:00.000Z",
+      editedAt: "2026-12-06T05:40:00.000Z",
+    };
+    const { user } = openPage("/class-work/c5?section=c5-A", { "GET /classroom/diary": () => ({ ...DAY, subjects: [DAY.subjects[0], { ...DAY.subjects[1], entry: maths }] }), "GET /requests/mine": () => ({ items: [], pending: 0 }) });
+    const card = await screen.findByRole("article", { name: "Mathematics" });
+    expect(card).toHaveTextContent("Written 6 Dec, 10:32 am by Meena Singh");
+    expect(card).toHaveTextContent("Changed 2 times, last 6 Dec, 11:10 am");
+    await user.click(within(card).getByRole("button", { name: "Write Mathematics" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mathematics, Class 5 - A" });
+    expect(within(dialog).getByLabelText(/^Class work/)).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Request to change the class work" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Homework/)).toBeEnabled();
+    expect(dialog).toHaveTextContent(/Change till \d/);
+    expect(within(dialog).queryByRole("button", { name: "Request to change the homework" })).not.toBeInTheDocument();
   });
 
-  it("Write: Save first asks to check again, saves only on the second Save, and says what is left", async () => {
+  it("Write: Save first asks to check again, saves only on the second Save, and says for how long it can be changed", async () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A");
     await user.click(within(await screen.findByRole("article", { name: "Mathematics" })).getByRole("button", { name: "Write Mathematics" }));
     const dialog = await screen.findByRole("dialog", { name: "Mathematics, Class 5 - A" });
     await user.type(within(dialog).getByLabelText(/^Class work/), "Fractions");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     const confirm = await screen.findByRole("dialog", { name: "Save this?" });
-    expect(confirm).toHaveTextContent("2 more times, until the next school day");
+    expect(confirm).toHaveTextContent("15 minutes after it is first saved");
     await user.click(within(confirm).getByRole("button", { name: "Check again" }));
     // Back on the page with the words kept; nothing was sent.
     expect(await screen.findByRole("dialog", { name: "Mathematics, Class 5 - A" })).toBeInTheDocument();
@@ -143,7 +154,7 @@ describe("the diary of a class", () => {
     await user.type(within(dialog).getByLabelText(/^Class work/), "Fractions: adding");
     await user.type(within(dialog).getByLabelText(/^Homework/), "Page 42");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await user.click(within(await screen.findByRole("dialog", { name: /Save this|Save once|last change/ })).getByRole("button", { name: "Save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Save this?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", date: today, subjectId: "maths", taught: "Fractions: adding", homework: "Page 42" });
     expect(await screen.findByRole("dialog", { name: "Diary saved" })).toHaveTextContent("parents");
@@ -176,7 +187,7 @@ describe("the chapters of a subject", () => {
     await user.click(await screen.findByRole("option", { name: "2. Fractions" }));
     await user.click(within(dialog).getByRole("checkbox", { name: "Chapter finished" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await user.click(within(await screen.findByRole("dialog", { name: /Save this|Save once|last change/ })).getByRole("button", { name: "Save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Save this?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", date: today, subjectId: "maths", taught: "", homework: "", chapterId: "ch2", chapterDone: true });
   });
@@ -207,18 +218,24 @@ describe("the chapters of a subject", () => {
     expect(await screen.findByRole("dialog", { name: "Chapters saved" })).toBeInTheDocument();
   });
 
-  it("Chapters already there keep their ids; one can be taken off, and the server's refusal is shown", async () => {
+  it("Chapters already there keep their ids; a smaller total takes the last one off, and the server's refusal is shown", async () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A", {
       ...withChapters,
-      "PUT /classroom/syllabus": () => new Response(JSON.stringify({ success: false, message: '"Numbers" was already taught, so it cannot be taken off.', code: "CHAPTER_IN_USE" }), { status: 409, headers: { "Content-Type": "application/json" } }),
+      "PUT /classroom/syllabus": () => new Response(JSON.stringify({ success: false, message: '"Fractions" was already taught, so it cannot be taken off.', code: "CHAPTER_IN_USE" }), { status: 409, headers: { "Content-Type": "application/json" } }),
     });
     await user.click(within(await screen.findByRole("article", { name: "Mathematics" })).getByRole("button", { name: "Chapters of Mathematics" }));
     const dialog = await screen.findByRole("dialog", { name: "Chapters of Mathematics" });
     expect(within(dialog).getByLabelText(/^Total chapters/)).toHaveValue(2);
-    await user.click(within(dialog).getByRole("button", { name: "Remove chapter 1" }));
+    await user.clear(within(dialog).getByLabelText(/^Total chapters/));
+    await user.type(within(dialog).getByLabelText(/^Total chapters/), "1");
+    // Not without the tick (2026-12-30).
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByText("Tick the box to remove")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Yes, remove this chapter" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect((writes(calls)[0].body as { chapters: unknown[] }).chapters).toEqual([{ id: "ch2", name: "Fractions", done: false, plannedOn: "2026-04-10" }]);
+    expect((writes(calls)[0].body as { chapters: unknown[] }).chapters).toEqual([{ id: "ch1", name: "Numbers", done: true, plannedOn: null }]);
     expect(await within(dialog).findByText(/already taught/)).toBeInTheDocument();
   });
 
@@ -298,6 +315,7 @@ describe("the tests of a class", () => {
     await user.type(within(dialog).getByLabelText("Marks of Asha Verma"), "15");
     await user.click(within(dialog).getByRole("checkbox", { name: "Kabir Rao was absent" }));
     await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Yes, save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({
       method: "PUT",

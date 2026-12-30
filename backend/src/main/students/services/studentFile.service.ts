@@ -10,6 +10,7 @@ import { Student, type IStudent } from "../models/Student";
 import { StudentFile, sideFilter, type FileSide, type FileUploader } from "../models/StudentFile";
 import { Notify } from "../../notifications/services/events";
 import { ChangeRequestService, type RequestCaller } from "../../requests/services/changeRequest.service";
+import { changeableUntil, CHANGE_GRACE_MINUTES } from "../../requests/constants";
 import { StudentSettings } from "../models/StudentSettings";
 import type { DocumentListInput } from "../schemas/students.schemas";
 import { currentClassNameOf } from "./classNames";
@@ -37,6 +38,8 @@ export interface FileInfo {
   uploadedAt: string;
   /** The school's staff, or the parent from the parent app (2026-12-27). */
   uploadedBy: FileUploader;
+  /** Until when the person looking may still change or remove it on their own (they gave it, within 15 minutes, 2026-12-30); absent otherwise. */
+  changeableUntil?: string;
 }
 
 /** How complete a student's record is: the documents asked of them, and the details of their record. */
@@ -102,18 +105,22 @@ export class StudentFileService {
     return true;
   }
 
-  static async profile(tenantId: string, studentId: string): Promise<StudentProfile> {
+  /** `viewerId`: the person looking, whose own fresh files say until when they may still change them (`changeableUntil`). */
+  static async profile(tenantId: string, studentId: string, viewerId?: string): Promise<StudentProfile> {
     const school = asId(tenantId);
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const [{ items }, files, photo, className, { fields: rules }] = await Promise.all([
       StudentFileService.list(tenantId),
-      StudentFile.find({ tenantId: school, studentId: student._id }).select("key side fileName size contentType updatedAt uploader").lean(),
+      StudentFile.find({ tenantId: school, studentId: student._id }).select("key side fileName size contentType createdAt updatedAt uploader uploadedBy").lean(),
       StudentPhoto.exists({ tenantId: school, studentId: student._id }),
       currentClassNameOf(school, student._id.toString()),
       StudentSettingsService.get(tenantId),
     ]);
     const fromClassOne = !!className && classNumber(className) !== null;
-    const info = (f: (typeof files)[number]): FileInfo => ({ name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString(), uploadedBy: f.uploader ?? "school" });
+    const info = (f: (typeof files)[number]): FileInfo => {
+      const until = changeableUntil(f, viewerId);
+      return { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString(), uploadedBy: f.uploader ?? "school", ...(until ? { changeableUntil: until.toISOString() } : {}) };
+    };
     const byKey = new Map(files.filter((f) => f.side !== "back").map((f) => [f.key, info(f)]));
     const backs = new Map(files.filter((f) => f.side === "back").map((f) => [f.key, info(f)]));
     // A file already received stays in the list, whatever the school asks now, so it is never out of sight.
@@ -163,46 +170,71 @@ export class StudentFileService {
     const contentType = typeOfDocument(file);
     if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
     const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
-    const had = !!(await StudentFile.exists(where));
-    if (had) await StudentFileService.unlock(tenantId, caller, studentId, key, side, kind.label);
+    const given = await StudentFile.findOne(where).select("createdAt uploadedBy").lean();
+    const had = !!given;
+    if (given) await StudentFileService.unlock(tenantId, caller, studentId, key, side, kind.label, given);
     const label = side === "back" ? `${kind.label} back` : kind.label;
     const fields = { side, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: caller ? asId(caller.userId) : null, uploader: "school" };
     await putRecordFile(StudentFile, where, "student-file", tenantId, { data: file, contentType }, fields);
     // The parent hears what a person of the school gave or changed (2026-12-27); the school's own work (a bulk upload, no caller) says nothing.
     if (caller) Notify.schoolDocument(tenantId, caller.userId, { student: { id: student._id.toString(), name: fullName(student) }, document: side === "back" ? `${kind.label} (back side)` : kind.label, change: had ? "changed" : "added" });
-    return StudentFileService.profile(tenantId, studentId);
+    return StudentFileService.profile(tenantId, studentId, caller?.userId);
   }
 
   /**
    * A parent gives a paper of their child from the parent app (2026-12-27, the owner: "parent app se upload karenge to school side ho jaayega"):
-   * only one the school asks of this child (or already lists for them), and only a side not given yet. A side given (by the school or by the
-   * parent) is locked for the parent: the school changes it. The school is told (Notify.parentDocument). The caller has checked it is their child.
+   * only one the school asks of this child (or already lists for them), and only a side not given yet. A side given is locked for the parent:
+   * the school changes it, except the parent's own for 15 minutes after they gave it (2026-12-30), to put a wrong photo right. The school is told
+   * (Notify.parentDocument). The caller has checked it is their child.
    */
   static async saveByParent(tenantId: string, parentUserId: string, studentId: string, key: string, file: Buffer | undefined, side: FileSide = "front") {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const paper = (await StudentFileService.profile(tenantId, studentId)).documents.find((d) => d.key === key);
     if (!paper) throw ApiError.notFound("The school does not ask for this document", "DOCUMENT_NOT_FOUND");
-    if (side === "back" ? paper.back : paper.file) throw ApiError.conflict(`${paper.label} is given already. Ask the school to change it.`, "DOCUMENT_GIVEN");
     if (!file || file.length === 0) throw bad("DOCUMENT_MISSING", "Choose a file.");
     const contentType = typeOfDocument(file);
     if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
     const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
+    const given = await StudentFile.findOne(where).select("createdAt uploadedBy uploader").lean();
+    if (given && !StudentFileService.parentMayChange(given, parentUserId)) throw StudentFileService.givenForParent(paper.label);
     const label = side === "back" ? `${paper.label} back` : paper.label;
     const fields = { side, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: asId(parentUserId), uploader: "parent" };
     await putRecordFile(StudentFile, where, "student-file", tenantId, { data: file, contentType }, fields);
     Notify.parentDocument(tenantId, parentUserId, { student: { id: student._id.toString(), name: fullName(student) }, document: side === "back" ? `${paper.label} (back side)` : paper.label });
-    return StudentFileService.forParent(tenantId, studentId);
+    return StudentFileService.forParent(tenantId, studentId, parentUserId);
   }
 
-  /** A child's papers as the parent app shows them: the ones the school asks for, each with who gave it and when. */
-  static async forParent(tenantId: string, studentId: string) {
-    const { documents } = await StudentFileService.profile(tenantId, studentId);
-    return { documents };
+  /** The parent's own paper, given less than 15 minutes ago: they may still give it again or take it off. */
+  private static parentMayChange(given: { uploader?: FileUploader; createdAt?: Date; uploadedBy?: Types.ObjectId | null }, parentUserId: string) {
+    return given.uploader === "parent" && !!changeableUntil(given, parentUserId);
+  }
+  private static givenForParent(label: string) {
+    return ApiError.conflict(`${label} is given already. Ask the school to change it.`, "DOCUMENT_GIVEN");
   }
 
-  /** The lock of one side given: see save. */
-  private static async unlock(tenantId: string, caller: RequestCaller | null, studentId: string, key: string, side: FileSide, label: string) {
+  /** The parent takes off a paper they gave, within 15 minutes of giving it (2026-12-30); after that, or one the school gave, only the school can. */
+  static async removeByParent(tenantId: string, parentUserId: string, studentId: string, key: string, side: FileSide = "front") {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
+    const given = await StudentFile.findOne(where).select("createdAt uploadedBy uploader").lean();
+    if (given) {
+      const label = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key)?.label ?? "This document";
+      if (!StudentFileService.parentMayChange(given, parentUserId)) throw StudentFileService.givenForParent(label);
+      await deleteFileRecords(StudentFile, where);
+    }
+    return StudentFileService.forParent(tenantId, studentId, parentUserId);
+  }
+
+  /** A child's papers as the parent app shows them: the ones the school asks for, each with who gave it and when (and, their own fresh ones, until when they may change them). */
+  static async forParent(tenantId: string, studentId: string, parentUserId?: string) {
+    const { documents } = await StudentFileService.profile(tenantId, studentId, parentUserId);
+    return { documents, graceMinutes: CHANGE_GRACE_MINUTES };
+  }
+
+  /** The lock of one side given: see save. The person who gave it changes it on their own for 15 minutes (2026-12-30). */
+  private static async unlock(tenantId: string, caller: RequestCaller | null, studentId: string, key: string, side: FileSide, label: string, given?: { createdAt?: Date; uploadedBy?: Types.ObjectId | null }) {
     if (!caller) throw ApiError.conflict(`${label} was given already.`, "CHANGE_NEEDS_REQUEST");
+    if (changeableUntil(given, caller.userId)) return;
     await ChangeRequestService.unlock(tenantId, caller, { kind: "student_document", targetId: studentId, part: side === "back" ? `${key}:back` : key }, label);
   }
 
@@ -223,12 +255,13 @@ export class StudentFileService {
   static async remove(tenantId: string, caller: RequestCaller, studentId: string, key: string, side: FileSide = "front") {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
-    if (await StudentFile.exists(where)) {
+    const given = await StudentFile.findOne(where).select("createdAt uploadedBy").lean();
+    if (given) {
       const label = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key)?.label ?? "This document";
-      await StudentFileService.unlock(tenantId, caller, studentId, key, side, label);
+      await StudentFileService.unlock(tenantId, caller, studentId, key, side, label, given);
       await deleteFileRecords(StudentFile, where);
       Notify.schoolDocument(tenantId, caller.userId, { student: { id: student._id.toString(), name: fullName(student) }, document: side === "back" ? `${label} (back side)` : label, change: "removed" });
     }
-    return StudentFileService.profile(tenantId, studentId);
+    return StudentFileService.profile(tenantId, studentId, caller.userId);
   }
 }

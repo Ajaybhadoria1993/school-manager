@@ -19,11 +19,14 @@ export function ConfirmModal({
   tone = "danger",
   tick,
   problem = null,
+  waiting = false,
   children,
 }: {
   tick?: string;
   /** What is not filled in yet in the body: the button is not switched off for it (2026-12-24); pressing it says this, brings it into view and shakes it. */
   problem?: string | null;
+  /** What the question needs is still being read: the button waits for it. */
+  waiting?: boolean;
   title: string;
   confirmLabel: string;
   onConfirm: () => Promise<unknown>;
@@ -46,7 +49,7 @@ export function ConfirmModal({
       footer={
         <>
           <CancelButton look="secondary" onClose={onClose} disabled={busy} />
-          <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy} isDisabled={tick !== undefined && !ticked} onPress={guard(() => void run(onConfirm))}>
+          <Button variant={tone === "danger" ? "danger" : "primary"} isPending={busy || waiting} isDisabled={tick !== undefined && !ticked} onPress={guard(() => void run(onConfirm))}>
             {confirmLabel}
           </Button>
         </>

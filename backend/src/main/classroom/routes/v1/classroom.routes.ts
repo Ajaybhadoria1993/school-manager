@@ -32,6 +32,9 @@ import {
   addFeedback,
   listFeedback,
   feedbackInbox,
+  feedbackExists,
+  feedbackTeachers,
+  replyToFeedback,
   recordLeave,
   removeLeave,
   listTests,
@@ -85,6 +88,7 @@ import {
   myClassQuerySchema,
   addFeedbackSchema,
   feedbackQuerySchema,
+  feedbackReplySchema,
   feedbackInboxQuerySchema,
   myClassSearchSchema,
   updateEventSchema,
@@ -132,11 +136,16 @@ router.get("/my-class/teachers-attendance", requireRole("teacher"), validate(uni
 // The teachers of their class who are away today or have leave ahead (the service gives it to a post holder only).
 router.get("/my-class/teachers-away", requireRole("teacher"), listTeachersAway);
 router.get("/my-class/students/:studentId", requireRole("teacher"), validate(studentIdParamSchema, "params"), getMyClassStudent);
-// Feedback about a child: a teacher of the class writes it (as many as they like); the class teacher and the school read it.
-router.post("/feedback", requireRole("teacher"), validate(addFeedbackSchema), addFeedback);
+// Feedback about a child: a teacher of the class writes it (as many as they like), and since 2026-12-30 the school (admin, principal) about any
+// child; the class teacher and the school read it.
+router.post("/feedback", requireRole("teacher", "school_admin", "principal"), validate(addFeedbackSchema), addFeedback);
 router.get("/feedback", requireRole("teacher", "school_admin", "principal"), validate(feedbackQuerySchema, "query"), listFeedback);
 // The school's list of all feedback (the Feedback Inbox): the people who run the school, and whoever they gave it.
 router.get("/feedback/all", requireSchoolPermission("feedback.view"), validate(feedbackInboxQuerySchema, "query"), feedbackInbox);
+// The teachers of a child's class, for the school to choose whom its note also goes to (2026-12-30).
+router.get("/feedback/teachers", requireRole("school_admin", "principal"), validate(feedbackQuerySchema, "query"), feedbackTeachers);
+// An answer under a note: whoever may read it (the school, the class teacher, its writer, the teachers it went to).
+router.post("/feedback/:id/replies", requireRole("teacher", "school_admin", "principal"), validate(idParamSchema, "params"), feedbackExists, validate(feedbackReplySchema), replyToFeedback);
 
 // ---- Attendance: a class's (or section's) day, by its class teacher or the people who run the school ----------------------------------
 router.get("/attendance", requirePermission("attendance.view"), validate(attendanceQuerySchema, "query"), attendanceSheet);

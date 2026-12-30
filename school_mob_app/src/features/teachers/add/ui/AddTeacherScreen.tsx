@@ -20,7 +20,7 @@ import {
 } from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
-import { TopOn, useScrollTop } from '@/shared/ui/scrollTop';
+import { TopOn, useScrollTop, useToWrong } from '@/shared/ui/scrollTop';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { personBusApi } from '@/features/personbus/api';
@@ -43,6 +43,7 @@ import {
   type TeacherValues,
 } from '../model';
 
+const NO_ROUTE = 'Choose the school bus route, or switch the bus off.';
 const GENDERS = ['Male', 'Female', 'Other'].map(id => ({ id, label: id }));
 
 export function AddTeacherScreen({ onBack }: { onBack: () => void }) {
@@ -70,6 +71,7 @@ export function AddTeacherScreen({ onBack }: { onBack: () => void }) {
 function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
   const client = useQueryClient();
   const toTop = useScrollTop();
+  const toWrong = useToWrong();
   const { settings, subjects } = setup;
   const [values, setValues] = useState<TeacherValues>(emptyTeacher);
   const [problems, setProblems] = useState<Problems>({});
@@ -119,7 +121,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     if (Object.keys(mine).length > 0) {
       setProblems(mine);
       setFormError('Some boxes need a change: see the messages in red.');
-      toTop();
+      toWrong(true);
       return;
     }
     setProblems({});
@@ -163,7 +165,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
       if (Object.keys(mine).length > 0) {
         setProblems(mine);
         setFormError('Some boxes need a change: see the messages in red.');
-        toTop();
+        toWrong(true);
         openStep(stepOfPath(Object.keys(mine)[0]));
       } else {
         setFormError(refusal.message);
@@ -179,7 +181,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     if (Object.keys(all).length > 0) {
       setProblems(all);
       setFormError('Some boxes need a change: see the messages in red.');
-      toTop();
+      toWrong(true);
       openStep(
         steps.find(s => Object.keys(all).some(k => stepOfPath(k) === s.key))
           ?.key ?? null,
@@ -187,9 +189,9 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
       return;
     }
     if (bus.on && !bus.routeId) {
-      setFormError('Choose the school bus route, or switch the bus off.');
+      setFormError(NO_ROUTE);
       openStep('teaching');
-      toTop();
+      toWrong(true);
       return;
     }
     setProblems({});
@@ -407,6 +409,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
       <PersonBusFields
         on={bus.on}
         routeId={bus.routeId}
+        error={formError === NO_ROUTE ? 'Choose the route' : null}
         onChange={chosen => {
           setBus(chosen);
           setFormError(null);

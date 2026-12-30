@@ -48,7 +48,7 @@ import { ProgressService } from "../services/progress.service";
 import { TargetService } from "../services/targets.service";
 import { ProgressExportService } from "../services/progressExport.service";
 import { ReminderService } from "../services/reminders.service";
-import { myClasses, teacherOfUser } from "../services/access";
+import { myClasses, RUNNER_ROLES, teacherOfUser } from "../services/access";
 import { MyClassService } from "../services/myClass.service";
 import { MyClassAttendanceService } from "../services/myClassAttendance.service";
 import { TeachersAwayService } from "../services/teachersAway.service";
@@ -103,10 +103,26 @@ export const listTeachersAway = asyncHandler(async (req: Request, res: Response)
 export const getMyClassStudent = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassService.student(tenantOf(req), req.user!.userId, (req.validatedParams as { studentId: string }).studentId)));
 
 // ---- Feedback about a child (teachers write it; the class teacher and the school read it) ------------------------------------------------
-export const addFeedback = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await FeedbackService.add(tenantOf(req), req.user!.userId, body<AddFeedbackInput>(req)), "Feedback saved"));
+// The school writes too (2026-12-30): its note goes to the child's class teacher.
+export const addFeedback = asyncHandler(async (req: Request, res: Response) => {
+  const input = body<AddFeedbackInput>(req);
+  const caller = { userId: req.user!.userId, role: req.user!.role };
+  if (RUNNER_ROLES.includes(caller.role)) return sendCreated(res, await FeedbackService.addAsSchool(tenantOf(req), caller, input), "Feedback saved");
+  return sendCreated(res, await FeedbackService.add(tenantOf(req), caller.userId, input), "Feedback saved");
+});
+/** "Is there such a note of this school": asked before the body is read (404 before 400). */
+export const feedbackExists = asyncHandler(async (req, _res, next) => {
+  await FeedbackService.exists(tenantOf(req), (req.validatedParams as { id: string }).id);
+  next();
+});
+export const replyToFeedback = asyncHandler(async (req: Request, res: Response) =>
+  sendCreated(res, await FeedbackService.reply(tenantOf(req), { userId: req.user!.userId, role: req.user!.role }, (req.validatedParams as { id: string }).id, body<{ text: string }>(req).text), "Reply saved")
+);
+/** The teachers of a child's class, for the school to choose whom its note also goes to. */
+export const feedbackTeachers = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeedbackService.teachersOf(tenantOf(req), (req.validatedQuery as FeedbackQuery).studentId)));
 export const listFeedback = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeedbackService.list(tenantOf(req), { userId: req.user!.userId, role: req.user!.role }, (req.validatedQuery as FeedbackQuery).studentId)));
 
-export const feedbackInbox = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeedbackInboxService.list(tenantOf(req), req.validatedQuery as FeedbackInboxQuery)));
+export const feedbackInbox = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeedbackInboxService.list(tenantOf(req), req.validatedQuery as FeedbackInboxQuery, req.user!.userId)));
 
 // ---- Attendance ----------------------------------------------------------------------------------------------------------------------
 export const attendanceSheet = asyncHandler(async (req: Request, res: Response) => sendOk(res, await AttendanceService.sheet(tenantOf(req), callerOf(req), req.validatedQuery as AttendanceQuery)));

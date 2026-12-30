@@ -14,6 +14,7 @@ import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { useChainLink } from './focusChain';
 import { KeyboardRoom } from './KeyboardRoom';
+import { WrongSpot } from './scrollTop';
 import { CalendarWindow } from './CalendarWindow';
 import { todayInIndia } from '@/core/utils/dates';
 
@@ -54,6 +55,7 @@ export function ChoiceField({
   };
   return (
     <View style={styles.wrap}>
+      <WrongSpot on={!!error} />
       <AppText size={12.5} weight={700}>
         {label}
       </AppText>
@@ -168,6 +170,7 @@ export function ChipsField({
 }) {
   return (
     <View style={styles.wrap}>
+      <WrongSpot on={!!error} />
       <AppText size={12.5} weight={700}>
         {label}
       </AppText>
@@ -266,6 +269,7 @@ export function DateField({
   const partial = !value && (d || m || y);
   return (
     <View style={styles.wrap}>
+      <WrongSpot on={!!error} />
       <AppText size={12.5} weight={700}>
         {label}
       </AppText>

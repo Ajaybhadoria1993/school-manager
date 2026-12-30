@@ -25,6 +25,8 @@ export interface LetterPerson {
   working: boolean;
   alsoTeaches: boolean;
   hasLogin: boolean;
+  /** Left here but still works on these boards / branches: no experience letter until they leave them too. */
+  worksIn: string[];
   joining: LetterRef | null;
   experience: LetterRef | null;
 }

@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import type { PhotoOwner } from "../../profile/services/personPhoto.service";
 import { typeOfDocument } from "../../students/services/studentFile.service";
 import { ChangeRequestService, requestTargetOf, type Changer } from "../../requests/services/changeRequest.service";
+import { changeableUntil } from "../../requests/constants";
 import { sideFilter, type FileSide } from "../../students/models/StudentFile";
 import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/storedFiles";
 import { PersonDocument, type DocumentOwnerType } from "../models/PersonDocument";
@@ -45,7 +46,8 @@ const notFound = (message: string) => ApiError.notFound(message, "DOCUMENT_NOT_F
 type Record_ = { tenantId: Types.ObjectId; ownerType: DocumentOwnerType; ownerId: Types.ObjectId };
 
 
-type FileInfo = { name: string; size: number; contentType: string; uploadedAt: string };
+/** `changeableUntil`: the person looking gave it less than 15 minutes ago and may still change or remove it on their own (2026-12-30). */
+type FileInfo = { name: string; size: number; contentType: string; uploadedAt: string; changeableUntil?: string };
 
 
 
@@ -73,13 +75,14 @@ export class PersonDocumentService {
   }
 
   /** Each document with its front (`file`) and its optional back; `requestTarget`: the record a change request names (requestTargetOf). */
-  static async list(owners: PhotoOwner[]) {
+  static async list(owners: PhotoOwner[], viewerId?: string) {
     const fronts = new Map<string, FileInfo>();
     const backs = new Map<string, FileInfo>();
     for (const owner of PersonDocumentService.records(owners)) {
-      for (const f of await PersonDocument.find(owner).select("key side fileName size contentType updatedAt").lean()) {
+      for (const f of await PersonDocument.find(owner).select("key side fileName size contentType createdAt updatedAt uploadedBy").lean()) {
         const into = f.side === "back" ? backs : fronts;
-        if (!into.has(f.key)) into.set(f.key, { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() });
+        const until = changeableUntil(f, viewerId);
+        if (!into.has(f.key)) into.set(f.key, { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString(), ...(until ? { changeableUntil: until.toISOString() } : {}) });
       }
     }
     return {
@@ -98,10 +101,20 @@ export class PersonDocumentService {
   }
 
   /** `uploaded`: what was given, for the school's notification (docs/notifications.md). */
-  /** A side given is locked: replacing it takes the school admin or a request the admin accepted (docs/requests.md). */
+  /**
+   * A side given is locked: replacing it takes the school admin or a request the admin accepted (docs/requests.md); the person who gave it changes
+   * it on their own for 15 minutes after (2026-12-30).
+   */
   private static async unlock(owners: PhotoOwner[], who: Changer, key: string, side: FileSide, label: string) {
     const target = requestTargetOf(owners);
     if (!target) return;
+    for (const owner of PersonDocumentService.records(owners)) {
+      const given = await PersonDocument.findOne({ ...owner, key, side: sideFilter(side) }).select("createdAt uploadedBy").lean();
+      if (given) {
+        if (changeableUntil(given, who.userId)) return;
+        break;
+      }
+    }
     await ChangeRequestService.unlock(who.tenantId, who, { kind: "person_document", targetId: target, part: side === "back" ? `${key}:back` : key }, label);
   }
 
@@ -119,16 +132,16 @@ export class PersonDocumentService {
       const fields = { side, size: file.length, fileName, uploadedBy: new Types.ObjectId(who.userId) };
       await putRecordFile(PersonDocument, { ...owner, key, side: sideFilter(side) }, "person-document", owner.tenantId, { data: file, contentType }, fields);
     }
-    return { ...(await PersonDocumentService.list(owners)), uploaded: kind.label };
+    return { ...(await PersonDocumentService.list(owners, who.userId)), uploaded: kind.label };
   }
 
   /** Deleting a side given is locked as replacing it is. */
   static async remove(owners: PhotoOwner[], who: Changer, key: string, side: FileSide = "front") {
     const kind = await PersonDocumentService.kindOf(owners, key);
-    if (!(await PersonDocumentService.has(owners, key, side))) return PersonDocumentService.list(owners);
+    if (!(await PersonDocumentService.has(owners, key, side))) return PersonDocumentService.list(owners, who.userId);
     await PersonDocumentService.unlock(owners, who, key, side, kind.label);
     for (const owner of PersonDocumentService.records(owners)) await deleteFileRecords(PersonDocument, { ...owner, key, side: sideFilter(side) });
-    return PersonDocumentService.list(owners);
+    return PersonDocumentService.list(owners, who.userId);
   }
 
   static async has(owners: PhotoOwner[], key: string, side: FileSide = "front"): Promise<boolean> {

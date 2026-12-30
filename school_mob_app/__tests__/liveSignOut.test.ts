@@ -16,7 +16,7 @@ jest.mock('socket.io-client', () => ({
 test.each([
   ['suspended', 'school'],
   ['disabled', 'disabled'],
-  ['reset', 'expired'],
+  ['reset', 'reset'],
 ])('a sign-out for "%s" says "%s"', (reason, shown) => {
   const onSessionEnded = jest.fn();
   connectLive({ onSessionEnded } as never);

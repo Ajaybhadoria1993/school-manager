@@ -24,7 +24,7 @@ export interface SyllabusLine {
 }
 
 /**
- * What a paper is on, in a time table: a **Topic** button, not the words themselves (2026-12-10, the owner; as in the app), opening a
+ * What a paper is on, in a time table: a **Syllabus** button, not the words themselves (2026-12-10, the owner; as in the app), opening a
  * window with the topic, then the chapters and their photos. Nothing when there is neither.
  */
 export function TopicButton({ name, topic, parts = [] }: { name: string; topic?: string | null; parts?: SyllabusLine[] }) {
@@ -34,10 +34,10 @@ export function TopicButton({ name, topic, parts = [] }: { name: string; topic?:
     <span className="mt-1.5 block">
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         <BookOpenText className="size-4" aria-hidden />
-        Topic
+        Syllabus
       </Button>
       {open && (
-        <AppModal title={`Topic: ${name}`} icon={BookOpenText} onClose={() => setOpen(false)}>
+        <AppModal title={`Syllabus: ${name}`} icon={BookOpenText} onClose={() => setOpen(false)}>
           {topic && <p className="whitespace-pre-line text-sm text-foreground [overflow-wrap:anywhere]">{topic}</p>}
           {parts.map((p) => (
             <SyllabusPart key={p.key} label={p.label} text={p.text} files={p.files} />

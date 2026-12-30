@@ -359,6 +359,10 @@ too: every child's result, and how each class did."
 The user: a teacher enters the marks of the children once and may edit them once; the app asks to check before saving, and after the change says it
 cannot be edited again; every class the teacher teaches that subject in is listed, as on the website; "absent" is written where a child was absent.
 
+**Since 2026-12-29 the counting below is gone:** a child's marks are changed by who entered them for **15 minutes**, as often as needed, then with a request the
+school admin accepted (`marks`), and every change is kept with who and when (docs/requests.md). `409 MARKS_LOCKED` is only for the sheet's out-of. The sheet sends each
+child's `locked`, `changeableUntil` and `history`, and `outOfOpen`. The rest of this round is how it was built first:
+
 * **The rule is the server's** (`services/marksRules.ts`), so the website and the phone agree. `ExamMarkSheet` counts the saves of one paper in one
   class (section). A teacher: the first entry is free, then `EDITS_ALLOWED = 1` change; after that `PUT /exams/papers/:paperId/marks` answers
   `409 MARKS_LOCKED` and the marks stay. A school admin / principal (`FULL_ACCESS_ROLES`) is never locked, but their saves count, so a teacher finds
@@ -386,15 +390,16 @@ should be simple, with clear statuses and a filter, on the website and the phone
 On 2026-12-09 a teacher's chapters waited for the school admin to accept them; they are now saved at once, with no request.
 
 * **Model** `ExamChapters` (`models/ExamChapters.ts`, tenantScope, academicYearId): one per paper and class (unique index), with
-  `approved` (what stands: text of at most 500 letters, photos, who and when; the name is from the time of the requests) and `sends` (how
-  many times teachers have saved it).
+  `approved` (what stands: text of at most 500 letters, photos, who and when) and `givenAt` (when it was first written: the start of the
+  15 minutes; null on chapters from before 2026-12-29, which are locked).
 * **`PUT /exams/papers/:paperId/chapters`** `{ classId, text }` (teacher, school_admin, principal; `services/chapters.service.ts`).
   * A teacher must be the main teacher of the paper's subject in that class (the Allotment; none set: the published timetable's teacher with the
     most periods, docs/timetable.md), or one the school ticked to write them (`chapterWriterIds`, docs/timetable.md > A period's teacher
     changed), otherwise the answer is `403 NOT_THEIR_SUBJECT`.
   * A class that does not write the paper gets `404 CLASS_NOT_IN_PAPER`; the same words and photos again get `409 NOTHING_CHANGED`.
-  * A teacher saves the chapters once and may change them **twice** (`MAX_CHAPTER_CHANGES`), then `409 CHAPTERS_LOCKED`. The school (admin,
-    principal) writes them as often as needed. `changesLeft` comes from the server; the screens only show it.
+  * Who wrote them changes them for **15 minutes** (2026-12-29, the owner; before, twice), then `409 CHANGE_NEEDS_REQUEST` until the school admin accepts a
+    request (`exam_chapters`, docs/requests.md): one save. The admin (and the principal when allowed) changes them any time. Two saves at the same moment: the
+    second is `409 CHAPTERS_SAVED_MEANWHILE`.
   * **Photos of the syllabus**: up to 3 (JPG, PNG, WebP, PDF, kept within 2 MB: docs/file-storage.md), with the words or alone (`ExamChapterFile`, `services/chapterFiles.ts`).
     The same `PUT` as a form: `data` = `{ classId, text, keep }`, `files`. A JSON save keeps the photos. Replaced photos are removed.
 * **What goes with a paper** (code review, 2026-12-17): the chapters, their photos and the marks sheets belong to the paper, its subject and its
@@ -405,17 +410,19 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
   same as `GET /exams/class`, so a Topic button never opens a 403), by a real id (400), and only while its exam is on (404 for an inactive exam).
 * **Where they show**:
   * `GET /exams/teacher` → `exam.myPapers`: one line per paper and class where the reader teaches the subject, with date, time, come-by
-    time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{approved, approvedFiles, changesLeft, writtenAt, changedAt, writtenBy}` and `canWriteChapters`
+    time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{id, approved, approvedFiles, changeableUntil, writtenAt, changedAt, writtenBy}` and `canWriteChapters`
     (false: the website and the app show no button to write them). `waiting` and `declined` are sent as null for an app built earlier.
   * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text, files}]`.
   * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` (and `chapterFiles`) for their class.
-* The words are behind a button everywhere: **Preview** on My papers (web and phone), and **Topic** on the time tables (web and phone),
+* **Its name on every screen is "Exam syllabus"** (2026-12-29, the owner: "chapter nahi, exam syllabus bolo, confusing nahi hoga"): "chapters" are the year's list under
+  Syllabus & Target > Syllabus. In the code and the API it is still `chapters`.
+* The words are behind a button everywhere: **Preview** on My papers (web and phone), and **Syllabus** on the time tables (web and phone),
   whose window has the topic, the chapters and the photos.
 * **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
   * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and Written / Not written.
-  * Like a CW & Homework card (2026-12-10): once written it says who wrote it and when, **Last changed**, and the changes left, with
+  * Like a CW & Homework card (2026-12-10): once written it says who wrote it and when, **Last changed**, and "Change till 10:45 am", with
     **Preview** (the words and photos) and **Change**; unwritten it has **Write syllabus**. **Write syllabus** / **Change** open the window
-    that writes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save**. After two changes only **Preview** stays.
+    that writes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save** ("Are you sure?" first). After the 15 minutes **Request** is there in place of **Change** (the phone the same).
   * A filter sits above the cards (All papers, Not written, Written).
 * **Phone** (My exams): two tabs, **Time table** (the sheet row and the duty, as before) and **My papers**.
   * My papers groups the papers as Not written and Written (`features/exams/chaptersModel.ts`). These groups are its filter.
@@ -545,7 +552,7 @@ The owner made a half-yearly exam that started on a Sunday: only a paper was che
 - **Change:** `PATCH /classroom/tests/:id` `{date, topic, maxMarks}` (any of the three). Only the subject's teacher; the class and the subject stay.
   Web: the pencil on a test's card. App: "Change this test" on the test.
 - **Marks entered:** the test cannot be taken away (`409 TEST_HAS_MARKS`; empty every mark first). Since 2026-12-18 its day, topic and size are closed too
-  once it has been held (`409 TEST_LOCKED`), and the marks change twice only: see "Class tests, round 2" below (the old `MARKS_ABOVE_MAX` check went with it).
+  once it has been held (`409 TEST_LOCKED`), and the marks change for 15 minutes, then with a request: see "Class tests, round 2" below (the old `MARKS_ABOVE_MAX` check went with it).
 - **One test a day** for a class, section and subject (`409 TEST_EXISTS`, a unique index).
 - **The day is inside the school year** (400 on `date`), not a day off, and not a day with a full exam paper.
 - **Exam paper put on a class test's day** (full exams only, tests without marks): the paper is saved, the answer carries `testsThatDay`, the web
@@ -622,13 +629,13 @@ teacher *Publishes*, the parents see their own child's marks and report card. No
 ## Class tests, round 2 (2026-12-18)
 
 The owner's flow: the subject's teacher puts a test on a day for a class; the parents, the class teacher and the school see it at once; the marks follow after the test with **no Publish step**
-(a class test is not an exam: the marks show to the parents the moment they are saved); the marks may be changed **twice**, then they are final, and **no request** is needed for it. And:
+(a class test is not an exam: the marks show to the parents the moment they are saved); the marks could be changed **twice** and were then final (until 2026-12-29: now 15 minutes, then a request). And:
 "holidays, events mein koi test assign na ho; agar koi bada exam ho to bhi nahi; message mein bata dena ki already exam hai ya holiday hai, choose another date".
 
-* **Marks: entered once, changed twice, then final.** `ClassTest.marksChanges` counts. The first entry is free (any number of saves while every mark is new). A save that **changes a mark that
-  is already in** (another number, absent, or cleared) uses one change; saving the same marks again, or giving a mark to a child who has none yet, is free. The **third** such change is refused:
-  `409 MARKS_LOCKED` ("The marks of this test have been changed twice, so they are final now."). After that a child who still has **no mark** can be filled in (a child who joined later), nothing else.
-  Nobody can lift it, the admin included (no request: the owner said none is needed). `testDto` carries `editsLeft` (2 minus the changes, never below 0), `locked` (marks in and no change left).
+* **Marks: 15 minutes, then a request (2026-12-29;** before, changed twice and then final for everyone**).** The first entry of a child is free, also later for a child with no mark yet.
+  Who entered it changes it (another number, absent, or cleared) for 15 minutes, as often as needed; then `409 CHANGE_NEEDS_REQUEST` until the admin accepts a request (`test_marks`, one child,
+  one change). The **school admin** changes marks that are in at any time, but does not enter first marks. `getTest` sends `canMark` and each child's `locked`, `changeableUntil` and `history`
+  (every change with who and when: docs/requests.md). Two people saving at the same moment: the second is `409 MARKS_SAVED_MEANWHILE`.
 * **Day, topic and size close once the test is held.** `PATCH /classroom/tests/:id` is `409 TEST_LOCKED` as soon as any mark is in or the day has passed (it says: take it away and set a new one if it
   did not happen; a test without marks can still be taken away). `testDto.detailsOpen` is the opposite (no mark in and the day not passed): web and app hide the pencil / "Change this test" when it is `false`.
   An older server sends none of the three: the screens then behave as before. Taking a test away with marks in is still `409 TEST_HAS_MARKS`.
@@ -640,11 +647,10 @@ The owner's flow: the subject's teacher puts a test on a day for a class; the pa
   the class's full-exam paper days, sorted. Every item is `{ date, reason, message }` ("19 Dec has Sports Day", "Class 5 writes Half-Yearly Exam on 22 Dec", "13 Dec is a Sunday"). Without `for=test`
   the list is as before (the exam forms) and only gains the `message`. Web: `useTestDaysOff` (the calendar greys the days, a typed one shows "<message>: choose another day", the old "No school that day (...)" line
   when an older server sends no message); app: `classTestsApi.daysOff` and `newTestProblems({ off, offWords })`. The server still refuses the day if a form was filled in before the event was made.
-* **Screens.** Web: the marks page and the marks window say "2 changes left" / "1 change left" / "The marks are final" (a badge on the page; only when some mark is in); typing over a mark that is in shows
-  "This changes marks that are already in. After this, 1 more change." (or "... After this the marks are final.") before Save; with the marks final the boxes of children who have a mark are shut. App: the same line
-  under the average, the Save question becomes "This changes marks that are already in" with "After this, 1 more change.", and final rows are shut (`editable` false, the Absent button disabled).
-* **Not built:** a request to the admin to lift the lock (the owner chose none); blocking a test anywhere inside an exam's period (only the class's paper days are blocked); moving a held test to another day (take it
-  away, set a new one). Old tests keep `marksChanges: 0`: the first change to their marks counts as change one, so they too get two.
+* **Screens.** Web and app: "Change till 10:45 am" while the 15 minutes run, **Request** on a child whose marks are locked, **Changed 2 times** under the name for the record, and "Are you sure?" before Save
+  (not for the admin). Only the children changed are sent.
+* **Not built:** blocking a test anywhere inside an exam's period (only the class's paper days are blocked); moving a held test to another day (take it
+  away, set a new one).
 * Tests: `backend/src/main/classroom/__tests__/classTestRules.test.ts` (26: events, days-off list, the marks rule, the details lock), `exams/__tests__/daysOff.test.ts` and `pastDays.test.ts` (updated: items carry
   `message`, a held test is closed); web `pages/exams/__tests__/ClassTestsPage.test.tsx` and `utils/__tests__/classTests.test.ts`; app `__tests__/exampapers.test.tsx` ("2026-12-18").
 

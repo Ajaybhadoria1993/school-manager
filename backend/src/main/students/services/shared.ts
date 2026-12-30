@@ -51,6 +51,8 @@ export interface StudentRowDto {
   /** This year's place; null for a student who has none this year. */
   place: PlaceDto | null;
   primaryGuardian: GuardianSummaryDto | null;
+  /** The father's name (the list only, 2026-12-30): with the class, it tells children of one name apart. null when no father is given. */
+  fatherName?: string | null;
 }
 
 /** A guardian as a student's page shows them: their own details and how they are related to this child. */

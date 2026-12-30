@@ -21,7 +21,7 @@ function Probe() {
 
 function openPage(extra: Record<string, Handler> = {}, who: { role?: UserRole; permissions?: string[] } = {}, at = "/inquiries") {
   signInAs(who.role ?? "receptionist", who.permissions ?? ["inquiries.view", "inquiries.manage", "students.add"]);
-  const calls = fakeApi({ "GET /inquiries": () => list(), "GET /academics/structure": () => STRUCTURE, "GET /inquiries/i1": () => detail(), ...extra });
+  const calls = fakeApi({ "GET /inquiries": () => list(), "GET /academics/structure": () => STRUCTURE, "GET /inquiries/i1": () => detail(), "POST /inquiries/family": () => ({ children: [] }), ...extra });
   const router = createMemoryRouter(
     [
       { path: "/inquiries", element: <InquiriesPage /> },
@@ -47,7 +47,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
+/** What was saved: the look-up of a family's number (a POST that changes nothing, 2026-12-30) is not one. */
+const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET" && c.path !== "/inquiries/family");
 const refused = (status: number, message: string, code: string, details: object[] = []) => () =>
   new Response(JSON.stringify({ success: false, message, code, details }), { status, headers: { "Content-Type": "application/json" } });
 
@@ -151,7 +152,7 @@ describe("teachers, staff and others who came", () => {
     expect(await screen.findByText("Ramesh Lal saved")).toBeInTheDocument();
   });
 
-  it("a resume chosen in the window is sent once the person is saved, after Are you sure", async () => {
+  it("a resume chosen in the window is sent once the person is saved, with nothing asked (2026-12-29)", async () => {
     const { calls, user } = openPage({
       "GET /inquiries/people": () => people([]),
       "POST /inquiries/people": () => ({ ...KAVITA, id: "p2", resume: null }),
@@ -164,10 +165,6 @@ describe("teachers, staff and others who came", () => {
     await user.upload(within(dialog).getByLabelText("Choose a resume"), new File(["%PDF-1.7"], "kavita cv.pdf", { type: "application/pdf" }));
     expect(within(dialog).getByText("kavita cv.pdf")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    // Asked first (2026-12-08): a resume given is changed only with the school admin's leave.
-    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
-    expect(writes(calls)).toHaveLength(0);
-    await user.click(within(ask).getByRole("button", { name: "Yes, upload" }));
     await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["POST /inquiries/people", "PUT /inquiries/people/p2/resume"]));
   });
 
@@ -199,7 +196,8 @@ describe("writing an inquiry", () => {
     await user.type(screen.getByRole("textbox", { name: /Child's name/ }), "Aarav Sharma");
     await user.click(screen.getByRole("button", { name: "Save inquiry" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].body).toMatchObject({ parentName: "Rohit Sharma", mobile: "9876500001", childName: "Aarav Sharma", source: "walk_in" });
+    // The children go as a list (2026-12-29: one family, up to 5 children).
+    expect(writes(calls)[0].body).toMatchObject({ parentName: "Rohit Sharma", mobile: "9876500001", children: [{ name: "Aarav Sharma" }], source: "walk_in" });
     expect(await screen.findByText("Inquiry INQ-0003 saved")).toBeInTheDocument();
     await waitFor(() => expect(calls.filter((c) => c.method === "GET" && c.path === "/inquiries").length).toBeGreaterThan(1));
   });

@@ -63,4 +63,8 @@ export const officeApi = {
     );
     return unwrap<{ documents: PersonDocument[] }>(res.data).documents;
   },
+  /** Takes off one side of a paper (2026-12-30): one's own within 15 minutes, else with an accepted request (the admin freely). */
+  async remove(base: string, key: string, side: DocumentSide = 'front') {
+    await authedApi.delete(`${base}/${key}`, { params: sideParams(side) });
+  },
 };

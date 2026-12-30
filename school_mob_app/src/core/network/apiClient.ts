@@ -26,8 +26,22 @@ import { tokenStorage } from '@/core/session/tokenStorage';
 const TIMEOUT_MS = 30_000;
 
 /** Why the app signed the person out by itself. */
-/** `replaced`: the same login was opened on another device, so this one was signed out (2026-12-28). */
-export type SessionEndReason = 'expired' | 'disabled' | 'school' | 'replaced';
+/**
+ * `replaced`: the same login was opened on another device, so this one was signed out (2026-12-28). `reset`: the school used Reset login
+ * (2026-12-29).
+ */
+export type SessionEndReason =
+  | 'expired'
+  | 'disabled'
+  | 'school'
+  | 'replaced'
+  | 'reset';
+
+/** The refusal codes of a refresh that end the session for a reason the sign-in page names. */
+const REFUSED_FOR: Record<string, SessionEndReason> = {
+  SESSION_REPLACED: 'replaced',
+  LOGIN_RESET: 'reset',
+};
 
 const baseConfig: AxiosRequestConfig = {
   baseURL: ApiEndpoints.baseUrl,
@@ -105,8 +119,8 @@ export function setTokenRefreshedHandler(
 
 export type RefreshOutcome =
   | { kind: 'ok'; accessToken: string }
-  /** The server said no: sign out (`replaced`: they signed in on another device). */
-  | { kind: 'refused'; replaced?: boolean }
+  /** The server said no: sign out, saying `reason` when the server gave one. */
+  | { kind: 'refused'; reason?: SessionEndReason }
   /** No answer from the server: keep the session, try later. */
   | { kind: 'unreachable' };
 
@@ -136,7 +150,7 @@ async function exchange(): Promise<RefreshOutcome> {
   } catch (e) {
     const status = axios.isAxiosError(e) ? e.response?.status : undefined;
     return status === 401 || status === 403 || status === 400
-      ? { kind: 'refused', replaced: errorCode(e) === 'SESSION_REPLACED' }
+      ? { kind: 'refused', reason: REFUSED_FOR[errorCode(e) ?? ''] }
       : { kind: 'unreachable' };
   }
 }
@@ -198,7 +212,7 @@ authedApi.interceptors.response.use(undefined, async (error: unknown) => {
   }
   const outcome = await refreshSession();
   if (outcome.kind === 'refused') {
-    await endSession(outcome.replaced ? 'replaced' : 'expired');
+    await endSession(outcome.reason ?? 'expired');
     throw error;
   }
   if (outcome.kind === 'unreachable') {

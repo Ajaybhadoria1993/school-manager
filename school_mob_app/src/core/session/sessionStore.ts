@@ -34,6 +34,8 @@ const END_MESSAGES: Record<SessionEndReason, string> = {
   disabled: 'Your account has been switched off. Ask your school.',
   school: 'Your school cannot use the app right now.',
   replaced: 'You signed in on another device, so you were signed out here.',
+  reset:
+    'Your school reset this login. Set a new password from the invitation email.',
 };
 
 interface SessionState {
@@ -139,9 +141,11 @@ export const useSession = create<SessionState>((set, get) => {
     },
 
     async readAgain() {
+      const side = get().mediumId;
       const me = await authApi.me().catch(() => null);
-      const { status, user, tenant } = get();
-      if (!me?.user || !me.tenant || status !== 'signedIn') {
+      const { status, user, tenant, mediumId } = get();
+      // Moved to another board or branch meanwhile: this answer is about the one left behind.
+      if (!me?.user || !me.tenant || status !== 'signedIn' || mediumId !== side) {
         return;
       }
       if (JSON.stringify([me.user, me.tenant]) !== JSON.stringify([user, tenant])) {
@@ -189,7 +193,8 @@ export const useSession = create<SessionState>((set, get) => {
       requestContext.mediumId = id;
       set({ mediumId: id });
       // Another board or branch: everything on screen is read again.
-      await queryClient.resetQueries();
+      // What the person may do can differ there, so the session is read again too.
+      await Promise.all([queryClient.resetQueries(), get().readAgain()]);
     },
   };
 });

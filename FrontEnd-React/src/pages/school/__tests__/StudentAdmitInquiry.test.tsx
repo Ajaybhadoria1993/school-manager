@@ -52,7 +52,7 @@ describe("Add student from an inquiry", () => {
   });
 
   it("a child with one name has it as the first name", async () => {
-    openFromInquiry({ childName: "Aarav" });
+    openFromInquiry({ childName: "Aarav", children: [{ ...detail().children[0], name: "Aarav" }] });
     expect(await screen.findByRole("textbox", { name: /First name/ })).toHaveValue("Aarav");
     expect(screen.getByRole("textbox", { name: /Last name/ })).toHaveValue("");
   });

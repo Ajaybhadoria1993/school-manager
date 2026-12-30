@@ -314,7 +314,7 @@ export const saveDocumentList = asyncHandler(async (req: Request, res: Response)
 
 /** How complete a student's record is: their documents and the details of their record. */
 export const getStudentProfile = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StudentFileService.profile(tenantOf(req), idOf(req)));
+  return sendOk(res, await StudentFileService.profile(tenantOf(req), idOf(req), req.user?.userId));
 });
 
 /** A side given is locked: replacing it or deleting it takes the school admin, or a request the admin accepted (docs/requests.md). */

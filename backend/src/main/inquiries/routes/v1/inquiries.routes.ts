@@ -9,6 +9,7 @@ import {
   createInquiry,
   createPerson,
   downloadPersonResume,
+  familyOfNumber,
   getInquiry,
   inquiryExists,
   listInquiries,
@@ -27,6 +28,7 @@ import {
   admittedSchema,
   createInquirySchema,
   createPersonSchema,
+  familySchema,
   followUpSchema,
   idParamSchema,
   listQuerySchema,
@@ -57,6 +59,8 @@ router.post("/people/:id/resume/share", see, ...person, sharePersonResume);
 router.put("/people/:id/resume", manage, ...person, resumeFile, savePersonResume);
 router.delete("/people/:id/resume", manage, ...person, removePersonResume);
 
+// Which children of this number already study here, as the desk types it (a POST: the number stays out of the address).
+router.post("/family", manage, validate(familySchema), familyOfNumber);
 router.get("/", see, validate(listQuerySchema, "query"), listInquiries);
 router.post("/", manage, validate(createInquirySchema), createInquiry);
 router.get("/:id", see, validate(idParamSchema, "params"), getInquiry);

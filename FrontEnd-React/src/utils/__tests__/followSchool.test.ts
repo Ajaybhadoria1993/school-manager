@@ -23,10 +23,10 @@ describe("followSchool", () => {
     expect(times(days[0].slots)).toEqual(["break 08:30-08:45", "break 08:45-09:05", "period 09:05-09:45", "period 09:45-10:25", "period 10:25-11:00", "lunch 11:00-11:20", "period 11:20-12:00", "period 12:00-12:45"]);
   });
 
-  it("with more periods than the school has, goes on at the school's usual length", () => {
+  it("with more periods than the school has, gets the school's own (never more, 2026-12-25)", () => {
     const [monday] = followSchool([own(9, [1])], plan());
-    expect(periods(monday.slots)).toBe(9);
-    expect(monday.slots.slice(0, -1)).toEqual(generateDay(USUAL).slots);
+    expect(periods(monday.slots)).toBe(periods(generateDay(USUAL).slots));
+    expect(monday.slots).toEqual(generateDay(USUAL).slots);
   });
 
   it("a day the school is closed is left out", () => {

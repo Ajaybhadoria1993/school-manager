@@ -5,6 +5,7 @@ import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { slotProblems } from "../services/scheduleRules";
 import { clockToMinutes } from "../time";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
+import { alsoLeave } from "../../staff/schemas/staff.schemas";
 
 export { idParamSchema, objectId };
 
@@ -406,7 +407,10 @@ export const copySchema = z.object({
 export type CopyBody = z.infer<typeof copySchema>;
 
 /** Gives one teacher's classes and lessons to another. */
-export const replaceTeacherSchema = z.object({ withTeacherId: objectId, deactivate: z.boolean().default(false) });
+/** `alsoLeave`: the other boards / branches they leave with it (staff/services/leaveSides.service.ts). */
+export const replaceTeacherSchema = z
+  .object({ withTeacherId: objectId, deactivate: z.boolean().default(false), alsoLeave: alsoLeave.optional() })
+  .refine((value) => value.alsoLeave === undefined || value.deactivate, { path: ["alsoLeave"], message: "Other mediums are chosen only when a person leaves" });
 export type ReplaceTeacherBody = z.infer<typeof replaceTeacherSchema>;
 
 /** What the overview's class list can be asked: by name, and by where the timetable stands. The server does it, so a screen never downloads more than it shows. */

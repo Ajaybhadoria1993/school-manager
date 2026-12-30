@@ -1,12 +1,10 @@
 import { clock12 } from "../../utils/clock";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 import { BookOpenText, CalendarOff, NotebookPen } from "lucide-react";
 import { DayDiaryTable } from "../../components/classwork/DayDiaryTable";
 import { DiaryWriteDialog } from "../../components/classwork/DiaryPanel";
 import { DiaryPreview } from "../../components/classwork/DiaryPreview";
-import { MyTargets } from "../../components/classwork/MyTargets";
-import { MyTopics } from "../../components/classwork/MyTopics";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -18,7 +16,6 @@ import { useResultModal } from "../../components/ui/ResultModal";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useAuth } from "../../hooks/useAuth";
 import { useCan } from "../../hooks/useCan";
-import { useYearView } from "../../hooks/useYearView";
 import { useGetDayDiaryQuery } from "../../redux/api/classroomApi";
 import type { DayDiaryItem } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
@@ -64,23 +61,22 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
  * CW & Homework (`/class-diary`, docs/teaching-progress.md): a teacher's day in one place. **My subjects**: every class and subject they
  * teach, the day's periods first, with **Write** (class work and homework: the class's diary). A class teacher or helper also has **My
  * class**: every subject of their class, who takes it and what was written. The day and the tab are kept in the address. One who holds a class
- * and teaches no subject of their own (a helper teacher) opens on My class.
+ * and teaches no subject of their own (a helper teacher) opens on My class. The syllabus and the targets are on a page of their own
+ * (`/my-syllabus`, 2026-12-30); their old addresses here go there.
  */
 export default function ClassDiaryPage() {
   const holds = !!useAuth().user?.holdsClass;
   const may = useCan()("classwork.manage");
-  // A year that is over is only read.
-  const { viewing } = useYearView();
   const [params, setParams] = useSearchParams();
   const today = todayInIndia();
   const asked = params.get("date");
   const date = asked && asked <= today ? asked : today;
   const chosen = params.get("view");
-  const topics = chosen === "topics";
-  const targets = chosen === "targets";
-  const mine = useGetDayDiaryQuery({ view: "mine", date }, { skip: topics || targets || (holds && chosen === "class"), refetchOnMountOrArgChange: true });
+  // "topics" was the name of the syllabus until 2026-12-30.
+  const moved = chosen === "syllabus" || chosen === "topics" || chosen === "targets";
+  const mine = useGetDayDiaryQuery({ view: "mine", date }, { skip: moved || (holds && chosen === "class"), refetchOnMountOrArgChange: true });
   const noSubjects = mine.currentData?.data.items.length === 0;
-  const view = topics ? ("topics" as const) : targets ? ("targets" as const) : holds && (chosen === "class" || (chosen !== "mine" && noSubjects)) ? ("class" as const) : ("mine" as const);
+  const view = holds && (chosen === "class" || (chosen !== "mine" && noSubjects)) ? ("class" as const) : ("mine" as const);
   const ofMyClass = useGetDayDiaryQuery({ view: "class", date }, { skip: view !== "class", refetchOnMountOrArgChange: true });
   const res = view === "class" ? ofMyClass : mine;
   const data = res.currentData?.data;
@@ -94,88 +90,90 @@ export default function ClassDiaryPage() {
     setParams({ ...(tab !== "mine" || (holds && noSubjects) ? { view: tab } : {}), ...(day === today ? {} : { date: day }) }, { replace: true });
   }
 
-  const write = (item: DayDiaryItem) => (may && item.canWrite && !item.locked ?() => setWriting(item) : undefined);
+  const write = (item: DayDiaryItem) => (may && item.canWrite ? () => setWriting(item) : undefined);
   const due = data?.items.filter((i) => i.due) ?? [];
   const other = data?.items.filter((i) => !i.due) ?? [];
   const ofClass = data?.items.filter((i) => i.due || i.entry) ?? [];
   const classes = [...new Map(ofClass.map((i) => [classKey(i), i.classLabel])).entries()];
+  // One line under the tabs: what the open one is for (2026-12-30, the owner).
+  const myClasses = [...new Set(ofMyClass.currentData?.data.items.map((i) => i.classLabel))].join(", ");
+  const about = {
+    mine: "Class work and homework of the subjects you teach",
+    class: `Class work and homework of every subject in ${myClasses || "your class"}`,
+  }[view];
   const nothing = (words: string) => <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{words}</Card>;
 
+  if (moved) return <Navigate to={chosen === "targets" ? "/my-syllabus?view=targets" : "/my-syllabus"} replace />;
   return (
     <div className="space-y-5">
       <StudentFormHeader title="CW & Homework" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
-      <PageTabs
-        label="Class work views"
-        tabs={[{ id: "mine", label: "My subjects" }, ...(holds ? [{ id: "class", label: "My class" }] : []), { id: "topics", label: "Topics" }, { id: "targets", label: "Target" }]}
-        value={view}
-        onChange={(id) => change({ view: id })}
-      />
-      {/* Topics are of the whole year: no day to choose. */}
-      {view === "topics" ? (
-        <MyTopics canWrite={may && !viewing} />
-      ) : view === "targets" ? (
-        // Before which exam each chapter is finished: of the whole year too.
-        <MyTargets canWrite={may && !viewing} />
+      {holds && (
+        <PageTabs
+          label="Class work views"
+          tabs={[
+            { id: "mine", label: "My subjects" },
+            { id: "class", label: "My class" },
+          ]}
+          value={view}
+          onChange={(id) => change({ view: id })}
+        />
+      )}
+      <p className="text-sm font-medium text-foreground-muted">{about}</p>
+      <div role="search" aria-label="Choose the day" className="flex flex-wrap items-center justify-between gap-3">
+        <Field id="class-diary-day" label="Date" quiet hideLabel className="w-full sm:w-auto">
+          <DayStepper id="class-diary-day" label="Date" value={date} onChange={(d) => change({ date: d })} max={today} jump={{ label: "Today", value: today }} />
+        </Field>
+        {view === "mine" && due.length > 0 && <p className="text-sm font-semibold text-foreground">{`${due.filter((i) => i.entry).length} of ${due.length} written`}</p>}
+      </div>
+
+      {!data ? (
+        res.isFetching ? (
+          <Skeleton className="h-48 rounded-2xl" />
+        ) : (
+          <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the class work."}</Card>
+        )
       ) : (
         <>
-          <div role="search" aria-label="Choose the day" className="flex flex-wrap items-center justify-between gap-3">
-            <Field id="class-diary-day" label="Date" quiet hideLabel className="w-full sm:w-auto">
-              <DayStepper id="class-diary-day" label="Date" value={date} onChange={(d) => change({ date: d })} max={today} jump={{ label: "Today", value: today }} />
-            </Field>
-            {view === "mine" && due.length > 0 && <p className="text-sm font-semibold text-foreground">{`${due.filter((i) => i.entry).length} of ${due.length} written`}</p>}
-          </div>
-
-          {!data ? (
-            res.isFetching ? (
-              <Skeleton className="h-48 rounded-2xl" />
-            ) : (
-              <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the class work."}</Card>
-            )
-          ) : (
-            <>
-              {data.holiday && (
-                <Card className="flex items-center gap-3 px-5 py-4 text-sm font-semibold text-foreground-muted">
-                  <CalendarOff className="size-5" aria-hidden />
-                  {`Holiday: ${data.holiday}`}
-                </Card>
-              )}
-              {view === "mine" ? (
-                data.items.length === 0 ? (
-                  nothing("No subject is given to you yet")
-                ) : (
-                  <>
-                    {due.length > 0 && (
-                      <div className="grid gap-3 lg:grid-cols-2">
-                        {due.map((i) => (
-                          <MineCard key={subjectKey(i)} item={i} onWrite={write(i)} />
-                        ))}
-                      </div>
-                    )}
-                    {other.length > 0 && (
-                      <section aria-label="Not on this day's timetable" className="space-y-3">
-                        <h2 className="text-section-heading">Not on this day&apos;s timetable</h2>
-                        <div className="grid gap-3 lg:grid-cols-2">
-                          {other.map((i) => (
-                            <MineCard key={subjectKey(i)} item={i} onWrite={write(i)} />
-                          ))}
-                        </div>
-                      </section>
-                    )}
-                  </>
-                )
-              ) : classes.length === 0 ? (
-                nothing(data.items.length === 0 ? "No subject is given to your class yet" : "No class work for this day")
-              ) : (
-                classes.map(([key, name]) => (
-                  <section key={key} aria-label={`Class work of ${name}`} className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
-                    <h2 className="px-4 py-3 text-section-heading">{name}</h2>
-                    <DayDiaryTable label={name} by="teacher" items={ofClass.filter((i) => classKey(i) === key).map((i) => ({ ...i, canWrite: may && i.canWrite }))} onWrite={setWriting} />
-                  </section>
-                ))
-              )}
-            </>
+          {data.holiday && (
+            <Card className="flex items-center gap-3 px-5 py-4 text-sm font-semibold text-foreground-muted">
+              <CalendarOff className="size-5" aria-hidden />
+              {`Holiday: ${data.holiday}`}
+            </Card>
           )}
-
+          {view === "mine" ? (
+            data.items.length === 0 ? (
+              nothing("No subject is given to you yet")
+            ) : (
+              <>
+                {due.length > 0 && (
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    {due.map((i) => (
+                      <MineCard key={subjectKey(i)} item={i} onWrite={write(i)} />
+                    ))}
+                  </div>
+                )}
+                {other.length > 0 && (
+                  <section aria-label="Not on this day's timetable" className="space-y-3">
+                    <h2 className="text-section-heading">Not on this day&apos;s timetable</h2>
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      {other.map((i) => (
+                        <MineCard key={subjectKey(i)} item={i} onWrite={write(i)} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
+            )
+          ) : classes.length === 0 ? (
+            nothing(data.items.length === 0 ? "No subject is given to your class yet" : "No class work for this day")
+          ) : (
+            classes.map(([key, name]) => (
+              <section key={key} aria-label={`Class work of ${name}`} className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
+                <h2 className="px-4 py-3 text-section-heading">{name}</h2>
+                <DayDiaryTable label={name} by="teacher" items={ofClass.filter((i) => classKey(i) === key).map((i) => ({ ...i, canWrite: may && i.canWrite }))} onWrite={setWriting} />
+              </section>
+            ))
+          )}
         </>
       )}
 

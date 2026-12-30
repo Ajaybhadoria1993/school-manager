@@ -3,6 +3,8 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { Teacher } from "../../staff/models/Teacher";
 import { ClassTeacherService } from "../../staff/services/classTeacher.service";
+import type { Actor } from "../../staff/services/leaders.service";
+import { LeaveSides } from "../../staff/services/leaveSides.service";
 import { TeacherService } from "../../staff/services/teacher.service";
 import { Allotment } from "../../subjects/models/Allotment";
 import { openYearIds } from "../../subjects/services/subject.service";
@@ -152,7 +154,7 @@ export class TeacherTimetableService {
    * is away for good. Checked first: the new teacher must be free (and come) at every period they would take over; if not, nothing is
    * changed and the first clash is said. `deactivate` also makes the old teacher inactive.
    */
-  static async replace(tenantId: string, teacherId: string, input: ReplaceTeacherBody): Promise<{ allotments: number; lessons: number }> {
+  static async replace(tenantId: string, teacherId: string, input: ReplaceTeacherBody, actor: Actor): Promise<{ allotments: number; lessons: number }> {
     if (input.withTeacherId === teacherId) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "withTeacherId", message: "Choose another teacher" }]);
     }
@@ -170,6 +172,8 @@ export class TeacherTimetableService {
       }
     }
 
+    const elsewhere = input.alsoLeave?.length ? await LeaveSides.plan(tenantId, "teacher", teacherId, input.alsoLeave, actor) : null;
+
     const oldId = new Types.ObjectId(teacherId);
     const newId = new Types.ObjectId(input.withTeacherId);
     // The new teacher is never also their own backup.
@@ -186,6 +190,7 @@ export class TeacherTimetableService {
     // Their class teacher posts go to the new teacher too.
     await ClassTeacherService.handOver(tenantId, years, oldId, newId);
     // Leaving the usual way: the login closes, the staff list follows, and they are nobody's backup any more.
+    if (elsewhere) await LeaveSides.apply(elsewhere);
     if (input.deactivate) await TeacherService.update(tenantId, teacherId, { isActive: false });
     return { allotments: changedAllotments.modifiedCount, lessons };
   }

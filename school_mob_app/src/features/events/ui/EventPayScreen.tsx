@@ -15,6 +15,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
+import { ToWrong, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
 import { eventsApi } from '../api';
@@ -43,6 +44,7 @@ export function EventPayScreen({
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(today);
   const [note, setNote] = useState('');
+  const [refusals, refuse] = useRefusals();
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
   const [saved, setSaved] = useState<EventReceipt | null>(null);
@@ -67,6 +69,7 @@ export function EventPayScreen({
       const fields: Problems = {};
       for (const d of said.details) fields[String(d.path)] = String(d.message);
       setProblems(fields);
+      refuse();
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
@@ -102,12 +105,14 @@ export function EventPayScreen({
   const submit = () => {
     const found = checkPay({ amount, mode, reference, paidOn }, owed, today);
     setProblems(found);
+    refuse();
     setRefused(null);
     if (Object.keys(found).length === 0) save.mutate(Number(amount));
   };
 
   return (
     <PageScreen title={`Take money: ${name}`} sub={title} onBack={onBack}>
+      <ToWrong refusals={refusals} />
       <Card style={styles.card}>
         <AppText size={13} color={colors.muted}>
           {`Still to pay: ${rupees(owed)}`}

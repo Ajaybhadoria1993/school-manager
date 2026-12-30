@@ -227,7 +227,8 @@ describe("my own days (2026-11-06)", () => {
         { date: "2026-11-03", status: "late", checkedInTime: "09:30", lateByMinutes: 60, log: [], note: null, source: "self" },
         { date: "2026-11-04", status: "absent", checkedInTime: null, lateByMinutes: null, log: [], note: null, source: null },
       ],
-      tally: { present: 1, late: 1, absent: 1, leave: 0, days: 3, percent: 67 },
+      // The absence nobody marked is "Not marked" (2026-12-28): counted apart from the absences someone marked.
+      tally: { present: 1, late: 1, absent: 1, not_marked: 1, leave: 0, days: 3, percent: 67 },
     },
   };
 
@@ -240,14 +241,14 @@ describe("my own days (2026-11-06)", () => {
     // The loading window is another one than the window with the days: wait for the days, then take the window.
     const list = await screen.findByRole("list", { name: "Days" });
     const dialog = screen.getByRole("dialog", { name: "My attendance" });
-    expect(dialog).toHaveTextContent("1 present · 1 late · 1 absent");
+    expect(dialog).toHaveTextContent("1 present · 1 late · 0 absent · 1 not marked");
     const items = within(list).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("2 Nov");
     expect(items[0]).toHaveTextContent("8:00 AM");
     expect(items[0]).toHaveTextContent("Marked present at 8:00 AM by Meena Singh");
     expect(items[1]).toHaveTextContent("Late");
     expect(items[1]).toHaveTextContent("Late by 1 h");
-    expect(items[2]).toHaveTextContent("Absent");
+    expect(items[2]).toHaveTextContent("Not marked");
     expect(within(dialog).queryByRole("button", { name: /^Change/ })).not.toBeInTheDocument();
     expect(calls.filter((c) => c.path === "/attendance/teachers/me/month")).toHaveLength(1);
   });

@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { changeableUntil } from "../../requests/constants";
 import { pictureType } from "../../onboarding/services/onboarding.service";
 import { documentType } from "../../profile/services/resume.service";
 import { fileBytes } from "../../storage/storedFiles";
@@ -42,19 +43,22 @@ export interface DiaryFileInfo {
   name: string;
   contentType: string;
   size: number;
+  /** Until when the person looking may still take it off on their own (they added it, within 15 minutes); absent otherwise. */
+  changeableUntil?: string;
 }
 
 type Row = { classId: unknown; sectionId?: unknown; subjectId: unknown };
 export const diaryKey = (r: Row) => `${String(r.classId)}:${r.sectionId ? String(r.sectionId) : ""}:${String(r.subjectId)}`;
 
 /** The files matching `filter` (one school's), by diaryKey: class work first, then homework, each in the order they were added. */
-export async function diaryFilesOf(filter: { tenantId: Types.ObjectId } & Record<string, unknown>): Promise<Map<string, DiaryFileInfo[]>> {
+export async function diaryFilesOf(filter: { tenantId: Types.ObjectId } & Record<string, unknown>, viewerId?: string): Promise<Map<string, DiaryFileInfo[]>> {
   const rows = await DiaryFile.find(filter).select("-data").sort({ _id: 1 }).lean();
   rows.sort((a, b) => DIARY_PARTS.indexOf(a.part) - DIARY_PARTS.indexOf(b.part));
   const byKey = new Map<string, DiaryFileInfo[]>();
   for (const f of rows) {
     const key = diaryKey(f);
-    byKey.set(key, [...(byKey.get(key) ?? []), { id: f._id.toString(), part: f.part, name: f.fileName, contentType: f.contentType, size: f.size }]);
+    const until = changeableUntil(f, viewerId);
+    byKey.set(key, [...(byKey.get(key) ?? []), { id: f._id.toString(), part: f.part, name: f.fileName, contentType: f.contentType, size: f.size, ...(until ? { changeableUntil: until.toISOString() } : {}) }]);
   }
   return byKey;
 }

@@ -6,6 +6,7 @@ import { classroomSchool } from "../../../test/classroom";
 import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { addSubject, auth } from "../../../test/timetable";
+import { graceOver } from "../../../test/grace";
 import { NotificationService } from "../../notifications/services/notification.service";
 
 /**
@@ -228,7 +229,8 @@ describe("the whole journey, as the people of a school live it", () => {
     expect(kabir.summary).toEqual({ marks: 60, outOf: 150, percent: 40, papers: 2 });
     expect((await bell(s.tokens.ravi)).some((i) => i.kind === "exam.marks")).toBe(true);
 
-    // 6. A correction by the school admin (a teacher's marks are locked once entered): Asha's Maths was 47. Her parent hears; Kabir's does not hear again.
+    // 6. A correction by the school admin (a teacher's marks are locked after 15 minutes): Asha's Maths was 47. Her parent hears; Kabir's does not hear again.
+    await graceOver();
     expect((await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }])).body.code).toBe("CHANGE_NEEDS_REQUEST");
     await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }], s.token);
     expect((await bell(s.tokens.ravi)).filter((i) => i.kind === "exam.marks")).toHaveLength(3);

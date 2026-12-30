@@ -152,7 +152,7 @@ export const getTeacherWeek = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const replaceTeacher = asyncHandler(async (req: Request, res: Response) => {
-  const result = await inTurn(req, () => TeacherTimetableService.replace(tenantOf(req), idOf(req), body<ReplaceTeacherBody>(req)));
+  const result = await inTurn(req, () => TeacherTimetableService.replace(tenantOf(req), idOf(req), body<ReplaceTeacherBody>(req), req.user!));
   return sendOk(res, result, "The classes were given to the other teacher");
 });
 

@@ -1,66 +1,52 @@
 /**
- * CW & Homework > Target: the teacher writes the targets of each subject they
- * teach ("how many chapters, by which date, when"); a class teacher also reads
- * the other subjects of their class.
+ * Syllabus & Target > Target: the teacher writes the targets of each subject they
+ * teach ("from which chapter to which, by which date, when"); a class teacher
+ * also reads the other subjects of their class. Every change is saved on its own.
  */
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors } from '@/core/theme/theme';
-import { mayChangeNow } from '@/features/requests/model';
-import { LockedActions } from '@/features/requests/ui/LockedActions';
-import { useChangeLock } from '@/features/requests/useChangeLock';
-import { AppButton } from '@/shared/ui/AppButton';
+import { shortDay } from '@/core/utils/dates';
 import { AppText } from '@/shared/ui/AppText';
-import { AppTextInput } from '@/shared/ui/AppTextInput';
-import { ChoiceField, DateField } from '@/shared/ui/forms';
-import { Card, Pill, SectionTitle } from '@/shared/ui/kit';
+import { Card, SectionTitle } from '@/shared/ui/kit';
+import { SmallButton } from '@/shared/ui/SmallButton';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { TARGETS, targetsApi } from '../api';
 import {
-  changesSaved,
-  draftOf,
-  isChanged,
-  lineProblem,
-  linesOf,
-  targetLock,
+  chapterNames,
+  chaptersText,
+  listWith,
+  listWithout,
   targetText,
-  topicsText,
+  syllabusText,
   WHEN_LABEL,
-  WHEN_LIST,
-  type LineDraft,
   type SubjectTargets,
-  type TargetWhen,
+  type TargetInput,
+  type TargetLine,
 } from '../model';
+import { RemoveTargetWindow, TargetWindow } from './TargetWindows';
 
-const WHEN_CHOICES = WHEN_LIST.map(id => ({ id, label: WHEN_LABEL[id] }));
-let made = 0;
-const newLine = (): LineDraft => ({
-  key: `new-${(made += 1)}`,
-  chapters: '',
-  by: '',
-  when: '',
-});
+const MAX_TARGETS = 24;
 
-/** One target in one line, to read. */
-function LineText({
-  chapters,
-  by,
-  when,
-}: {
-  chapters: number;
-  by: string;
-  when: TargetWhen | '';
-}) {
+/** A target to read: its chapters, the date and when, and the names of the chapters that have one. */
+export function TargetWords({ line }: { line: TargetLine }) {
+  const names = chapterNames(line);
   return (
-    <AppText size={13.5}>
-      <AppText size={13.5} weight={700}>
-        {targetText({ chapters, by })}
+    <View style={styles.target}>
+      <AppText size={14.5} weight={700}>
+        {chaptersText(line)}
       </AppText>
-      {when ? ` · ${WHEN_LABEL[when]}` : ''}
-    </AppText>
+      <AppText size={12.5} color={colors.muted}>
+        {`By ${shortDay(line.by)} · ${WHEN_LABEL[line.when]}`}
+      </AppText>
+      {names.map(name => (
+        <AppText key={name} size={12.5}>
+          {name}
+        </AppText>
+      ))}
+    </View>
   );
 }
 
@@ -74,20 +60,28 @@ export function TargetReadCard({
 }) {
   return (
     <Card style={styles.card}>
-      <AppText size={15} weight={700}>
-        {showClass ? `${row.classLabel} · ${row.subjectName}` : row.subjectName}
-      </AppText>
-      <AppText size={12} color={colors.muted}>
-        {[row.teacherName ?? 'No teacher', topicsText(row)]
-          .filter(Boolean)
-          .join(' · ')}
-      </AppText>
+      <View>
+        <AppText size={15} weight={700}>
+          {showClass
+            ? `${row.classLabel} · ${row.subjectName}`
+            : row.subjectName}
+        </AppText>
+        <AppText size={12} color={colors.muted}>
+          {[row.teacherName ?? 'No teacher', syllabusText(row)]
+            .filter(Boolean)
+            .join(' · ')}
+        </AppText>
+      </View>
       {row.lines.length === 0 ? (
         <AppText size={13} color={colors.muted}>
           No target yet
         </AppText>
       ) : (
-        row.lines.map(l => <LineText key={l.id} {...l} />)
+        row.lines.map(l => (
+          <View key={l.id} style={styles.line}>
+            <TargetWords line={l} />
+          </View>
+        ))
       )}
     </Card>
   );
@@ -101,149 +95,116 @@ function TargetCard({
   canWrite: boolean;
 }) {
   const client = useQueryClient();
-  const lock = useChangeLock(!!row.targetId);
-  const [draft, setDraft] = useState<LineDraft[]>(() => draftOf(row));
-  const [error, setError] = useState<string | null>(null);
-  // A save (or the list read again) starts again from what is kept.
-  const [kept, setKept] = useState(row);
-  if (kept !== row) {
-    setKept(row);
-    setDraft(draftOf(row));
-  }
-  const target = targetLock(row);
-  const state = lock.stateOf(target, !!row.targetId);
-  const open = mayChangeNow(state);
+  const [writing, setWriting] = useState<{ line?: TargetLine } | null>(null);
+  const [removing, setRemoving] = useState<TargetLine | null>(null);
   const title = `${row.classLabel}, ${row.subjectName}`;
-  const change = (key: string, patch: Partial<LineDraft>) =>
-    setDraft(all => all.map(d => (d.key === key ? { ...d, ...patch } : d)));
-
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (sent: { lines: TargetInput[]; done: string }) =>
       targetsApi.save({
         classId: row.classId,
         sectionId: row.sectionId,
         subjectId: row.subjectId,
-        lines: linesOf(draft),
+        lines: sent.lines,
       }),
-    onSuccess: () => {
-      showToast('Targets saved.');
-      lock.refresh();
+    onSuccess: (_, { done }) => {
+      setWriting(null);
+      setRemoving(null);
+      showToast(done);
       void client.invalidateQueries({ queryKey: TARGETS });
     },
-    onError: e => showToast(apiErrorMessage(e), true),
   });
-  const trySave = () => {
-    const problem = draft.map(lineProblem).find(Boolean) ?? null;
-    setError(problem);
-    if (!problem) {
-      lock.askSure('these targets', () => save.mutate(), true);
-    }
+  const close = () => {
+    save.reset();
+    setWriting(null);
+    setRemoving(null);
   };
-  const topics = topicsText(row);
+  const syllabus = syllabusText(row);
 
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
-        <View style={styles.flex}>
+        <View style={styles.words}>
           <AppText size={15} weight={700}>
             {title}
           </AppText>
-          {topics && (
+          {syllabus && (
             <AppText size={12} color={colors.muted}>
-              {topics}
+              {syllabus}
             </AppText>
           )}
         </View>
-        {row.targetId && !lock.decides && state === 'allowed' && (
-          <Pill text="You can change it once" tone="green" />
+        {canWrite && row.lines.length < MAX_TARGETS && (
+          <SmallButton
+            icon="plus"
+            label="Add target"
+            says={`Add target, ${title}`}
+            look="main"
+            onPress={() => setWriting({})}
+          />
         )}
       </View>
-      {row.targetId && !lock.decides && !open && (
-        <LockedActions
-          state={state}
-          target={target}
-          label={`the targets of ${title}`}
-        />
-      )}
-      {draft.length === 0 && (
+      {row.lines.length === 0 ? (
         <AppText size={13} color={colors.muted}>
           No target yet
         </AppText>
-      )}
-      {draft.map(d =>
-        (d.id && !open) || !canWrite ? (
-          <LineText
-            key={d.key}
-            chapters={Number(d.chapters)}
-            by={d.by}
-            when={d.when}
-          />
-        ) : (
-          <View key={d.key} style={styles.line}>
-            <AppTextInput
-              label="Chapters"
-              value={d.chapters}
-              keyboardType="number-pad"
-              maxLength={2}
-              onChangeText={t =>
-                change(d.key, { chapters: t.replace(/\D/g, '') })
-              }
-            />
-            <DateField
-              label="Target date"
-              value={d.by}
-              onChange={by => change(d.key, { by })}
-            />
-            <ChoiceField
-              label="When"
-              value={d.when}
-              options={WHEN_CHOICES}
-              onChange={id => change(d.key, { when: id as TargetWhen })}
-            />
-            <AppButton
-              title="Remove"
-              ghost
-              accessibilityLabel="Remove this target"
-              onPress={() => setDraft(all => all.filter(x => x.key !== d.key))}
-            />
+      ) : (
+        row.lines.map(l => (
+          <View key={l.id} style={styles.line}>
+            <TargetWords line={l} />
+            {canWrite && (
+              <View style={styles.tools}>
+                <SmallButton
+                  icon="pencil"
+                  label="Edit"
+                  says={`Edit ${targetText(l)}`}
+                  look="plain"
+                  onPress={() => setWriting({ line: l })}
+                />
+                <SmallButton
+                  label="Remove"
+                  says={`Remove ${targetText(l)}`}
+                  look="red"
+                  onPress={() => setRemoving(l)}
+                />
+              </View>
+            )}
           </View>
-        ),
+        ))
       )}
-      {error && (
-        <AppText size={12.5} weight={600} color={colors.danger}>
-          {error}
-        </AppText>
-      )}
-      {canWrite && (
-        <AppButton
-          title="Add target"
-          icon="plus"
-          ghost
-          disabled={draft.length >= 24}
-          onPress={() => setDraft(all => [...all, newLine()])}
+      {writing && (
+        <TargetWindow
+          subject={title}
+          syllabus={row.syllabus}
+          total={row.topicsTotal}
+          line={writing.line}
+          busy={save.isPending}
+          error={save.error}
+          onClose={close}
+          onSave={input =>
+            save.mutate({
+              lines: listWith(row.lines, input),
+              done: 'Target saved.',
+            })
+          }
         />
       )}
-      {canWrite && isChanged(row, draft) && (
-        <View style={styles.buttons}>
-          <View style={styles.flex}>
-            <AppButton
-              title="Cancel"
-              ghost
-              onPress={() => {
-                setDraft(draftOf(row));
-                setError(null);
-              }}
-            />
-          </View>
-          <View style={styles.flex}>
-            <AppButton
-              title="Save targets"
-              loading={save.isPending}
-              disabled={changesSaved(row, draft) && !open}
-              onPress={trySave}
-            />
-          </View>
-        </View>
+      {removing && (
+        <RemoveTargetWindow
+          busy={save.isPending}
+          error={save.error}
+          onClose={close}
+          onRemove={() =>
+            save.mutate({
+              lines: listWithout(row.lines, removing.id),
+              done: 'Target removed.',
+            })
+          }
+        >
+          <AppText size={13.5} weight={700}>
+            {title}
+          </AppText>
+          <TargetWords line={removing} />
+        </RemoveTargetWindow>
       )}
     </Card>
   );
@@ -290,15 +251,16 @@ export function TargetsView({ canWrite }: { canWrite: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 8 },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  flex: { flex: 1 },
+  card: { gap: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  words: { flex: 1, gap: 2 },
+  target: { gap: 2 },
   line: {
-    gap: 8,
+    gap: 10,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 14,
-    padding: 10,
+    padding: 12,
   },
-  buttons: { flexDirection: 'row', gap: 10 },
+  tools: { flexDirection: 'row', gap: 8 },
 });

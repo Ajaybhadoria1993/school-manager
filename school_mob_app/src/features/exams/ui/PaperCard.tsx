@@ -1,7 +1,7 @@
 /**
  * One of the teacher's papers on My exams > My papers (docs/exams.md > Chapters of a paper), a card like CW & Homework's (2026-12-10, the
  * owner): who wrote the syllabus and when, **Preview** to read it, **Change** (or **Write syllabus**) for the chapters and their photos, saved
- * at once; the server says how many changes are left.
+ * at once. Who wrote it changes it for 15 minutes (2026-12-29, the owner), then **Request to change**: once the school admin accepts, one change.
  */
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -11,6 +11,14 @@ import { colors } from '@/core/theme/theme';
 import { stamp } from '@/core/utils/dates';
 import { PhotoBox } from '@/features/classwork/ui/PhotoBox';
 import { MAX_FILES_PER_PART, type NewPhoto } from '@/features/classwork/model';
+import {
+  isFresh,
+  mayChangeNow,
+  type ChangeTarget,
+} from '@/features/requests/model';
+import { LockedActions } from '@/features/requests/ui/LockedActions';
+import { ChangeTill } from '@/features/requests/ui/MarkHistory';
+import { useChangeLock } from '@/features/requests/useChangeLock';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
@@ -52,10 +60,17 @@ export function PaperCard({
   const [open, setOpen] = useState<'preview' | 'write' | null>(null);
   const c = chapters.state;
   const written = c.approved !== null;
-  const canWrite = chapters.canWrite && c.changesLeft !== 0;
+  const shut = written && !isFresh(c);
+  const lock = useChangeLock(chapters.canWrite && shut);
+  const target: ChangeTarget = {
+    kind: 'exam_chapters',
+    targetId: c.id ?? '',
+    part: 'chapters',
+  };
+  const state = lock.stateOf(target, shut);
+  const canWrite = chapters.canWrite && mayChangeNow(state);
   const close = () => setOpen(null);
   const by = c.writtenBy ? ` by ${c.writtenBy}` : '';
-  const left = c.changesLeft;
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
@@ -88,17 +103,7 @@ export function PaperCard({
               {`Last changed ${stamp(c.changedAt)}${by}`}
             </AppText>
           )}
-          {chapters.canWrite && left !== undefined && (
-            <AppText
-              size={11.5}
-              weight={700}
-              color={left === 0 ? colors.muted : colors.link}
-            >
-              {left === 0
-                ? 'Cannot be changed now'
-                : `${left} ${left === 1 ? 'change' : 'changes'} left`}
-            </AppText>
-          )}
+          {chapters.canWrite && <ChangeTill of={[c]} />}
         </View>
       )}
       {(written || canWrite) && (
@@ -127,13 +132,20 @@ export function PaperCard({
           )}
         </CardActions>
       )}
+      {chapters.canWrite && !canWrite && (
+        <LockedActions
+          state={state}
+          target={target}
+          label={`the exam syllabus of ${chapters.name}`}
+        />
+      )}
       {open === 'preview' && (
         <SheetWindow title="Syllabus" sub={chapters.name} onClose={close}>
           <SyllabusPart text={c.approved ?? ''} files={c.approvedFiles} />
         </SheetWindow>
       )}
       {open === 'write' && (
-        <SyllabusWindow chapters={chapters} onClose={close} />
+        <SyllabusWindow chapters={chapters} lock={lock} onClose={close} />
       )}
     </Card>
   );
@@ -141,9 +153,11 @@ export function PaperCard({
 
 function SyllabusWindow({
   chapters,
+  lock,
   onClose,
 }: {
   chapters: ChaptersRef;
+  lock: ReturnType<typeof useChangeLock>;
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -168,7 +182,9 @@ function SyllabusWindow({
         d.added,
       ),
     onSuccess: async () => {
-      showToast('Chapters saved.');
+      showToast('Exam syllabus saved.');
+      // An accepted request is used up by the change.
+      lock.refresh();
       onClose();
       // The list is read again, so the paper shows what was saved.
       await client.invalidateQueries({ queryKey: ['page'] });
@@ -178,18 +194,18 @@ function SyllabusWindow({
 
   const submit = () => {
     if (!draft.text.trim() && draft.kept.length + draft.added.length === 0) {
-      setError('Write the chapters or add a photo');
+      setError('Write the syllabus or add a photo');
       return;
     }
     setError(null);
-    save.mutate(draft);
+    lock.askSure('the syllabus and its photos', () => save.mutate(draft), true);
   };
 
   return (
     <SheetWindow title="Syllabus" sub={chapters.name} onClose={onClose}>
       <View style={styles.box}>
         <AppTextInput
-          label={`Chapters of ${chapters.name}`}
+          label={`Exam syllabus of ${chapters.name}`}
           value={draft.text}
           onChangeText={text => setDraft({ ...draft, text })}
           placeholder="Ch 1 to Ch 4, Poem: The Brook"

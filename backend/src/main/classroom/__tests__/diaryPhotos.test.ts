@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { graceOver } from "../../../test/grace";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
@@ -71,7 +72,8 @@ describe("photos of the diary", () => {
     expect(nothing.status).toBe(400);
     expect((await open(s.token, photo.id)).status).toBe(200);
 
-    // A photo saved is locked for the teacher (docs/requests.md): the school admin takes it off.
+    // 15 minutes on, a photo is locked for the teacher (docs/requests.md): the school admin takes it off.
+    await graceOver();
     expect((await save(s.tokens.meena, s.a, { subjectId: s.maths, taught: "Fractions", removeFileIds: [photo.id] })).body.code).toBe("CHANGE_NEEDS_REQUEST");
     const removed = await save(s.token, s.a, { subjectId: s.maths, taught: "Fractions", removeFileIds: [photo.id] });
     expect(removed.status).toBe(200);

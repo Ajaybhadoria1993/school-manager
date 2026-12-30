@@ -7,7 +7,7 @@ import { authedApi } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
 import { AddInquiryScreen } from '@/features/inquiries/ui/AddInquiryScreen';
-import { check, emptyInquiry, toInput } from '@/features/inquiries/model';
+import { check, emptyChild, emptyInquiry, toInput } from '@/features/inquiries/model';
 
 let tree: ReactTestRenderer.ReactTestRenderer;
 let client: QueryClient;
@@ -53,10 +53,13 @@ beforeEach(() => {
     let data: unknown;
     if (String(config.method) === 'get') {
       data = { classes: [{ id: 'c1', name: 'Class 1', sections: [] }] };
+    } else if (config.url === '/inquiries/family') {
+      // The look-up of the number as it is typed (2026-12-30): it saves nothing.
+      data = { children: [] };
     } else {
       const body = JSON.parse(String(config.data));
       posted.push(body);
-      data = { id: `i${posted.length}`, number: `INQ-000${posted.length}`, childName: body.childName };
+      data = { id: `i${posted.length}`, number: `INQ-000${posted.length}`, childName: body.children[0].name };
     }
     return { status: 200, statusText: '', headers: {}, config, data: { success: true, data } };
   };
@@ -69,22 +72,22 @@ afterEach(async () => {
 });
 
 describe('the rules', () => {
-  it("needs the parent's name, a 10-digit mobile and the child's name", () => {
+  it("needs the parent's name, a 10-digit mobile and each child's name", () => {
     expect(check(emptyInquiry(), '2026-12-07')).toEqual({
       parentName: "Write the parent's name",
       mobile: 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9',
-      childName: "Write the child's name",
+      'children.0.name': "Write the child's name",
     });
   });
 
   it('refuses a follow-up day gone by', () => {
-    const v = { ...emptyInquiry(), parentName: 'A', mobile: '9876543210', childName: 'B', nextFollowUp: '2026-12-06' };
+    const v = { ...emptyInquiry(), parentName: 'A', mobile: '9876543210', children: [{ ...emptyChild(), name: 'B' }], nextFollowUp: '2026-12-06' };
     expect(check(v, '2026-12-07')).toEqual({ nextFollowUp: 'The follow-up day cannot be before today' });
   });
 
   it('leaves empty boxes out of what is sent', () => {
-    const v = { ...emptyInquiry(), parentName: ' Asha ', mobile: '9876543210', childName: 'Ravi', email: 'A@B.IN' };
-    expect(toInput(v)).toEqual({ parentName: 'Asha', mobile: '9876543210', childName: 'Ravi', email: 'a@b.in', source: 'walk_in' });
+    const v = { ...emptyInquiry(), parentName: ' Asha ', mobile: '9876543210', children: [{ ...emptyChild(), name: 'Ravi' }], email: 'A@B.IN' };
+    expect(toInput(v)).toEqual({ parentName: 'Asha', mobile: '9876543210', children: [{ name: 'Ravi' }], email: 'a@b.in', source: 'walk_in' });
   });
 });
 
@@ -110,6 +113,6 @@ describe('the screen', () => {
       await settle();
       expect(words()).toContain(`Inquiry INQ-000${n + 1} is saved`);
     }
-    expect(posted.map(p => p.childName)).toEqual(['Ravi', 'Meena', 'Kabir']);
+    expect(posted.map(p => (p.children as { name: string }[])[0].name)).toEqual(['Ravi', 'Meena', 'Kabir']);
   });
 });

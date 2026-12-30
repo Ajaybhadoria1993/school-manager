@@ -8,6 +8,8 @@ const BY_AREA: Record<string, string[]> = {
     'timetable',
     'calendar',
     'students',
+    'feedback',
+    'pickup',
     'classroom',
     'page',
     'home',
@@ -19,6 +21,8 @@ const BY_AREA: Record<string, string[]> = {
   students: [
     'dashboard',
     'students',
+    'feedback',
+    'pickup',
     'classroom',
     'page',
     'events',
@@ -53,6 +57,7 @@ const BY_AREA: Record<string, string[]> = {
     'classroom',
     'page',
     'classwork',
+    'syllabus',
     'targets',
     'requests',
     'home',
@@ -114,6 +119,7 @@ const BY_AREA: Record<string, string[]> = {
   ],
   'student-pickup': [
     'attendance',
+    'pickup',
     'myclass',
     'page',
   ],

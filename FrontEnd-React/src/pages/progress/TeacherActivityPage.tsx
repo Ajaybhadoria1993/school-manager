@@ -3,8 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import { BellRing, CalendarOff, CircleAlert, NotebookPen, UserX, UsersRound } from "lucide-react";
 import { AwayBadge } from "../../components/classwork/DayDiaryTable";
 import { StatTile } from "../../components/dashboard/school/StatTile";
+import { ClassSyllabus } from "../../components/progress/ClassSyllabus";
 import { ClassTargets } from "../../components/progress/ClassTargets";
-import { ClassTopics } from "../../components/progress/ClassTopics";
 import { ReminderDialog } from "../../components/progress/ReminderDialog";
 import { TeacherDayRows } from "../../components/progress/TeacherDayRows";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -53,7 +53,7 @@ export default function TeacherActivityPage() {
   const ofClass = params.get("class") ?? "";
   const status = params.get("status") ?? "";
   const asView = params.get("view");
-  const view = asView === "topics" || asView === "targets" ? asView : "day";
+  const view = asView === "syllabus" || asView === "targets" ? asView : "day";
   const res = useGetDayDiaryQuery({ view: "school", date }, { skip: view !== "day", refetchOnMountOrArgChange: true });
   const data = res.currentData?.data;
   const user = useAuth().user;
@@ -120,15 +120,15 @@ export default function TeacherActivityPage() {
         label="Report views"
         tabs={[
           { id: "day", label: "Daily report" },
-          { id: "topics", label: "Topics" },
+          { id: "syllabus", label: "Syllabus" },
           { id: "targets", label: "Targets" },
         ]}
         value={view}
-        // The teacher and class chosen stay; the written-or-not of a day means nothing for topics or targets.
+        // The teacher and class chosen stay; the written-or-not of a day means nothing for the syllabus or the targets.
         onChange={(id) => change({ view: id === "day" ? "" : id, status: "" })}
       />
-      {view === "topics" ? (
-        <ClassTopics ofClass={ofClass} onChange={change} />
+      {view === "syllabus" ? (
+        <ClassSyllabus ofClass={ofClass} onChange={change} />
       ) : view === "targets" ? (
         <ClassTargets ofClass={ofClass} onChange={change} />
       ) : (

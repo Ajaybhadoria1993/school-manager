@@ -11,11 +11,7 @@ import type { Tone } from '@/core/theme/theme';
 import { resumeProblem, pickResume } from '@/core/device/resume';
 import { askThenSend } from '@/features/accounts/confirmWhatsApp';
 import { inquiryApi, THANKS } from '@/features/inquiries/api';
-import {
-  askFollowUp,
-  askInquiryChange,
-  askPersonChange,
-} from '@/features/inquiries/asks';
+import { askFollowUp, askPersonChange } from '@/features/inquiries/asks';
 import {
   isPersonKind,
   PERSON_TEXT,
@@ -30,8 +26,10 @@ interface Inquiry {
   number: string;
   parentName: string;
   mobile: string;
+  /** The children's names as one line, and their classes in the same order. */
   childName: string;
   className: string | null;
+  children?: { id: string; name: string; className: string | null; admitted: boolean }[];
   session: string | null;
   sourceLabel: string;
   status: Status;
@@ -83,10 +81,22 @@ const thank = (id: string, name: string, mobile: string, person = false) => ({
     askThenSend(THANKS, name, mobile, () => inquiryApi.thank(id, person)),
 });
 
+/** "Aarav · Class 3 · Admitted": one child of the family, as their line in the opened row. */
+const childLine = (c: NonNullable<Inquiry['children']>[number]) =>
+  dot(c.name, c.className, c.admitted ? 'Admitted' : null);
+
 const familyRow = (i: Inquiry): PRow => ({
   id: i.id,
   call: i.mobile,
-  admit: closed(i) ? undefined : { inquiryId: i.id },
+  // One Admit for each child still to be admitted (2026-12-29).
+  admit: closed(i)
+    ? undefined
+    : {
+        inquiryId: i.id,
+        children: (i.children ?? [])
+          .filter(c => !c.admitted)
+          .map(c => ({ id: c.id, name: c.name })),
+      },
   actions: [
     {
       ...DESK,
@@ -94,17 +104,18 @@ const familyRow = (i: Inquiry): PRow => ({
       icon: 'chat',
       ask: () => askFollowUp(i),
     },
+    // Its own screen: the children are added and taken off there, as on the website.
     {
       ...DESK,
       label: 'Change',
       icon: 'pencil',
-      ask: () => askInquiryChange(i.id),
+      go: { route: 'AddInquiry', params: { inquiryId: i.id } },
     },
     // A closed inquiry is not told "we will get back to you".
     ...(closed(i) ? [] : [thank(i.id, i.parentName, i.mobile)]),
   ],
   title: i.childName,
-  lead: initialsOf(i.childName),
+  lead: initialsOf(i.children?.[0]?.name ?? i.childName),
   sub: dot(i.className, i.parentName, i.mobile),
   tag: i.overdue ? 'Late' : i.statusLabel,
   tone: i.overdue ? 'red' : TONE[i.status],
@@ -112,7 +123,10 @@ const familyRow = (i: Inquiry): PRow => ({
     [
       ['Number', i.number],
       ['Parent who came', dot(i.parentName, i.mobile)],
-      ['Class asked', dot(i.className, i.session)],
+      ...((i.children?.length ?? 0) > 1
+        ? i.children!.map((c, n) => [`Child ${n + 1}`, childLine(c)])
+        : [['Class asked', dot(i.className, i.session)]]),
+      ...((i.children?.length ?? 0) > 1 && i.session ? [['Session', i.session]] : []),
       ['Heard from', i.sourceLabel],
       ['Next follow-up', i.nextFollowUp ? fullDay(i.nextFollowUp) : ''],
       [
@@ -139,7 +153,7 @@ const familyRow = (i: Inquiry): PRow => ({
     : undefined,
 });
 
-/** A resume from the phone's files for someone saved without one. */
+/** A resume from the phone's files: the first, or a new one in its place, any time. */
 async function addResume(p: Person): Promise<string> {
   const file = await pickResume();
   if (!file) {
@@ -174,6 +188,17 @@ const personRow = (p: Person): PRow => ({
           icon: 'file',
           run: () => addResume(p),
         },
+    ...(p.resume
+      ? [
+          {
+            ...DESK,
+            label: 'Replace resume',
+            features: ['documentUpload' as const],
+            icon: 'file' as const,
+            run: () => addResume(p),
+          },
+        ]
+      : []),
     {
       ...DESK,
       label: 'Change',

@@ -776,8 +776,8 @@ const EXPECT: Record<string, string> = {
   Classes: 'Class 5',
   'Academic years': '2026-27',
   Promotion: 'Karan Singh',
-  // The class's department, and what the classes of it keep: "Primary · 1 class", then Class 5 with its days and times.
-  'School timings': 'Primary · 1 class',
+  // The whole school's timing, with the classes that follow it.
+  'School timings': 'Whole school',
   'Class timetables': 'Made',
   'Teacher Daily Report': 'Class 5 · Maths',
   Exam: 'Half Yearly',
@@ -904,6 +904,7 @@ it('has a page for every title of the menu that is not an own screen', () => {
     'Feedback Inbox',
     'Class attendance',
     'CW & Homework',
+    'Syllabus & Target',
     'Student attendance',
     'Events & functions',
     'Requests',

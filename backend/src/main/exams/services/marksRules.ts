@@ -3,8 +3,8 @@ import type { IExamMarkSheet } from "../models/ExamMarkSheet";
 
 /**
  * When marks can be changed (the owner's rule, 2026-12-08, replacing "entered once and changed once" of 2026-12-06): a child's marks are entered
- * once; changing them, or clearing them, takes the school admin, or a request for that child the admin accepted (docs/requests.md), which allows
- * one change. What a sheet is out of is not changed once marks are entered, except by the school admin. The server keeps the rule so the
+ * once, and whoever entered them may put them right for 15 minutes (2026-12-29); then changing them, or clearing them, takes the school admin, or a request for that child the admin accepted (docs/requests.md), which allows
+ * one change. What a sheet is out of follows its marks: open while all of them are inside those minutes, then only the school admin's. The server keeps the rule so the
  * website and the phone agree.
  */
 export const OUT_OF_LOCKED = () =>

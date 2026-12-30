@@ -77,6 +77,8 @@ export interface StudentRow {
   photo?: string | null;
   place: StudentPlace | null;
   primaryGuardian: { id: string; name: string; relation: Relation; mobile: string | null } | null;
+  /** The father's name (the list, 2026-12-30): with the class it tells children of one name apart. */
+  fatherName?: string | null;
 }
 
 /** A guardian as a student's page shows them: their details and how they are related to THIS child. */
@@ -865,6 +867,8 @@ export interface StudentFileInfo {
   uploadedAt: string;
   /** The school's staff, or the parent from the parent app (2026-12-27). */
   uploadedBy?: "school" | "parent";
+  /** Until when the person looking may still change or remove it on their own (they gave it, within 15 minutes, 2026-12-30). */
+  changeableUntil?: string;
 }
 
 /** How complete a student's record is: the documents asked of them and the details of their record. */

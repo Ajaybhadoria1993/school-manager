@@ -42,7 +42,7 @@ const STATUS: Record<Status, (p: LetterPerson) => boolean> = {
   all: () => true,
   missing: (p) => p.working && !p.joining,
   given: (p) => !!p.joining,
-  noExperience: (p) => !p.working && !p.experience,
+  noExperience: (p) => !p.working && !p.experience && p.worksIn.length === 0,
   experience: (p) => !!p.experience,
 };
 const TH = "whitespace-nowrap px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
@@ -70,7 +70,7 @@ export default function LettersPage() {
   // "?experience=<teacher or staff id>" (the Teacher page, once somebody left): their letter, or the window that makes it.
   const asked = params.get("experience");
   const left = asked ? people.find((p) => !p.working && (p.teacherId === asked || p.id === asked)) : undefined;
-  const fromAddress: Open = !left ? null : left.experience ? { view: { id: left.experience.id } } : mayMake ? { make: { kind: "experience", person: left } } : null;
+  const fromAddress: Open = !left ? null : left.experience ? { view: { id: left.experience.id } } : mayMake && left.worksIn.length === 0 ? { make: { kind: "experience", person: left } } : null;
   const open = chosen ?? fromAddress;
   /** Closes the window; the address forgets who was asked for, so a reload does not open it again. */
   const close = () => {
@@ -101,6 +101,8 @@ export default function LettersPage() {
     // A joining letter is for a person who works here, an experience letter for one who left.
     const possible = kind === "joining" ? p.working : !p.working;
     if (kind === "experience" && !possible) return <span className="text-foreground-muted">-</span>;
+    // Left here, but still on another board or branch: the letter waits until they leave that too (2026-12-29).
+    if (kind === "experience" && p.worksIn.length > 0) return <span className="text-foreground-muted">Still works in {p.worksIn.join(", ")}</span>;
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge tone={possible ? "warning" : "neutral"}>Not given</Badge>

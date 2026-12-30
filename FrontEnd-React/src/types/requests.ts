@@ -1,8 +1,17 @@
 /** What can be locked once given (docs/requests.md): the same words as the server's CHANGE_KINDS. */
-export type ChangeKind = "student_document" | "person_document" | "person_resume" | "inquiry_resume" | "diary_photo" | "marks" | "subject_target" | "exam_chapters";
+export type ChangeKind = "student_document" | "person_document" | "person_resume" | "inquiry_resume" | "diary_photo" | "diary_entry" | "marks" | "test_marks" | "subject_target" | "exam_chapters";
+/** One line of the record of a child's marks: what it was (null: the first entry), what it became (null: taken away), when and by whom. */
+export interface MarkLogLine {
+  from: string | null;
+  to: string | null;
+  at: string;
+  by: string;
+  role: string;
+}
+
 export type RequestStatus = "pending" | "approved" | "declined" | "used";
 
-/** The one thing a request is about: `part` is a document key ("aadhaarCard", "aadhaarCard:back"), "resume", "photo" or a student's id. */
+/** The one thing a request is about: `part` is a document key ("aadhaarCard", "aadhaarCard:back"), "resume", "photo", "taught" / "homework", "targets" or a student's id. */
 export interface ChangeTarget {
   kind: ChangeKind;
   targetId: string;

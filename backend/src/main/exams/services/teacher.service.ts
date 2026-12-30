@@ -126,7 +126,7 @@ export class TeacherExamsService {
           reportTime: p.reportTime,
           holiday: p.holiday,
           rooms: roomsOf(c.id),
-          chapters: chaptersDto(chapters.get(ExamChaptersService.keyOf(p.id, c.id)), photos),
+          chapters: chaptersDto(chapters.get(ExamChaptersService.keyOf(p.id, c.id)), photos, userId),
           canWriteChapters: writes.has(`${c.id}:${p.subject.id}`),
         }))
     );
