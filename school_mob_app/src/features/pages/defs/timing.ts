@@ -7,7 +7,7 @@ import {
   WHEN_LABEL,
   type TargetsList,
 } from '@/features/targets/model';
-import { doneOf, nowText } from '@/features/syllabus/model';
+import { doneOf } from '@/features/syllabus/model';
 import { syllabusApi } from '@/features/syllabus/api';
 import { day, dot, plural, timeRange } from '../format';
 import {
@@ -159,6 +159,16 @@ interface DayDiary {
   }[];
 }
 
+/** A half of what was written is given: its words, a photo, or (class work) the chapter taught. The same rule as the website. */
+const halfGiven = (
+  entry: DayDiary['items'][number]['entry'],
+  part: 'taught' | 'homework',
+): boolean =>
+  !!entry &&
+  (!!entry[part].trim() ||
+    !!entry.files?.some(f => f.part === part) ||
+    (part === 'taught' && !!entry.chapterId));
+
 const diary = (
   title: string,
   view: 'mine' | 'class' | 'school',
@@ -173,8 +183,11 @@ const diary = (
     const d = await read<DayDiary>('/classroom/day-diary', { view, date });
     // The lessons of the day: a subject with a period that day, or one with a note written (the website lists the same).
     const lessons = d.items.filter(i => i.due || i.entry);
-    const written = lessons.filter(i => i.entry).length;
-    // Only a subject whose periods are over counts as not written; the rest is "Not yet".
+    const given = (part: 'taught' | 'homework') =>
+      `${lessons.filter(i => halfGiven(i.entry, part)).length} of ${
+        lessons.length
+      }`;
+    // Only a subject whose periods are over counts as not given; the rest is "Not yet".
     const due = lessons.filter(
       i => i.due && i.over && !i.entry && !i.teacherAway,
     ).length;
@@ -184,6 +197,8 @@ const diary = (
       const chapter = i.chapters.find(c => c.id === i.entry?.chapterId);
       const { entry } = i;
       const name = `${i.classLabel} · ${i.subjectName}`;
+      const cw = halfGiven(entry, 'taught');
+      const hw = halfGiven(entry, 'homework');
       return {
         id: `${i.classId}-${i.sectionId ?? ''}-${i.subjectId}`,
         title: name,
@@ -197,17 +212,26 @@ const diary = (
             ? chatTime(entry.writtenAt)
             : '',
         ),
-        tag: entry
-          ? 'Written'
+        // Which of the two was given is seen in the list itself (2026-12-30).
+        tag: cw
+          ? hw
+            ? 'CW + HW'
+            : 'Only CW'
+          : hw
+          ? 'Only HW'
           : i.teacherAway
           ? 'Away'
           : i.due
           ? i.over
-            ? 'Not written'
+            ? 'Not given'
             : 'Not yet'
           : undefined,
         tone:
-          entry ? 'green' : i.teacherAway || !i.over ? 'grey' : 'amber',
+          cw && hw
+            ? 'green'
+            : !cw && !hw && (i.teacherAway || !i.over)
+            ? 'grey'
+            : 'amber',
         diary: entry
           ? {
               title: name,
@@ -228,10 +252,10 @@ const diary = (
     return {
       note: d.holiday ? `Holiday: ${d.holiday}` : undefined,
       stats: [
-        { value: written, label: 'Written', tone: 'green' },
-        { value: due, label: 'Not written', tone: 'amber' },
+        { value: given('taught'), label: 'Class work', tone: 'green' },
+        { value: given('homework'), label: 'Homework', tone: 'green' },
+        { value: due, label: 'Not given', tone: 'amber' },
         { value: away, label: 'Away', tone: 'grey' },
-        { value: lessons.length, label: 'Lessons', tone: 'blue' },
       ],
       sections: [{ rows, empty: 'No class work for this day.' }],
     };
@@ -281,12 +305,7 @@ export async function teacherWeekLines(
         l =>
           [
             `${WEEKDAYS[l.day].slice(0, 3)} · ${clock12(l.start)}`,
-            dot(
-              l.label,
-              l.subjectName,
-              `until ${clock12(l.end)}`,
-              l.room,
-            ),
+            dot(l.label, l.subjectName, `until ${clock12(l.end)}`, l.room),
           ] as [string, string],
       ),
   ];
@@ -369,7 +388,7 @@ export const syllabus: PageDef = {
             return {
               id: `${unit(r)}-${r.subjectId}`,
               title: `${r.classLabel} · ${r.subjectName}`,
-              sub: dot(r.teacherName ?? 'No teacher', total > 0 && nowText(r)),
+              sub: r.teacherName ?? 'No teacher',
               lead: initialsOf(r.subjectName),
               tag: total === 0 ? 'Not written' : `${done} of ${total} done`,
               tone: total === 0 ? 'grey' : done === total ? 'green' : 'blue',

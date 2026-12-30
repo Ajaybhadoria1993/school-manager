@@ -1,8 +1,8 @@
 /**
  * The syllabus of a class's subject: its chapters in order, and which are done
  * (docs/teaching-progress.md > Syllabus). The subject's teacher writes it; the
- * school reads every class's. The same words and rules as the website
- * (FrontEnd-React/src/utils/syllabus.ts and ChaptersDialog.tsx).
+ * school reads every class's. The same rules as the website
+ * (FrontEnd-React: MySyllabus.tsx and ChaptersDialog.tsx).
  */
 export const MAX_CHAPTERS = 60;
 export const MAX_CHAPTER_NAME = 50;
@@ -28,34 +28,10 @@ export interface SubjectSyllabus {
   /** The signed-in teacher teaches it (and writes its syllabus). */
   mine: boolean;
   chapters: SyllabusChapter[];
-  /** The chapter the class diary taught last, while it is not finished. */
-  current: { number: number; name: string } | null;
 }
 
 export const doneOf = (chapters: readonly SyllabusChapter[]) =>
   chapters.filter(c => c.done).length;
-
-/** The chapter to complete next: the one the diary is on, else the first not done. */
-export const nextOf = ({
-  chapters,
-  current,
-}: Pick<SubjectSyllabus, 'chapters' | 'current'>) =>
-  current ?? chapters.find(c => !c.done) ?? null;
-
-/** Where the subject is: "Going on: 2. Kabir", "Next: 1. Surdas" while nothing is done, or that all are done. */
-export function nowText(
-  row: Pick<SubjectSyllabus, 'chapters' | 'current'>,
-): string {
-  const now = nextOf(row);
-  if (row.chapters.length === 0) {
-    return 'No syllabus yet';
-  }
-  if (!now) {
-    return 'All chapters done';
-  }
-  const going = !!row.current || doneOf(row.chapters) > 0;
-  return `${going ? 'Going on' : 'Next'}: ${now.number}. ${now.name}`;
-}
 
 /** A chapter as the server takes it: the whole list is sent, in order. */
 export interface ChapterInput {

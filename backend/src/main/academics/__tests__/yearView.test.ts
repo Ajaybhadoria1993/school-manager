@@ -234,10 +234,15 @@ describe("the timetable, the teachers and the subjects of a past year", () => {
     expect(JSON.stringify(res.body.data)).toContain(s.meena);
   });
 
-  it("a teacher's page shows the classes they had in the year being looked at; the running year has none for them", async () => {
+  it("a teacher's page shows the classes they had in the year being looked at; in the running year they are still the class teacher, of its own section", async () => {
     const s = await twoYears();
     const path = `/staff/teachers/${s.meena}/classes`;
-    expect((await get(s.token, path)).body.data).toEqual({ classTeacherOf: [], subjects: [], periodsOnly: [] });
+    // Class teachers go on into the new year (2026-12-30).
+    const now = (await get(s.token, path)).body.data;
+    expect(now).toMatchObject({ subjects: [], periodsOnly: [] });
+    expect(now.classTeacherOf).toHaveLength(1);
+    expect(now.classTeacherOf[0]).toMatchObject({ classId: s.c6.id, academicYear: { name: "2027-2028" } });
+    expect(now.classTeacherOf[0].sectionId).not.toBe(s.oldA6);
     const then = (await get(s.token, path, s.old)).body.data;
     expect(then.subjects).toHaveLength(1);
     expect(then.subjects[0]).toMatchObject({ subjectName: "Mathematics", sectionId: s.oldA6, academicYear: { name: "2026-2027" } });
@@ -248,6 +253,10 @@ describe("the timetable, the teachers and the subjects of a past year", () => {
   it("the class teacher on the class overview is the year's own", async () => {
     const s = await twoYears();
     const headOf = (res: request.Response) => (res.body.data.classes as { name: string; sections: { classTeacher: { name: string } | null }[] }[]).find((c) => c.name === "Class 6")!.sections[0].classTeacher?.name ?? null;
+    expect(headOf(await get(s.token, "/students/class-overview"))).toBe("Meena Singh");
+    // Taken away in the running year, the past year keeps its own.
+    const { classId, sectionId } = (await get(s.token, `/staff/teachers/${s.meena}/classes`)).body.data.classTeacherOf[0];
+    expect((await send("put", s.token, "/staff/class-teachers", { classId, sectionId, teacherId: null })).status).toBe(200);
     expect(headOf(await get(s.token, "/students/class-overview"))).toBeNull();
     expect(headOf(await get(s.token, "/students/class-overview", s.old))).toBe("Meena Singh");
   });

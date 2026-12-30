@@ -225,7 +225,7 @@ const answers: Record<string, unknown> = {
         chapters: [],
         entry: null,
       },
-      // Periods over, nothing written: Not written. A period still to come: Not yet.
+      // Periods over, nothing written: Not given. A period still to come: Not yet.
       {
         classId: 'c1',
         sectionId: null,
@@ -240,7 +240,7 @@ const answers: Record<string, unknown> = {
         chapters: [],
         entry: null,
       },
-      // Its teacher is away: counted as Away, not as Not written.
+      // Its teacher is away: counted as Away, not as Not given.
       {
         classId: 'c1',
         sectionId: null,
@@ -1147,14 +1147,17 @@ describe('the Teacher Daily Report (QA 2026-12-12)', () => {
     await show('Teacher Daily Report');
     expect(words()).toContain('Class 5 · Maths');
     expect(words()).not.toContain('Class 5 · Art');
-    expect(words()).toMatch(/Lessons\n4/);
+    // How many of them have their class work, and their homework (2026-12-30).
+    expect(words()).toMatch(/Class work\n1 of 4/);
+    expect(words()).toMatch(/Homework\n1 of 4/);
+    expect(words()).toContain('CW + HW');
   });
 
-  it('a lesson whose period is not over is Not yet, and only the over ones count as Not written', async () => {
+  it('a lesson whose period is not over is Not yet, and only the over ones count as Not given', async () => {
     await show('Teacher Daily Report');
     expect(words()).toContain('Not yet');
-    expect(words()).toMatch(/1\nNot written/);
-    expect(words()).toMatch(/1\nAway/);
+    expect(words()).toMatch(/Not given\n1/);
+    expect(words()).toMatch(/Away\n1/);
   });
 });
 

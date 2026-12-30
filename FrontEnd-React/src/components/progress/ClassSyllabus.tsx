@@ -7,7 +7,6 @@ import { shortDay } from "../../utils/calendar";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 import { classKey, subjectKey } from "../../utils/teachingProgress";
-import { chapterNow, chapterWords } from "../../utils/syllabus";
 import { StudentAvatar } from "../students/StudentAvatar";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -45,8 +44,9 @@ function SubjectCard({ row, active, onPick }: { row: SubjectProgress; active: bo
           <span className="truncate font-bold text-foreground">{row.subjectName}</span>
           <span className="truncate text-xs text-foreground-muted">{row.teacherName ?? "No teacher"}</span>
         </span>
-        <span className={cn("block truncate text-sm", total === 0 ? "text-foreground-muted" : "font-semibold text-foreground")}>{chapterWords(chapterNow(row))}</span>
-        {total > 0 && (
+        {total === 0 ? (
+          <span className="block text-sm text-foreground-muted">No syllabus yet</span>
+        ) : (
           <span className="mt-1 flex items-end gap-3">
             <ChapterBar done={done} total={total} words="done" className="flex-1" />
             <span className={cn("shrink-0 text-xs font-bold", done === total ? "text-success" : "text-warning")}>{`${total - done} left`}</span>
@@ -58,11 +58,10 @@ function SubjectCard({ row, active, onPick }: { row: SubjectProgress; active: bo
   );
 }
 
-/** The chosen subject's chapters, in the teacher's order, with the one going on marked. */
+/** The chosen subject's chapters, in the teacher's order: done or not done. None is said to be going on: a teacher may leave one for later (the owner, 2026-12-30). */
 function ChapterPanel({ row }: { row: SubjectProgress }) {
   const total = row.chapters.length;
   const done = doneOf(row.chapters);
-  const now = chapterNow(row);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 border-b border-border px-5 py-4">
@@ -79,23 +78,17 @@ function ChapterPanel({ row }: { row: SubjectProgress }) {
         <p className="px-5 py-12 text-center text-sm text-foreground-muted">{row.teacherName ? `${row.teacherName} has not written the syllabus yet` : "No teacher is given to this subject yet"}</p>
       ) : (
         <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
-          {row.chapters.map((c) => {
-            const going = !c.done && now.kind === "going" && now.number === c.number;
-            return (
-              <li key={c.id} className={cn("flex items-center gap-3 rounded-xl border px-3 py-2.5", going ? "border-primary! bg-primary-soft" : "border-border bg-surface")}>
-                <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold", c.done ? "bg-success text-white" : going ? "bg-primary text-white" : "bg-surface-muted text-foreground-muted")}>
-                  {c.done ? <Check className="size-4" /> : c.number}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-foreground">{c.name}</span>
-                  {going && <span className="block text-xs font-bold text-primary-deep">Going on now</span>}
-                </span>
-                <Badge tone={c.done ? "success" : c.late ? "danger" : "neutral"} className="shrink-0">
-                  {c.done ? (c.completedOn ? `Done ${shortDay(c.completedOn)}` : "Done") : c.late ? "Not done, late" : "Not done"}
-                </Badge>
-              </li>
-            );
-          })}
+          {row.chapters.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5">
+              <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold", c.done ? "bg-success text-white" : "bg-surface-muted text-foreground-muted")}>
+                {c.done ? <Check className="size-4" /> : c.number}
+              </span>
+              <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">{c.name}</span>
+              <Badge tone={c.done ? "success" : c.late ? "danger" : "neutral"} className="shrink-0">
+                {c.done ? (c.completedOn ? `Done ${shortDay(c.completedOn)}` : "Done") : c.late ? "Not done, late" : "Not done"}
+              </Badge>
+            </li>
+          ))}
         </ol>
       )}
     </div>
@@ -150,7 +143,7 @@ export function ClassSyllabus({ ofClass, onChange }: { ofClass: string; onChange
                 id="syllabus-class"
                 aria-label="Choose a class"
                 value={shown.key}
-                options={classes.map((c) => ({ value: c.key, label: c.chapters.length ? `${c.label} · ${doneOf(c.chapters)} of ${c.chapters.length} done` : `${c.label} · no syllabus` }))}
+                options={classes.map((c) => ({ value: c.key, label: c.label }))}
                 onChange={(key) => key && choose(key)}
               />
             </div>

@@ -89,10 +89,11 @@ The school asked not to make years by hand: when one ends the next should start,
   ("2027-2028"), with the running year's sections. It is made when a promotion list is started, or when the running year ends.
 - **The switch** (`students/services/yearRollover.service.ts`, started by `server.ts`, every 15 minutes and when the server comes up):
   once the running year's last day is over (India time), an approved promotion takes effect; everyone it does not speak for keeps their
-  class and waits to be promoted; what each class studies and its timetable are copied as drafts; the year is closed and the next one
+  class and waits to be promoted; what each class studies and its timetable are copied; each subject's syllabus is copied with nothing done;
+  the class teachers (and Pre-Primary helpers) stay with their classes, except who has left (`copyClassTeachersToYear`); the year is closed and the next one
   started (the same step as `activate`). One year per run; suspended schools wait until they are active again. It runs only while the
   server runs, and catches up when it comes back.
-- **Not carried over:** class teachers and fee structures belong to a year and are set again; copied timetables need publishing.
+- **Not carried over:** fee structures belong to a year and are set again; targets, class work, homework and tests start empty.
 - The endpoints `POST /academics/academic-years` and `.../:id/activate` still exist; the website no longer calls them.
 
 ## Migration for an existing database
