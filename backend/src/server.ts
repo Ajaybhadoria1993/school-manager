@@ -7,6 +7,7 @@ import { getDummyHash } from "./utils/authUtils";
 import { PasswordService } from "./main/auth/services/password.service";
 import { NotificationService } from "./main/notifications/services/notification.service";
 import { WhatsAppMessages } from "./main/whatsapp/services/whatsappMessages";
+import { startLeaveReminders } from "./main/attendance/services/leaveReminders.job";
 import { startReminders } from "./main/classroom/services/reminders.service";
 import { startFeeReminders } from "./main/fees/services/feeReminders.job";
 import { startPlanFeatures } from "./main/subscription/services/planFeatures.service";
@@ -66,6 +67,8 @@ async function main() {
   const stopReminders = startReminders();
   // The fee reminders to parents, once a day (docs/fees.md).
   const stopFeeReminders = startFeeReminders();
+  // The leaves nobody answered, a day before they begin (docs/attendance.md).
+  const stopLeaveReminders = startLeaveReminders();
   // The staff attendance report on WhatsApp, once a school day at the time each school chose (docs/whatsapp.md).
   const stopStaffReports = startStaffReports();
   // The features a school's plan leaves off (a Basic plan without the add-on), kept right as plans begin and end (docs/subscription.md).
@@ -77,6 +80,7 @@ async function main() {
     logger.info("Shutting down", { signal });
     stopReminders();
     stopFeeReminders();
+    stopLeaveReminders();
     stopStaffReports();
     stopPlanFeatures();
     stopYearRollover();

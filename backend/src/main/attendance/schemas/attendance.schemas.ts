@@ -117,6 +117,8 @@ export type UndoDayInput = z.infer<typeof undoDaySchema>;
 
 const MAX_LEAVE_REASON_LETTERS = 300;
 const MAX_LEAVE_RANGE = 60;
+/** A proper reason (2026-12-30, the owner: "with proper reason"): a word of three letters at least, in any script. "x", "." and "123" say nothing. */
+const SAYS_SOMETHING = /(?:[\p{L}\p{M}][^\p{L}\p{M}]*){3}/u;
 
 /** A teacher or staff member applies: the first day, the last (left out: one day) and why. Today or a day to come is the server's check (it knows today). */
 export const applyStaffLeaveSchema = z
@@ -126,8 +128,8 @@ export const applyStaffLeaveSchema = z
     reason: z
       .string({ required_error: "Write why you need the leave", invalid_type_error: "Write why you need the leave" })
       .trim()
-      .min(1, "Write why you need the leave")
-      .max(MAX_LEAVE_REASON_LETTERS, `The reason is up to ${MAX_LEAVE_REASON_LETTERS} letters`),
+      .max(MAX_LEAVE_REASON_LETTERS, `The reason is up to ${MAX_LEAVE_REASON_LETTERS} letters`)
+      .regex(SAYS_SOMETHING, "Write why you need the leave"),
   })
   .superRefine((v, ctx) => {
     if (!v.toDate) return;
@@ -138,9 +140,12 @@ export const applyStaffLeaveSchema = z
   });
 export type ApplyStaffLeaveInput = z.infer<typeof applyStaffLeaveSchema>;
 
-/** The school's list of applications: the waiting ones (the default) or all, of everyone or only teachers or only staff. */
+/**
+ * The school's list of applications: the unanswered ones (the default) or all, of everyone or only teachers or only staff. The unanswered ones
+ * are `new` until their last day has passed and `late` after it (2026-12-30).
+ */
 export const staffLeaveQuerySchema = z.object({
-  status: z.enum(["pending", "all"]).default("pending"),
+  status: z.enum(["pending", "new", "late", "all"]).default("pending"),
   who: z.enum(["all", "teacher", "staff"]).default("all"),
 });
 export type StaffLeaveQuery = z.infer<typeof staffLeaveQuerySchema>;

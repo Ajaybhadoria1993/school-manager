@@ -14,6 +14,8 @@ import { AddInquiryScreen } from '@/features/inquiries/ui/AddInquiryScreen';
 const mockNavigate = jest.fn();
 jest.mock('@/navigation/routes', () => ({
   useRootNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
+  openRoute: (_: unknown, to: { name: string; params?: object }) =>
+    mockNavigate(to.name, to.params),
 }));
 
 const ID = 'a'.repeat(24);

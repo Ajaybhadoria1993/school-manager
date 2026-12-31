@@ -9,7 +9,7 @@ import { useApplyMyLeaveMutation, useCancelMyLeaveMutation, useGetMyLeavesQuery 
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
-import { answerLine, leaveDays } from "../../utils/leaves";
+import { answerLine, leaveDays, saysSomething } from "../../utils/leaves";
 import type { StaffLeave } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
@@ -34,7 +34,7 @@ function ApplyDialog({ onClose, onSent }: { onClose: () => void; onSent: () => v
   const problems = {
     fromDate: fromDate === "" ? "Choose the first day" : fromDate < today ? "Choose today or a day to come" : undefined,
     toDate: toDate !== "" && toDate < fromDate ? "The last day cannot be before the first day" : undefined,
-    reason: reason.trim() === "" ? "Write why you will not come" : undefined,
+    reason: saysSomething(reason) ? undefined : "Write why you will not come",
   };
   const shown = (k: keyof typeof problems) => (tried ? problems[k] : undefined);
 

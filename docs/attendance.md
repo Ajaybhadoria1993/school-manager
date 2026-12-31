@@ -188,19 +188,33 @@ teacher or a staff member applies from their own login; the school answers. Mode
   `POST /attendance/leaves/mine/:id/cancel`. From today or a day to come (never a day that is over), up to 60 days, a reason; 409 `LEAVE_OVERLAP` with their own
   waiting or approved leave (a declined or taken-back one does not stop a new one). They can take back a waiting leave any time and an approved one until
   it begins (409 `LEAVE_BEGUN` after: ask the school).
-* **The school** (Leave & arrangements > Leave requests; school admin and principal): `GET /attendance/leaves?status=pending|all&who=all|teacher|staff` (waiting: the oldest day
-  first; all: newest first; `waiting` = how many are waiting) and `POST /attendance/leaves/:id/decide` (`approved` | `declined` + a note). Approve is one click, Decline asks for a note
-  (optional). 403 `OWN_LEAVE` (nobody answers their own leave: the principal's is for the school admin), 409 `LEAVE_ANSWERED`, 409 `LEAVE_OVER` (its days are over).
+* **The reason** says something: at least one word of three letters, in any script ("x", "." and "123" are refused).
+* **The school** (one page **Leave**, `/leaves`, since 2026-12-30; tabs **Students | Teachers | Staff**, by `leaves.view` and `staffleaves.view`; a class teacher has the same page as
+  **Student leave**, no tabs). Lists: **New** (not answered, its last day not over), **Pending** (not answered and its days are over) and **All**. The number of new ones is on each tab and
+  on the menu's Leave row; a late one leaves that number, stays under Pending and can still be answered. `GET /attendance/leaves?status=new|late|pending|all&who=all|teacher|staff`,
+  `GET /attendance/leaves/waiting` -> `{ students, teachers, staff }`, each `{ new, late }` or null for what the person may not see, and
+  `POST /attendance/leaves/:id/decide` (`approved` | `declined` + a note). Approve and Decline both open a window with a reason that may stay empty; the person sees it.
+  While answering a teacher's or a staff member's leave the window lists who else of the same kind is **also on leave** on any of those days, approved or still asked (2026-12-31;
+  `others` on each pending leave of the list; one who has left the school is not in it).
+  For a teacher it also lists **their periods on those days** (2026-12-31, `GET /attendance/leaves/:id/periods`, `staffleaves.view`; asked for when the window opens): each day from today on, as the
+  day will be held (holidays, special days, exams, a period given to or taken from another teacher for that day), the first 7 days of a long leave; a teacher of two mediums has both.
+  Once a teacher's leave is approved, the window that says so has **Arrange periods** (for whoever has `timetable.edit`): the Arrangements of the first day they have periods on, web and app.
+  403 `OWN_LEAVE` (nobody answers their own leave: the principal's is for the school admin), 409 `LEAVE_ANSWERED`.
+* **The reminder** (2026-12-31, `LeaveReminderJob`, started by `server.ts`): a leave nobody answered, a child's too, is told of once (`remindedAt`), between 9 AM and 8 PM, the day before its
+  first day; one sent too late for that, on the day itself; never within two hours of being sent. Those found together make one line for each kind of person. Not while the school's Leave is
+  off or the school is suspended, and nobody is reminded of their own leave.
+* **On the person's home** (web and app): a tag beside their name, "Leave 31 Dec: Pending", and a My leave card with the school's answer. A waiting one always, an approved one until it is over,
+  any answer for three days; the last thing that happened first. It changes by itself (live area `leaves`).
 * **Attendance reads it**: a working day inside an approved leave is **Leave**, not Absent, with no mark needed (`dayStatus(... onLeave)`; sheets, "my day" with the reason
   "On approved leave", the month). A Sunday or a holiday inside it stays a day off. A waiting or declined leave changes nothing. A mark the school puts on the day wins.
 * **Arrangements read it**: see `docs/timetable.md` (the days to come of an approved leave, the free lists, taking it back). A class teacher's leave also asks who takes her
   class's **student attendance** that day (given to a teacher with a period in that class; `docs/timetable.md`, "A class teacher who is away").
-* **Bells**: `staff_leave.applied` (to the people who run the school, opens `/school/arrangements?view=leave`), `staff_leave.decided` (to the person, opens `/my-leave`),
-  `staff_leave.cancelled` (to the school), and `timetable.substitute` for the substitute put in or taken off.
+* **Bells**: `staff_leave.applied` (to the people who run the school, opens `/leaves?tab=teachers` or `tab=staff`), `staff_leave.decided` (to the person, opens `/my-leave`),
+  `staff_leave.cancelled` (to the school), `staff_leave.waiting` / `leave.waiting` (the reminder), and `timetable.substitute` for the substitute put in or taken off.
 * Tests: backend `attendance/__tests__/staffLeaves.test.ts`, `attendance.isolation.test.ts` ("staff leave"); frontend `pages/leaves/__tests__/MyLeave.test.tsx`,
-  `pages/school/__tests__/Arrangements.test.tsx` (Leave requests tab), `components/layout/__tests__/navConfig.test.ts`.
+  `LeavesPage.test.tsx` and `LeavesPermissions.test.tsx` beside it, `components/layout/__tests__/navConfig.test.ts`.
 * Not built: a leave for a part of a day; leave types or balances (sick / casual), a leave of a teacher who has no login (nobody can apply), a limit on how many
-  teachers may be off the same day, a reminder when a leave has waited long.
+  teachers may be off the same day.
 
 ## Attendance handed to another teacher (2026-12-18)
 

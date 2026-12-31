@@ -52,7 +52,7 @@ const OTHER_WORDS: Record<string, string> = {
   "/attendance/paid-leave": "chutti casual leave salary",
   "/school/arrangements": "substitute free teacher chutti",
   "/student-pickup": "dismissal gate handover",
-  "/leaves": "chutti application",
+  "/leaves": "chutti application student teacher staff requests",
   "/fees/structure": "fee amount instalment discount late fine",
   "/fees/students": "collect fee payment receipt due pending jama raseed paisa whatsapp reminder",
   "/fees/confirm": "own fees concession discount keep approve last session",

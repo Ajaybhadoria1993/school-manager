@@ -74,7 +74,7 @@ export function ComingUp({ date }: { date: string }) {
 
 /** The leave requests of their class's children waiting for an answer: one line that opens them; nothing when none waits. */
 export function LeavesWaiting() {
-  const items = useGetLeavesQuery("pending", { refetchOnMountOrArgChange: true }).data?.data.items ?? [];
+  const items = useGetLeavesQuery("new", { refetchOnMountOrArgChange: true }).data?.data.items ?? [];
   const waiting = items.filter((l) => l.canDecide !== false).length;
   if (waiting === 0) return null;
   return (

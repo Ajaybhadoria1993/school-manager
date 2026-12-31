@@ -415,6 +415,8 @@ interface Attention {
   tone: Tone;
   /** The website's page about it. */
   page: string;
+  /** The page's tab about it. */
+  tab?: string;
 }
 
 const s = (count: number) => (count === 1 ? '' : 's');
@@ -476,16 +478,18 @@ export const ATTENTION: Record<AttentionKind, Attention> = {
     page: 'Student attendance',
   },
   staff_leave_pending: {
-    words: n => `${n} staff leave request${s(n)}`,
+    words: n => `${n} teacher or staff leave request${s(n)}`,
     icon: 'file',
     tone: 'amber',
-    page: 'Leave & arrangements',
+    page: 'Leave',
+    tab: 'teachers',
   },
   leave_pending: {
     words: n => `${n} student leave request${s(n)}`,
     icon: 'mail',
     tone: 'sky',
     page: 'Student leave',
+    tab: 'students',
   },
   no_class_teacher: {
     words: n => `${n} without a class teacher`,

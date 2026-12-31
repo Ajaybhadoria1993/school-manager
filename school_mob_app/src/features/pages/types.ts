@@ -10,11 +10,13 @@ import type { Bar } from '@/shared/ui/BarChart';
 import type { StatItem } from '@/shared/ui/kit';
 import type { IconName } from '@/shared/ui/Icon';
 import type { AskSpec } from '@/shared/ui/AskWindow';
-import type { DiaryFile } from '@/features/classwork/model';
+import type { PageRoute } from '@/navigation/routes';
+import type { DiaryFile, DiaryPart } from '@/features/classwork/model';
 import type { PaperRef } from '@/features/accounts/api';
 import type { SheetRef } from '@/features/exams/model';
 import type { PeriodKind } from '@/core/utils/dateRange';
 import type { PersonMarks } from '@/features/attendance/personMarks';
+import type { RemindRef } from './remindTeacher';
 
 /** One subject's class work and homework, read in full on its own screen (features/pages/ui/DiaryReadScreen). */
 export interface DiaryReading {
@@ -26,6 +28,10 @@ export interface DiaryReading {
   taught: string;
   homework: string;
   files: DiaryFile[];
+  /** When each was given ("30 Dec, 9:04 pm"); `late`: on a day after the one it is of; `by`: the subject's other teacher, who gave it. */
+  given?: Partial<Record<DiaryPart, { at: string; late: boolean; by?: string }>>;
+  /** Its teacher has something not given that day: a Remind button under it, for whoever may remind (Teacher Daily Report). */
+  remind?: RemindRef;
 }
 
 /** A button in an opened row (Cancel expense, Set salary, Add follow-up): a window that asks what is needed and saves it. */
@@ -44,8 +50,8 @@ export interface RowAction {
   features?: string[];
   /** The window's boxes; read first when they need something from the server (a person's salary). */
   ask?: () => AskSpec | Promise<AskSpec>;
-  /** Opens a screen of its own instead (an inquiry's Change: its children are added and taken off there). */
-  go?: { route: 'AddInquiry'; params: { inquiryId: string } };
+  /** Opens a screen of its own instead (an inquiry's Change, the arrangements of a teacher's leave). */
+  go?: PageRoute;
 }
 
 /** A bar chart of a page or of an opened row. */
@@ -154,8 +160,8 @@ export interface PRow {
   admit?: { inquiryId: string; children?: { id: string; name: string }[] };
   /** P · A · L · H · Lv under a teacher's or a staff member's name on one day (Teacher / Staff attendance, whoever has attendance.markPeople). */
   personMarks?: PersonMarks;
-  /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
-  decide?: { id: string };
+  /** Approve and Decline under the row (a leave the signed-in person may answer): each asks in a window first. */
+  decide?: (answer: 'approved' | 'declined') => AskSpec;
   /** Write or change the chapters of one of the teacher's exam papers, in the opened row (My exams > My papers). */
   chapters?: ChaptersRef;
   /** A timing with who follows it, drawn as its own card (School timings). */
@@ -271,6 +277,11 @@ export interface PageDef {
     on?: (tab: string) => boolean;
   };
   picks?: (tab: string) => PPick[];
+  /** Numbers on the tabs and the chips, by the tab ("teachers", also on its first chip) and by its choice ("teachers.late"). */
+  counts?: {
+    key: readonly string[];
+    load: () => Promise<Record<string, number>>;
+  };
   /** The choices (exams), read first; the newest comes first. */
   choices?: () => Promise<PChoice[]>;
   choiceName?: string;

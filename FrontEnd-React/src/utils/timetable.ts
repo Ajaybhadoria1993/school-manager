@@ -2,7 +2,7 @@ import { clock12 } from "./clock";
 import { DAY_NAMES, SUBJECT_ACCENTS, SUBJECT_COLORS } from "../constants/timetable";
 import { todayInIndia } from "./students";
 import { clockToMinutes } from "./timings";
-import type { GridAllotment, GridCell, GridDay, GridTeacher, GridView, Lesson } from "../types";
+import type { ClassLeavePeriod, GridAllotment, GridCell, GridDay, GridTeacher, GridView, Lesson } from "../types";
 
 /**
  * A class's weekly timetable as the screen works on it: the grid as lessons by day and period, the placing of a subject (a double
@@ -622,3 +622,25 @@ export function shiftMonth(date: string, delta: number): string {
   const d = new Date(Date.UTC(year, month - 1 + delta, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
+
+/** The week tab and month that hold a date, or null for the days of a month's fifth Monday week, which the tabs do not show. */
+export function weekTabOf(date: string): { week: number; month: string } | null {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+  const monday = new Date(Date.parse(`${date}T00:00:00Z`) - (day - 1) * 86_400_000).toISOString().slice(0, 10);
+  const week = Math.min(4, Math.ceil(Number(monday.slice(8)) / 7));
+  return weekDayIso(week, monday, day) === date ? { week, month: monday } : null;
+}
+
+/**
+ * The week tab and month the class timetables open on (2026-12-31, the owner: "seedha chalu week par khule"): the one the address names (`?week=2`),
+ * else the week going on. In a month's fifth Monday week the school follows Week 4, whose tab then says its next dates.
+ */
+export function openingWeek(asked: string | null, today: string): { week: number; month: string } {
+  const now = weekTabOf(today) ?? { week: 4, month: openingDate(4, today) };
+  const named = [1, 2, 3, 4].find((w) => String(w) === asked);
+  return named && named !== now.week ? { week: named, month: openingDate(named, today) } : now;
+}
+
+/** The leave of the teacher of a lesson on a date, when they are on one. A lesson given to another teacher on the screen is no longer theirs. */
+export const leaveOfLesson = (leaves: ClassLeavePeriod[] | undefined, date: string, period: number, subjectId: string, teacherId: string | null): ClassLeavePeriod | undefined =>
+  leaves?.find((l) => l.date === date && l.period === period && l.subjectId === subjectId && l.teacherId === teacherId);

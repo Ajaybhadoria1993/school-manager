@@ -49,12 +49,12 @@ afterEach(() => {
 });
 
 describe("the diary reminder", () => {
-  it("at 4 PM tells each teacher the classes and subjects still to be written, and opens that diary", async () => {
+  it("at 4 PM tells each teacher the classes and subjects still to be written, and opens that day", async () => {
     const s = await classroomSchool();
     at(MONDAY, 16, 0);
     await run();
     expect(await bell(s.tokens.meena)).toEqual([
-      expect.objectContaining({ title: "Write today's diary", body: "Class 5: Mathematics", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` }),
+      expect.objectContaining({ title: "Write today's diary", body: "Class 5: Mathematics", link: `/class-diary?date=${MONDAY}` }),
     ]);
     expect(await bell(s.tokens.dev)).toEqual([expect.objectContaining({ body: "Class 5: English" })]);
     // Nobody else: not the school, not a teacher without a subject, not a parent.

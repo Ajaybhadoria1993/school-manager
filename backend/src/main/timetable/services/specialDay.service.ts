@@ -240,7 +240,7 @@ export class SpecialDayService {
 
   private static tell(tenantId: string, actorId: string, change: "added" | "changed" | "removed", day: Pick<ISpecialDay, "date" | "endDate" | "title" | "classIds" | "slots" | "activity" | "note">, names: Map<string, string>, yearId: Types.ObjectId) {
     const classes = day.classIds.length === 0 ? null : day.classIds.map((c) => ({ id: c.toString(), name: names.get(c.toString()) ?? "A class" }));
-    Notify.specialDay(tenantId, actorId, change, { title: day.title, when: whenWords(day.date, lastDay(day)), hours: hoursOf(day.slots), more: [programWords(day.activity), day.note ?? null].filter((x): x is string => Boolean(x)), classes, yearId });
+    Notify.specialDay(tenantId, actorId, change, { title: day.title, date: day.date, when: whenWords(day.date, lastDay(day)), hours: hoursOf(day.slots), more: [programWords(day.activity), day.note ?? null].filter((x): x is string => Boolean(x)), classes, yearId });
   }
 }
 

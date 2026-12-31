@@ -41,6 +41,10 @@ export interface MenuEntry {
   teachersOnly?: boolean;
   /** Not for a teacher who has this key: their own page lists what this one does. */
   teachersHaveOwn?: string;
+  /** Not for whoever has this key on the whole school: another page of theirs has this and more. */
+  unless?: string;
+  /** Shows how many leaves wait for an answer. */
+  countsLeaves?: boolean;
   /** Only who answers change requests (docs/requests.md). */
   decidersOnly?: boolean;
   /** For whoever pays the subscription (maySubscribe), whatever their role. */
@@ -67,6 +71,8 @@ type Extra = Partial<
     | 'ofClass'
     | 'teachersOnly'
     | 'teachersHaveOwn'
+    | 'unless'
+    | 'countsLeaves'
     | 'decidersOnly'
     | 'subscribers'
     | 'ridersOnly'
@@ -300,14 +306,34 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('attendance.paidLeave'),
   ),
+  // Every leave the school answers on one page (2026-12-30, the owner): the students', the teachers' and the staff's, each a tab.
+  entry('Attendance and leave', 'Leave', 'Leave', 'mail', 'amber', HEADS, {
+    ...school('staffleaves.view'),
+    countsLeaves: true,
+  }),
+  // The same page for one who sees only the children's: a class teacher, their classes'.
   entry(
     'Attendance and leave',
-    'Leave & arrangements',
-    'Leave',
-    'swap',
+    'Student leave',
+    'Student leave',
+    'mail',
     'amber',
+    [],
+    {
+      permission: ['leaves.view'],
+      unless: 'staffleaves.view',
+      countsLeaves: true,
+    },
+  ),
+  // Who is away on a day, and a free teacher for each of their periods.
+  entry(
+    'Attendance and leave',
+    'Arrangements',
+    'Arrangements',
+    'swap',
+    'violet',
     HEADS,
-    school('timetable.edit', 'staffleaves.view'),
+    school('timetable.edit'),
   ),
   entry(
     'Attendance and leave',
@@ -317,15 +343,6 @@ export const MENU: MenuEntry[] = [
     'green',
     HEADS,
     school('pickup.view', 'pickup.register'),
-  ),
-  entry(
-    'Attendance and leave',
-    'Student leave',
-    'Student leave',
-    'mail',
-    'sky',
-    HEADS,
-    { permission: ['leaves.view'] },
   ),
 
   entry(
@@ -520,6 +537,9 @@ export function menuVisible(
   if (item.teachersHaveOwn && user.role === 'teacher' && can(user, item.teachersHaveOwn)) {
     return false;
   }
+  if (item.unless && canOnSchool(user, item.unless)) {
+    return false;
+  }
   if (item.roles.includes(user.role)) {
     return true;
   }
@@ -534,6 +554,14 @@ export function menuVisible(
     ? canOnSchool(user, ...item.permission)
     : can(user, ...item.permission);
 }
+
+/** Whether this person has a page of this name. */
+export const seesPage = (user: AuthUser, title: string) =>
+  MENU.some(item => item.title === title && menuVisible(item, user));
+
+/** The page where this person answers leave: one who sees only the children's has it as Student leave. */
+export const leavePageOf = (user: AuthUser) =>
+  canOnSchool(user, 'staffleaves.view') ? 'Leave' : 'Student leave';
 
 /** The person's pages under their headings; empty headings are left out. */
 export function menuFor(user: AuthUser, own: { hasBus?: boolean } = {}) {

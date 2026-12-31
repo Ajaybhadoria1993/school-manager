@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Linking } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { clock12, shortDay, todayInIndia } from '@/core/utils/dates';
+import { MyLeaveCards } from '@/features/leave/ui/MyLeaveHome';
 import { dot, plural, rupees } from '@/features/pages/format';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import { DayStepper } from '@/shared/ui/DayStepper';
@@ -116,6 +117,7 @@ export function ReceptionHome({
     <HomeShell onProfile={onProfile}>
       <MyDayCard who="staff" />
       <Tiles items={tiles} />
+      <MyLeaveCards />
       <DayStepper date={date} today={today} onChange={setDate} />
       {query.isPending ? (
         <Skeleton height={140} />

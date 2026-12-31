@@ -1,5 +1,6 @@
 /** A teacher's classes, as `/classroom/my-class` and `/classroom/attendance` send them. */
-import { clock12 } from '@/core/utils/dates';
+import type { LeavePeriodOfClass } from '@/features/timetable/classModel';
+import { addDays, clock12 } from '@/core/utils/dates';
 import type {
   Given,
   LeaveInfo,
@@ -278,6 +279,8 @@ export interface ClassWeek {
   weekTo: string;
   /** The days of that week with no classes: a holiday, or a special day that keeps the class at home. */
   offDays: { date: string; day: number; title: string }[];
+  /** The periods of that week whose teacher is on leave (2026-12-31); missing from an older server. */
+  leaves?: LeavePeriodOfClass[];
   examDays: {
     date: string;
     day: number;
@@ -301,6 +304,8 @@ export interface WeekRow {
   lessons: { subject: string; teacher: string | null; room: string | null }[];
   /** Today only: who takes it because the teacher is away. */
   substitute: string | null;
+  /** Its teacher is on leave that date. */
+  leave?: LeavePeriodOfClass;
 }
 
 /** The rows of one weekday of the class: every period and break of that day, the arrival time left out. */
@@ -338,6 +343,9 @@ export function weekRows(c: ClassWeek, day: number): WeekRow[] {
           room: l.room,
         })),
         substitute: swapped ? swapped.name : null,
+        leave: c.leaves?.find(
+          l => l.date === addDays(c.weekFrom, day - 1) && l.period === s.period,
+        ),
       };
     });
 }

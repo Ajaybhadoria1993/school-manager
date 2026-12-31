@@ -1,25 +1,37 @@
 import { Types } from "mongoose";
+import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
 import { reportError } from "../../../utils/logger";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
-import { Notify } from "../../notifications/services/events";
+import { loginsFromStaff } from "../../attendance/services/staffDays";
+import { clock12 } from "../../exams/services/text";
+import { Notification } from "../../notifications/models/Notification";
+import { Audience } from "../../notifications/services/audience";
+import { classWorkLink, diaryLink, Notify, shortDay } from "../../notifications/services/events";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Allotment } from "../../subjects/models/Allotment";
 import { Subject } from "../../subjects/models/Subject";
 import { Tenant } from "../../tenants/models/Tenant";
-import { readDay } from "../../timetable/services/arrangement.service";
+import { recordsOfSchool } from "../../tenants/services/schoolSides";
+import { readDay, takersOf } from "../../timetable/services/arrangement.service";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { shownUnits, type Unit } from "../../timetable/services/unit";
 import { unitKey } from "../../timetable/services/world";
+import { User } from "../../users/models/User";
 import { DiaryEntry, Syllabus } from "../models/ClassWork";
 import { ClassworkReminder, DEFAULT_REMINDER_TIME } from "../models/ClassworkReminder";
-import type { ReminderInput } from "../schemas/classroom.schemas";
+import type { ReminderInput, RemindTeacherInput } from "../schemas/classroom.schemas";
 import { fromDay } from "./calendar.service";
 import { isLate } from "./chapters";
+import { DayDiaryService } from "./dayDiary.service";
+import type { DiaryHalf } from "./diaryRules";
+import type { Caller } from "./leave.service";
 
 /** No reminder goes after this (10 PM in India): a server that comes up late does not ring anyone at night. */
 const LAST_MINUTE = 22 * 60;
 const SUNDAY = 7;
+/** The same teacher is not asked for the same day again within this, so a button pressed twice (or by two people) rings once. */
+const ASK_AGAIN_AFTER = 30 * 60_000;
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const keyOf = (r: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }) => unitKey(r.classId.toString(), r.sectionId?.toString() ?? null);
 
@@ -37,6 +49,54 @@ export class ReminderService {
   static async saveSettings(tenantId: string, input: ReminderInput) {
     await ClassworkReminder.updateOne({ tenantId: new Types.ObjectId(tenantId) }, { $set: { enabled: input.enabled, time: input.time } }, { upsert: true });
     return { enabled: input.enabled, time: input.time };
+  }
+
+  /**
+   * One teacher asked now for a day's diary (Teacher Daily Report > Remind, 2026-12-30): what the report shows of theirs as "Not given" and
+   * can still be written (class work any day, homework while its day is open). Refused, with the reason, when nobody would hear it.
+   */
+  static async remindNow(tenantId: string, caller: Caller, { teacherId, date }: RemindTeacherInput) {
+    const { items } = await DayDiaryService.get(tenantId, caller, { view: "school", date });
+    const owed = items.flatMap((item) => {
+      if (item.teacherId !== teacherId || !item.due || !item.over || item.teacherAway) return [];
+      const given = (half: DiaryHalf) => !!item.entry && (item.entry.halves[half].given || item.entry.files.some((f) => f.part === half));
+      const classWork = !given("taught");
+      const homework = !given("homework") && item.homeworkOpen;
+      if (!classWork && !homework) return [];
+      return [{ item, subject: classWork && homework ? item.subjectName : `${item.subjectName} (${classWork ? "class work" : "homework"})` }];
+    });
+    if (owed.length === 0) throw ApiError.conflict("Nothing is left to be written by this teacher for this day.", "DIARY_NOTHING_LEFT");
+
+    const { teacherName, classId, sectionId } = owed[0].item;
+    const name = teacherName ?? "This teacher";
+    const id = new Types.ObjectId(teacherId);
+    const login = (await Audience.teacherLogins(tenantId, [id]))[0] ?? (await loginsFromStaff(tenantId, [id])).get(teacherId)?.toString();
+    const hears = login ? await User.findOne({ tenantId: { $in: await recordsOfSchool(new Types.ObjectId(tenantId)) }, _id: login, isActive: true }).select("role").lean() : null;
+    if (!login || !hears) throw ApiError.conflict(`${name} has no login, so a reminder cannot reach them.`, "TEACHER_HAS_NO_LOGIN");
+    if (login === caller.userId) throw ApiError.conflict("This is your own diary.", "OWN_DIARY");
+
+    const today = date === indiaNow().date;
+    const title = today ? "Write today's diary" : `Write the diary of ${shortDay(date)}`;
+    const last = await Notification.findOne({ tenantId: new Types.ObjectId(tenantId), userId: new Types.ObjectId(login), kind: "diary.reminder", title, createdAt: { $gt: new Date(Date.now() - ASK_AGAIN_AFTER) } })
+      .sort({ _id: -1 })
+      .select("createdAt")
+      .lean();
+    if (last) {
+      // India is 5:30 ahead of UTC all year.
+      const at = (ms: number) => clock12((Math.floor(ms / 60_000) + 330) % (24 * 60));
+      const sent = last.createdAt.getTime();
+      throw ApiError.conflict(`${name} was reminded at ${at(sent)}. You can remind them again after ${at(sent + ASK_AGAIN_AFTER)}.`, "REMINDED_ALREADY");
+    }
+
+    const classes = new Map<string, string[]>();
+    for (const { item, subject } of owed) classes.set(item.classLabel, [...(classes.get(item.classLabel) ?? []), subject]);
+    Notify.diaryAsked(tenantId, caller.userId, login, {
+      title,
+      body: [...classes].map(([label, subjects]) => `${label}: ${subjects.join(", ")}`).join("; "),
+      // CW & Homework is a teacher's page: a Principal who teaches writes on the class's own.
+      link: hears.role === "teacher" ? diaryLink(date) : classWorkLink({ classId, sectionId }, "diary"),
+    });
+    return { teacherId, name };
   }
 
   /** Every running school whose time has come today and has not had today's reminders. One school's failure does not stop the others. */
@@ -86,6 +146,7 @@ export class ReminderService {
       DiaryEntry.find({ tenantId: school, date: fromDay(date) }).select("classId sectionId subjectId").lean(),
     ]);
     if (day.holiday) return;
+    const takerOf = takersOf(day);
     const done = new Set(written.map((e) => `${keyOf(e)}:${e.subjectId.toString()}`));
     const closed = (classId: string) => specials.some((s) => s.slots.length === 0 && s.classIds.some((c) => c.toString() === classId));
 
@@ -97,7 +158,7 @@ export class ReminderService {
       if (closed(unit.classId) || day.exams.has(unit.classId)) continue;
       const timetabled = day.world.timetables.get(key)?.status === "published";
       const today: { teacherId: string | null; subjectId: string }[] = timetabled
-        ? day.lessons.filter((l) => unitKey(l.classId, l.sectionId) === key)
+        ? day.lessons.filter((l) => unitKey(l.classId, l.sectionId) === key).map((l) => ({ teacherId: takerOf(l), subjectId: l.subjectId }))
         : day.weekday === SUNDAY
           ? []
           : [...(day.world.allotments.get(key)?.values() ?? [])];
@@ -115,6 +176,7 @@ export class ReminderService {
     }
     Notify.diaryReminder(
       tenantId,
+      date,
       [...owed].map(([teacherId, mine]) => ({
         teacherId,
         classes: [...mine].map(([unit, subjects]) => ({ unit, subjects: [...subjects].sort((a, b) => a.localeCompare(b)) })),

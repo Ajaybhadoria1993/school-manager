@@ -78,12 +78,9 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
   'Teacher attendance': list('Teacher attendance', 'attendance'),
   'Staff attendance': list('Staff attendance', 'attendance'),
   'QR attendance': list('QR attendance', 'attendance'),
-  'Leave & arrangements': list(
-    'Leave & arrangements',
-    'attendance',
-    'timetable',
-  ),
+  Leave: list('Leave', 'attendance', 'classroom'),
   'Student leave': list('Student leave', 'classroom'),
+  Arrangements: list('Arrangements', 'timetable'),
   'Student pickup': list('Student pickup', 'student-pickup'),
   'Fee structure': list('Fee structure', 'fees'),
   'Student fees': list('Student fees', 'fees'),
@@ -121,6 +118,8 @@ export function historyScopeOf(
       return params?.id ? one('This event', params.id) : null;
     case 'ClassTimetable':
       return one('This class', params?.classId);
+    case 'MyPeriods':
+      return list('My periods', 'timetable');
     case 'ExamTimetable':
       return one('This exam', params?.id);
     case 'PersonDocuments':

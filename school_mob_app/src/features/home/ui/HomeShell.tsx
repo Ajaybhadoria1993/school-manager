@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession, useUser } from '@/core/session/sessionStore';
 import { roleName } from '@/core/utils/permissions';
 import { classPostLine, type MyClassLine } from '@/features/home/model';
+import { MyLeaveChip } from '@/features/leave/ui/MyLeaveHome';
 import { SideSwitch } from '@/features/side/SideSwitch';
 import { useSides } from '@/features/side/useSides';
 import { useUnread } from '@/features/notifications/api';
@@ -51,7 +52,12 @@ export function HomeShell({
       post={post}
       role={user.role === 'school_admin' && !user.roleLabel ? 'Admin' : roleName(user)}
       school={school ?? ''}
-      below={sides ? <SideSwitch /> : null}
+      below={
+        <>
+          {sides ? <SideSwitch /> : null}
+          <MyLeaveChip />
+        </>
+      }
       unread={unread}
       onProfile={onProfile}
       onNotifications={() => navigation.navigate('Notifications')}

@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import { SUBJECT_COLORS } from "../../constants/timetable";
-import { cellAt, subjectColors, teacherOf } from "../../utils/timetable";
+import { cellAt, leaveOfLesson, subjectColors, teacherOf } from "../../utils/timetable";
+import { addDays } from "../../utils/calendar";
 import { clock12, comeBy, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { withoutArrival } from "../../utils/timings";
-import type { ExamDay, WeekToShow } from "../../types";
+import type { ClassLeavePeriod, ExamDay, WeekToShow } from "../../types";
+import { ON_LEAVE_BOX, OnLeaveLesson } from "../timetable/OnLeaveLesson";
 
 /**
  * A class's week to look at (its School Class page): a column for each day it has school, a row for each period with its time (the lunch
@@ -16,9 +18,10 @@ import type { ExamDay, WeekToShow } from "../../types";
  * itself in the day's heading. An exam day the timetable has no column for (a Saturday paper of a Monday to Friday school) is listed under
  * the week.
  *
- * `now` marks today's column and the period going on (the class teacher's own page).
+ * `now` marks today's column and the period going on (the class teacher's own page). `leaves` are the periods whose teacher is on leave in the week that
+ * begins on `weekFrom`, a Monday (2026-12-31): each says so.
  */
-export function ClassWeekView({ view, label, examDays = [], now }: { view: WeekToShow; label: string; examDays?: ExamDay[]; now?: { day: number; period: number | null } }) {
+export function ClassWeekView({ view, label, examDays = [], now, weekFrom, leaves }: { view: WeekToShow; label: string; examDays?: ExamDay[]; now?: { day: number; period: number | null }; weekFrom?: string; leaves?: ClassLeavePeriod[] }) {
   const model = useMemo(() => ({ allotments: new Map(view.allotments.map((a) => [a.subjectId, a])), teachers: new Map(view.teachers.map((t) => [t.id, t])) }), [view]);
   const colors = useMemo(() => subjectColors(view), [view]);
   const reference = view.days.reduce((best, d) => (d.slots.length > best.slots.length ? d : best), view.days[0]);
@@ -103,11 +106,14 @@ export function ClassWeekView({ view, label, examDays = [], now }: { view: WeekT
                     );
                   }
                   const going = d.day === now?.day && slot.period === now.period;
+                  const away = cell.lessons.map((l) => (weekFrom ? leaveOfLesson(leaves, addDays(weekFrom, d.day - 1), slot.period!, l.subjectId, teacherOf(model, l)) : undefined));
                   return (
                     <td key={d.day} className="px-1.5 py-1.5">
-                      <div className={cn("flex min-h-14 flex-col justify-center gap-0.5 rounded-lg border px-2 py-1.5", colors.get(cell.lessons[0].subjectId) ?? SUBJECT_COLORS[0], going && "ring-2 ring-primary ring-offset-1")}>
-                        {cell.lessons.map((lesson) => {
+                      <div className={cn("flex min-h-14 flex-col justify-center gap-0.5 rounded-lg border px-2 py-1.5", away.some(Boolean) ? ON_LEAVE_BOX : (colors.get(cell.lessons[0].subjectId) ?? SUBJECT_COLORS[0]), going && "ring-2 ring-primary ring-offset-1")}>
+                        {cell.lessons.map((lesson, n) => {
                           const teacher = teacherOf(model, lesson);
+                          const leave = away[n];
+                          if (leave) return <OnLeaveLesson key={lesson.subjectId} leave={leave} subject={subjectName(lesson.subjectId)} />;
                           return (
                             <span key={lesson.subjectId} className="block min-w-0 leading-tight">
                               <span className="block truncate text-xs font-bold">{subjectName(lesson.subjectId)}</span>

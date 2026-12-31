@@ -31,7 +31,7 @@ what today; the class teacher sees which teacher taught what in their class." Bo
 | --- | --- | --- | --- |
 | **CW & Homework** (`/class-diary`) | teacher, Main (`classwork.view`) | every teacher | **My subjects**: every class and subject they teach, the day's periods first with their times, "n of m written", **Write / Change** (the diary window). Subjects not on that day's timetable stand apart |
 | same, tab **My class** | | class / Mother teacher, helper | every subject of their class that day: time, subject, teacher (Absent / On leave), class work, homework, or "Not written yet". The class teacher writes only the subjects they teach, and reads the rest; the helper looks |
-| **Teacher Daily Report** (`/teacher-activity`) | school, Academics (`progress.view` for staff) | school admin, principal, allowed staff | one day, teacher by teacher (who has written first; 10 a page): figures (teachers who wrote, class work given, homework given, not given, away) of the teacher and class chosen; a row per subject with its **class work** and **homework** beside each other, open: the words (a long one behind **Show more**), chapter and photos in green, or **Not given** / **Not yet** / **Away**; "CW 1 of 2" and "HW 1 of 2" beside each name (2026-12-30; the app's list says CW + HW, Only CW, Only HW, Not given); filters teacher, class, status (Teacher and Class follow each other: a teacher chosen leaves only their classes of the day in the list, a class only its teachers). Looks only. The admin and the principal also have **Reminder**. With no subject given to any class it says so (**Assign subjects**) |
+| **Teacher Daily Report** (`/teacher-activity`) | school, Academics (`progress.view` for staff) | school admin, principal, allowed staff | one day, teacher by teacher (who has written first; 10 a page): figures (teachers who wrote, class work given, homework given, not given, away) of the teacher and class chosen; a closed row per subject that says **Given** / **Not given** / **Not yet** / **Away** for its **class work** and its **homework**, with the date and time each was given under it (amber when that was after the day itself), and "by Farhan Khan" when the subject's other teacher gave it (below); a row with something given opens on a press to the chapter, the full words and small photos (a photo opens large, and is only read when it comes near the screen); **Open all** / **Close all** for the teachers on the page (website; the phone opens a subject on its own screen); **Remind** beside a teacher who has something not given (below); "CW 1 of 2" and "HW 1 of 2" beside each name (2026-12-30; the app's list says CW + HW, Only CW, Only HW, Not given); filters teacher, class, status (Teacher and Class follow each other: a teacher chosen leaves only their classes of the day in the list, a class only its teachers). Looks only. The admin and the principal also have **Reminder**. With no subject given to any class it says so (**Assign subjects**) |
 
 * Any day up to today (arrows). The address keeps the day, tab and filters.
 * A class teacher or helper who teaches no subject of their own opens on **My class** (My subjects is still there to choose).
@@ -64,7 +64,15 @@ The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) 
 * `DiaryEntry.editCount`; `createdAt` is when it was first written, `updatedAt` when it was last changed. Both are returned as
   `entry.writtenAt` and `entry.editedAt` by `GET /diary` and `GET /day-diary`, so the admin sees when it was entered (Teacher Daily Report,
   the class’s Diary, the phone). `entry.halves` says of each half whether it is
-  given and until when the caller may change it (`changeableUntil`). `editsLeft` and `locked` are sent only for the phone app from before 2026-12-29.
+  given, when it was first given (`givenAt`; 2026-12-30, the owner: "kab likha tha date aur time ke saath"; a photo alone counts, a later change does not
+  move it, an entry from before 2026-12-29 has the time it was written) and until when the caller may change it (`changeableUntil`). The teacher's card
+  says "Written 30 Dec, 9:04 pm by ..."; class work and homework given at different times say theirs apart. `editsLeft` and `locked` are sent only for the phone app from before 2026-12-29.
+* **Two teachers of one subject on one day (2026-12-30, the owner)** share its one diary: the parents see one class work and one homework. The school's
+  report (`view=school`) has the subject under each of them, with that teacher's own periods, "over" and Away; what the other one wrote is **Given**
+  there with their name (`entry.halves.<half>.by`, absent when it is the row's own), and neither can be reminded of it any more. A period given to a
+  teacher for that one day (`Substitution.planned`) is under that teacher, and the daily reminder goes to them (`takersOf` in
+  `arrangement.service.ts`). The figures on top count such a subject once; "Teachers who wrote" counts only who wrote. `view=mine` has the
+  teacher's own periods; `view=class` has one row per subject.
 * **Before Save** the website and the phone say that it can be changed for 15 minutes and then not without the school admin (the admin is not asked).
 
 ## Syllabus (asked 2026-12-05 as "Topics", named Syllabus 2026-12-30)
@@ -161,12 +169,23 @@ come along only from this year's lists; "finished" never does. For a new year no
 ## The diary reminder (`diary.reminder`)
 
 * On by default at **4:00 PM** India; the school admin or principal changes it (Teacher Daily Report > Reminder; 12 PM to 9 PM).
-* Each teacher gets one bell line with the classes and subjects whose diary of today is not written; it opens the first of them.
+* Each teacher gets one bell line with the classes and subjects whose diary of today is not written; it opens CW & Homework on that day (`/class-diary?date=`), also when pressed days later.
 * A class with a published timetable: only the subjects it has that day. Without one: every subject with a teacher, not on a Sunday.
 * Nobody on a holiday (or a special day without classes), and not a teacher marked absent or on leave, or on their weekly day off.
 * The API server asks every 5 minutes (`startReminders` in `server.ts`); once per school per day (`ClassworkReminder.lastRunOn`), nothing
   after 10 PM. **It goes only while the server is running** (a host that sleeps sends it when it wakes, before 10 PM).
-* A bell line in the app only: no email, SMS or push.
+* A bell line, which also rings the teacher's phone where phone push is set up (docs/notifications.md > Phone push). No email or SMS.
+* **Remind (2026-12-30)**: Teacher Daily Report asks one teacher now, for the day that is open. Whoever may set the reminder (`progress.manage`)
+  has it, on the website beside the teacher's name and on the phone in the opened subject. It is asked once more first, with what is not given.
+  * What is asked: the subjects shown "Not given" of that teacher on that day, whatever the filters; "(class work)" or "(homework)" when only that half is
+    left. The homework of a day that is closed for it is not asked. An absent teacher and a period not over yet are not asked (`409 DIARY_NOTHING_LEFT`).
+  * The line says "Write today's diary", or "Write the diary of 29 Dec" for a day gone by, and opens that day (`/class-diary?date=`; for a
+    Principal who teaches, whose login has no CW & Homework page, the class's own Diary).
+  * The same teacher is not asked for the same day again within 30 minutes, the daily reminder counted too (`409 REMINDED_ALREADY`, with the time).
+    A teacher with no open login cannot be reached (`409 TEACHER_HAS_NO_LOGIN`).
+* **On the staff app** (2026-12-30, the owner) a teacher who presses the line in Notifications, or the notification on the phone itself, gets CW & Homework
+  on that day (`features/notifications/open.ts` `diaryDay`); a line from before that has no day in its link, so it opens the day it came. Every other
+  line only marks itself read.
 
 ## API (`/api/v1/classroom`)
 
@@ -179,6 +198,7 @@ come along only from this year's lists; "finished" never does. For a new year no
 * `GET /progress?from&to&classId&sectionId&subjectId&teacherId`, `GET /progress/log?...&page&limit` and `GET /progress/export?...`
   (`classwork.view` or `progress.view`). Up to 366 days; the export `400 TOO_MANY_ROWS` over 20,000 updates.
 * `GET|PUT /reminder` `{ enabled, time }` (school admin, principal).
+* `POST /reminder/send` `{ teacherId, date }` (`progress.manage`): Remind, one teacher now.
 * `GET /parent/children/:id/diary` returns each entry's `chapter` and `progress` per subject.
 
 Models: `Syllabus` (classroom/models/ClassWork.ts), `DiaryEntry.chapterId`, `ClassworkReminder`.
@@ -193,4 +213,4 @@ Models: `Syllabus` (classroom/models/ClassWork.ts), `DiaryEntry.chapterId`, `Cla
 
 ## Not built
 
-Email/SMS/push for the reminder, reminding a teacher a second time, copying many subjects or sections at once.
+Email/SMS for the reminder, a second daily reminder by itself, copying many subjects or sections at once.

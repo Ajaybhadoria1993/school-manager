@@ -21,6 +21,7 @@ import { StudentFileService } from "../../students/services/studentFile.service"
 import { Subject } from "../../subjects/models/Subject";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { resolveUnit, shownName } from "../../timetable/services/unit";
+import { diaryLink } from "../../notifications/services/events";
 import type { ChangeTarget } from "./changeRequest.service";
 
 export interface About {
@@ -47,10 +48,10 @@ async function personOf(tenantId: string, recordId: string) {
   const id = asId(recordId);
   // One side at a time: a query on a school's records names one school.
   for (const side of await recordsOfSchool(asId(tenantId))) {
-    const teacher = await Teacher.findOne({ tenantId: side, _id: id }).select("name").lean();
-    if (teacher) return { side, name: teacher.name, ownerType: "teacher" as const };
-    const member = await StaffMember.findOne({ tenantId: side, _id: id }).select("name").lean();
-    if (member) return { side, name: member.name, ownerType: "staff" as const };
+    const teacher = await Teacher.findOne({ tenantId: side, _id: id }).select("name userId").lean();
+    if (teacher) return { side, name: teacher.name, login: teacher.userId?.toString() ?? null, ownerType: "teacher" as const };
+    const member = await StaffMember.findOne({ tenantId: side, _id: id }).select("name userId").lean();
+    if (member) return { side, name: member.name, login: member.userId?.toString() ?? null, ownerType: "staff" as const };
   }
   throw NOT_FOUND();
 }
@@ -164,5 +165,35 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
     case "inquiry_resume":
     case "subject_target":
       throw ApiError.conflict("You can change this yourself: no request is needed.", "NO_REQUEST_NEEDED");
+  }
+}
+
+/**
+ * Where the person who asked makes the change (2026-12-30): the bell of an answered request opens it, on the website and in the app. Null for a
+ * thing that is gone, or that is not locked any more.
+ */
+export async function pageOf(tenantId: string, { kind, targetId, askedBy }: Pick<ChangeTarget, "kind" | "targetId"> & { askedBy: string }): Promise<string | null> {
+  const where = { tenantId: asId(tenantId), _id: asId(targetId) };
+  switch (kind) {
+    case "student_document":
+      return `/school/students/${targetId}`;
+    case "person_document": {
+      const person = await personOf(tenantId, targetId);
+      if (person.login === askedBy) return "/my-documents";
+      return person.ownerType === "teacher" ? `/teachers/${targetId}` : `/staff?documents=${targetId}`;
+    }
+    case "diary_photo":
+    case "diary_entry": {
+      const given = kind === "diary_photo" ? await DiaryFile.findOne(where).select("date").lean() : await DiaryEntry.findOne(where).select("date").lean();
+      return given ? diaryLink(day(given.date)) : null;
+    }
+    case "test_marks":
+      return `/class-tests/${targetId}`;
+    case "marks":
+      return "/my-results";
+    case "exam_chapters":
+      return "/my-exams?tab=mine";
+    default:
+      return null;
   }
 }

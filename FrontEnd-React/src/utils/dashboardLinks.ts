@@ -9,8 +9,8 @@ const NEEDS: Record<string, string> = {
   "/attendance/students": "attendance.view",
   "/attendance/teachers": "attendance.teachers",
   "/attendance/staff": "attendance.staff",
-  "/school/arrangements": "staffleaves.view",
   "/leaves": "leaves.view",
+  "/leaves?tab=teachers": "staffleaves.view",
   "/school-class": "classes.view",
   "/fees/students": "fees.view",
   "/inquiries": "inquiries.view",
@@ -20,8 +20,8 @@ const NEEDS: Record<string, string> = {
   "/accounts/expenses": "expenses.view",
 };
 
-/** Whether this person may open the page of a dashboard link (its filters after the ? do not matter). */
+/** Whether this person may open the page of a dashboard link (its filters after the ? do not matter, but for a tab that has a permission of its own). */
 export const opensForDashboard = (user: AuthUser) => (to: string) => {
-  const key = NEEDS[to.split("?")[0]];
+  const key = NEEDS[to] ?? NEEDS[to.split("?")[0]];
   return !key || canOnSchool(user, key);
 };

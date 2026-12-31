@@ -4,6 +4,7 @@ import { queryKeys } from '@/core/query/keys';
 import { useUser } from '@/core/session/sessionStore';
 import { todayInIndia } from '@/core/utils/dates';
 import { can } from '@/core/utils/permissions';
+import { MyLeaveCards } from '@/features/leave/ui/MyLeaveHome';
 import { myClassApi } from '@/features/myclass/api';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import { SectionTitle, Tiles, type Shortcut } from '@/shared/ui/kit';
@@ -95,6 +96,7 @@ export function TeacherHome({
     <HomeShell onProfile={onProfile}>
       <MyDayCard who="teacher" />
       <Tiles items={tiles} />
+      <MyLeaveCards />
       {can(user, 'timetable.view', 'timetable.edit') && (
         <>
           <SectionTitle

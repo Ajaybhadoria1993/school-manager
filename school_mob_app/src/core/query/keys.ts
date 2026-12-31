@@ -14,6 +14,8 @@ export const queryKeys = {
   chatPeople: ['chat', 'people'] as const,
   chatThread: (id: string) => ['chat', 'thread', id] as const,
   myLeaves: ['leave', 'mine'] as const,
+  leavePeriods: (id: string) => ['leave', 'periods', id] as const,
+  leavesWaiting: ['attendance', 'leaves-waiting'] as const,
   myClass: (unit: string) => ['classroom', 'my-class', unit] as const,
   feedbackInbox: ['classroom', 'feedback', 'inbox'] as const,
   feedback: (studentId: string) => ['classroom', 'feedback', studentId] as const,

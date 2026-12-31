@@ -96,11 +96,12 @@ const ALLOTMENTS = {
 const rowNow = (t: HTMLElement) => within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
 
 describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
-  it("has a button at the top that goes to the Exam page", async () => {
+  it("has Schedule exam at the top, which goes to the Exam page with its window asked for", async () => {
     const { router, user } = openPage();
     await table();
-    await user.click(screen.getByRole("link", { name: "Go to Exams" }));
-    expect(router.state.location.pathname).toBe("/school/exams");
+    expect(screen.queryByRole("link", { name: "Go to Exams" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Schedule exam" }));
+    expect(router.state.location.pathname + router.state.location.search).toBe("/school/exams?schedule=1");
   });
 
   it("is low: the exam and the class on one line at the left, then the class's date sheet, with no tab, cards or banner above", async () => {

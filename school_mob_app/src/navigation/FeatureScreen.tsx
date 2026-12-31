@@ -27,6 +27,7 @@ const SCREEN_FEATURES: Record<string, string[]> = {
   DiaryWrite: ['classwork'],
   DiaryRead: ['classwork'],
   ClassTimetable: ['timetable'],
+  MyPeriods: ['timetable'],
   ExamTimetable: ['exams'],
   ExamMarks: ['exams'],
   Marksheet: ['exams'],

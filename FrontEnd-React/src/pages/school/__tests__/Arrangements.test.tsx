@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
-import { RouterProvider, createMemoryRouter } from "react-router";
+import { RouterProvider, createMemoryRouter, useLocation } from "react-router";
 import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
@@ -10,7 +10,7 @@ import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
 import { todayInIndia } from "../../../utils/students";
 import { addDays, shortDay } from "../../../utils/calendar";
-import type { ArrangementAttendance, ArrangementDay, ArrangementInput, ArrangementLesson, AttendanceCoverInput, HandBackInput, StaffLeave } from "../../../types";
+import type { ArrangementAttendance, ArrangementDay, ArrangementInput, ArrangementLesson, AttendanceCoverInput, HandBackInput } from "../../../types";
 import ArrangementsPage from "../Arrangements";
 
 /**
@@ -47,40 +47,11 @@ const DAY: ArrangementDay = {
   ],
 };
 
-const leave = (id: string, over: Partial<StaffLeave> = {}): StaffLeave => ({
-  id,
-  kind: "teacher",
-  personId: "t1",
-  name: "Meena Singh",
-  roleLabel: "Teacher",
-  fromDate: addDays(TODAY, 1),
-  toDate: addDays(TODAY, 2),
-  days: 2,
-  reason: "Sister's wedding",
-  status: "pending",
-  note: null,
-  decidedBy: null,
-  decidedAt: null,
-  createdAt: "2026-11-09T10:00:00.000Z",
-  canCancel: false,
-  ...over,
-});
-
-/** The leave the school sees: Meena (a teacher) and Asha (the receptionist) are waiting, Dev's was approved. */
-const LEAVES: StaffLeave[] = [
-  leave("l1"),
-  leave("l2", { kind: "staff", personId: "s1", name: "Asha Rao", roleLabel: "Receptionist", days: 1, toDate: addDays(TODAY, 1), reason: "Family function" }),
-  leave("l3", { personId: "t2", name: "Dev Patel", status: "approved", decidedBy: { name: "Asha Verma", role: "school_admin" }, reason: "Fever" }),
-];
+const LeavePlace = () => <p>{`Leave page ${useLocation().search}`}</p>;
 
 function openPage(day: ArrangementDay = DAY, extra: Record<string, Handler> = {}, entry = "/school/arrangements") {
   const calls = fakeApi({
     "GET /timetable/arrangements": () => day,
-    "GET /attendance/leaves": (_body, query) => {
-      const items = LEAVES.filter((l) => (query.get("status") === "all" ? true : l.status === "pending")).filter((l) => !query.get("who") || l.kind === query.get("who"));
-      return { items, waiting: LEAVES.filter((l) => l.status === "pending").length };
-    },
-    "POST /attendance/leaves/l1/decide": (body) => ({ ...LEAVES[0], status: (body as { status: StaffLeave["status"] }).status, decidedBy: { name: "Asha Verma", role: "school_admin" } }),
     // The server answers the day as it is now: the lesson with its substitute (or none).
     "PUT /timetable/arrangements": (body) => {
       const input = body as ArrangementInput;
@@ -95,7 +66,7 @@ function openPage(day: ArrangementDay = DAY, extra: Record<string, Handler> = {}
     },
     ...extra,
   });
-  const router = createMemoryRouter([{ path: "/school/arrangements", element: <ArrangementsPage /> }], { initialEntries: [entry] });
+  const router = createMemoryRouter([{ path: "/school/arrangements", element: <ArrangementsPage /> }, { path: "/leaves", element: <LeavePlace /> }], { initialEntries: [entry] });
   render(
     <Provider store={store}>
       <ToastProvider>
@@ -210,114 +181,28 @@ describe("Arrangements: who is away today and who takes their periods", () => {
   });
 });
 
-describe("Leave & arrangements: the leave of the teachers and the staff, on the same page", () => {
-  const leaveCard = (name: string) => screen.getByRole("article", { name });
-
-  it("is called Leave & arrangements: two tabs, Arrangements open, the waiting leaves counted on Leave requests", async () => {
-    openPage();
-    expect(await screen.findByRole("heading", { name: "Leave & arrangements" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Arrangements", selected: true })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("tab", { name: /Leave requests/ })).toHaveTextContent("2"));
-  });
-
-  it("the Leave requests tab shows each application: who, their role, the days, the reason and where it stands", async () => {
-    const { calls, user } = openPage();
-    await user.click(await screen.findByRole("tab", { name: /Leave requests/ }));
-    const meena = await screen.findByRole("article", { name: "Meena Singh" });
-    expect(within(meena).getByText("Teacher")).toBeInTheDocument();
-    expect(within(meena).getByText(/2 days/)).toBeInTheDocument();
-    expect(within(meena).getByText("Sister's wedding")).toBeInTheDocument();
-    expect(within(meena).getByText("Waiting")).toBeInTheDocument();
-    const asha = leaveCard("Asha Rao");
-    expect(within(asha).getByText("Receptionist")).toBeInTheDocument();
-    expect(within(asha).getByText("Family function")).toBeInTheDocument();
-    // Only the waiting ones to begin with.
-    expect(screen.queryByRole("article", { name: "Dev Patel" })).not.toBeInTheDocument();
-    expect(calls.filter((c) => c.path === "/attendance/leaves").every((c) => c.query === "?status=pending")).toBe(true);
-  });
-
-  it("the address ?view=leave (the bell's link) opens the Leave requests tab", async () => {
-    openPage(DAY, {}, "/school/arrangements?view=leave");
-    expect(await screen.findByRole("article", { name: "Meena Singh" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Leave requests/, selected: true })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Meena Singh" })).not.toBeInTheDocument();
-  });
-
-  it("All shows the answered too, with who answered; an approved leave of a teacher to come offers Arrange periods on its first day", async () => {
-    const { user } = openPage(DAY, {}, "/school/arrangements?view=leave");
-    await screen.findByRole("article", { name: "Meena Singh" });
-    await user.click(screen.getByRole("tab", { name: "All" }));
-    const dev = await screen.findByRole("article", { name: "Dev Patel" });
-    expect(within(dev).getByText("Approved")).toBeInTheDocument();
-    expect(within(dev).getByText("Approved by Asha Verma")).toBeInTheDocument();
-    expect(within(dev).getByRole("link", { name: "Arrange periods" })).toHaveAttribute("href", `/school/arrangements?date=${addDays(TODAY, 1)}`);
-    // A waiting leave has Approve and Decline, not that link.
-    expect(within(leaveCard("Meena Singh")).queryByRole("link", { name: "Arrange periods" })).not.toBeInTheDocument();
-  });
-
-  it("can be narrowed to the staff", async () => {
-    const { calls, user } = openPage(DAY, {}, "/school/arrangements?view=leave");
-    await screen.findByRole("article", { name: "Meena Singh" });
-    await user.click(screen.getByRole("button", { name: /Who/ }));
-    await user.click(await screen.findByRole("option", { name: "Staff" }));
-    await waitFor(() => expect(screen.queryByRole("article", { name: "Meena Singh" })).not.toBeInTheDocument());
-    expect(screen.getByRole("article", { name: "Asha Rao" })).toBeInTheDocument();
-    expect(calls.some((c) => c.path === "/attendance/leaves" && c.query.includes("who=staff"))).toBe(true);
-  });
-
-  it("Approve answers in one click and says so", async () => {
-    const { calls, user } = openPage(DAY, {}, "/school/arrangements?view=leave");
-    await screen.findByRole("article", { name: "Meena Singh" });
-    await user.click(within(leaveCard("Meena Singh")).getByRole("button", { name: "Approve" }));
-    expect(await screen.findByText("Leave approved")).toBeInTheDocument();
-    expect(calls.find((c) => c.method === "POST" && c.path === "/attendance/leaves/l1/decide")?.body).toEqual({ status: "approved" });
-  });
-
-  it("Decline asks for a note first, which goes to the person", async () => {
-    const { calls, user } = openPage(DAY, {}, "/school/arrangements?view=leave");
-    await screen.findByRole("article", { name: "Meena Singh" });
-    await user.click(within(leaveCard("Meena Singh")).getByRole("button", { name: "Decline" }));
-    await user.type(await screen.findByLabelText(/Note to Meena Singh/), "Exams that week");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Decline" }));
-    expect(await screen.findByText("Leave declined")).toBeInTheDocument();
-    expect(calls.find((c) => c.method === "POST" && c.path === "/attendance/leaves/l1/decide")?.body).toEqual({ status: "declined", note: "Exams that week" });
-  });
-
-  it("says when no leave is waiting", async () => {
-    openPage(DAY, { "GET /attendance/leaves": () => ({ items: [], waiting: 0 }) }, "/school/arrangements?view=leave");
-    expect(await screen.findByText("No leave is waiting")).toBeInTheDocument();
-  });
-});
-
-describe("Leave & arrangements for a kind of staff the school allowed part of it (2026-11-26)", () => {
-  it("only the leave (staffleaves.view): the page opens on Leave requests, there is no Arrangements tab and the day is never asked for", async () => {
-    signInAs("receptionist", ["staffleaves.view"]);
-    const { calls } = openPage();
-    expect(await screen.findByRole("article", { name: "Meena Singh" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Arrangements" })).not.toBeInTheDocument();
+describe("the teachers' and the staff's leave is on the Leave page (2026-12-30)", () => {
+  it("an old link to its tab here (?view=leave) goes on to the Leave page, and the day is never asked for", async () => {
+    const { calls } = openPage(DAY, {}, "/school/arrangements?view=leave");
+    expect(await screen.findByText("Leave page ?tab=teachers")).toBeInTheDocument();
     expect(calls.some((c) => c.path === "/timetable/arrangements")).toBe(false);
-    // Seeing is not answering: no Approve or Decline without staffleaves.decide.
-    expect(within(screen.getByRole("article", { name: "Meena Singh" })).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
-  it("seeing and answering: Approve and Decline are there", async () => {
-    signInAs("receptionist", ["staffleaves.view", "staffleaves.decide"]);
+  it("so does this page for a person who has only the leave (staffleaves.view)", async () => {
+    signInAs("receptionist", ["staffleaves.view"]);
     openPage();
-    const meena = await screen.findByRole("article", { name: "Meena Singh" });
-    expect(within(meena).getByRole("button", { name: "Approve" })).toBeInTheDocument();
-    expect(within(meena).getByRole("button", { name: "Decline" })).toBeInTheDocument();
+    expect(await screen.findByText("Leave page ?tab=teachers")).toBeInTheDocument();
   });
 
-  it("only the arrangements (timetable.edit): no Leave requests tab, and the leaves are never asked for", async () => {
+  it("only the arrangements (timetable.edit): the leaves are never asked for", async () => {
     signInAs("receptionist", ["timetable.edit"]);
     const { calls } = openPage();
     expect(await screen.findByRole("region", { name: "Meena Singh" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /Leave requests/ })).not.toBeInTheDocument();
-    expect(calls.some((c) => c.path === "/attendance/leaves")).toBe(false);
+    expect(calls.some((c) => c.path.startsWith("/attendance/leaves"))).toBe(false);
   });
 });
 
-describe("Leave & arrangements: the student attendance of a class whose class teacher is away (2026-11-24)", () => {
+describe("Arrangements: the student attendance of a class whose class teacher is away (2026-11-24)", () => {
   const unit = (over: Partial<ArrangementAttendance> = {}): ArrangementAttendance => ({
     classId: "c5",
     sectionId: null,
@@ -405,7 +290,7 @@ describe("Leave & arrangements: the student attendance of a class whose class te
   });
 });
 
-describe("Leave & arrangements: a class teacher on leave for days (2026-11-24)", () => {
+describe("Arrangements: a class teacher on leave for days (2026-11-24)", () => {
   const unit = (over: Partial<ArrangementAttendance> = {}): ArrangementAttendance => ({
     classId: "c5",
     sectionId: null,
@@ -448,7 +333,7 @@ describe("Leave & arrangements: a class teacher on leave for days (2026-11-24)",
   });
 });
 
-describe("Leave & arrangements: a teacher who was away has come (2026-11-24)", () => {
+describe("Arrangements: a teacher who was away has come (2026-11-24)", () => {
   const KIRAN = { id: "t5", name: "Kiran Rao" };
   const arrivedDay = (over: Partial<ArrangementLesson> = {}): ArrangementDay => ({
     ...DAY,

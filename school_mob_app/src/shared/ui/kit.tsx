@@ -289,6 +289,8 @@ export interface Shortcut {
   onPress: () => void;
   /** The page it opens (its menu title): greyed when that feature is switched off. */
   page?: string;
+  /** How many wait there, on the icon. */
+  count?: number;
 }
 
 /**
@@ -314,14 +316,25 @@ export function Tiles({
             disabled={dead}
             accessibilityState={{ disabled: dead }}
             accessibilityRole="button"
-            accessibilityLabel={item.label}
+            accessibilityLabel={
+              item.count ? `${item.label}, ${item.count} waiting` : item.label
+            }
             style={state => [styles.tile, pressed(state), dead && styles.tileOff]}
           >
-            <IconTile
-              icon={item.icon}
-              tone={dead ? 'grey' : item.tone}
-              size={44}
-            />
+            <View>
+              <IconTile
+                icon={item.icon}
+                tone={dead ? 'grey' : item.tone}
+                size={44}
+              />
+              {item.count ? (
+                <View style={styles.tileCount}>
+                  <AppText size={10.5} weight={800} color={colors.white}>
+                    {item.count > 99 ? '99+' : item.count}
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
             <AppText size={11} weight={700} style={styles.tileText}>
               {stacked ? item.label.replace(' ', '\n') : item.label}
             </AppText>
@@ -452,6 +465,18 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
   tileCell: { width: '25%', padding: 5 },
   tileOff: { opacity: 0.45 },
+  tileCount: {
+    position: 'absolute',
+    top: -5,
+    right: -7,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.danger,
+  },
   tile: {
     ...glass,
     flex: 1,

@@ -7,7 +7,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { Leave, UserRole } from "../../../types";
+import type { Leave, StaffLeave, UserRole } from "../../../types";
 import LeavesPage from "../LeavesPage";
 
 const FEVER: Leave = {
@@ -26,9 +26,11 @@ const FEVER: Leave = {
   createdAt: "2026-11-04T08:00:00.000Z",
 };
 
+const MEENA: StaffLeave = { id: "p1", kind: "teacher", personId: "t1", name: "Meena Singh", roleLabel: "Teacher", fromDate: "2026-11-12", toDate: "2026-11-13", days: 2, reason: "Wedding", status: "pending", note: null, decidedBy: null, decidedAt: null, createdAt: "2026-11-04T08:00:00.000Z", canCancel: false };
+
 function openPage(role: UserRole, permissions: string[], leave: Leave = FEVER) {
   signInAs(role, permissions);
-  fakeApi({ "GET /classroom/leaves": () => ({ items: [leave] }) });
+  const calls = fakeApi({ "GET /classroom/leaves": () => ({ items: [leave] }), "GET /attendance/leaves": () => ({ items: [MEENA], waiting: 1 }) });
   const router = createMemoryRouter([{ path: "/leaves", element: <LeavesPage /> }], { initialEntries: ["/leaves"] });
   render(
     <Provider store={store}>
@@ -37,6 +39,7 @@ function openPage(role: UserRole, permissions: string[], leave: Leave = FEVER) {
       </ToastProvider>
     </Provider>
   );
+  return calls;
 }
 
 afterEach(() => {
@@ -70,5 +73,21 @@ describe("leave requests follow what the school allowed", () => {
     expect(await screen.findByText("Fever")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Decline/ })).not.toBeInTheDocument();
+  });
+
+  it("only the teachers' and staff's leave (staffleaves.view): it opens on Teachers, there is no Students tab and the children's is never asked for", async () => {
+    const calls = openPage("receptionist", ["staffleaves.view"]);
+    expect(await screen.findByRole("article", { name: "Meena Singh" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Teachers/, selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /^Students/ })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/classroom/leaves")).toBe(false);
+    // Seeing is not answering: no Approve or Decline without staffleaves.decide.
+    expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
+  });
+
+  it("seeing and answering the teachers' and staff's: Approve and Decline are there", async () => {
+    openPage("receptionist", ["staffleaves.view", "staffleaves.decide"]);
+    expect(await screen.findByRole("button", { name: /Approve/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Decline/ })).toBeInTheDocument();
   });
 });

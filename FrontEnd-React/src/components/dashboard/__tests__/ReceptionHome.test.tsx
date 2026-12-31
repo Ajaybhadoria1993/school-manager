@@ -95,7 +95,7 @@ describe("the front desk's home", () => {
     expect(screen.getByRole("button", { name: "Next day" })).toBeEnabled();
   });
 
-  it("asks for today in one request (and her own attendance), and shows who came: children, teachers, staff, the fees and the inquiries", async () => {
+  it("asks for today in one request (and her own attendance and leave), and shows who came: children, teachers, staff, the fees and the inquiries", async () => {
     const calls = openPage();
     expect(await figure("Students present")).toHaveTextContent("98 / 102");
     expect(await figure("Students present")).toHaveTextContent("3 absent · 1 not marked");
@@ -106,7 +106,7 @@ describe("the front desk's home", () => {
     expect(await figure("Fees today")).toHaveTextContent("3 receipts");
     expect(await figure("New inquiries")).toHaveTextContent("2 calls due");
     expect(screen.getByText(/School 8:00 AM – 2:00 PM/)).toBeInTheDocument();
-    await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/staff/me", "GET /dashboard/reception"]));
+    await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/leaves/mine", "GET /attendance/staff/me", "GET /dashboard/reception"]));
     // Not the staff home, not the school's dashboard.
     expect(screen.queryByRole("region", { name: "About you" })).not.toBeInTheDocument();
     expect(paths(calls)).not.toContain("GET /dashboard/school");

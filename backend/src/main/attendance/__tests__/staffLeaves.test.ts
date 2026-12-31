@@ -91,6 +91,8 @@ describe("a teacher or a staff member applies for leave", () => {
     expect(await bad({ fromDate: "2026-11-09", reason: "Late" })).toBe(400);
     expect(await bad({ fromDate: TOMORROW, toDate: TODAY, reason: "Backwards" })).toBe(400);
     expect(await bad({ fromDate: TOMORROW, reason: "   " })).toBe(400);
+    // A proper reason (2026-12-30): a letter or a dot says nothing.
+    expect(await bad({ fromDate: TOMORROW, reason: "x" })).toBe(400);
     expect(await bad({ fromDate: TOMORROW })).toBe(400);
     expect(await bad({ fromDate: TOMORROW, reason: "x".repeat(301) })).toBe(400);
     expect(await bad({ fromDate: TOMORROW, toDate: "2027-02-20", reason: "Long" })).toBe(400);
@@ -136,8 +138,8 @@ describe("the school sees the applications and answers them", () => {
 
   it("can be narrowed to teachers or to staff", async () => {
     const { s, tokens } = await setUp();
-    await apply(tokens.meena, { fromDate: TOMORROW, reason: "T" });
-    await apply(tokens.desk, { fromDate: TOMORROW, reason: "S" });
+    await apply(tokens.meena, { fromDate: TOMORROW, reason: "Trip" });
+    await apply(tokens.desk, { fromDate: TOMORROW, reason: "Fever" });
     expect(leaves(await list(s.token, { who: "teacher" })).map((l) => l.name)).toEqual(["Meena Singh"]);
     expect(leaves(await list(s.token, { who: "staff" })).map((l) => l.name)).toEqual(["Asha Rao"]);
   });
@@ -155,7 +157,7 @@ describe("the school sees the applications and answers them", () => {
     expect(leaves(await mine(tokens.desk))[0]).toMatchObject({ status: "declined", note: "Exams that week", canCancel: false });
   });
 
-  it("an answered leave is not answered again; one whose days are over is not answered; a note is up to 300 letters", async () => {
+  it("an answered leave is not answered again; one whose days are over leaves the count and can still be answered; a note is up to 300 letters", async () => {
     const { s, tokens } = await setUp();
     const a = await apply(tokens.meena, { fromDate: TODAY, reason: "Fever" });
     expect((await decide(s.token, a.body.data.id, { status: "approved" })).status).toBe(200);
@@ -165,11 +167,14 @@ describe("the school sees the applications and answers them", () => {
     const b = await apply(tokens.desk, { fromDate: TOMORROW, reason: "Trip" });
     expect((await decide(s.token, b.body.data.id, { status: "declined", note: "x".repeat(301) })).status).toBe(400);
     expect((await decide(s.token, b.body.data.id, { status: "maybe" })).status).toBe(400);
-    // Two days later nobody can answer it any more.
+    // Two days later it is no longer counted: it waits with the late ones, and is still answered there (2026-12-30).
     at("2026-11-13", "09:00");
-    const over = await decide(s.token, b.body.data.id, { status: "approved" });
-    expect(over.status).toBe(409);
-    expect(over.body.code).toBe("LEAVE_OVER");
+    expect((await list(s.token, { status: "new" })).body.data).toMatchObject({ items: [], waiting: 0 });
+    expect(leaves(await list(s.token, { status: "late" })).map((l) => `${l.name} ${l.status}`)).toEqual(["Asha Rao pending"]);
+    const over = await decide(s.token, b.body.data.id, { status: "approved", note: "Told us on the phone" });
+    expect(over.status, JSON.stringify(over.body)).toBe(200);
+    expect(over.body.data).toMatchObject({ status: "approved", note: "Told us on the phone" });
+    expect(leaves(await list(s.token, { status: "late" }))).toEqual([]);
   });
 
   it("the principal answers others' leave but never their own: another admin does", async () => {
@@ -186,7 +191,7 @@ describe("the school sees the applications and answers them", () => {
 
   it("only the people who run the school see and answer: a teacher, a staff member and a parent are refused", async () => {
     const { s, tokens } = await setUp();
-    const a = await apply(tokens.meena, { fromDate: TOMORROW, reason: "x" });
+    const a = await apply(tokens.meena, { fromDate: TOMORROW, reason: "Fever" });
     for (const t of [tokens.meena, tokens.desk, tokens.ravi]) {
       expect((await list(t)).status).toBe(403);
       expect((await decide(t, a.body.data.id, { status: "approved" })).status).toBe(403);
@@ -202,7 +207,7 @@ describe("a person takes a leave back", () => {
     const { s, tokens } = await setUp();
     await NotificationService.idle();
     await Notification.deleteMany({ tenantId: s.tenantId });
-    const waiting = await apply(tokens.meena, { fromDate: TOMORROW, reason: "x" });
+    const waiting = await apply(tokens.meena, { fromDate: TOMORROW, reason: "Fever" });
     const out = await cancel(tokens.meena, waiting.body.data.id);
     expect(out.status, JSON.stringify(out.body)).toBe(200);
     expect(out.body.data.status).toBe("cancelled");
@@ -238,7 +243,7 @@ describe("the people are told", () => {
     const a = await apply(tokens.meena, { fromDate: TOMORROW, toDate: "2026-11-12", reason: "Wedding" });
     await NotificationService.idle();
     const heard = (await request(app).get("/api/v1/notifications").set(auth(s.token))).body.data.items as { kind: string; title: string; body: string; link: string }[];
-    expect(heard.find((n) => n.kind === "staff_leave.applied")).toMatchObject({ title: "Leave request: Meena Singh", link: "/school/arrangements?view=leave" });
+    expect(heard.find((n) => n.kind === "staff_leave.applied")).toMatchObject({ title: "Leave request: Meena Singh", link: "/leaves?tab=teachers" });
     expect(heard.find((n) => n.kind === "staff_leave.applied")!.body).toBe("Teacher · 11 Nov to 12 Nov · Wedding");
     await decide(s.token, a.body.data.id, { status: "declined", note: "Exams" });
     await NotificationService.idle();

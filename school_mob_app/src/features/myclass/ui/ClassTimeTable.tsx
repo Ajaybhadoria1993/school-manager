@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { colors } from '@/core/theme/theme';
+import { colors, tones } from '@/core/theme/theme';
 import { addDays, clock12, shortDay, todayInIndia } from '@/core/utils/dates';
 import { AppText } from '@/shared/ui/AppText';
 import { Segments } from '@/shared/ui/filters';
@@ -10,6 +10,7 @@ import { Icon } from '@/shared/ui/Icon';
 import { Card, ListRow, Note, SectionTitle } from '@/shared/ui/kit';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { myClassApi } from '../api';
+import { onLeaveWords } from '@/features/timetable/classModel';
 import { unitKey, weekRows, type MyClassRef } from '../model';
 
 const DAY = (name: string) => name.slice(0, 3);
@@ -72,6 +73,29 @@ function WeekBar({
       >
         <Icon name="next" size={18} color={colors.navy} stroke={2.2} />
       </Pressable>
+    </View>
+  );
+}
+
+function OnLeave({
+  leave,
+  subject,
+}: {
+  leave: NonNullable<ReturnType<typeof weekRows>[number]['leave']>;
+  subject: string;
+}) {
+  const words = onLeaveWords(leave, subject);
+  return (
+    <View>
+      <AppText size={13.5} weight={700}>
+        {words.title}
+      </AppText>
+      <AppText size={11.5} color={colors.muted}>
+        {words.sub}
+      </AppText>
+      <AppText size={11.5} weight={700} color={tones.amber[0]}>
+        {words.tag}
+      </AppText>
     </View>
   );
 }
@@ -167,7 +191,7 @@ export function ClassTimeTable({ unit }: { unit: MyClassRef }) {
           ) : (
             rows.map(r =>
               r.kind === 'period' ? (
-                <View key={r.key} style={styles.row}>
+                <View key={r.key} style={[styles.row, r.leave && styles.away]}>
                   <View style={styles.when}>
                     <AppText size={12} weight={700}>
                       {r.label}
@@ -177,7 +201,9 @@ export function ClassTimeTable({ unit }: { unit: MyClassRef }) {
                     </AppText>
                   </View>
                   <View style={styles.what}>
-                    {r.lessons.length === 0 ? (
+                    {r.leave ? (
+                      <OnLeave leave={r.leave} subject={r.lessons.map(l => l.subject).join(' / ')} />
+                    ) : r.lessons.length === 0 ? (
                       <AppText size={13} color={colors.muted}>
                         Free
                       </AppText>
@@ -195,7 +221,7 @@ export function ClassTimeTable({ unit }: { unit: MyClassRef }) {
                         </View>
                       ))
                     )}
-                    {r.substitute && (
+                    {r.substitute && !r.leave && (
                       <AppText size={11.5} weight={700} color={colors.danger}>
                         {`Teacher away: ${r.substitute} takes it`}
                       </AppText>
@@ -255,6 +281,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  away: { backgroundColor: tones.amber[1] },
   when: { width: 92 },
   what: { flex: 1, gap: 4 },
   gap: {

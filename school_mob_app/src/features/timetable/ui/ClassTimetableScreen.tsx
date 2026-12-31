@@ -22,6 +22,7 @@ import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import {
   buildClassWeek,
   dateOfDay,
+  onLeaveWords,
   openDay,
   weekdayNumber,
   weekOfDate,
@@ -61,8 +62,16 @@ function Line({ line, now }: { line: WeekLine; now: boolean }) {
       </View>
     );
   }
+  const away = line.leave && onLeaveWords(line.leave, line.subject);
+  const sub = away ? away.sub : dot(line.teacher, line.room);
   return (
-    <Card style={now ? { ...styles.line, ...styles.now } : styles.line}>
+    <Card
+      style={{
+        ...styles.line,
+        ...(away && styles.away),
+        ...(now && styles.now),
+      }}
+    >
       <Badge text={line.badge} hot={now} />
       <View style={styles.words}>
         <AppText
@@ -71,11 +80,16 @@ function Line({ line, now }: { line: WeekLine; now: boolean }) {
           color={line.free ? colors.muted : colors.ink}
           numberOfLines={2}
         >
-          {line.subject}
+          {away ? away.title : line.subject}
         </AppText>
-        {!!(line.teacher || line.room) && (
+        {!!sub && (
           <AppText size={12} color={colors.muted} numberOfLines={2}>
-            {dot(line.teacher, line.room)}
+            {sub}
+          </AppText>
+        )}
+        {away && (
+          <AppText size={12} weight={700} color={tones.amber[0]}>
+            {away.tag}
           </AppText>
         )}
       </View>
@@ -106,8 +120,8 @@ export function ClassTimetableScreen({
       read<ClassGrid>('/timetable/grid', { classId, sectionId, week: weekNo }),
   });
   const week = useMemo(
-    () => (query.data ? buildClassWeek(query.data) : null),
-    [query.data],
+    () => (query.data ? buildClassWeek(query.data, shown) : null),
+    [query.data, shown],
   );
   const [picked, setPicked] = useState<number | null>(null);
   // This week opens on today's day when it has lessons, else on the first day that has some; another week on its first day with lessons.
@@ -245,6 +259,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
   },
+  away: { backgroundColor: tones.amber[1] },
   now: { borderColor: colors.orange, borderWidth: 1.5 },
   words: { flex: 1, gap: 2 },
   time: { alignItems: 'flex-end', minWidth: 64 },

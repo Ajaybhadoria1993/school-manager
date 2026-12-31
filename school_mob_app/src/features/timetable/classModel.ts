@@ -31,7 +31,37 @@ export interface ClassGrid {
     periodsPerWeek: number;
   }[];
   teachers: { id: string; name: string }[];
+  /** The periods of this week's dates whose teacher is on leave (2026-12-31); missing from an older server. */
+  leaves?: { periods: LeavePeriodOfClass[] };
 }
+
+/** A period of the class on one date whose teacher is on leave. */
+export interface LeavePeriodOfClass {
+  date: string;
+  period: number;
+  subjectId: string;
+  /** Who is on leave. */
+  name: string;
+  /** Who the school put in for them, or nobody yet. */
+  substitute: string | null;
+}
+
+/** What a period says while its teacher is on leave: free until somebody is put in, then the subject with that teacher. */
+export const onLeaveWords = (
+  leave: Pick<LeavePeriodOfClass, 'name' | 'substitute'>,
+  subject: string,
+) =>
+  leave.substitute
+    ? {
+        title: subject,
+        sub: leave.substitute,
+        tag: `${leave.name} on leave`,
+      }
+    : {
+        title: 'Free period',
+        sub: `${subject} · ${leave.name}`,
+        tag: 'Teacher on leave',
+      };
 
 export interface WeekLine {
   key: string;
@@ -47,6 +77,8 @@ export interface WeekLine {
   room: string;
   free: boolean;
   period: number | null;
+  /** Its teacher is on leave that date. */
+  leave?: LeavePeriodOfClass;
 }
 
 export interface WeekDay {
@@ -98,7 +130,8 @@ export function openDay(week: ClassWeek, today: number): number | null {
   );
 }
 
-export function buildClassWeek(grid: ClassGrid): ClassWeek {
+/** `shown`: a day of the week on screen, for who is on leave on its dates. */
+export function buildClassWeek(grid: ClassGrid, shown?: string): ClassWeek {
   const subject = new Map(grid.allotments.map(a => [a.subjectId, a]));
   const teacher = new Map(grid.teachers.map(t => [t.id, t.name]));
   const cell = new Map(grid.cells.map(c => [`${c.day}-${c.period}`, c]));
@@ -144,6 +177,12 @@ export function buildClassWeek(grid: ClassGrid): ClassWeek {
         room: lessons.find(l => l.room)?.room ?? '',
         free: names.length === 0,
         period: slot.period,
+        leave: shown
+          ? grid.leaves?.periods.find(
+              l =>
+                l.date === dateOfDay(shown, d.day) && l.period === slot.period,
+            )
+          : undefined,
       };
     });
     const periods = lines.filter(l => l.kind === 'period');

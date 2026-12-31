@@ -29,6 +29,8 @@ export interface ILeaveRequest {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: Date | null;
+  /** When whoever answers it was reminded that it is still waiting (once; LeaveReminderJob). */
+  remindedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +59,7 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
     note: { type: String, default: null, maxlength: 300 },
     decidedBy: { type: new Schema({ name: String, role: String }, { _id: false }), default: null },
     decidedAt: { type: Date, default: null },
+    remindedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

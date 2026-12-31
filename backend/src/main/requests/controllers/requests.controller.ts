@@ -4,7 +4,7 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import type { CreateRequestInput, DecideInput, ListRequestsQuery } from "../schemas/requests.schemas";
 import { ChangeRequestService } from "../services/changeRequest.service";
-import { describe } from "../services/describe";
+import { describe, pageOf } from "../services/describe";
 
 const school = (req: Request): string => {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
@@ -30,7 +30,7 @@ export const myRequests = asyncHandler(async (req: Request, res: Response) => se
 export const decideRequest = asyncHandler(async (req: Request, res: Response) => {
   const { approve, note } = req.validatedBody as DecideInput;
   const id = (req.validatedParams as { id: string }).id;
-  return sendOk(res, await ChangeRequestService.decide(school(req), callerOf(req), id, approve, note ?? null), approve ? "Request accepted" : "Request declined");
+  return sendOk(res, await ChangeRequestService.decide(school(req), callerOf(req), id, approve, note ?? null, pageOf), approve ? "Request accepted" : "Request declined");
 });
 
 export const getSettings = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ChangeRequestService.settings(school(req))));

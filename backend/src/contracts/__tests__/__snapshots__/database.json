@@ -5924,6 +5924,10 @@
         "maxlength": 300,
         "trim": true
       },
+      "remindedAt": {
+        "type": "Date",
+        "default": null
+      },
       "sectionId": {
         "type": "ObjectId",
         "default": null
@@ -6751,6 +6755,7 @@
           "leave.applied",
           "leave.cancelled",
           "leave.decided",
+          "leave.waiting",
           "attendance.saved",
           "attendance.qr",
           "diary.saved",
@@ -6781,6 +6786,7 @@
           "staff_leave.applied",
           "staff_leave.decided",
           "staff_leave.cancelled",
+          "staff_leave.waiting",
           "class.teacher_away",
           "fees.due",
           "fees.pending",
@@ -10083,6 +10089,10 @@
         "required": true,
         "maxlength": 300,
         "trim": true
+      },
+      "remindedAt": {
+        "type": "Date",
+        "default": null
       },
       "roleLabel": {
         "type": "String",

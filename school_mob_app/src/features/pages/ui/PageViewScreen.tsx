@@ -1,21 +1,20 @@
 /** One screen for every page that shows the school's data: tabs, day, search, figures, rows. */
 import { useFeaturesOff } from '@/core/features/features';
-import React, { useEffect, useState } from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
 import {
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { apiErrorMessage, authedApi } from '@/core/network/apiClient';
-import { ApiEndpoints } from '@/core/network/endpoints';
+import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors, tones } from '@/core/theme/theme';
 import { useSession } from '@/core/session/sessionStore';
 import { periodOf, upTo, type Period } from '@/core/utils/dateRange';
 import { todayInIndia } from '@/core/utils/dates';
 import { canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
-import { useRootNavigation } from '@/navigation/routes';
+import { openRoute, useRootNavigation } from '@/navigation/routes';
 import { FeeAccountBlock } from '@/features/accounts/ui/FeeAccountParts';
 import { PaperCard } from '@/features/exams/ui/PaperCard';
 import { TimingCard } from '@/features/timetable/ui/TimingCard';
@@ -114,54 +113,53 @@ function MarksRow({ row }: { row: PRow }) {
   );
 }
 
-/** Approve or Decline a leave the signed-in person may answer; the server checks it again. */
-function DecideButtons({ id, who }: { id: string; who: string }) {
-  const client = useQueryClient();
-  const decide = useMutation({
-    mutationFn: (status: 'approved' | 'declined') =>
-      authedApi.post(ApiEndpoints.decideLeave(id), { status }),
-    onSuccess: (_r, status) => {
-      showToast(status === 'approved' ? 'Leave approved.' : 'Leave declined.');
-      void client.invalidateQueries({ queryKey: ['page'] });
-      void client.invalidateQueries({ queryKey: ['attendance'] });
-      void client.invalidateQueries({ queryKey: ['myclass'] });
-    },
-    onError: e => {
-      showToast(apiErrorMessage(e), true);
-      void client.invalidateQueries({ queryKey: ['page'] });
-    },
-  });
-  const ask = (status: 'approved' | 'declined') =>
-    Alert.alert(
-      status === 'approved' ? 'Approve this leave?' : 'Decline this leave?',
-      `${who} will be told your answer.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: status === 'approved' ? 'Approve' : 'Decline',
-          onPress: () => decide.mutate(status),
-        },
-      ],
-    );
+/** Opens the page's Approve or Decline window. The page keeps it, not the row: an answered row leaves the list while its window still offers what is next. */
+const Decide = createContext<(spec: AskSpec) => void>(() => undefined);
+
+/** Approve or Decline a leave the signed-in person may answer, each in its window; the server checks it again. */
+function DecideButtons({ decide }: { decide: NonNullable<PRow['decide']> }) {
+  const open = useContext(Decide);
   return (
     <View style={styles.decide}>
       <View style={styles.half}>
         <AppButton
           title="Approve"
           icon="check"
-          loading={decide.isPending}
-          onPress={() => ask('approved')}
+          onPress={() => open(decide('approved'))}
         />
       </View>
       <View style={styles.half}>
         <AppButton
           title="Decline"
           ghost
-          disabled={decide.isPending}
-          onPress={() => ask('declined')}
+          onPress={() => open(decide('declined'))}
         />
       </View>
     </View>
+  );
+}
+
+function DecideWindow({
+  spec,
+  onClose,
+}: {
+  spec: AskSpec;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const navigation = useRootNavigation();
+  return (
+    <AskWindow
+      spec={spec}
+      onClose={onClose}
+      onNext={to => openRoute(navigation, to)}
+      // The numbers beside the list, the day's attendance, and the class timetables that say who is on leave.
+      onDone={() => {
+        void client.invalidateQueries({ queryKey: ['attendance'] });
+        void client.invalidateQueries({ queryKey: ['myclass'] });
+        void client.invalidateQueries({ queryKey: ['timetable'] });
+      }}
+    />
   );
 }
 
@@ -215,7 +213,7 @@ function useAsking() {
 }
 
 /** The buttons that change the opened record, for whoever may. */
-function ActionButtons({ actions }: { actions: RowAction[] }) {
+export function ActionButtons({ actions }: { actions: RowAction[] }) {
   const { open, opening, window } = useAsking();
   const navigation = useRootNavigation();
   const off = useFeaturesOff();
@@ -244,7 +242,7 @@ function ActionButtons({ actions }: { actions: RowAction[] }) {
           loading={run.isPending && run.variables?.label === a.label}
           onPress={() =>
             a.go
-              ? navigation.navigate(a.go.route, a.go.params)
+              ? openRoute(navigation, a.go)
               : a.ask
               ? void open(a.ask)
               : run.mutate(a)
@@ -333,7 +331,7 @@ function Row({ row }: { row: PRow }) {
   const history =
     user?.tenantId &&
     canOnSchool(user, 'history.view') &&
-    /^[a-fd]{24}$/i.test(row.id)
+    /^[a-f\d]{24}$/i.test(row.id)
       ? row.id
       : null;
   // The card that opens under the row, when it has something in it (a row with only the marks opens to them alone).
@@ -382,7 +380,7 @@ function Row({ row }: { row: PRow }) {
             : undefined
         }
       />
-      {row.decide && <DecideButtons id={row.decide.id} who={row.title} />}
+      {row.decide && <DecideButtons decide={row.decide} />}
       {/* P · A · L · H · Lv open with the name (2026-12-28, the owner): the list stays short. */}
       {open && row.personMarks && <PersonMarkStrip marks={row.personMarks} />}
       {under.length > 0 && <ActionButtons actions={under} />}
@@ -632,11 +630,14 @@ function Pick({
   pick,
   page,
   value,
+  count,
   onChange,
 }: {
   pick: PPick;
   page: string;
   value: string | null;
+  /** The number on a choice; null: on the first chip. */
+  count: (id: string | null) => number | undefined;
   onChange: (id: string | null) => void;
 }) {
   const choices = useQuery({
@@ -648,6 +649,7 @@ function Pick({
       classes={choices.data}
       value={value}
       allLabel={pick.all}
+      count={count}
       onChange={onChange}
     />
   ) : null;
@@ -709,16 +711,27 @@ function Body({
 
 export function PageViewScreen({
   title,
+  tab: askedTab,
+  date: askedDate,
   onBack,
 }: {
   title: string;
+  /** The tab and the day it opens on (a pressed notification); its first tab and today when none is given. */
+  tab?: string;
+  date?: string;
   onBack?: () => void;
 }) {
   const def = PAGES[title];
   const today = todayInIndia();
-  const [tab, setTab] = useState(def?.tabs?.[0].key ?? '');
-  const [date, setDate] = useState(today);
+  const [tab, setTab] = useState(
+    () =>
+      (def?.tabs?.find(t => t.key === askedTab) ?? def?.tabs?.[0])?.key ?? '',
+  );
+  const [date, setDate] = useState(askedDate ?? today);
   const [period, setPeriod] = useState<Period | null>(() => {
+    if (askedDate) {
+      return periodOf('day', askedDate);
+    }
     const start = def?.range?.start ?? 'day';
     return start === 'all' ? null : periodOf(start, today);
   });
@@ -738,11 +751,17 @@ export function PageViewScreen({
   const [picked, setPicked] = useState<string | null>(null);
   const [only, setOnly] = useState<Record<string, string | null>>({});
   const [chosen, setChosen] = useState<Record<string, string | null>>({});
+  const [deciding, setDeciding] = useState<AskSpec | null>(null);
 
   const choices = useQuery({
     queryKey: ['page', title, 'choices'],
     queryFn: () => def.choices!(),
     enabled: !!def?.choices,
+  });
+  const counts = useQuery({
+    queryKey: def?.counts?.key ?? ['page', title, 'counts'],
+    queryFn: () => def.counts!.load(),
+    enabled: !!def?.counts,
   });
   const choice = picked ?? choices.data?.[0]?.id ?? null;
   const ready = !def?.choices || choices.isSuccess;
@@ -773,6 +792,16 @@ export function PageViewScreen({
       </PageScreen>
     );
   }
+
+  const reload = () => {
+    if (def.choices) {
+      void choices.refetch();
+    }
+    if (def.counts) {
+      void counts.refetch();
+    }
+    void query.refetch();
+  };
 
   const pages = query.data?.pages ?? [];
   const first = pages[0];
@@ -826,10 +855,7 @@ export function PageViewScreen({
         top ? <ActionButton key={top.label} action={top} header /> : undefined
       }
       refreshing={query.isRefetching && !query.isFetchingNextPage}
-      onRefresh={() => {
-        void choices.refetch();
-        void query.refetch();
-      }}
+      onRefresh={reload}
       onEndReached={() => {
         if (query.hasNextPage && !query.isFetchingNextPage) {
           void query.fetchNextPage({ cancelRefetch: false });
@@ -842,7 +868,11 @@ export function PageViewScreen({
         <View style={styles.top} />
       )}
       {def.tabs && def.tabs.length > 1 && (
-        <Segments items={def.tabs} value={tab} onChange={setTab} />
+        <Segments
+          items={def.tabs.map(t => ({ ...t, count: counts.data?.[t.key] }))}
+          value={tab}
+          onChange={setTab}
+        />
       )}
       {showChoices && (
         <ClassChips
@@ -884,6 +914,7 @@ export function PageViewScreen({
           pick={p}
           page={title}
           value={chosen[p.key] ?? null}
+          count={id => counts.data?.[id === null ? tab : `${tab}.${id}`]}
           onChange={id => setChosen(now => ({ ...now, [p.key]: id }))}
         />
       ))}
@@ -907,20 +938,19 @@ export function PageViewScreen({
           <Skeleton />
         </>
       ) : failed.isError && !view ? (
-        <ErrorCard
-          error={failed.error}
-          onRetry={() => {
-            void choices.refetch();
-            void query.refetch();
-          }}
-        />
+        <ErrorCard error={failed.error} onRetry={reload} />
       ) : view ? (
-        <Body
-          view={view}
-          words={def.serverSearch ? '' : find.trim().toLowerCase()}
-          only={only}
-        />
+        <Decide.Provider value={setDeciding}>
+          <Body
+            view={view}
+            words={def.serverSearch ? '' : find.trim().toLowerCase()}
+            only={only}
+          />
+        </Decide.Provider>
       ) : null}
+      {deciding && (
+        <DecideWindow spec={deciding} onClose={() => setDeciding(null)} />
+      )}
       {query.isFetchingNextPage && <Skeleton />}
     </PageScreen>
   );

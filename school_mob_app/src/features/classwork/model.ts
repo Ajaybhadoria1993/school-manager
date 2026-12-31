@@ -1,5 +1,5 @@
 /** CW & Homework: what a teacher teaches and gives to a class, with photos (docs/teaching-progress.md). */
-import { clock12 } from '@/core/utils/dates';
+import { clock12, stamp } from '@/core/utils/dates';
 import type { AuthUser } from '@/core/session/types';
 import { can } from '@/core/utils/permissions';
 import { GRACE_MINUTES } from '@/features/requests/model';
@@ -20,6 +20,10 @@ export interface DiaryFile {
 /** One half of a written day: something is given in it, and until when I may still change it on my own. */
 export interface DiaryHalf {
   given: boolean;
+  /** When it was first given (ISO), a photo too; nothing while it is empty, or from an older server. */
+  givenAt?: string;
+  /** The school's report only: who gave it, when it was not the row's teacher (two teachers of one subject share its diary). */
+  by?: string;
   changeableUntil?: string;
 }
 
@@ -93,6 +97,23 @@ export const SAVE_WORDS = {
   title: 'Save this?',
   message: `You can change it for ${GRACE_MINUTES} minutes after it is first saved. After that it cannot be changed without the school admin's permission.`,
 };
+
+/**
+ * When a day was written, a line each: one when the class work and the homework were given together, else each with its own date and time.
+ * The website says the same (components/classwork/DiaryStamp.tsx).
+ */
+export function writtenLines(entry: NonNullable<DiaryItem['entry']>): string[] {
+  const cw = entry.halves?.taught.givenAt;
+  const hw = entry.halves?.homework.givenAt;
+  const by = ` by ${entry.writtenBy.name}`;
+  if (cw && hw && stamp(cw) !== stamp(hw)) {
+    return [
+      `Class work written ${stamp(cw)}`,
+      `Homework written ${stamp(hw)}${entry.changes ? '' : by}`,
+    ];
+  }
+  return [`Written ${stamp(cw ?? hw ?? entry.writtenAt)}${by}`];
+}
 
 export const itemKey = (
   i: Pick<DiaryItem, 'classId' | 'sectionId' | 'subjectId'>,

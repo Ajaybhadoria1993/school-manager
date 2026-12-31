@@ -3,6 +3,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { isDriver } from "../../utils/permissions";
 import { MyTripPanel } from "../transport/MyTripPanel";
 import { ROLE_LABELS } from "../layout/nav-config";
+import { MyLeaveCard, MyLeaveChip } from "../leaves/MyLeaveHome";
 import { Block, Row } from "../teachers/DetailBlocks";
 import { MyAttendanceCard } from "./MyAttendanceCard";
 import { WelcomeHeader } from "./school/WelcomeHeader";
@@ -20,9 +21,10 @@ export function StaffHome() {
     <div className="space-y-6">
       {isDriver(user) ? (
         <MyTripPanel firstName={user.name.split(" ")[0]} />
-      ) : <WelcomeHeader firstName={user.name.split(" ")[0]} schoolName={tenant?.name ?? "your school"} shortcuts={false} />}
+      ) : <WelcomeHeader firstName={user.name.split(" ")[0]} schoolName={tenant?.name ?? "your school"} shortcuts={false} below={<MyLeaveChip />} />}
       {/* Their own attendance (2026-11-22): they mark themselves present, like a teacher; the school sees it on Attendance > Staff. */}
       <MyAttendanceCard who="staff" />
+      <MyLeaveCard />
       <Block icon={UserRound} tone="primary" title="About you">
         <Row label="Name">{user.name}</Row>
         <Row label="Role">{user.roleLabel ?? ROLE_LABELS[user.role]}</Row>

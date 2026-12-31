@@ -60,7 +60,7 @@ opens the list, for the teacher and the school (web: the marks windows and the c
 | `POST /` `{kind, targetId, part, reason}` | anyone who works there | ask. 409 `NO_REQUEST_NEEDED` for a decider, and for a resume or targets; `REQUEST_ALREADY_OPEN` for a second open one |
 | `GET /mine` | askers | own requests, newest first. A page works out each thing's lock from this |
 | `GET /?status=pending\|all` | deciders | `{items, pending}`, newest first |
-| `POST /:id/decide` `{approve, note?}` | deciders | accept or decline. The asker gets a notification |
+| `POST /:id/decide` `{approve, note?}` | deciders | accept or decline. The asker gets a notification, which opens the page the request was about |
 | `GET/PUT /settings` | read: all; write: school admin | `principalMayDecide` |
 
 `kind` and `part` together say what the request is about:

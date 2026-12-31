@@ -82,7 +82,7 @@ describe("My leave: a teacher or a staff member asks the school for leave", () =
     const list = await screen.findByRole("list", { name: "My leave" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    expect(within(items[0]).getByText("Waiting")).toBeInTheDocument();
+    expect(within(items[0]).getByText("Pending")).toBeInTheDocument();
     expect(within(items[1]).getByText("Declined")).toBeInTheDocument();
     expect(within(items[1]).getByText("Declined by Asha Verma: Exams that week")).toBeInTheDocument();
     expect(within(items[2]).getByText("Approved by Asha Verma")).toBeInTheDocument();

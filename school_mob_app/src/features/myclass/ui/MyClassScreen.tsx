@@ -60,6 +60,7 @@ import {
 } from '../model';
 
 type View_ = 'students' | 'attendance' | 'teachers' | 'timetable';
+type Unit = Pick<MyClassRef, 'classId' | 'sectionId'>;
 
 const MARKS: { value: Mark; word: string }[] = [
   { value: 'present', word: 'Present' },
@@ -704,20 +705,30 @@ export function MyClassScreen({
   onBack,
   tab,
   initialView = 'students',
+  asked = null,
 }: {
   onBack?: () => void;
   tab?: boolean;
   initialView?: View_;
+  /** The class it opens on (a pressed notification); my first one when none is given. */
+  asked?: Unit | null;
 }) {
   const user = useSession(st => st.user);
   const navigation = useRootNavigation();
   // The server asks for it too: a teacher the school gave no timetable to does not see the tab.
   const mayTimetable = !!user && can(user, 'timetable.view', 'timetable.edit');
-  const [chosen, setChosen] = useState<MyClassRef | null>(null);
-  const [view, setView] = useState<View_>(initialView);
+  const [chosen, setChosen] = useState<Unit | null>(asked);
+  const [openView, setView] = useState<View_>(initialView);
   const query = useQuery({
     queryKey: queryKeys.myClass(chosen ? unitKey(chosen) : ''),
-    queryFn: () => myClassApi.roster(chosen),
+    queryFn: () =>
+      myClassApi.roster(chosen).catch(e => {
+        // The class it is about is not mine any more, or was only handed to me for a day: my own classes, and what is handed to me.
+        if (chosen && asked && unitKey(chosen) === unitKey(asked)) {
+          return myClassApi.roster(null);
+        }
+        throw e;
+      }),
     placeholderData: keepPreviousData,
   });
   const classes = query.data?.classes ?? [];
@@ -727,7 +738,7 @@ export function MyClassScreen({
   const extra = handed.filter(
     g => !classes.some(c => unitKey(c) === unitKey(g)),
   );
-  const [extraKey, setExtraKey] = useState<string | null>(null);
+  const [extraKey, setExtraKey] = useState(asked ? unitKey(asked) : null);
   // Opened to take attendance by a teacher who takes none of their own class: the class handed to them is the one meant.
   const toHanded =
     classes.length === 0 ||
@@ -745,6 +756,20 @@ export function MyClassScreen({
     setExtraKey(null);
     setChosen(classes.find(c => unitKey(c) === id) ?? null);
   };
+  const views: { key: View_; label: string }[] = [
+    { key: 'students', label: 'Students' },
+    { key: 'attendance', label: 'Attendance' },
+    ...(open?.post
+      ? [
+          { key: 'teachers' as const, label: 'Teachers' },
+          ...(mayTimetable
+            ? [{ key: 'timetable' as const, label: 'Time table' }]
+            : []),
+        ]
+      : []),
+  ];
+  // A class I only teach a subject in has no Teachers and no Time table.
+  const view = views.some(v => v.key === openView) ? openView : 'students';
   const classChips = chips.length > 1 && shown && (
     <ClassChips
       allLabel={null}
@@ -790,22 +815,7 @@ export function MyClassScreen({
       ) : (
         <>
           {classChips}
-          <Segments
-            items={[
-              { key: 'students', label: 'Students' },
-              { key: 'attendance', label: 'Attendance' },
-              ...(open.post
-                ? [
-                    { key: 'teachers' as const, label: 'Teachers' },
-                    ...(mayTimetable
-                      ? [{ key: 'timetable' as const, label: 'Time table' }]
-                      : []),
-                  ]
-                : []),
-            ]}
-            value={view}
-            onChange={setView}
-          />
+          <Segments items={views} value={view} onChange={setView} />
           {/* The class teacher's (and helper's) classes: who takes which subject. A subject teacher has no say; a helper only reads (the server's answer). */}
           {view === 'students' && open.post && (
             <AppButton

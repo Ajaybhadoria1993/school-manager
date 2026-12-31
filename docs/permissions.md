@@ -87,13 +87,13 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Attendance | `attendance.view` (staff: every class; class teacher: their class), `attendance.mark` (class teacher only: 2026-11-17, only a class teacher takes attendance; the school and its staff only look) | see the column |
 | | `attendance.teachers` (see/correct teachers' attendance), `attendance.staff` (Attendance > Staff, the sheet only; 2026-11-26), `attendance.qr` (Attendance > QR code: see, print, make a new one; 2026-12-05) | staff |
 | Students' leave (sent by parents) | `leaves.view`, `leaves.decide` | staff, class teacher |
-| Teachers' and staff leave (2026-11-26) | `staffleaves.view` (Leave & arrangements > Leave requests), `staffleaves.decide` (Approve / Decline; never one's own leave: `OWN_LEAVE`) | staff |
+| Teachers' and staff leave (2026-11-26) | `staffleaves.view` (Leave > Teachers, Staff), `staffleaves.decide` (Approve / Decline; never one's own leave: `OWN_LEAVE`) | staff |
 | Diary, homework, tests | `classwork.view`, `classwork.manage` | teacher |
 | | `progress.view` (Teacher Daily Report), `progress.manage` (its daily reminder to teachers who have not written; 2026-12-04) | staff |
 | Test & Exam | `exams.view`, `exams.marks` | teacher |
 | | `exams.manage` (the school's exams, papers, marks and the Result page) | staff |
 | Timetable | `timetable.view` | teacher |
-| | `timetable.edit` (School timings, teacher timings, special days, Class timetables, subjects and who teaches them, Leave & arrangements > Arrangements: a substitute for a teacher who is away) | staff |
+| | `timetable.edit` (School timings, teacher timings, special days, Class timetables, subjects and who teaches them, Arrangements: a substitute for a teacher who is away) | staff |
 | Calendar | `calendar.view` | staff, teacher, parent |
 | | `calendar.manage` | staff |
 | Their child | `child.attendance`, `.timetable`, `.exams`, `.diary`, `.leave`, `.transport` (the child's bus and where it is while live), `.documents`, `.fees` (the child's fees and receipts) | parent |
@@ -165,8 +165,8 @@ their own Settings. A teacher also always sees their own classes on their home a
   role, "ticked / can be given" for each, a dot while a change is not saved), on the right one line saying who the kind is, then one box per part of the app
   (2026-11-26: its icon, "n/m" and an **All** tick that ticks or clears the whole box, with what each needs), in the menu's order, **Save** (explicit, per kind:
   switching kind keeps the unsaved boxes) and **Back to the usual list** (`DELETE`). The principal sees the boxes fixed.
-- **Leave & arrangements** follows its two keys: the Arrangements tab is `timetable.edit`, the Leave requests tab `staffleaves.view` (Approve / Decline
-  `staffleaves.decide`, Arrange periods `timetable.edit`); either key shows the page, a person with one sees that tab only and the other is never asked for.
+- **Leave** (one page, 2026-12-30) follows its keys: the Students tab is `leaves.view` (answers `leaves.decide`), Teachers and Staff `staffleaves.view` (answers
+  `staffleaves.decide`, Arrange periods `timetable.edit`); a person sees their own tabs only and the rest is never asked for. **Arrangements** is `timetable.edit`.
 - The menu: `NavItem.permission` shows a page to a person who is not in `roles` when their kind has ANY of the keys (`navVisible`);
   `schoolWide` pages follow `canOnSchool` (`schoolPermissions`): never a teacher's, parent's or student's own list, but a teacher who is also on the
   staff gets them by their role's list (and the school's dashboard as their home, with their own attendance and classes on it). A person the school allowed to see students has one **Students** entry

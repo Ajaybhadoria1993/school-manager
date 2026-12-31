@@ -546,7 +546,7 @@ describe("what needs attention (the one card about right now)", () => {
     );
     const list = await card("Needs your attention");
     expect(await within(list).findByRole("link", { name: /12 students have late fees · ₹45,000/ })).toHaveAttribute("href", "/fees/students?show=late");
-    expect(within(list).getByRole("link", { name: /3 teacher or staff leave requests are waiting for an answer/ })).toHaveAttribute("href", "/school/arrangements?view=leave");
+    expect(within(list).getByRole("link", { name: /3 teacher or staff leave requests are waiting for an answer/ })).toHaveAttribute("href", "/leaves?tab=teachers");
     expect(within(list).getByRole("link", { name: /2 admission inquiries need a follow-up call/ })).toHaveAttribute("href", "/inquiries");
     expect(within(list).getByRole("link", { name: /1 cheque or demand draft is waiting to clear · ₹1,500/ })).toHaveAttribute("href", "/fees/students");
     expect(within(list).getByRole("link", { name: /3 salary slips are not paid yet · ₹60,000/ })).toHaveAttribute("href", "/accounts/payroll");

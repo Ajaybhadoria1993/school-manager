@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList } from "../../types";
+import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, LeaveList, WaitingLeaves, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList } from "../../types";
 import type { FeedbackInboxFilter, FeedbackInboxPage, FeedbackList, FeedbackNote, FeedbackTeachers, SavedSchoolFeedback } from "../../types";
 import { diaryForm } from "../../utils/diaryFiles";
 import type { TargetInput } from "../../utils/targets";
@@ -12,7 +12,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const classroomApi = createApi({
   reducerPath: "classroomApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback"],
+  tagTypes: ["Calendar", "Leaves", "LeaveCounts", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -63,13 +63,19 @@ export const classroomApi = createApi({
     }),
 
     // ---- Leave (the school's side): a class teacher's classes', or every one for the people who run the school ----------------------
-    getLeaves: build.query<ApiResponse<{ items: Leave[] }>, "pending" | "all">({
+    getLeaves: build.query<ApiResponse<{ items: Leave[] }>, LeaveList>({
       query: (status) => ({ url: "/classroom/leaves", params: { status } }),
       providesTags: ["Leaves"],
     }),
+    // How many leaves wait for an answer: the children's, the teachers' and the staff's (the menu's Leave row, the page's tabs). The day asked
+    // is only the key it is kept under: a leave whose last day has passed leaves the count, so the next day asks again.
+    getWaitingLeaves: build.query<ApiResponse<WaitingLeaves>, string>({
+      query: () => "/attendance/leaves/waiting",
+      providesTags: ["LeaveCounts"],
+    }),
     decideLeave: build.mutation<ApiResponse<Leave>, { id: string; status: "approved" | "declined"; note?: string | null }>({
       query: ({ id, ...body }) => ({ url: `/classroom/leaves/${id}/decide`, method: "POST", body }),
-      invalidatesTags: ["Leaves", "Attendance"],
+      invalidatesTags: ["Leaves", "LeaveCounts", "Attendance"],
     }),
 
     // ---- A teacher's own classes, and a class's attendance -----------------------------------------------------------------------------
@@ -214,6 +220,10 @@ export const classroomApi = createApi({
       query: (body) => ({ url: "/classroom/reminder", method: "PUT", body }),
       invalidatesTags: ["Reminder"],
     }),
+    /** One teacher asked now for what they have not given on a day (Teacher Daily Report > Remind). Changes nothing that is shown. */
+    remindTeacher: build.mutation<ApiResponse<{ teacherId: string; name: string }>, { teacherId: string; date: string }>({
+      query: (body) => ({ url: "/classroom/reminder/send", method: "POST", body }),
+    }),
     getTests: build.query<ApiResponse<{ label: string; items: ClassTestItem[] }>, { classId: string; sectionId: string | null }>({
       query: ({ classId, sectionId }) => ({ url: "/classroom/tests", params: { classId, sectionId: sectionId ?? "none" } }),
       providesTags: ["Tests"],
@@ -266,6 +276,7 @@ export const {
   useDeleteEventMutation,
   useSetStandardHolidayMutation,
   useGetLeavesQuery,
+  useGetWaitingLeavesQuery,
   useDecideLeaveMutation,
   useGetMyClassRosterQuery,
   useGetMyClassAttendanceQuery,
@@ -291,6 +302,7 @@ export const {
   useLazyGetChapterSourcesQuery,
   useGetReminderQuery,
   useSaveReminderMutation,
+  useRemindTeacherMutation,
   useGetTestsQuery,
   useGetAllTestsQuery,
   useGetDaysOffQuery,

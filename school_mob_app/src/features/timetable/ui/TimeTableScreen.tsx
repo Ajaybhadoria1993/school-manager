@@ -1,4 +1,4 @@
-/** A teacher's own periods, a day at a time. */
+/** A teacher's own periods, a day at a time: a page of the bottom bar, or opened on the day a notification is about. */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { colors, glass } from '@/core/theme/theme';
@@ -29,11 +29,23 @@ function Arrow({
   );
 }
 
-export function TimeTableScreen() {
+export function TimeTableScreen({
+  day,
+  onBack,
+}: {
+  /** The day it opens on; today when none is given. */
+  day?: string;
+  onBack?: () => void;
+}) {
   const today = todayInIndia();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(day ?? today);
   return (
-    <PageScreen title="My periods" sub="All my classes" tab>
+    <PageScreen
+      title="My periods"
+      sub="All my classes"
+      onBack={onBack}
+      tab={!onBack}
+    >
       <View style={styles.days}>
         <Arrow
           icon="back"

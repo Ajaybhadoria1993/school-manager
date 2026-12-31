@@ -51,18 +51,35 @@ export function SearchBox({
   );
 }
 
+/** A small round number on a tab or a chip: how many wait there. Nothing for none. */
+function Count({ value, on }: { value?: number; on: boolean }) {
+  return value ? (
+    <View style={[styles.count, on && styles.countOn]}>
+      <AppText size={10.5} weight={800} color={on ? colors.navy : colors.white}>
+        {value > 99 ? '99+' : value}
+      </AppText>
+    </View>
+  ) : null;
+}
+
+const counted = (label: string, count?: number) =>
+  count ? `${label}, ${count}` : label;
+
 /** "All classes" and then one chip for each class. */
 export function ClassChips({
   classes,
   value,
   onChange,
   allLabel = 'All classes',
+  count,
 }: {
   classes: { id: string; name: string }[];
   value: string | null;
   onChange: (id: string | null) => void;
   /** The first chip, for every class; `null` leaves it out. */
   allLabel?: string | null;
+  /** The number on a chip (`null`: the first). */
+  count?: (id: string | null) => number | undefined;
 }) {
   return (
     <ScrollView
@@ -77,16 +94,17 @@ export function ClassChips({
         const on = item.id === value;
         return (
           <Pressable
-            key={item.id ?? 'all'}
+            key={item.id ?? ''}
             onPress={() => onChange(item.id)}
             accessibilityRole="button"
-            accessibilityLabel={item.name}
+            accessibilityLabel={counted(item.name, count?.(item.id))}
             accessibilityState={{ selected: on }}
             style={[styles.chip, on && styles.chipOn]}
           >
             <AppText size={12.5} weight={700}>
               {item.name}
             </AppText>
+            <Count value={count?.(item.id)} on={on} />
           </Pressable>
         );
       })}
@@ -100,7 +118,7 @@ export function Segments<K extends string>({
   value,
   onChange,
 }: {
-  items: { key: K; label: string }[];
+  items: { key: K; label: string; count?: number }[];
   value: K;
   onChange: (key: K) => void;
 }) {
@@ -113,7 +131,7 @@ export function Segments<K extends string>({
             key={item.key}
             onPress={() => onChange(item.key)}
             accessibilityRole="tab"
-            accessibilityLabel={item.label}
+            accessibilityLabel={counted(item.label, item.count)}
             accessibilityState={{ selected: on }}
             style={[styles.segment, on && styles.segmentOn]}
           >
@@ -126,6 +144,7 @@ export function Segments<K extends string>({
             >
               {item.label}
             </AppText>
+            <Count value={item.count} on={on} />
           </Pressable>
         );
       })}
@@ -138,6 +157,8 @@ const styles = StyleSheet.create({
   segment: {
     flex: 1,
     minHeight: 38,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
@@ -168,9 +189,22 @@ const styles = StyleSheet.create({
     boxShadow: undefined,
     borderColor: colors.border,
     minHeight: 34,
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 999,
   },
+  count: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.danger,
+  },
+  countOn: { backgroundColor: colors.white },
   chipOn: { backgroundColor: colors.orange, borderColor: colors.orange },
 });

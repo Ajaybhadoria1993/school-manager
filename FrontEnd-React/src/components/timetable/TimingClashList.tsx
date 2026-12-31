@@ -171,7 +171,7 @@ export function TimingClashList({ left, more, onLeft, saveLabel, cancelLabel }: 
                     )}
                     {lesson.classId && !(clash.year && !lesson.sectionId) && (
                       <a
-                        href={`/school/timetable?class=${lesson.classId}${lesson.sectionId ? `&section=${lesson.sectionId}` : ""}${lesson.week > 1 ? `&week=${lesson.week}` : ""}`}
+                        href={`/school/timetable?class=${lesson.classId}${lesson.sectionId ? `&section=${lesson.sectionId}` : ""}&week=${lesson.week}`}
                         target="_blank"
                         rel="noreferrer"
                         aria-label={`Open ${lesson.label}'s timetable`}

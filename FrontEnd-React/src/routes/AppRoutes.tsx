@@ -53,7 +53,7 @@ const routes: RouteObject[] = [
           // Messages between the people of the school (docs/chat.md); the page and the API say who may.
           { path: "chat", ...lazyRoute(() => import("../pages/chat/ChatPage")) },
           { path: "calendar", ...lazyRoute(() => import("../pages/calendar/CalendarPage")) },
-          // Leave sent by parents: a class teacher's classes', or every one for the people who run the school (the API decides).
+          // Every leave the school answers (2026-12-30): the students' (a class teacher's classes'), the teachers' and the staff's (the API decides).
           { path: "leaves", ...lazyRoute(() => import("../pages/leaves/LeavesPage")) },
           // A teacher's or a staff member's own leave (2026-11-24): they apply and see the answer; the API says who may.
           { path: "my-leave", ...lazyRoute(() => import("../pages/leaves/MyLeavePage")) },
@@ -166,8 +166,8 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["timetable.edit", "exams.manage"]} />,
             children: [{ path: "school/exam-timetable", ...lazyRoute(() => import("../pages/school/ExamTimetable")) }],
           },
-          // Leave & arrangements: the Arrangements tab is timetable.edit, the teachers' and staff's Leave requests staffleaves.view (2026-11-26).
-          // The day's arrangement is for the running year: a year that is over says so (2026-11-22).
+          // The day's arrangement, for the running year: a year that is over says so (2026-11-22). staffleaves.view: the teachers' and staff's leave
+          // stood here until 2026-12-30, and an old link to it goes on to the Leave page.
           {
             element: <PermissionRoute keys={["timetable.edit", "staffleaves.view"]} />,
             children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "school/arrangements", ...lazyRoute(() => import("../pages/school/Arrangements")) }] }],

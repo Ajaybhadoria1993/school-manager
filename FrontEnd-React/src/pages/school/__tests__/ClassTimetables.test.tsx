@@ -41,10 +41,10 @@ function openPage(overview: TimetableOverview | ((query: URLSearchParams) => Tim
   return { calls, router, user: userEvent.setup() };
 }
 
-// A day whose date is over is shut (2026-12-10), so the pages are read on Tuesday 1 December 2026: every day of Week 1 (7 to 13) is to come.
+// A day whose date is over is shut (2026-12-10), so the pages are read on Monday 7 December 2026: the week going on, which the page opens on, is Week 1.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-01T09:00:00+05:30"));
+  vi.setSystemTime(new Date("2026-12-07T09:00:00+05:30"));
 });
 
 afterEach(() => {

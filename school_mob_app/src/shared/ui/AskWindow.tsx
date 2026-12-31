@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { colors, tones } from '@/core/theme/theme';
+import { colors, tones, type Tone } from '@/core/theme/theme';
 import { refusalOf } from '@/features/students/admit/api';
 import { AppButton } from './AppButton';
 import { AppText } from './AppText';
@@ -17,8 +17,9 @@ import {
   ToggleRow,
   type Choice,
 } from './forms';
-import { Icon } from './Icon';
-import { Note } from './kit';
+import type { PageRoute } from '@/navigation/routes';
+import { Icon, type IconName } from './Icon';
+import { Note, Pill } from './kit';
 import { SheetWindow } from './SheetWindow';
 import { showToast } from './toast';
 
@@ -74,9 +75,31 @@ export interface AskLines {
   blank?: Partial<AskLine>;
 }
 
+export interface AskRow {
+  id: string;
+  name: string;
+  sub: string;
+  tag: string;
+  tone: Tone;
+}
+
+/** What there is to do once it is saved (Arrange periods after a teacher's leave is approved): the window says it is done and offers it, beside OK. */
+export interface AskNext {
+  title: string;
+  note: string;
+  label: string;
+  icon: IconName;
+  /** Worked out when the button is pressed. */
+  go: () => PageRoute;
+}
+
 export interface AskSpec {
   title: string;
   note?: string;
+  /** What to know before answering that is read when the window opens (a teacher's periods on the days of a leave). */
+  view?: React.ReactNode;
+  /** What to know before answering, a line each (who else is on leave); `empty` is said when there is none. */
+  list?: { title: string; empty: string; rows: AskRow[] };
   start?: Record<string, string>;
   startLines?: AskLine[];
   fields?: (v: Answers) => AskField[];
@@ -89,6 +112,8 @@ export interface AskSpec {
   send: (v: Answers) => Promise<unknown>;
   /** Said when it is saved. */
   done: string;
+  /** Offered in place of saying `done`; the window's owner opens the page (`onNext`). */
+  next?: AskNext;
   save?: string;
   /** The button that leaves things as they are. */
   keep?: string;
@@ -211,10 +236,13 @@ export function AskWindow({
   spec,
   onClose,
   onDone,
+  onNext,
 }: {
   spec: AskSpec;
   onClose: () => void;
   onDone?: () => void;
+  /** Opens the page of `spec.next`. */
+  onNext?: (to: PageRoute) => void;
 }) {
   const client = useQueryClient();
   const [v, setV] = useState<Answers>({
@@ -235,13 +263,21 @@ export function AskWindow({
       return spec.changed ? spec.changed('lines', next) : next;
     });
 
-  const finished = (said: string) => {
-    showToast(said);
+  const [saved, setSaved] = useState(false);
+  const offered = onNext && spec.next;
+  const finished = (said: string, more = false) => {
+    if (!more) {
+      showToast(said);
+    }
     void client.invalidateQueries({ queryKey: ['page'] });
     void client.invalidateQueries({ queryKey: ['dashboard'] });
     void client.invalidateQueries({ queryKey: ['expenses'] });
     onDone?.();
-    onClose();
+    if (more) {
+      setSaved(true);
+    } else {
+      onClose();
+    }
   };
   const failed = (e: unknown) => {
     const r = refusalOf(e);
@@ -257,7 +293,7 @@ export function AskWindow({
   };
   const save = useMutation({
     mutationFn: () => spec.send(v),
-    onSuccess: () => finished(spec.done),
+    onSuccess: () => finished(spec.done, !!offered),
     onError: failed,
   });
   const extra = useMutation({
@@ -286,9 +322,58 @@ export function AskWindow({
     save.mutate();
   };
 
+  if (saved && offered) {
+    return (
+      <SheetWindow title={offered.title} onClose={onClose}>
+        <AppText size={13}>{offered.note}</AppText>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <AppButton title="OK" ghost onPress={onClose} />
+          </View>
+          <View style={styles.wide}>
+            <AppButton
+              title={offered.label}
+              icon={offered.icon}
+              onPress={() => {
+                onClose();
+                onNext(offered.go());
+              }}
+            />
+          </View>
+        </View>
+      </SheetWindow>
+    );
+  }
+
   return (
     <SheetWindow title={spec.title} onClose={busy ? () => {} : onClose}>
       {spec.note ? <AppText size={13}>{spec.note}</AppText> : null}
+      {spec.view}
+      {spec.list && spec.list.rows.length === 0 ? (
+        <AppText size={13} weight={600} color={colors.muted}>
+          {spec.list.empty}
+        </AppText>
+      ) : null}
+      {spec.list && spec.list.rows.length > 0 ? (
+        <View style={styles.others}>
+          <AppText size={13.5} weight={700}>
+            {`${spec.list.title} (${spec.list.rows.length})`}
+          </AppText>
+          {spec.list.rows.map(row => (
+            <View key={row.id} style={styles.other}>
+              <View style={styles.flex}>
+                <AppText size={13.5} weight={600} numberOfLines={1}>
+                  {row.name}
+                </AppText>
+                <AppText size={12} color={colors.muted}>
+                  {row.sub}
+                </AppText>
+              </View>
+              <Pill text={row.tag} tone={row.tone} />
+            </View>
+          ))}
+        </View>
+      ) : null}
       {fields.map(f => {
         const value = v.text[f.key] ?? '';
         const error = problems[f.key];
@@ -491,8 +576,20 @@ export function AskWindow({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  wide: { flex: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   lines: { gap: 10 },
+  others: { gap: 6 },
+  other: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   picked: { gap: 8 },
   picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pick: {

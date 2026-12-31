@@ -6,6 +6,9 @@ import { showToast } from '@/shared/ui/toast';
 
 export interface NotificationItem {
   id: string;
+  /** What it is about ('diary.reminder'), and the website's page of it. */
+  kind?: string;
+  link?: string | null;
   title: string;
   body: string | null;
   readAt: string | null;

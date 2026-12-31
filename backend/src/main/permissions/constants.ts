@@ -109,7 +109,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
-    // Leave & arrangements > Leave requests (2026-11-26): what the teachers and the staff ask from their own login.
+    // Leave > Teachers and Staff (2026-11-26; one Leave page since 2026-12-30): what the teachers and the staff ask from their own login.
     key: "staffleaves",
     label: "Teachers' and staff leave",
     items: [

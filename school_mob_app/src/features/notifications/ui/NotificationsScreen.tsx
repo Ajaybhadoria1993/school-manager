@@ -1,16 +1,35 @@
 import React from 'react';
+import { useUser } from '@/core/session/sessionStore';
 import { ago } from '@/core/utils/dates';
-import { useRootNavigation } from '@/navigation/routes';
+import { openRoute, useRootNavigation } from '@/navigation/routes';
 import { IconTile, ListRow, Pill } from '@/shared/ui/kit';
 import { GlassButton, PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
-import { useMarkRead, useNotifications } from '../api';
+import { useMarkRead, useNotifications, type NotificationItem } from '../api';
+import { targetOf } from '../open';
 
 export function NotificationsScreen() {
   const navigation = useRootNavigation();
+  const user = useUser();
   const query = useNotifications();
   const markRead = useMarkRead();
   const data = query.data;
+
+  /** A press reads a new one, and opens the page it is about (also when it was read before). */
+  const press = (item: NotificationItem) => {
+    const target = targetOf(item, user);
+    if (item.readAt && !target) {
+      return undefined;
+    }
+    return () => {
+      if (!item.readAt) {
+        markRead.mutate(item.id);
+      }
+      if (target) {
+        openRoute(navigation, target);
+      }
+    };
+  };
 
   return (
     <PageScreen
@@ -44,8 +63,11 @@ export function NotificationsScreen() {
             lead={<IconTile icon="bell" tone={item.readAt ? 'grey' : 'blue'} />}
             title={item.title}
             sub={[item.body, ago(item.createdAt)].filter(Boolean).join(' · ')}
-            onPress={item.readAt ? undefined : () => markRead.mutate(item.id)}
-            right={item.readAt ? <></> : <Pill text="New" tone="amber" />}
+            onPress={press(item)}
+            // One that was read and opens a page has the row's own arrow.
+            right={
+              item.readAt ? undefined : <Pill text="New" tone="amber" />
+            }
           />
         ))
       ) : (

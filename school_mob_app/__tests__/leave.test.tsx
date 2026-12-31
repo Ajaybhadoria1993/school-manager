@@ -36,6 +36,8 @@ let items = [
     days: 1,
     status: 'declined',
     note: 'Exams that week',
+    decidedBy: { name: 'Meena Singh', role: 'principal' },
+    decidedAt: '2026-11-01T05:00:00Z',
     reason: 'Trip',
     canCancel: false,
   }),
@@ -112,6 +114,8 @@ beforeEach(async () => {
       days: 1,
       status: 'declined',
       note: 'Exams that week',
+      decidedBy: { name: 'Meena Singh', role: 'principal' },
+      decidedAt: '2026-11-01T05:00:00Z',
       reason: 'Trip',
       canCancel: false,
     }),
@@ -147,9 +151,8 @@ it('lists the applications with the school’s answer', () => {
   const text = words();
   expect(text).toContain('10 Dec – 11 Dec · 2 days');
   expect(text).toContain('Family function');
-  expect(text).toContain('Waiting');
-  expect(text).toContain('Declined');
-  expect(text).toContain('Exams that week');
+  expect(text).toContain('Pending');
+  expect(text).toContain('Declined by Meena Singh: Exams that week');
 });
 
 it('applies for one day, from today, with a reason', async () => {

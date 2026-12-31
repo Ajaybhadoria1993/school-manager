@@ -7,6 +7,7 @@ import { opensForDashboard } from "../../utils/dashboardLinks";
 import { comparisonLabel, percentChange, pointsChange, rangeFor, rangeLabel, workingDayTag, type Days, type RangeTab } from "../../utils/dashboardRange";
 import { rupees } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
+import { MyLeaveCard, MyLeaveChip } from "../leaves/MyLeaveHome";
 import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 import { FreePeriodCard } from "../subscription/FreePeriodCard";
@@ -66,6 +67,7 @@ export function SchoolDashboard() {
             </h1>
             {d?.academicYear && <Badge tone="primary">{d.academicYear.name}</Badge>}
             {p && <Badge tone={p.workingDays > 0 ? "success" : "neutral"}>{workingDayTag(p.workingDays, days.from === days.to)}</Badge>}
+            <MyLeaveChip />
           </div>
           <p className="mt-0.5 text-sm text-foreground-muted">{isToday ? `Here's what's happening at ${tenant?.name ?? "your school"} today.` : `School performance · ${rangeLabel(days)}`}</p>
         </div>
@@ -83,6 +85,7 @@ export function SchoolDashboard() {
           (2026-11-22: the staff mark themselves, the school only looks). The school admin is not a staff member; anyone else who is not one sees no card.
           A staff member who also teaches signs in as a teacher: their teacher's attendance, and their classes (2026-11-26). */}
       {user.role !== "school_admin" && <MyAttendanceCard who={user.role === "teacher" ? "teacher" : "staff"} />}
+      <MyLeaveCard />
       {user.role === "teacher" && <MyClasses />}
 
       <AcademicYearSetUp />

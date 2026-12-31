@@ -371,13 +371,19 @@ A Pre-Primary class has a switch over its week: **Mother teacher** or **Subject 
   With classes and a program, the teachers' day goes on till the program ends.
 * **Days in a row that have begun**: changing them makes the change from today on (the days over keep the old record, ended yesterday); taking them
   off ends them yesterday.
-* **Leave & arrangements** (its own sidebar row since 2026-11-24, no longer under Timetable; `/school/arrangements`): two tabs, **Arrangements**
-  and **Leave requests** (`?view=leave`; the bell's link opens it; the waiting count is on the tab). Arrangements: one day's away teachers in two
+* **A teacher on leave, in the class's timetable** (2026-12-31, the owner: "approve ke baad ... us period par free period aa jaye, likha ho teacher on leave"): on the dates of an
+  approved leave, or a day the school marked Leave, the period says **Free period · Teacher on leave**; with a substitute, the subject with that teacher and "Meena Singh on leave".
+  A day they came after all is an ordinary one, and a period given to another teacher for the date follows that teacher's leave. Nothing of the timetable changes. `classLeaves.ts`:
+  `leaves: { periods, spans }` on the grid (the dates of the week asked for; every leave from its first day to its last) and `leaves` on `/timetable/my-class`. Shown on Class
+  timetables (over the week a button for each leave now or to come opens its week), the School Class page (which reads the week the school is in), a class teacher's Class time
+  table and the staff app's two class timetables; a Mother teacher week has it as a tag on the day. The parent app does not get it.
+* **Arrangements** (its own sidebar row, `/school/arrangements`; until 2026-12-30 "Leave & arrangements", when the leave requests went to the one Leave page and an old
+  `?view=leave` link goes on there; `?date=` opens a day, from Arrange periods on an approved leave): one day's away teachers in two
   tabs (Absent & on leave / Not checked in, today only), each period with a list of free teachers and Assign (Change / Remove once put in). Today and
   up to 60 days ahead can be changed (`ArrangementDay.editable`); a day that is over is only read. A teacher with an **approved leave** is "On leave"
   on every working day of it and is left out of the free lists, so the arrangement is made ahead; one marked present anyway (they came) is not away.
   Taking the leave back deletes the substitutes put in for those days and tells each ("Arrangement taken off: X is back"). The timetable itself is not changed.
-  Leave requests (what teachers and staff send): see `docs/attendance.md` > "Leave of the teachers and the staff".
+  What teachers and staff send: see `docs/attendance.md` > "Leave of the teachers and the staff".
 * **A teacher who was away comes** (2026-11-24, user: "arrangement ke baad absent teacher aa gaya to wo screen se gayab ho jata hai, substitute ko cancel ka bell nahi jata,
   wo busy gina jata hai. Teacher aate hi arrangement apne aap cancel ho aur substitute ko bell jaye ... meena beech mein aa jaye to baaki time wo class le, dev free ho, ye
   optional rahe ... dikhe ki kis teacher ne kitne min class li"). The class waits for a late teacher: nobody is put in on their own. When she checks in, or the school marks her
@@ -468,7 +474,7 @@ A timing save that would put a teacher or a room in two places is still refused 
 open year (this one and the next) is checked; a clash says its `week` and, for another year, its `year`. Up to 40 are listed and
 `details[0].total` says how many there are. The web lists them under the save (`TimingClashList`), with **Change teacher**
 (`PUT /timetable/lesson-teacher { ..., week }`: one period of that week's own timetable, saved at once; the main teacher and who writes the chapters
-stay; the school's History says who did it) and a link to the class's timetable (`?week=N` when the lesson is in Week 2 to 4; the page opens on that week). Rooms, helpers and another medium's lessons are listed but not
+stay; the school's History says who did it) and a link to the class's timetable (`?week=N`; the page opens on that week). Rooms, helpers and another medium's lessons are listed but not
 changed there.
 
 ## Teacher timings (2026-12-04)
@@ -508,6 +514,10 @@ A class's timetable was one week repeated for ever. Now a class has a timetable 
   (the class is published as a whole; `week` only says which week the answer shows), `POST /grid/autofill { week }`.
 - **Web**: `components/timetable/WeekTabs.tsx` above the grid (Week 1-4 with their dates, "Same as Week 1" for a week with its own). Another week is not
   opened while the grid has unsaved changes.
+- **The page opens on the week going on** (2026-12-31, the owner), another class too; `?week=1..4` in the address wins (`openingWeek`, `utils/timetable.ts`). In a
+  month's fifth Monday week that is Week 4, on its next dates. The week going on is shut only after its Sunday. A year that is over shows Week 1.
+- **Save asks "Save for which weeks?"** in a week (2-4) that is the same as Week 1 (`SaveWeeksDialog`): **Every week** (or "Week 1, 2 and 4" when Week 3 has its own)
+  saves Week 1, **Only Week 4** gives that week a timetable of its own. A week with its own, and Week 1, save without the question.
 - **Teacher timetable** (admin, `GET /timetable/teachers/:id`, 2026-12-19): the timetables of the week today is in (a closed year: Week 1).
 - **Not done**: Copy to other sections copies Week 1 only; Fill / Copy for Weeks 2-4 as a whole; the class-timetables list (overview) counts Week 1 only; a teacher
   leaving only empties the lessons that named them in Weeks 2-4 (they follow the subject's teacher).

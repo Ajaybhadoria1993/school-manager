@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ClipboardList, Plus } from "lucide-react";
-import { Link, useSearchParams } from "react-router";
+import { CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useGetExamQuery, useGetExamsQuery } from "../../redux/api/examsApi";
 import type { Exam, ExamDetail } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -23,9 +23,12 @@ const outlineLink =
  * gone). Kept low on purpose ("page ki height bdh rahi h"): the tabs, then the exam and the class on one line at the left, then the class's date sheet:
  * a row for every day of the exam where a click puts a subject, its time and marks (and the day can be changed, from the exam's first day to its last).
  * **Add another subject** (at the right of the line) opens a row for the next day below the last paper. **Instructions** is what every date sheet says under its table.
- * Only the chosen exam is read. A year that is over is only looked at.
+ * Only the chosen exam is read. **Schedule exam** at the top opens the Exam page with its window already open (2026-12-31, the owner; it was Go to
+ * Exams). A year that is over is only looked at, so there the button stays Go to Exams.
  */
 export function ExamSchedule() {
+  const readOnly = useReadOnlyYear();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const list = useGetExamsQuery();
   const items = list.data?.data.items;
@@ -50,10 +53,17 @@ export function ExamSchedule() {
         title="Exam timetable"
         crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
         actions={
-          <Link to="/school/exams" className={outlineLink}>
-            <ClipboardList className="size-4" aria-hidden />
-            Go to Exams
-          </Link>
+          readOnly ? (
+            <Link to="/school/exams" className={outlineLink}>
+              <ClipboardList className="size-4" aria-hidden />
+              Go to Exams
+            </Link>
+          ) : (
+            <Button onClick={() => navigate("/school/exams?schedule=1")}>
+              <CalendarPlus className="size-4" aria-hidden />
+              Schedule exam
+            </Button>
+          )
         }
       />
       {list.isLoading ? (

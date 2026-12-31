@@ -206,9 +206,9 @@ export function pushToTracking(tenantId: string, event: string, payload: unknown
 }
 
 /** Tells the open screens that a module's data changed (realtime/dataChanges.ts). Never fails the work that caused it. */
-export function publishChange(change: { tenantId: string | null; platform?: boolean; area: string; by?: string | null }): void {
+export function publishChange(change: { tenantId: string | null; platform?: boolean; area: string; also?: string; by?: string | null }): void {
   if (!io) return;
-  const signal = { areas: [change.area], by: change.by ?? null };
+  const signal = { areas: change.also ? [change.area, change.also] : [change.area], by: change.by ?? null };
   if (change.platform) io.to(PLATFORM_ROOM).emit("data:changed", signal);
   if (!change.tenantId || !isValidObjectId(change.tenantId)) return;
   rootOf(change.tenantId)

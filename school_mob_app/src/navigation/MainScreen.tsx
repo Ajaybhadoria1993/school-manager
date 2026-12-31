@@ -1,7 +1,7 @@
 /** The signed-in shell: the pages of the bottom bar, kept open once visited. */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, type RouteProp } from '@react-navigation/native';
 import { useUser } from '@/core/session/sessionStore';
 import { appKindOf, canOnSchool, isDriver } from '@/core/utils/permissions';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
@@ -21,6 +21,7 @@ import { useFeaturesOff } from '@/core/features/features';
 import { BottomBar } from '@/shared/ui/BottomBar';
 import { VisitContext } from '@/shared/ui/scrollTop';
 import { ComingSoon } from './ComingSoon';
+import type { RootRoutes } from './routes';
 import { tabsFor, type TabKey } from './tabs';
 
 const TAB_FEATURE: Partial<Record<TabKey, string>> = {
@@ -31,7 +32,9 @@ const TAB_FEATURE: Partial<Record<TabKey, string>> = {
   timetable: 'timetable',
 };
 
-export function MainScreen() {
+export function MainScreen({ route }: { route: RouteProp<RootRoutes, 'Main'> }) {
+  // The page a pressed notification asks for.
+  const asked = route.params;
   const user = useUser();
   const kind = appKindOf(user);
   const off = useFeaturesOff();
@@ -50,6 +53,12 @@ export function MainScreen() {
     setActive(key);
     setVisited(list => (list.includes(key) ? list : [...list, key]));
   }, []);
+
+  useEffect(() => {
+    if (asked) {
+      open(asked.tab);
+    }
+  }, [asked, open]);
 
   // Android back: first return to Home, then leave the app.
   useFocusEffect(

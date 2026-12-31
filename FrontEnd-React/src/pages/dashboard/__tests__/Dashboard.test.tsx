@@ -152,7 +152,7 @@ describe("The school's dashboard", () => {
 describe("The home of a member of the management or any other staff (Staff > Add staff)", () => {
   // Staff sign in with the username and the password their school made; the email is only a contact and may be missing.
   // The receptionist has the front desk's home since 2026-12-07 (its tests are below).
-  it.each([["management", "Management"]] as const)("greets the %s and shows who they are signed in as (the username, no email), and asks the server only for their own attendance of the day", async (role, label) => {
+  it.each([["management", "Management"]] as const)("greets the %s and shows who they are signed in as (the username, no email), and asks the server only for their own attendance and leave", async (role, label) => {
     const calls = openPage(role, {}, { email: null, username: "meena.singh_41" });
     expect(await screen.findByRole("heading", { name: /Good (morning|afternoon|evening), Meena/ })).toBeInTheDocument();
     const about = await screen.findByRole("region", { name: "About you" });
@@ -163,7 +163,7 @@ describe("The home of a member of the management or any other staff (Staff > Add
     expect(about).not.toHaveTextContent("Email");
     expect(about).toHaveTextContent("Sunrise Public School");
     // Their own attendance (2026-11-22: a staff member marks themselves present on their home): nothing of the school's.
-    await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/staff/me"]));
+    await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/leaves/mine", "GET /attendance/staff/me"]));
   });
 
   it("shows the email too when the person has one", async () => {
@@ -189,8 +189,8 @@ describe("The home of a member of the management or any other staff (Staff > Add
     expect(about).toHaveTextContent("Lab technician");
     expect(about).not.toHaveTextContent("Staff member");
     expect(screen.queryByText("My classes")).not.toBeInTheDocument();
-    // Only their own attendance of the day (2026-11-22).
-    await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/staff/me"]));
+    // Only what is their own: the day's attendance (2026-11-22) and their leave (2026-12-30).
+    await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/leaves/mine", "GET /attendance/staff/me"]));
   });
 
   it("is not the school's dashboard: no admin tiles, no shortcuts, no sample charts, and not a teacher's home", async () => {

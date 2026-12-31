@@ -6,6 +6,8 @@ import { clock12 } from "./exams";
 export const classKey = (c: { classId: string; sectionId: string | null }) => `${c.classId}:${c.sectionId ?? "none"}`;
 /** The key of one subject of one class (a row of a day's class work). */
 export const subjectKey = (c: { classId: string; sectionId: string | null; subjectId: string }) => `${classKey(c)}:${c.subjectId}`;
+/** The key of a row of the school's report: a subject two teachers take that day has a row under each of them. */
+export const reportKey = (i: Pick<DayDiaryItem, "classId" | "sectionId" | "subjectId" | "teacherId">) => `${i.teacherId ?? "none"}:${subjectKey(i)}`;
 
 /** How the class work or the homework of a subject stands on a day. `none`: nothing was expected of it that day. */
 export type HalfState = "given" | "missing" | "notyet" | "away" | "none";
@@ -17,6 +19,25 @@ export function halfState(item: Pick<DayDiaryItem, "entry" | "teacherAway" | "ov
   if (item.teacherAway) return "away";
   if (!item.due) return "none";
   return item.over ? "missing" : "notyet";
+}
+
+/** Who gave the class work or the homework, when it was the other teacher of the subject; null when it was the row's own, or nothing is given. */
+export const writerOf = (item: DayDiaryItem, part: DiaryPart): string | null => (halfState(item, part) === "given" ? (item.entry?.halves?.[part]?.by ?? null) : null);
+
+/**
+ * What a teacher can still be reminded of on a day, a line per class ("Class 1: English, Mathematics (homework)"): the halves shown as "Not
+ * given", without the homework of a day that is closed for it. The server asks for the same (reminders.service.ts `remindNow`).
+ */
+export function owedLines(items: DayDiaryItem[]): string[] {
+  const classes = new Map<string, string[]>();
+  for (const item of items) {
+    const classWork = halfState(item, "taught") === "missing";
+    const homework = halfState(item, "homework") === "missing" && item.homeworkOpen !== false;
+    if (!classWork && !homework) continue;
+    const subject = classWork && homework ? item.subjectName : `${item.subjectName} (${classWork ? "class work" : "homework"})`;
+    classes.set(item.classLabel, [...(classes.get(item.classLabel) ?? []), subject]);
+  }
+  return [...classes].map(([label, subjects]) => `${label}: ${subjects.join(", ")}`);
 }
 
 /** A subject's periods of a day as stretches of the clock: periods that follow each other are one (a Mother teacher's day is one subject). */

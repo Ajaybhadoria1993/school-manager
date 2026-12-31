@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requireSchoolPermission } from "../../../../middleware/permission";
+import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
 import { ATTENDANCE_READERS, QR_SCANNERS } from "../../constants";
@@ -25,7 +25,9 @@ import {
   getTeacherSummary,
   getStudentsDay,
   getStudentsToday,
+  getLeavePeriods,
   getMyLeaves,
+  getWaitingLeaves,
   getTeachersAttendance,
   leaveExists,
   listStaffLeaves,
@@ -132,7 +134,10 @@ const leaveLogins = requireRole("teacher", "principal", "accountant", "reception
 router.get("/leaves/mine", leaveLogins, getMyLeaves);
 router.post("/leaves/mine", leaveLogins, validate(applyStaffLeaveSchema), applyMyLeave);
 router.post("/leaves/mine/:id/cancel", leaveLogins, validate(leaveIdParamSchema, "params"), cancelMyLeave);
+// How many wait for an answer, the children's too (the class teacher's own classes): the number on the Leave row and its tabs.
+router.get("/leaves/waiting", requirePermission("leaves.view", "staffleaves.view"), getWaitingLeaves);
 router.get("/leaves", requireSchoolPermission("staffleaves.view"), validate(staffLeaveQuerySchema, "query"), listStaffLeaves);
+router.get("/leaves/:id/periods", requireSchoolPermission("staffleaves.view"), validate(leaveIdParamSchema, "params"), getLeavePeriods);
 router.post("/leaves/:id/decide", requireSchoolPermission("staffleaves.decide"), validate(leaveIdParamSchema, "params"), leaveExists, validate(decideStaffLeaveSchema), decideStaffLeave);
 
 // The school's QR (2026-12-05): the school makes and prints it; a teacher or a staff member scans it with the app, coming and leaving.

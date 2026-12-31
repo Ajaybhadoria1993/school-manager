@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { GraduationCap, Megaphone, type LucideIcon } from "lucide-react";
 
@@ -22,6 +22,7 @@ export function WelcomeHeader({
   schoolName,
   addStudentHref,
   shortcuts = true,
+  below,
 }: {
   firstName: string;
   schoolName: string;
@@ -29,6 +30,8 @@ export function WelcomeHeader({
   shortcuts?: boolean;
   /** Where "Add a student" leads when the person may admit students; the preview otherwise. */
   addStudentHref?: string;
+  /** Small chips under the greeting (how their leave stands). */
+  below?: ReactNode;
 }) {
   const [hour] = useState(() => new Date().getHours());
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -40,6 +43,7 @@ export function WelcomeHeader({
           {greeting}, {firstName}
         </h1>
         <p className="mt-0.5 text-sm text-foreground-muted">Here's what's happening at {schoolName} today.</p>
+        {below && <div className="mt-2 empty:hidden">{below}</div>}
       </div>
       {shortcuts && (
       <nav aria-label="Shortcuts" className="flex flex-wrap items-center gap-2">

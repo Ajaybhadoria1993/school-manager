@@ -437,8 +437,12 @@ const answers: Record<string, unknown> = {
       },
     ],
   },
+  '/attendance/leaves/waiting': {
+    students: { new: 1, late: 0 },
+    teachers: { new: 1, late: 2 },
+    staff: { new: 0, late: 0 },
+  },
   '/attendance/leaves': {
-    waiting: 1,
     items: [
       {
         id: 'l1',
@@ -789,8 +793,9 @@ const EXPECT: Record<string, string> = {
   'Teacher attendance': 'Meena Rao',
   'Staff attendance': 'Suresh Yadav',
   'QR attendance': 'Sunrise School',
-  'Leave & arrangements': 'Amit Pandey',
+  Leave: 'Riya Sharma',
   'Student leave': 'Riya Sharma',
+  Arrangements: 'Amit Pandey',
   'Student pickup': 'Aman Gupta',
   'Fee structure': 'Class 5',
   'Student fees': 'Class 5',

@@ -215,8 +215,15 @@ export class ChangeRequestService {
     return { items: rows.map(toRequestDto) };
   }
 
-  /** Accepts (one change allowed) or declines a request that waits; the person who asked hears it. */
-  static async decide(tenantId: string, decider: RequestCaller, id: string, approve: boolean, note: string | null): Promise<ChangeRequestDto> {
+  /** Accepts (one change allowed) or declines a request that waits; the person who asked hears it. `pageOf` (describe.ts) says where they change it. */
+  static async decide(
+    tenantId: string,
+    decider: RequestCaller,
+    id: string,
+    approve: boolean,
+    note: string | null,
+    pageOf: (tenantId: string, about: { kind: ChangeKind; targetId: string; askedBy: string }) => Promise<string | null>
+  ): Promise<ChangeRequestDto> {
     if (!(await ChangeRequestService.mayDecide(tenantId, decider))) {
       throw ApiError.forbidden("Only the school admin answers requests", "FORBIDDEN");
     }
@@ -237,7 +244,8 @@ export class ChangeRequestService {
         kind: "request.decided",
         title: approve ? `Accepted: you can change ${dto.title} once` : `Declined: ${dto.title}`,
         body: dto.note,
-        link: null,
+        // The record may be gone meanwhile: the answer is told all the same.
+        link: await pageOf(tenantId, { kind: dto.kind, targetId: dto.targetId, askedBy: dto.requestedBy.id }).catch(() => null),
       },
     ]);
     return dto;

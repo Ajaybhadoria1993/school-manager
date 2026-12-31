@@ -6,6 +6,7 @@ import { queryKeys } from '@/core/query/keys';
 import { colors, tones } from '@/core/theme/theme';
 import { todayInIndia } from '@/core/utils/dates';
 import { studentsApi } from '@/features/students/api';
+import type { RootRoutes } from '@/navigation/routes';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { Icon } from '@/shared/ui/Icon';
 import { AppText } from '@/shared/ui/AppText';
@@ -187,17 +188,22 @@ function Group({
 }
 
 export function AttendanceScreen({
+  asked,
   onBack,
   tab,
 }: {
+  /** The day and the class a pressed notification is about. */
+  asked?: RootRoutes['AttendanceDay'];
   onBack?: () => void;
   tab?: boolean;
 }) {
   const today = todayInIndia();
-  const [date, setDate] = useState(today);
-  const [classId, setClassId] = useState<string | null>(null);
+  const [date, setDate] = useState(asked?.date ?? today);
+  const [classId, setClassId] = useState<string | null>(asked?.classId ?? null);
   const [typed, setTyped] = useState('');
-  const [opened, setOpened] = useState<string[]>([]);
+  const [opened, setOpened] = useState<string[]>(
+    asked?.classId ? [`${asked.classId}:${asked.sectionId ?? ''}`] : [],
+  );
   const search = useSettled(typed).trim();
 
   const classes = useQuery({
