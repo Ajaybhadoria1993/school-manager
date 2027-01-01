@@ -26,6 +26,8 @@ export interface NotificationHandlers {
   onChatMessage?: (message: ChatMessage) => void;
   /** A conversation was opened: by this person, or by the one they write to. */
   onChatRead?: (signal: ChatReadSignal) => void;
+  /** Somebody blocked or was blocked, a message was taken away, or something was reported. */
+  onChatChanged?: () => void;
   /** Something was saved in the school: these modules changed. `mine` when this very tab saved it. */
   onDataChanged?: (areas: string[], mine: boolean) => void;
 }
@@ -65,6 +67,7 @@ export function connectNotifications(handlers: NotificationHandlers): () => void
   socket.on("data:changed", (p?: { areas?: string[]; by?: string | null }) => handlers.onDataChanged?.(p?.areas ?? [], !!p?.by && p.by === socket.id));
   socket.on("chat:message", (m: ChatMessage) => handlers.onChatMessage?.(m));
   socket.on("chat:read", (s: ChatReadSignal) => handlers.onChatRead?.(s));
+  socket.on("chat:changed", () => handlers.onChatChanged?.());
   socket.on("attendance:teacher", () => handlers.onTeacherAttendance?.());
   socket.on("attendance:staff", () => handlers.onStaffAttendance?.());
   socket.on("session:ended", (p?: { reason?: string }) => handlers.onSessionEnded?.(p?.reason === "reset" || p?.reason === "suspended" ? p.reason : "disabled"));

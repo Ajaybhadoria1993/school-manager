@@ -97,7 +97,8 @@ Demo ke time bolne ke liye. Sirf wahi likha hai jo software me bana hua hai.
 
 ## 12. Control aur Communication
 
-- Staff ke beech chat, turant notification.
+- Staff ke beech chat, aur parents ki chat apne bachche ke class teacher, reception aur accounts se. Message aate hi phone par notification.
+- Galat message report karo, bhejne wale ko block karo. Report admin aur principal dekhte hain.
 - History: kisne kya badla aur kab.
 - Login activity: kaun kitni der active raha.
 - Upload kiye hue papers aur marks sirf admin ki permission se badalte hain.
@@ -108,10 +109,10 @@ Demo ke time bolne ke liye. Sirf wahi likha hai jo software me bana hua hai.
 ## 13. Mobile app
 
 - Principal/Admin, Teacher, Accountant, Reception: apne role ke hisaab se.
+- Parents ka alag app: attendance, homework, marks, fees, leave, bus aur chat.
 
 ## Demo me vaada mat karna (abhi bana nahi)
 
-- Parents ka app
 - Parents se online fee payment
 - Library, hostel
 - SMS service

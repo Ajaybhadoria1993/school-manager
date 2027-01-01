@@ -60,6 +60,7 @@ export const NOTIFICATION_KINDS = [
   "student.parent_document",
   "student.document",
   "pickup.released",
+  "chat.report",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

@@ -10,6 +10,8 @@ export interface PushMessage {
   title: string;
   body: string | null;
   data: Record<string, string>;
+  /** A notification with the tag of one still in the phone's tray takes its place. */
+  tag?: string;
 }
 
 /** `dead`: the token is no longer any phone's (the app was removed), so it is forgotten. */
@@ -26,6 +28,9 @@ export const ANDROID_CHANNEL = "educentrex_default";
 const BATCH = 500;
 
 const DEAD_CODES = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"]);
+
+/** Half an emoji (a broken text somebody sent) becomes a plain sign: FCM refuses it with "invalid argument", which would read as a phone that is gone. */
+const wellFormed = (text: string) => Buffer.from(text).toString();
 
 let override: PushTransport | null | undefined;
 
@@ -61,7 +66,7 @@ async function firebaseTransport(): Promise<PushTransport | null> {
             token: m.token,
             notification: { title: m.title, ...(m.body ? { body: m.body } : {}) },
             data: m.data,
-            android: { priority: "high" as const, notification: { channelId: ANDROID_CHANNEL } },
+            android: { priority: "high" as const, notification: { channelId: ANDROID_CHANNEL, ...(m.tag ? { tag: m.tag } : {}) } },
           }))
         );
         for (const r of res.responses) {
@@ -82,7 +87,7 @@ async function transport(): Promise<PushTransport | null> {
   return override !== undefined ? override : firebaseTransport();
 }
 
-/** What the bell made for a person (INotification, as far as push needs it). */
+/** What the bell made for a person (INotification, as far as push needs it), or a chat message (chat/services/chat.service.ts). */
 export interface PushSource {
   _id: Types.ObjectId;
   /** The school of the line, so a push that fails is kept under it (School health). */
@@ -93,12 +98,15 @@ export interface PushSource {
   body: string | null;
   link: string | null;
   childId: Types.ObjectId | null;
+  /** More for the app to open the right page with: who wrote a chat message. */
+  extra?: Record<string, string>;
+  tag?: string;
 }
 
 /**
  * Phone push (docs/notifications.md > Phone push): every line made for a person's bell also rings their phones, through Firebase Cloud
  * Messaging. It is added at the one place the bell is written (NotificationService.send), so every `Notify.*` reaches phones with no
- * change of its own. A server with no Firebase key sends nothing and nothing else changes; a failure here is logged and never fails the action.
+ * change of its own; a chat message, which is not in the bell, rings through here too. A server with no Firebase key sends nothing and nothing else changes; a failure here is logged and never fails the action.
  */
 export class PushService {
   /** Test seam: a fake transport (or null for "not set up"); `undefined` goes back to Firebase. */
@@ -151,9 +159,10 @@ export class PushService {
           schoolOf.push(line.tenantId);
           messages.push({
             token,
-            title: line.title,
-            body: line.body,
-            data: { id: line._id.toString(), kind: line.kind, link: line.link ?? "", childId: line.childId ? line.childId.toString() : "" },
+            title: wellFormed(line.title),
+            body: line.body && wellFormed(line.body),
+            data: { id: line._id.toString(), kind: line.kind, link: line.link ?? "", childId: line.childId ? line.childId.toString() : "", ...line.extra },
+            ...(line.tag ? { tag: line.tag } : {}),
           });
         }
       }

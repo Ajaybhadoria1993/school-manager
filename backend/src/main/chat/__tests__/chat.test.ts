@@ -8,7 +8,7 @@ import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
 import { addTeacher, auth } from "../../../test/timetable";
 import { User } from "../../users/models/User";
 
-/** Chat between the people of one school (docs/chat.md, asked 2026-12-05): one to one, kept, pushed live; parents are not in it. */
+/** Chat between the people of one school (docs/chat.md, asked 2026-12-05): one to one, kept, pushed live; with the parents too since 2027-01-01. */
 
 const api = "/api/v1/chat";
 const people = (token: string) => request(app).get(`${api}/people`).set(auth(token));
@@ -23,6 +23,8 @@ async function idOf(token: string): Promise<string> {
 
 async function setUp() {
   const s = await classroomSchool();
+  // The parent's app has opened Chat: one whose app has none yet is not written to.
+  await unread(s.tokens.ravi);
   return { s, adminId: await idOf(s.token), meenaId: await idOf(s.tokens.meena), devId: await idOf(s.tokens.dev) };
 }
 
@@ -31,7 +33,7 @@ beforeEach(async () => {
 });
 
 describe("who can be written to", () => {
-  it("is every other person of the school with an open login, never a parent", async () => {
+  it("is every other person of the school with an open login, and for a class teacher the parents of their class", async () => {
     const { s, meenaId } = await setUp();
     const res = await people(s.tokens.meena);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -41,9 +43,12 @@ describe("who can be written to", () => {
     expect(names).not.toContain("Ravi Verma");
     expect((res.body.data as { userId: string }[]).map((p) => p.userId)).not.toContain(meenaId);
 
-    const parent = await User.findOne({ tenantId: s.tenantId, role: "parent" }).lean();
-    expect((await say(s.tokens.meena, parent!._id.toString(), "Hello")).status).toBe(404);
-    expect((await people(s.tokens.ravi)).status).toBe(403);
+    // The class teacher and the parents of the class write to each other; who only teaches a subject there does not.
+    const raviId = await idOf(s.tokens.ravi);
+    expect((await say(s.tokens.meena, raviId, "Hello")).status).toBe(201);
+    expect((await say(s.tokens.ravi, meenaId, "Hello")).status).toBe(201);
+    expect((await say(s.tokens.dev, raviId, "Hello")).status).toBe(404);
+    expect((await people(s.tokens.ravi)).body.data.map((p: { name: string }) => p.name)).toEqual(["Meena Singh"]);
     expect((await say(s.tokens.meena, meenaId, "Me")).status).toBe(404);
   });
 

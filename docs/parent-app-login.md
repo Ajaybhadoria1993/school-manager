@@ -105,6 +105,7 @@ The number is read from the parent's own record, never from the request. A schoo
 | `GET /parent/children/:id/pickups?page=`, `GET .../pickups/:pickupId/photo` | who took the child home and when, with the photo (docs/student-pickup.md); no permission needed |
 | `GET /classroom/calendar?from=&to=` | holidays and events |
 | `GET /notifications` | the parent's notifications (`docs/notifications.md`); use `childId` and `kind` to open a screen, `link` is a web address |
+| `GET /chat/people`, `GET /chat/people/:userId`, `GET /chat/unread`, `GET` and `POST /chat/:userId/messages`, `POST /chat/:userId/read`, `/block`, `/report` and `/messages/:messageId/hide` | chat with the child's class teacher, the receptionist and the accountant (docs/chat.md); no permission needed; 403 `FEATURE_DISABLED` when the school's Chat is switched off |
 
 Each part follows the school's Permissions (kind Parent): `user.permissions` lists what is allowed; a call that is not answers 403.
 
@@ -138,7 +139,8 @@ Google's (and Apple's) reviewer cannot receive our WhatsApp. Set both in the ser
 - `PARENT_REVIEW_OTP`: 6 digits of your choice (not 000000 or 123456).
 
 For that number nothing is sent, the code is never in an answer, and the usual limits on tries and on asking still apply. Every other number
-works as before. Put the number and code in Play Console > App content > App access. Clear both variables to turn it off.
+works as before. Put the number and code in Play Console > App content > App access. Clear both variables to turn it off. What the demo school needs for the
+review, and the words to paste beside the number: docs/play-store.md.
 
 ## Server setup (WhatsApp, Meta Cloud API)
 

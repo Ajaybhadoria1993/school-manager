@@ -1,6 +1,6 @@
 /**
  * The features the super admin can switch off for a school (docs/feature-switches.md). Every feature is on until it is switched off: the
- * school's record keeps only the keys that are off. The web and the staff app grey out what is off; the parent app is not touched.
+ * school's record keeps only the keys that are off. The web and the staff app grey out what is off; in the parent app only Chat goes.
  *
  * Always on, so not listed: sign-in, dashboard, settings, subscription, permissions, and the records everything else stands on (students,
  * teachers, staff, classes, academic years).
@@ -13,7 +13,7 @@ export const FEATURES = [
   { key: "photoUpload", group: "Uploads and messages", label: "Photo and image upload", hint: "Student, teacher and staff photos, school logo, homework and syllabus photos, pickup photo, scan from phone." },
   { key: "documentUpload", group: "Uploads and messages", label: "Document and resume upload", hint: "Joining documents, student documents and resumes." },
   { key: "whatsapp", group: "Uploads and messages", label: "WhatsApp messages", hint: "Fee receipts and reminders, the staff attendance report and every WhatsApp button. The parent app's sign-in code still goes." },
-  { key: "chat", group: "Uploads and messages", label: "Chat", hint: "Messages between the people of the school." },
+  { key: "chat", group: "Uploads and messages", label: "Chat", hint: "Messages between the people of the school, and with parents in their app." },
 
   { key: "studentAttendance", group: "Attendance", label: "Student attendance", hint: "Taking and viewing the attendance of classes." },
   { key: "teacherAttendance", group: "Attendance", label: "Teacher attendance", hint: "Teachers marking themselves present, and their sheets." },

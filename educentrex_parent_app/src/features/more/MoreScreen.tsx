@@ -3,12 +3,13 @@ import React, { useState } from 'react';
 import { useSession } from '@/core/session/sessionStore';
 import { may } from '@/core/session/types';
 import type { Tone } from '@/core/theme/theme';
-import { openPrivacy, openTerms } from '@/core/utils/legal';
+import { openDeletion, openPrivacy, openTerms } from '@/core/utils/legal';
 import { useRootNavigation } from '@/navigation/routes';
 import { AppButton } from '@/shared/ui/AppButton';
 import type { IconName } from '@/shared/ui/Icon';
 import { IconTile, ListRow } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { useChatUnread } from '../chat/api';
 import { useBus } from '../child/api';
 import { useChild } from '../child/ChildPage';
 import { confirmSignOut } from '../profile/signOut';
@@ -23,6 +24,7 @@ type Page =
   | 'Leave'
   | 'Calendar'
   | 'Notifications'
+  | 'Chat'
   | 'IdCard'
   | 'ChildDocuments'
   | 'Pickup';
@@ -46,6 +48,7 @@ export function MoreScreen() {
   const navigation = useRootNavigation();
   const { child } = useChild();
   const { canSwitch } = useMySchools();
+  const hasChat = useChatUnread() !== null;
   const [switching, setSwitching] = useState(false);
 
   const row = (
@@ -104,6 +107,7 @@ export function MoreScreen() {
         'sky',
         may(user, 'calendar.view'),
       )}
+      {row('Chat', 'Chat', 'chat', 'brand', hasChat)}
       {row('Notifications', 'Notifications', 'bell', 'amber')}
       {row('IdCard', 'ID card', 'card', 'brand', may(user, 'child.documents'))}
       {row(
@@ -122,6 +126,11 @@ export function MoreScreen() {
         lead={<IconTile icon="file" tone="grey" />}
         title="Terms & Conditions"
         onPress={openTerms}
+      />
+      <ListRow
+        lead={<IconTile icon="file" tone="grey" />}
+        title="Delete my account"
+        onPress={openDeletion}
       />
       <AppButton title="Sign out" icon="out" ghost onPress={confirmSignOut} />
     </PageScreen>

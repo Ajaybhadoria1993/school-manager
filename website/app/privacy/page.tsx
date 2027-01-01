@@ -14,7 +14,6 @@ export default function Privacy() {
       title="Privacy Policy"
       lead="What we collect, why, who else touches it, how long it stays and what you can ask of us."
       path="/privacy"
-      updated={GA_ID ? "17 December 2026" : undefined}
       art="security"
       sections={[
         {
@@ -43,11 +42,12 @@ export default function Privacy() {
                   <tr><td>Students</td><td>Name, gender, date of birth, class, admission and roll numbers, address, photo, blood group, category, religion, nationality, previous school and transfer certificate, ID numbers (Aadhaar, Samagra, APAAR, PEN, SR), disability and medical notes, RTE/BPL status, fee concession, bus route, uploaded documents.</td></tr>
                   <tr><td>Parents and guardians</td><td>Name, relation, mobile numbers, email, occupation, leave requests sent for the child.</td></tr>
                   <tr><td>Teachers and staff</td><td>Profile and contact details, qualifications, uploaded documents and resume, attendance and leave, salary and payment records, letters.</td></tr>
-                  <tr><td>School work</td><td>Attendance, class work and homework (including photos), tests, exam marks, timetable, fees and receipts, expenses, events, enquiries, visitor and student-pickup entries (with photo), staff chat messages, notifications.</td></tr>
+                  <tr><td>School work</td><td>Attendance, class work and homework (including photos), tests, exam marks, timetable, fees and receipts, expenses, events, enquiries, visitor and student-pickup entries (with photo), chat messages (among staff, and between the school and parents) and reports about them, notifications.</td></tr>
                   <tr><td>Use of the service</td><td>Change history (who changed what and when), sign-in times and active minutes of teachers and staff, technical logs such as IP address and request time.</td></tr>
                   <tr><td>Location</td><td>The driver&apos;s phone position while a bus trip they started is running. The position of a teacher or staff member at the moment they mark their own attendance, where the school has set its location: it is used to check that they are at school (within 50 metres) and is not stored. The school&apos;s own map location. Students&apos; and parents&apos; phone positions are not read.</td></tr>
                 </tbody>
               </table>
+              <p>Inside EduCentrex, only the two people in a chat can open it. If one of them reports a message, the school&apos;s administrator and principal see that message and the report. A report about the administrator or the principal also comes to us by email.</p>
             </>
           ),
         },
@@ -104,7 +104,7 @@ export default function Privacy() {
                   <tr><td>Hostinger</td><td>Sending and receiving our email.</td></tr>
                   <tr><td>Meta (WhatsApp Business Platform)</td><td>Sign-in codes to parents and, where a school turns it on, fee reminders, receipts and a staff attendance report.</td></tr>
                   <tr><td>Cloudflare Turnstile</td><td>Captcha on sign-in, sign-up and password forms.</td></tr>
-                  <tr><td>Google</td><td>Optional &quot;Sign in with Google&quot;, maps (live bus tracking and setting the school&apos;s location) and delivering phone notifications (Firebase Cloud Messaging).{GA_ID && " On this website and the help guide, counting visits (Google Analytics)."}</td></tr>
+                  <tr><td>Google</td><td>Optional &quot;Sign in with Google&quot;, maps (live bus tracking and setting the school&apos;s location) and delivering phone notifications with their text, such as a chat message (Firebase Cloud Messaging).{GA_ID && " On this website and the help guide, counting visits (Google Analytics)."}</td></tr>
                 </tbody>
               </table>
               <p>Some of these may process data outside India. We may also disclose data when a law, court or government authority requires it.</p>
@@ -138,7 +138,7 @@ export default function Privacy() {
                 <tr><th>Data</th><th>Kept for</th></tr>
               </thead>
               <tbody>
-                <tr><td>School records (students, fees, marks, history and so on)</td><td>While the school&apos;s account is open. A student who leaves is made inactive, not erased, unless the school asks for erasure.</td></tr>
+                <tr><td>School records (students, fees, marks, chat messages, history and so on)</td><td>While the school&apos;s account is open. A student who leaves is made inactive, not erased, unless the school asks for erasure.</td></tr>
                 <tr><td>Sign-in activity of staff</td><td>About 13 months (400 days).</td></tr>
                 <tr><td>Notifications; over-speed records; trip hand-overs</td><td>90 days.</td></tr>
                 <tr><td>Last position of a bus</td><td>Up to 30 days.</td></tr>

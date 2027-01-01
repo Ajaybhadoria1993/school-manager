@@ -104,6 +104,22 @@ export const inviteLimiter = limiter({
   message: tooMany("Too many invitations in a short time. Please wait a while."),
 });
 
+// Chat messages, which ring the other person's phone: far more than anyone types, and a stop to a flood (the route runs after requireAuth).
+export const chatSendLimiter = limiter({
+  windowMs: MINUTE,
+  limit: 30,
+  keyGenerator: (req) => `user:${req.user?.userId ?? ipOf(req)}`,
+  message: tooMany("Too many messages in a short time. Please wait a minute."),
+});
+
+// Reporting, blocking and hiding in chat: a report rings the people who run the school.
+export const chatReportLimiter = limiter({
+  windowMs: 10 * MINUTE,
+  limit: 30,
+  keyGenerator: (req) => `user:${req.user?.userId ?? ipOf(req)}`,
+  message: tooMany("Too many tries in a short time. Please wait a few minutes."),
+});
+
 // Registering a school sends an email to any address typed into a public form, so keep it tight per IP.
 export const signupLimiter = limiter({
   windowMs: 60 * MINUTE,

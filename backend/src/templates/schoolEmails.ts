@@ -71,6 +71,22 @@ export function roleChangeAwaitingEmail(params: { schoolName: string; adminName:
   return { subject: `Role change: ${params.schoolName} is waiting`, html, text };
 }
 
+/** To the platform team: somebody reported the admin or the principal in chat, so the school cannot be left to look at it alone. */
+export function chatReportEmail(params: { schoolName: string; from: string; about: string; reason: string; note: string | null; text: string | null }) {
+  const quote = (words: string) => `<blockquote style="margin:12px 0;padding:10px 14px;border-left:3px solid #d92d20;background:#fdedec;border-radius:4px;white-space:pre-wrap;">${escapeHtml(words)}</blockquote>`;
+  const html = renderEmailLayout({
+    preheader: `${params.schoolName}: ${params.about} was reported`,
+    heading: "The person who runs a school was reported in chat",
+    bodyHtml: `<p><strong>${escapeHtml(params.schoolName)}</strong>: ${escapeHtml(params.from)} reported ${escapeHtml(params.about)}.</p>
+      <p>Reason: ${escapeHtml(params.reason)}</p>
+      ${params.note ? `<p>They wrote: ${escapeHtml(params.note)}</p>` : ""}
+      ${params.text ? `<p>The message:</p>${quote(params.text)}` : "<p>It is about the person, not about one message.</p>"}
+      <p>Please look at it within a day and talk to the school.</p>`,
+  });
+  const text = `${params.schoolName}: ${params.from} reported ${params.about}. Reason: ${params.reason}.${params.note ? ` They wrote: ${params.note}` : ""}${params.text ? `\n\nThe message:\n${params.text}` : ""}\n\nPlease look at it within a day and talk to the school.`;
+  return { subject: `Chat report: ${params.schoolName}`, html, text };
+}
+
 export function schoolApprovedEmail(params: { schoolName: string; adminName: string; loginUrl: string }) {
   const html = renderEmailLayout({
     preheader: `${params.schoolName} is approved`,

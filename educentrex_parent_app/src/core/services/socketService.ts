@@ -1,6 +1,6 @@
 /**
- * The live line (backend/src/realtime/socket.ts): a parent hears of their own notifications, and of being signed out. It signs in with
- * the current access token; the server only pushes.
+ * The live line (backend/src/realtime/socket.ts): a parent hears of their own notifications and chat messages, and of being signed out. It
+ * signs in with the current access token; the server only pushes.
  */
 import { io, type Socket } from 'socket.io-client';
 import {
@@ -10,10 +10,15 @@ import {
 import { ApiEndpoints } from '@/core/network/endpoints';
 import { requestContext } from '@/core/network/requestContext';
 import { tokenStorage } from '@/core/session/tokenStorage';
+import type { ChatMessage } from '@/features/chat/model';
 
 export interface LiveHandlers {
   /** A notification came, or the line is back after a break: read again what is on screen. */
   onNews: () => void;
+  /** A chat message: one that came to me, or my own from another phone. */
+  onChatMessage: (message: ChatMessage) => void;
+  /** A conversation was read, somebody was blocked, or a message was taken away. */
+  onChat: () => void;
   /** This sign-in was switched off or reset, or the school was suspended. */
   onSessionEnded: (reason: SessionEndReason) => void;
 }
@@ -51,6 +56,9 @@ export function connectLive(handlers: LiveHandlers): void {
     connectedBefore = true;
   });
   line.on('notification', handlers.onNews);
+  line.on('chat:message', handlers.onChatMessage);
+  line.on('chat:read', handlers.onChat);
+  line.on('chat:changed', handlers.onChat);
   line.on('session:ended', (p?: { reason?: string }) =>
     handlers.onSessionEnded(ENDED[p?.reason ?? ''] ?? 'expired'),
   );

@@ -60,9 +60,9 @@ export const office: Article[] = [
     slug: "chat",
     category: "office",
     title: "Send a message",
-    summary: "Chat with teachers and staff of your school.",
+    summary: "Chat with the teachers, staff and parents of your school.",
     who: "School admin, teachers and staff",
-    words: "chat message sandesh talk",
+    words: "chat message sandesh talk parent student class teacher",
     as: "admin",
     start: "/dashboard",
     steps: [
@@ -70,6 +70,21 @@ export const office: Article[] = [
       click({ text: "Meena Singh", starts: true }, "Choose a person", "Click the person you want to write to."),
       type({ css: 'main textarea, main input[placeholder="Message"]' }, "Please send the Class 5A test marks today.", "Write", "Type your message."),
       click({ css: 'main [aria-label="Send"], main button[type="submit"]' }, "Send", "Click Send."),
+    ],
+    after: "They see it at once, and their phone rings if they use the app. “Seen” under your message means they have read it.",
+    tips: [
+      "To write to a parent, open the Students list and click the child. The message goes to the parent who uses the parent app.",
+      "Type a name in Search people to find anyone: a teacher, a staff member, a student or a parent.",
+    ],
+    faqs: [
+      { q: "I do not see the Students list.", a: "It is for the people who can write to parents: the school admin, the principal, the receptionist, the accountant and class teachers. A class teacher sees the students of their own class." },
+      { q: "Whom can a parent write to?", a: "Their child's class teacher, the receptionist and the accountant. If the school admin or the principal writes to a parent, the parent can answer." },
+      { q: "What does “Not on chat yet” mean?", a: "The parent has not opened the latest EduCentrex Parent app yet. Ask them to install or update it and open it once. Then you can write to them." },
+      { q: "Why can I only read an old chat?", a: "The child has left the school or is not in your class now, or the person's login is closed. The old messages stay, but no new one can be sent. It is the same when one of you has blocked the other." },
+      { q: "Someone sent a bad message. What can I do?", a: "You can report it, hide it or block the person. On the website, point at the message to see the report and hide buttons; Report and Block for the person are at the top of the chat. In the app, press the three dots beside the message or at the top of the chat." },
+      { q: "Who sees a report?", a: "The school admin and the principal. The person you reported is not told. A report about the admin or the principal goes to the EduCentrex team too." },
+      { q: "I am the school admin. Where do I see the reports?", a: "Open Chat and click Reports above the list of people. It is there once something is reported. You can remove the message, stop that person's chat, or close the report if there is nothing to do." },
+      { q: "My phone does not ring when a message comes.", a: "Open Chat in the app. If it says “Notifications are off on this phone”, press it and turn them on for EduCentrex." },
     ],
   },
 ];

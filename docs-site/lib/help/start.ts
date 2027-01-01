@@ -51,7 +51,7 @@ export const start: Article[] = [
     steps: [
       look("The menu", "Everything in the app is in this menu on the left. It is grouped: people, classes, attendance, money and so on.", { css: "aside" }),
       look("The New button", "Click New to add a student or a teacher from any page.", { text: "New", starts: true }),
-      look("Chat", "Send a message to a teacher or a staff member of your school.", { css: 'header a[href="/chat"]' }),
+      look("Chat", "Send a message to a teacher, a staff member or a parent of your school.", { css: 'header a[href="/chat"]' }),
       look("Notifications", "The bell shows what happened in the school, like a new leave request. The number is how many you have not read.", { css: 'header [aria-label^="Notifications"]' }),
       click({ css: 'header [aria-label="Account menu"]' }, "Your account", "Click your name at the top right."),
       look("Settings and sign out", "From here you can open the school details, or click Sign out when you finish. Always sign out on a shared computer.", { text: "Sign out" }),

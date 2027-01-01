@@ -13,7 +13,14 @@ export const queryKeys = {
     ['students', 'list', tab, search, classId, mark] as const,
   studentsDay: (date: string, classId: string | null, search: string) =>
     ['attendance', 'students-day', date, classId, search] as const,
+  /** Everything of Chat but the students' list. */
+  chat: ['chat'] as const,
   chatPeople: ['chat', 'people'] as const,
+  chatPerson: (id: string) => ['chat', 'person', id] as const,
+  chatUnread: ['chat', 'unread'] as const,
+  chatReports: ['chat', 'reports'] as const,
+  // On its own, not under 'chat': a message that comes does not change this list.
+  chatStudents: (search: string) => ['chatstudents', search] as const,
   chatThread: (id: string) => ['chat', 'thread', id] as const,
   myLeaves: ['leave', 'mine'] as const,
   leavePeriods: (id: string) => ['leave', 'periods', id] as const,

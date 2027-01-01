@@ -1,6 +1,7 @@
 /**
  * Phone push (docs/notifications.md > Phone push), while someone is signed in: tell the server which phone this is, and when a push
  * notification is tapped (the app was closed or in the background) open the page it is about; one with no page opens the Notifications page.
+ * A chat message opens the conversation with the one who wrote it (docs/chat.md).
  */
 import { useEffect } from 'react';
 import {
@@ -15,6 +16,7 @@ import { queryClient } from '@/core/query/queryClient';
 import { queryKeys } from '@/core/query/keys';
 import { startPush } from '@/core/services/pushService';
 import { useSession } from '@/core/session/sessionStore';
+import { isOpenNow } from '@/features/chat/announce';
 import { targetOf } from '@/features/notifications/open';
 import { navigationRef, openRoute } from './routes';
 
@@ -40,6 +42,16 @@ export function openPushed(message: RemoteMessage, triesLeft = 8): void {
     const value = message.data?.[key];
     return typeof value === 'string' ? value : undefined;
   };
+  const from = word('fromId');
+  if (word('kind') === 'chat.message' && from) {
+    if (!isOpenNow(from)) {
+      openRoute(navigationRef, {
+        name: 'ChatThread',
+        params: { userId: from, name: word('fromName') ?? 'Chat' },
+      });
+    }
+    return;
+  }
   const { user } = useSession.getState();
   const target =
     user &&

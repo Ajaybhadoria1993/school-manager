@@ -21,6 +21,8 @@ export type RootStackParamList = {
   Leave: undefined;
   Calendar: undefined;
   Notifications: undefined;
+  Chat: undefined;
+  ChatThread: { userId: string; name: string };
   Profile: undefined;
   IdCard: undefined;
   ChildDocuments: undefined;

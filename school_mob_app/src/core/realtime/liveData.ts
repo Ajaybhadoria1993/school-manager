@@ -1,6 +1,7 @@
 /**
  * Which reads a changed module of the API makes stale (the first part of the
- * address that was saved to). A new page's key goes in here.
+ * address that was saved to). A new page's key goes in here. Whom one may write to in Chat follows the class teacher, the child's class and
+ * a closed login, so the staff, the students and the school year reach it too.
  */
 const BY_AREA: Record<string, string[]> = {
   academics: [
@@ -17,6 +18,8 @@ const BY_AREA: Record<string, string[]> = {
     'classtests',
     'exams',
     'inquiries',
+    'chat',
+    'chatstudents',
   ],
   students: [
     'dashboard',
@@ -30,6 +33,8 @@ const BY_AREA: Record<string, string[]> = {
     'home',
     'myclass',
     'inquiries',
+    'chat',
+    'chatstudents',
   ],
   staff: [
     'dashboard',
@@ -41,6 +46,8 @@ const BY_AREA: Record<string, string[]> = {
     'home',
     'myclass',
     'office',
+    'chat',
+    'chatstudents',
   ],
   timetable: [
     'dashboard',

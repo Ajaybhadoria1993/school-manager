@@ -59,16 +59,17 @@ CW & HW (`features/classwork`): a teacher writes class work and homework per sub
 (`react-native-image-picker`; a native package, so rebuild the app after pulling). Class teacher, mother teacher and helper write for their class too.
 
 Pages that work like the website: Students (list, search, detail), Attendance (admin day page), My class (teacher: students and the
-attendance sheet), My leave, Chat.
+attendance sheet), My leave, Chat (with the school's people and the parents, and the Reports for the admin and the principal, `docs/chat.md`).
 
 Every other More page shows the school's data (list, figures, details on tap) through one screen, `src/features/pages`: a page is a
 `PageDef` in `defs/` (endpoint + how to show it) added to `registry.ts`. Since 2026-12-12 a row or a page can also change things: an action gives an
 `AskSpec` (boxes, checks, what is sent) and `shared/ui/AskWindow.tsx` draws the window. The accountant's and the receptionist's work is done that way
 (docs/accounts.md, docs/inquiries.md). `range` puts the date line on a page. Bulk upload is not in the app on purpose.
 
-## Before a release (not done)
+## Before a release
 
-Upload keystore (release is signed with the debug key), real server address, app icon artwork, push notifications, iOS build.
+What Google Play needs is in `docs/play-store.md`. A release is signed with the upload key when `EDUCENTREX_UPLOAD_*` are set (`android/app/build.gradle`),
+otherwise with the debug key, for phone tests only. There is no iOS build yet.
 
 History (`features/history`, docs/history.md): every page's header has a History button (for whom the school lets see it) that opens who
 changed what, with their role, the time and each field before → after; an opened row of a list page has one for that record. A new screen

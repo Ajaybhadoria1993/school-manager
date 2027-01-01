@@ -24,6 +24,16 @@ export const ApiEndpoints = {
   removeDevice: '/notifications/devices/remove',
   calendar: '/classroom/calendar',
 
+  chatPeople: '/chat/people',
+  chatPerson: (userId: string) => `/chat/people/${userId}`,
+  chatUnread: '/chat/unread',
+  chatMessages: (userId: string) => `/chat/${userId}/messages`,
+  chatRead: (userId: string) => `/chat/${userId}/read`,
+  chatBlock: (userId: string) => `/chat/${userId}/block`,
+  chatReport: (userId: string) => `/chat/${userId}/report`,
+  chatHide: (userId: string, messageId: string) =>
+    `/chat/${userId}/messages/${messageId}/hide`,
+
   children: '/parent/children',
   child,
   timetable: (id: string) => `${child(id)}/timetable`,

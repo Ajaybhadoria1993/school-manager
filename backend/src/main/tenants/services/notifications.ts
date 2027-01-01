@@ -2,6 +2,7 @@ import { env } from "../../../config/env";
 import { sendEmail } from "../../../utils/email";
 import { logger } from "../../../utils/logger";
 import {
+  chatReportEmail,
   roleChangeAwaitingEmail,
   schoolApprovedEmail,
   schoolAwaitingApprovalEmail,
@@ -47,6 +48,12 @@ export async function notifySuperAdminsOfRoleChange(request: { schoolName: strin
   const reviewUrl = `${env.clientUrls[0]}/super-admin/role-changes`;
   const mail = roleChangeAwaitingEmail({ ...request, reviewUrl });
   for (const sa of superAdmins) if (sa.email) send(sa.email, mail, `Role changes: ${reviewUrl}`);
+}
+
+/** Tells every active super admin that the admin or the principal of a school was reported in chat (chat/services/chatSafety.service.ts). */
+export async function notifySuperAdminsOfChatReport(report: Parameters<typeof chatReportEmail>[0]): Promise<void> {
+  const superAdmins = await User.find({ role: "super_admin", isActive: true }).select("email").lean();
+  for (const sa of superAdmins) if (sa.email) send(sa.email, chatReportEmail(report));
 }
 
 export function notifySchoolApproved(tenant: ITenant, admin: { name: string; email: string }): void {

@@ -5,7 +5,7 @@ import DeviceInfo from 'react-native-device-info';
 import { useSession, useUser } from '@/core/session/sessionStore';
 import { colors, glass } from '@/core/theme/theme';
 import { initialsOf } from '@/core/utils/dates';
-import { openPrivacy, openTerms } from '@/core/utils/legal';
+import { openDeletion, openPrivacy, openTerms } from '@/core/utils/legal';
 import { roleName } from '@/core/utils/permissions';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import { AppText } from '@/shared/ui/AppText';
@@ -136,6 +136,11 @@ export function MoreScreen() {
         lead={<IconTile icon="file" tone="grey" />}
         title="Terms of Service"
         onPress={openTerms}
+      />
+      <ListRow
+        lead={<IconTile icon="file" tone="grey" />}
+        title="Delete my account"
+        onPress={openDeletion}
       />
       <ListRow
         lead={<IconTile icon="out" tone="red" />}

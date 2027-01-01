@@ -25,7 +25,7 @@ afterEach(() => {
   allApiSlices.forEach((api) => store.dispatch(api.util.resetApiState()));
 });
 
-const person = (userId: string, name: string, more: Partial<ChatPerson> = {}): ChatPerson => ({ userId, name, role: "teacher", roleLabel: "Teacher", lastText: null, lastAt: null, lastMine: false, unread: 0, canChat: true, note: null, recordId: null, ...more });
+const person = (userId: string, name: string, more: Partial<ChatPerson> = {}): ChatPerson => ({ userId, name, role: "teacher", roleLabel: "Teacher", lastText: null, lastAt: null, lastMine: false, unread: 0, canChat: true, canWrite: true, note: null, blocked: false, canBlock: true, recordId: null, ...more });
 const message = (id: string, fromId: string, toId: string, text: string, more: Partial<ChatMessage> = {}): ChatMessage => ({ id, fromId, toId, text, readAt: null, createdAt: "2026-12-05T04:00:00.000Z", ...more });
 
 function open(handlers: Record<string, Handler>, path = "/chat", element: React.ReactElement = <ChatPage />) {
@@ -107,7 +107,8 @@ describe("the Chat page", () => {
     expect(screen.getByText(/Nitin Joshi cannot get a message yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open profile" })).toHaveAttribute("href", "/teachers/t9");
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-    expect(calls.map((c) => c.path)).toEqual(["/chat/people"]);
+    // No conversation is asked for.
+    expect(calls.map((c) => c.path).sort()).toEqual(["/chat/people", "/chat/reports", "/chat/students"]);
   });
 
   it("opens a conversation, marks it read, and sends with Enter", async () => {

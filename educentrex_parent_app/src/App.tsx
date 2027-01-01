@@ -7,6 +7,7 @@ import { runFreshInstallGuard } from '@/core/services/freshInstallGuard';
 import { hideNativeSplash } from '@/core/services/splash';
 import { useSession } from '@/core/session/sessionStore';
 import { RootNavigator } from '@/navigation/RootNavigator';
+import { BannerHost } from '@/shared/ui/banner';
 import { ToastHost } from '@/shared/ui/toast';
 
 setSessionEndedHandler(reason => useSession.getState().end(reason));
@@ -28,6 +29,7 @@ export default function App() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <RootNavigator />
+        <BannerHost />
         <ToastHost />
       </QueryClientProvider>
     </SafeAreaProvider>

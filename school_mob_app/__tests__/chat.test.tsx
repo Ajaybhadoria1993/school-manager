@@ -10,6 +10,7 @@ import type { AuthUser } from '@/core/session/types';
 import { inGroup } from '@/features/chat/model';
 import { ListRow } from '@/shared/ui/kit';
 import { ChatScreen } from '@/features/chat/ui/ChatScreen';
+import { useChatTerms } from '@/features/chat/ui/ChatTerms';
 import { ChatThreadScreen } from '@/features/chat/ui/ChatThreadScreen';
 
 const mockNavigate = jest.fn();
@@ -160,6 +161,8 @@ beforeEach(() => {
   asked.length = 0;
   mockNavigate.mockClear();
   serve();
+  // Agreed to the rules of Chat before.
+  useChatTerms.setState({ me: true });
   useSession.setState({
     user: {
       id: 'me',

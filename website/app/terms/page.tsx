@@ -72,6 +72,24 @@ export default function Terms() {
           ),
         },
         {
+          id: "chat",
+          heading: "Chat and messages",
+          body: (
+            <>
+              <p>Chat lets the people of a school, and its parents, write to each other. It is for school matters. In chat you must not:</p>
+              <ul>
+                <li>abuse, threaten, bully or harass anyone, or attack people for their religion, caste, gender, language, disability or where they come from;</li>
+                <li>send anything sexual or indecent, or anything that exploits a child or puts one at risk;</li>
+                <li>send spam, cheat anyone or pretend to be someone else;</li>
+                <li>share another person&apos;s private details without their permission;</li>
+                <li>send anything else that the law does not allow.</li>
+              </ul>
+              <p>Inside a chat you can <strong>report</strong> a message or a person, <strong>hide</strong> a message and <strong>block</strong> a person. The school&apos;s administrator and principal cannot be blocked, but they can be reported.</p>
+              <p>A report goes to the school&apos;s administrator and principal. One about either of them also comes to us. The school may remove the message, stop that person&apos;s chat or close their login, and we may suspend an account that breaks these terms. Where a child is at risk or the law requires it, the school or we may tell the police or the authority concerned.</p>
+            </>
+          ),
+        },
+        {
           id: "payment",
           heading: "Free period, subscription and payment",
           body: (

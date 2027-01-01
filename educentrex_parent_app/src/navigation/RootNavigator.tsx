@@ -15,6 +15,10 @@ import { OtpScreen } from '@/features/auth/ui/OtpScreen';
 import { SplashScreen } from '@/features/auth/ui/SplashScreen';
 import { BusScreen } from '@/features/bus/BusScreen';
 import { CalendarScreen } from '@/features/calendar/CalendarScreen';
+import { announce } from '@/features/chat/announce';
+import { CHAT_KEY } from '@/features/chat/api';
+import { ChatScreen } from '@/features/chat/ChatScreen';
+import { ChatThreadScreen } from '@/features/chat/ChatThreadScreen';
 import { FeesScreen } from '@/features/fees/FeesScreen';
 import { LeaveScreen } from '@/features/leave/LeaveScreen';
 import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
@@ -31,6 +35,7 @@ import { PickupScreen } from '@/features/pickup/PickupScreen';
 import { TimetableScreen } from '@/features/timetable/TimetableScreen';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { hideBanner } from '@/shared/ui/banner';
 import { MainScreen } from './MainScreen';
 import { navigationRef, type RootStackParamList } from './routes';
 
@@ -44,8 +49,15 @@ function useLive(on: boolean) {
       return;
     }
     const again = () => void client.invalidateQueries();
+    const chatAgain = () =>
+      void client.invalidateQueries({ queryKey: CHAT_KEY });
     connectLive({
       onNews: again,
+      onChatMessage: message => {
+        chatAgain();
+        announce(message, useSession.getState().user?.id);
+      },
+      onChat: chatAgain,
       onSessionEnded: reason => {
         // The server has ended it already: the phone's token is thrown away.
         void tokenStorage.delete().then(() => useSession.getState().end(reason));
@@ -61,6 +73,7 @@ function useLive(on: boolean) {
     return () => {
       sub.remove();
       disconnectLive();
+      hideBanner();
     };
   }, [on, client]);
 }
@@ -120,6 +133,8 @@ export function RootNavigator() {
               name="Notifications"
               component={NotificationsScreen}
             />
+            <Stack.Screen name="Chat" component={ChatScreen} />
+            <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
             <Stack.Screen name="IdCard" component={IdCardScreen} />
             <Stack.Screen name="ChildDocuments" component={DocumentsScreen} />

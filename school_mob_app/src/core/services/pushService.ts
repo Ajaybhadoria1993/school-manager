@@ -7,9 +7,11 @@
  */
 import { PermissionsAndroid, Platform } from 'react-native';
 import {
+  AuthorizationStatus,
   deleteToken,
   getMessaging,
   getToken,
+  hasPermission,
   onTokenRefresh,
 } from '@react-native-firebase/messaging';
 import { authedApi } from '@/core/network/apiClient';
@@ -30,6 +32,17 @@ async function allowed(): Promise<boolean> {
     PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
   );
   return answer === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+/** The app's notifications are switched off in this phone's settings, or were never allowed. */
+export async function pushIsOff(): Promise<boolean> {
+  try {
+    return (
+      (await hasPermission(getMessaging())) === AuthorizationStatus.DENIED
+    );
+  } catch {
+    return false; // no Firebase on this phone: nothing to switch on
+  }
 }
 
 const tell = (token: string) =>

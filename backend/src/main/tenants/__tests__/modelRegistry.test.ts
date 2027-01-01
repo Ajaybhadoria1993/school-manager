@@ -38,6 +38,8 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   SchoolSubscription: "how long the school is covered for the software; billing runs by calendar months, not school years",
   SubscriptionPayment: "a receipt of that billing; it goes by its own dates",
   ChatMessage: "a conversation between two people goes on from one session to the next",
+  ChatBlock: "whom a person blocked in chat stays blocked until they take it back, whatever the session",
+  ChatReport: "a report about a chat message goes by its own date, like the message it points at",
   Department: "a label of the school's layout; the same every year",
   SchoolClass: "Class 5 exists every year; only its sections and the students in them change",
   Student: "the person (name, birthday, admission number, guardians) is the same every year; their class in a year is an Enrolment",

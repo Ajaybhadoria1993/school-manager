@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
-import { addColleague, createSchool } from "../../../test/schools";
+import { classroomSchool } from "../../../test/classroom";
+import { createSchool } from "../../../test/schools";
 import { featuresNeeded } from "../catalog";
 
 /** The super admin's feature switches of a school (docs/feature-switches.md). */
@@ -91,12 +92,11 @@ describe("the super admin's switches", () => {
     }
   });
 
-  it("leaves parents as they were", async () => {
-    const s = await createSchool("Parent School");
-    await set(s.tenantId, ["chat"]);
-    const parent = await addColleague(s.tenantId, "parent");
-    const res = await request(app).get("/api/v1/chat/unread").set(auth(parent));
-    expect(res.body.code).not.toBe("FEATURE_DISABLED");
+  it("leaves parents as they were, but for Chat", async () => {
+    const s = await classroomSchool("Parent School", "parents.");
+    await set(s.tenantId, ["chat", "fees"]);
+    expect((await request(app).get("/api/v1/parent/children").set(auth(s.tokens.ravi))).status).toBe(200);
+    expect((await request(app).get("/api/v1/chat/unread").set(auth(s.tokens.ravi))).body.code).toBe("FEATURE_DISABLED");
   });
 
   it("is the super admin's alone, and knows its own keys", async () => {

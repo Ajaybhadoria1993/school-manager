@@ -3,9 +3,12 @@
 The parent's app (React Native CLI, not Expo). A parent types their mobile number,
 gets a code on WhatsApp and sees their child: attendance, CW & HW, time table,
 exams and marks, report card, performance, school bus with live map, fees, leave,
-holidays and notifications.
+holidays and notifications. They can also chat with the class teacher, the
+receptionist and the accountant, and report or block a person who writes badly
+([../docs/chat.md](../docs/chat.md)).
 
 Sign-in rules and the backend routes are in [../docs/parent-app-login.md](../docs/parent-app-login.md).
+What Google Play needs for a release is in [../docs/play-store.md](../docs/play-store.md).
 
 ## Run it
 
@@ -72,6 +75,5 @@ kept apart from the purple), the header and button gradients, and the shadows. A
 
 ## Not built yet
 
-Paying fees online, push notifications when the app is closed, saving or printing
-receipts and report cards, chapter photos in the syllabus, Terms and Privacy pages,
-and an iOS build.
+Paying fees online, saving or printing receipts and report cards, chapter photos in
+the syllabus, and an iOS build.

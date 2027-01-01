@@ -16,6 +16,10 @@ export interface IChatMessage {
   text: string;
   /** When the one it was written to opened the conversation. */
   readAt: Date | null;
+  /** When the one it was written to took it off their own screen. Missing on messages from before 2027-01-01. */
+  hiddenAt?: Date | null;
+  /** When the school took it away after a report: neither of the two reads it any more. */
+  removedAt?: Date | null;
   createdAt: Date;
 }
 
@@ -26,6 +30,8 @@ const chatMessageSchema = new Schema<IChatMessage>(
     toId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     text: { type: String, required: true, maxlength: CHAT_TEXT_MAX },
     readAt: { type: Date, default: null },
+    hiddenAt: { type: Date, default: null },
+    removedAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

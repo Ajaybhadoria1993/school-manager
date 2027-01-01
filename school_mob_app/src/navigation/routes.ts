@@ -24,6 +24,8 @@ export type RootRoutes = {
   Calendar: undefined;
   Students: undefined;
   ChatThread: { userId: string; name: string };
+  /** What was reported in chat, for the admin and the principal. */
+  ChatReports: undefined;
   MyLeave: undefined;
   /** One of my letters (features/office). */
   Letter: { id: string };

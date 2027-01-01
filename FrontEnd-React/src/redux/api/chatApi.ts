@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, ChatMessage, ChatPage, ChatPerson, ChatReadSignal } from "../../types";
+import type { ApiResponse, ChatMessage, ChatPage, ChatPerson, ChatReadSignal, ChatReport, ChatReportAction, ChatStudentsPage } from "../../types";
 import type { AppDispatch } from "../store";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -10,11 +10,21 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const chatApi = createApi({
   reducerPath: "chatApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["ChatPeople", "ChatUnread", "ChatThread"],
+  tagTypes: ["ChatPeople", "ChatStudents", "ChatUnread", "ChatThread", "ChatReports"],
   endpoints: (build) => ({
     getChatPeople: build.query<ApiResponse<ChatPerson[]>, void>({
       query: () => "/chat/people",
       providesTags: ["ChatPeople"],
+    }),
+    /** One person who is not among the people: a parent picked from the students, with no conversation yet. */
+    getChatPerson: build.query<ApiResponse<ChatPerson>, string>({
+      query: (userId) => `/chat/people/${encodeURIComponent(userId)}`,
+      providesTags: ["ChatPeople"],
+    }),
+    /** The children whose parents one may write to, found by the child's or the parent's name. */
+    getChatStudents: build.query<ApiResponse<ChatStudentsPage>, { q: string; page: number }>({
+      query: ({ q, page }) => ({ url: "/chat/students", params: { page, ...(q ? { q } : {}) } }),
+      providesTags: ["ChatStudents"],
     }),
     getChatUnread: build.query<ApiResponse<{ unread: number }>, void>({
       query: () => "/chat/unread",
@@ -37,7 +47,8 @@ export const chatApi = createApi({
           dispatch(addToThread(userId, data.data));
           dispatch(chatApi.util.invalidateTags(["ChatPeople"]));
         } catch {
-          // The page says why.
+          // The page says why; who may be written to is read again (the class teacher changed a moment ago).
+          dispatch(chatApi.util.invalidateTags(["ChatPeople"]));
         }
       },
     }),
@@ -58,6 +69,30 @@ export const chatApi = createApi({
         }
       },
     }),
+    /** Blocks the person or takes it back. */
+    blockChat: build.mutation<ApiResponse<ChatPerson>, { userId: string; blocked: boolean }>({
+      query: ({ userId, blocked }) => ({ url: `/chat/${userId}/block`, method: "POST", body: { blocked } }),
+      invalidatesTags: ["ChatPeople"],
+    }),
+    /** Takes one of their messages off my own screen, or puts it back. */
+    hideChatMessage: build.mutation<ApiResponse<null>, { userId: string; messageId: string; hidden: boolean }>({
+      query: ({ userId, messageId, hidden }) => ({ url: `/chat/${userId}/messages/${messageId}/hide`, method: "POST", body: { hidden } }),
+      invalidatesTags: (_r, _e, { userId }) => [{ type: "ChatThread", id: userId }, "ChatPeople"],
+    }),
+    /** With no `messageId` it is about the person. */
+    reportChat: build.mutation<ApiResponse<null>, { userId: string; reason: string; note: string; messageId?: string }>({
+      query: ({ userId, ...body }) => ({ url: `/chat/${userId}/report`, method: "POST", body }),
+      invalidatesTags: ["ChatReports"],
+    }),
+    /** What was reported, for the admin and the principal. */
+    getChatReports: build.query<ApiResponse<ChatReport[]>, void>({
+      query: () => "/chat/reports",
+      providesTags: ["ChatReports"],
+    }),
+    actOnChatReport: build.mutation<ApiResponse<ChatReport>, { id: string; action: ChatReportAction }>({
+      query: ({ id, action }) => ({ url: `/chat/reports/${id}`, method: "POST", body: { action } }),
+      invalidatesTags: ["ChatReports", "ChatPeople", "ChatThread"],
+    }),
   }),
 });
 
@@ -77,6 +112,9 @@ export function applyChatMessage(message: ChatMessage, myId: string) {
   };
 }
 
+/** Something in my chats is not as it was (a block, a message taken away, a new report): what is on screen is read again. */
+export const rereadChat = () => chatApi.util.invalidateTags(["ChatPeople", "ChatStudents", "ChatThread", "ChatUnread", "ChatReports"]);
+
 /** Somebody read: mine are "Seen" (they read), or theirs are read (I read, in another tab). */
 export function applyChatRead(signal: ChatReadSignal, myId: string) {
   return (dispatch: AppDispatch) => {
@@ -92,4 +130,18 @@ export function applyChatRead(signal: ChatReadSignal, myId: string) {
   };
 }
 
-export const { useGetChatPeopleQuery, useGetChatUnreadQuery, useGetChatMessagesQuery, useLazyGetOlderChatMessagesQuery, useSendChatMessageMutation, useReadChatMutation } = chatApi;
+export const {
+  useGetChatPeopleQuery,
+  useGetChatPersonQuery,
+  useGetChatStudentsQuery,
+  useGetChatUnreadQuery,
+  useGetChatMessagesQuery,
+  useLazyGetOlderChatMessagesQuery,
+  useSendChatMessageMutation,
+  useReadChatMutation,
+  useBlockChatMutation,
+  useHideChatMessageMutation,
+  useReportChatMutation,
+  useGetChatReportsQuery,
+  useActOnChatReportMutation,
+} = chatApi;

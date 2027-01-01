@@ -151,7 +151,12 @@ export function Segments<K extends string>({
             accessibilityRole="tab"
             accessibilityLabel={counted(item.label, item.count)}
             accessibilityState={{ selected: on }}
-            style={[styles.segment, on && styles.segmentOn]}
+            style={[
+              styles.segment,
+              // Five do not fit in equal parts on a small phone: each is then as wide as its word.
+              items.length > 4 ? styles.segmentFit : styles.segmentEven,
+              on && styles.segmentOn,
+            ]}
           >
             {on && <Gradient kind="button" />}
             <AppText
@@ -172,8 +177,9 @@ export function Segments<K extends string>({
 
 const styles = StyleSheet.create({
   segments: { ...glass, flexDirection: 'row', padding: 4, borderRadius: 18 },
+  segmentEven: { flex: 1 },
+  segmentFit: { flexGrow: 1, flexShrink: 1, paddingHorizontal: 5 },
   segment: {
-    flex: 1,
     minHeight: 38,
     flexDirection: 'row',
     gap: 6,
