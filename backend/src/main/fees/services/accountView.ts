@@ -19,8 +19,8 @@ import { dayOf, lineOf, moneyFor, moneyOfAccount, purseOfAccount, receiptsOf, st
 
 /** A student's account as the screens and the receipts read it. */
 
-export type StudentLean = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "status" | "admissionDate" | "guardians" | "createdAt" | "familyRelation"> & Partial<Pick<IStudent, "staffWard">>;
-export const STUDENT_FIELDS = "firstName lastName admissionNumber status admissionDate guardians staffWard createdAt familyRelation";
+export type StudentLean = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "status" | "admissionDate" | "guardians" | "createdAt" | "familyRelation"> & Partial<Pick<IStudent, "staffWard" | "rteSeat" | "bpl" | "hosteler" | "tuitionOnly">>;
+export const STUDENT_FIELDS = "firstName lastName admissionNumber status admissionDate guardians staffWard createdAt familyRelation rteSeat bpl hosteler tuitionOnly";
 
 const validRefunds = (account: Pick<IFeeAccount, "refunds">) => account.refunds.filter((r) => !r.cancelled);
 

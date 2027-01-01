@@ -7,6 +7,7 @@ import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
 import type { Gender } from "../../types";
 import { GenderAvatar } from "../students/GenderAvatar";
 import { Button } from "../ui/Button";
+import { useAsk } from "../ui/useAsk";
 import { ZoomPhoto } from "../ui/ZoomPhoto";
 
 /**
@@ -22,6 +23,8 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
   const [remove, removing] = useRemoveStudentPhotoMutation();
   const photo = res.data?.data.photo ?? null;
   const busy = saving.isLoading || removing.isLoading;
+  const sure = useAsk();
+  const askTake = () => sure.ask({ say: `The photo of ${name} will be removed.`, yes: "Yes, remove", danger: true }, take);
 
   async function choose(file: File | undefined) {
     if (input.current) input.current.value = "";
@@ -73,7 +76,7 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
           )}
         </div>
         {canChange && photo && (
-          <button type="button" aria-label="Remove the photo" disabled={busy} onClick={() => void take()} className="inline-flex items-center gap-1 text-xs font-semibold text-foreground-muted hover:text-danger disabled:opacity-60">
+          <button type="button" aria-label="Remove the photo" disabled={busy} onClick={askTake} className="inline-flex items-center gap-1 text-xs font-semibold text-foreground-muted hover:text-danger disabled:opacity-60">
             <Trash2 className="size-3.5" aria-hidden />
             Remove
           </button>
@@ -83,6 +86,7 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
             {problem}
           </p>
         )}
+        {sure.dialog}
       </div>
     );
   }
@@ -102,7 +106,7 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
             </Button>
             </FeatureGate>
             {photo && (
-              <Button type="button" variant="ghost" size="sm" aria-label="Remove the photo" loading={removing.isLoading} disabled={busy} onClick={() => void take()}>
+              <Button type="button" variant="ghost" size="sm" aria-label="Remove the photo" loading={removing.isLoading} disabled={busy} onClick={askTake}>
                 <Trash2 className="size-4" aria-hidden />
               </Button>
             )}
@@ -112,6 +116,7 @@ export function PhotoField({ studentId, name, canChange, gender, variant = "card
               {problem}
             </p>
           )}
+          {sure.dialog}
         </div>
       )}
     </div>

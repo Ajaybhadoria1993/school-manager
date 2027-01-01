@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors, font, tones } from '@/core/theme/theme';
 import { clock12, shortDay, stamp, weekdayDay } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askAbsent } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { SearchBox, Segments } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
@@ -47,6 +48,7 @@ import {
   type SheetRef,
 } from '../model';
 import { GradeKey, GradePicker } from './GradeWindows';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 export function ExamMarksScreen({
   sheetRef,
@@ -378,9 +380,11 @@ export function ExamMarksScreen({
                       {s.rollNumber ?? ''}
                     </AppText>
                     <View style={styles.flex}>
-                      <AppText size={13.5} weight={600} numberOfLines={1}>
-                        {s.name}
-                      </AppText>
+                      <TaggedName id={s.id}>
+                        <AppText size={13.5} weight={600} numberOfLines={1}>
+                          {s.name}
+                        </AppText>
+                      </TaggedName>
                       <AppText size={11.5} color={colors.muted}>
                         {s.admissionNumber}
                       </AppText>
@@ -393,10 +397,16 @@ export function ExamMarksScreen({
                       `${s.name} was absent`,
                       lines.length > 0 ? 'Absent in all' : 'Absent',
                       () =>
-                        setRows(r => ({
-                          ...r,
-                          [s.id]: withAbsent(e, !allAbsent(e, lines), lines),
-                        })),
+                        askAbsent(
+                          s.name,
+                          !allAbsent(e, lines),
+                          () =>
+                            setRows(r => ({
+                              ...r,
+                              [s.id]: withAbsent(e, !allAbsent(e, lines), lines),
+                            })),
+                          lines.map(l => l.name).join(' and ') || undefined,
+                        ),
                     )}
                   </View>
                   {lines.length > 0 && (
@@ -421,7 +431,12 @@ export function ExamMarksScreen({
                               'Absent',
                               () => {
                                 const box = e.parts?.[i] ?? { marks: '', grade: null };
-                                write(s, i, lineAbsent(box, !box.absent));
+                                askAbsent(
+                                  s.name,
+                                  !box.absent,
+                                  () => write(s, i, lineAbsent(box, !box.absent)),
+                                  line.name,
+                                );
                               },
                             )}
                         </View>

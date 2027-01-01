@@ -250,6 +250,7 @@ describe("entering marks", () => {
     await waitFor(() => expect(within(dialog).getByLabelText("Marks of Kabir Rao")).toHaveValue("30"));
     await user.type(within(dialog).getByLabelText("Marks of Asha Verma"), "42.5");
     await user.click(within(dialog).getByLabelText("Kabir Rao was absent"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
     await yesSave(user);
     await waitFor(() => expect(puts(calls)).toHaveLength(1));

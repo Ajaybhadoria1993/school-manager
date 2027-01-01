@@ -8,6 +8,7 @@ import { Button, quietButtonClass } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import type { PromotionEditor } from "./usePromotionEdits";
+import { StudentTags } from "../StudentTags";
 
 const OUTCOMES: { value: PromotionOutcome; label: string; said: string }[] = [
   { value: "promote", label: "Promote", said: "Moves up" },
@@ -156,7 +157,7 @@ function Line({ promotion, e, split, since, editing }: { promotion: Promotion; e
     <tr className={cn("flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-surface-muted px-4 py-3 first:border-t-0 @4xl:table-row", editor?.isChanged(e) && "bg-warning-soft/40")}>
       <td className={cn(CELL, "min-w-0 flex-1 basis-48")}>
         <span className="block font-semibold text-foreground">
-          {e.name}
+          {e.name}<StudentTags id={e.studentId} />
           {e.newcomer && <Tag>New</Tag>}
         </span>
         <span className="block font-mono text-xs text-foreground-muted">{e.admissionNumber}</span>

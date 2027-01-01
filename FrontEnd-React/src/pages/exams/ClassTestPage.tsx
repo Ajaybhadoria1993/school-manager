@@ -8,6 +8,7 @@ import { LockedActions } from "../../components/requests/LockedActions";
 import { MarkHistory } from "../../components/requests/MarkHistory";
 import { useConfirmUpload } from "../../components/requests/useConfirmUpload";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
+import { AbsentTick } from "../../components/exams/AbsentTick";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -21,6 +22,7 @@ import { NO_LINES } from "../../utils/examMarks";
 import { RESULT_TABLE, weekdayDay } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 import { LeaveGuard } from "../../components/ui/LeaveGuard";
+import { StudentTags } from "../../components/students/StudentTags";
 
 const TONE = { coming: "info", due: "warning", in: "success" } as const;
 
@@ -110,7 +112,7 @@ export default function ClassTestPage() {
                         <tr key={s.id} className="transition-colors hover:bg-surface-muted/40">
                           <td className="px-5 py-2 font-semibold text-foreground">{s.rollNumber ?? "–"}</td>
                           <td className="px-4 py-2">
-                            <span className="block font-semibold text-foreground">{s.name}</span>
+                            <span className="block font-semibold text-foreground">{s.name}<StudentTags id={s.id} /></span>
                             <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
                             <span className="flex flex-wrap items-center gap-2">
                               <MarkHistory name={s.name} history={s.history} />
@@ -139,14 +141,7 @@ export default function ClassTestPage() {
                           )}
                           {writable && (
                             <td className="px-4 py-2">
-                              <input
-                                type="checkbox"
-                                aria-label={`${s.name} was absent`}
-                                checked={m.absent}
-                                disabled={!open}
-                                onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, absent: e.target.checked } }))}
-                                className="size-4 accent-primary"
-                              />
+                              <AbsentTick name={s.name} absent={m.absent} disabled={!open} onChange={(absent) => setMarks((all) => ({ ...all, [s.id]: { ...m, absent } }))} />
                             </td>
                           )}
                         </tr>

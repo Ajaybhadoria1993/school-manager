@@ -8,6 +8,7 @@ import { AppModal, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 
 /**
  * The private link a vehicle's driver opens on a phone to share the vehicle's position. The link is shown ONCE, when it is made (the school keeps
@@ -19,6 +20,7 @@ export function DriverLinkDialog({ vehicle, onClose }: { vehicle: Vehicle; onClo
   const [issue, issuing] = useIssueTrackingKeyMutation();
   const [revoke, revoking] = useRevokeTrackingKeyMutation();
   const { push } = useToast();
+  const sure = useAsk();
   const busy = issuing.isLoading || revoking.isLoading;
   const on = link !== null || vehicle.trackingOn;
 
@@ -63,11 +65,11 @@ export function DriverLinkDialog({ vehicle, onClose }: { vehicle: Vehicle; onClo
       footer={
         <>
           {vehicle.trackingOn && (
-            <Button variant="outline" onClick={() => void switchOff()} disabled={busy} loading={revoking.isLoading}>
+            <Button variant="outline" onClick={() => sure.ask({ say: `The driver link of ${vehicle.number} will stop working.`, yes: "Yes, switch off", danger: true }, switchOff)} disabled={busy} loading={revoking.isLoading}>
               Switch off
             </Button>
           )}
-          <Button variant={link ? "outline" : "primary"} onClick={() => void make()} loading={issuing.isLoading} disabled={revoking.isLoading}>
+          <Button variant={link ? "outline" : "primary"} onClick={() => (on ? sure.ask({ say: `A new link will be made for ${vehicle.number}. The old one stops working.`, yes: "Yes, make a new link" }, make) : void make())} loading={issuing.isLoading} disabled={revoking.isLoading}>
             {on ? "Make a new link" : "Make the link"}
           </Button>
           <Button variant={link ? "primary" : "outline"} onClick={onClose} disabled={busy}>
@@ -76,6 +78,7 @@ export function DriverLinkDialog({ vehicle, onClose }: { vehicle: Vehicle; onClo
         </>
       }
     >
+      {sure.dialog}
       <div className="space-y-3 text-sm text-foreground-secondary">
         <p>
           The driver opens this link on their phone and taps <b>Start trip</b>. The vehicle then shows on <b>Live tracking</b>, moving as the phone moves. The driver does not

@@ -183,6 +183,8 @@ const MOVABLE: { key: string; step: string }[] = [
   { key: 'emergencyMobile', step: 'parents' },
   { key: 'rteSeat', step: 'parents' },
   { key: 'bpl', step: 'parents' },
+  { key: 'hosteler', step: 'parents' },
+  { key: 'tuitionOnly', step: 'parents' },
   { key: 'religion', step: 'more' },
   { key: 'samagraId', step: 'more' },
   { key: 'apaarId', step: 'more' },
@@ -268,6 +270,8 @@ export type Values = {
   };
   rteSeat: boolean;
   bpl: boolean;
+  hosteler: boolean;
+  tuitionOnly: boolean;
   /** The school bus: switched on, and the route (no boarding stop is asked). */
   busOn: boolean;
   busRouteId: string;
@@ -356,6 +360,8 @@ export function emptyValues(rules: Record<string, FieldMode>): Values {
     previousSchool: { name: '', lastClass: '', tcNumber: '', tcDate: '' },
     rteSeat: false,
     bpl: false,
+    hosteler: false,
+    tuitionOnly: false,
     busOn: false,
     busRouteId: '',
     custom: {},
@@ -1100,6 +1106,8 @@ export function toAdmission(
     ...records,
     ...(v.rteSeat ? { rteSeat: true } : {}),
     ...(v.bpl ? { bpl: true } : {}),
+    ...(v.hosteler ? { hosteler: true } : {}),
+    ...(v.tuitionOnly ? { tuitionOnly: true } : {}),
     ...(v.busOn && v.busRouteId ? { busRouteId: v.busRouteId } : {}),
     classId: v.classId,
     sectionId: v.sectionId || null,

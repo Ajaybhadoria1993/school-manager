@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, CalendarDays, CalendarX2, School, Trash2, UserMinus, UserRoundCheck, X } from "lucide-react";
+import { CalendarDays, CalendarX2, School, UserMinus, UserRoundCheck } from "lucide-react";
 import { Link } from "react-router";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -11,49 +11,18 @@ import { dayAndMonth } from "../../utils/teacherChange";
 import { MakeClassTeacherDialog } from "./MakeClassTeacherDialog";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
-import { placementText } from "../../utils/timetablePlacement";
-import { everyWeek, weeksText } from "../../utils/teacherPeriods";
+import { classTones } from "../../utils/classTones";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { TeacherClassesTable } from "./TeacherClassesTable";
 import { TeacherPeriodWindow } from "./TeacherPeriodWindow";
 import { TeacherWeekGrid } from "./TeacherWeekGrid";
 
-const removeButton =
-  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold text-foreground-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30";
-
-/** One class or section of the teacher: its subjects (the timetable's list) and whether they are its class teacher. */
-interface UnitCard {
-  key: string;
-  unit: TeacherUnit;
-  head: boolean;
-  subjects: TeacherTeaching[];
-}
-
-/** The subjects and the class teacher posts of a teacher, class by class (in teaching order: the subjects' order first, then posts with no subject). */
-function byClass(subjects: TeacherTeaching[], posts: TeacherUnit[]): UnitCard[] {
-  const keyOf = (u: TeacherUnit) => `${u.academicYear.id}:${u.classId}:${u.sectionId ?? "-"}`;
-  const cards = new Map<string, UnitCard>();
-  for (const s of subjects) {
-    const card = cards.get(keyOf(s)) ?? { key: keyOf(s), unit: s, head: false, subjects: [] };
-    card.subjects.push(s);
-    cards.set(card.key, card);
-  }
-  for (const p of posts) {
-    const card = cards.get(keyOf(p)) ?? { key: keyOf(p), unit: p, head: false, subjects: [] };
-    card.head = true;
-    cards.set(card.key, card);
-  }
-  return [...cards.values()];
-}
-
 const periodsText = (n: number) => `${n} period${n === 1 ? "" : "s"} a week`;
-
-/** Where the class's own timetable is, with this teacher offered first there. */
-const timetableOf = (u: TeacherUnit, teacherId: string) => `/school/timetable?class=${u.classId}&section=${u.sectionId ?? "none"}&teacher=${teacherId}`;
 
 /**
  * A teacher's Classes & subjects tab (2026-12-26, owner: "is teacher ka kaunsi class mein kaunsa subject kis time par dikhe, kind of timetable"):
@@ -83,8 +52,6 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
   const [heading, setHeading] = useState(false);
   const [removePeriods] = useRemoveTeacherPeriodsMutation();
   const [removeOneDay] = useRemoveOneDayMutation();
-  const cards = classes ? byClass(classes.subjects, classes.classTeacherOf) : [];
-  const years = new Set(cards.map((c) => c.unit.academicYear.id)).size;
 
   async function takeSubjectAway(s: TeacherTeaching) {
     await assign({ classId: s.classId, sectionId: s.sectionId, subjectId: s.subjectId, teacherId: null }).unwrap();
@@ -107,10 +74,12 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
   const weekRes = useGetTeacherWeekQuery(picked ? { id: teacher.id, week: picked } : teacher.id, { skip: !can("timetable.view", "timetable.edit") });
   const week = weekRes.data?.data;
   const mayEdit = can("timetable.edit");
-  const placed = cards.reduce((sum, c) => sum + c.subjects.reduce((n, s) => n + s.placedPeriods, 0), 0);
+  const posts = classes?.classTeacherOf ?? [];
+  // To choose a class the school's classes are read, which takes the timetable permission; without it a post can still be taken away.
+  const mayHead = teacher.isActive && !readOnly && (mayEdit || posts.length > 0);
+  const postsText = posts.map((p) => p.label).join(", ");
+  const placed = (classes?.subjects ?? []).reduce((n, s) => n + s.placedPeriods, 0);
   const unitTimetable = (classId: string, sectionId: string | null) => `/school/timetable?class=${classId}&section=${sectionId ?? "none"}&teacher=${teacher.id}`;
-  // Every subject in one list (the class teacher post that has no subject of its own has its row too).
-  const rows = cards.flatMap((c): { card: UnitCard; s: TeacherTeaching | null; first: boolean; span: number }[] => (c.subjects.length > 0 ? c.subjects.map((s, i) => ({ card: c, s, first: i === 0, span: c.subjects.length })) : [{ card: c, s: null, first: true, span: 1 }]));
 
   return (
     <div className="space-y-5">
@@ -144,6 +113,15 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
                 );
               })}
             </div>
+          )}
+          {/* Whose class teacher they are, beside the weeks (2027-01-01, the owner): the button opens the window that changes it or takes it away. */}
+          {!classes ? null : mayHead ? (
+            <Button size="sm" variant="outline" onClick={() => setHeading(true)}>
+              <UserRoundCheck className="size-4" aria-hidden />
+              {posts.length > 0 ? `Class teacher: ${postsText}` : "Assign class teacher"}
+            </Button>
+          ) : (
+            posts.length > 0 && <Badge tone="info">Class teacher: {postsText}</Badge>
           )}
           {teacher.isActive && !readOnly && mayEdit && (
             <Button size="sm" onClick={() => onAssign()}>
@@ -180,12 +158,6 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
             <School className="size-4.5" />
           </span>
           Classes & subjects
-          {teacher.isActive && !readOnly && mayEdit && (
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setHeading(true)}>
-              <UserRoundCheck className="size-4" aria-hidden />
-              Make class teacher
-            </Button>
-          )}
         </h2>
 
         {res.error && !classes ? (
@@ -197,118 +169,20 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
           </div>
         ) : !classes ? (
           <Skeleton className="mt-4 h-16 rounded-xl" />
-        ) : cards.length === 0 && (classes.periodsOnly ?? []).length === 0 ? (
+        ) : classes.subjects.length + posts.length + (classes.periodsOnly ?? []).length === 0 ? (
           <p className="mt-4 text-sm text-foreground-muted">No class yet.</p>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-xl border border-border">
-            <table aria-label="Classes of the teacher" className="w-full min-w-[40rem] border-collapse text-sm">
-              <thead>
-                <tr className="bg-surface-muted text-left text-xs font-bold uppercase tracking-wide text-foreground-muted">
-                  <th scope="col" className="px-3.5 py-2.5">Class</th>
-                  <th scope="col" className="px-3.5 py-2.5">Subject</th>
-                  <th scope="col" className="px-3.5 py-2.5">A week</th>
-                  <th scope="col" className="px-3.5 py-2.5">In timetable</th>
-                  <th scope="col" className="w-px px-3.5 py-2.5"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ card: c, s, first, span }) => (
-                  <tr key={`${c.key}:${s?.subjectId ?? "post"}`} className={cn("border-t border-border", first ? "" : "border-border/50")}>
-                    {first && (
-                      <th scope="row" rowSpan={span} aria-label={c.head ? `Class teacher of ${c.unit.label}` : c.unit.label} className="px-3.5 py-2.5 text-left align-middle">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          {mayEdit ? (
-                            <Link to={timetableOf(c.unit, teacher.id)} title={`Open the timetable of ${c.unit.label}`} className="text-sm font-bold text-foreground hover:text-primary-deep hover:underline">
-                              {c.unit.label}
-                            </Link>
-                          ) : (
-                            <span className="text-sm font-bold text-foreground">{c.unit.label}</span>
-                          )}
-                          {years > 1 && <span className="text-xs font-medium text-foreground-muted">{c.unit.academicYear.name}</span>}
-                          {c.head && (
-                            <span className="inline-flex h-6 items-center gap-0.5 rounded-md bg-primary-soft pl-2 pr-0.5 text-xs font-semibold text-primary-deep ring-1 ring-inset ring-primary/20">
-                              Class teacher
-                              {!readOnly && (
-                                <button
-                                  type="button"
-                                  aria-label={`${teacher.name} is no longer the class teacher of ${c.unit.label}`}
-                                  title="Remove as class teacher"
-                                  className="flex size-5 cursor-pointer items-center justify-center rounded text-primary-deep/70 transition-colors hover:bg-danger-soft hover:text-danger"
-                                  onClick={() => setAsking({ kind: "post", unit: c.unit })}
-                                >
-                                  <X className="size-3" aria-hidden />
-                                </button>
-                              )}
-                            </span>
-                          )}
-                        </span>
-                      </th>
-                    )}
-                    {s ? (
-                      <>
-                        <td className="px-3.5 py-2.5 font-semibold text-foreground">{s.subjectName}</td>
-                        <td className="px-3.5 py-2.5 tabular-nums text-foreground-muted">{s.periodsPerWeek}</td>
-                        <td className="px-3.5 py-2.5">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <Badge tone={s.placedPeriods >= s.periodsPerWeek ? "success" : "warning"}>{placementText(s.placedPeriods, s.periodsPerWeek)}</Badge>
-                            {s.placedPeriods < s.periodsPerWeek && mayEdit && teacher.isActive && !readOnly && (
-                              <button
-                                type="button"
-                                onClick={() => onAssign({ classId: s.classId, sectionId: s.sectionId, subjectId: s.subjectId })}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary-deep ring-1 ring-inset ring-primary/25 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                              >
-                                Put in timetable
-                                <ArrowRight className="size-3.5" aria-hidden />
-                              </button>
-                            )}
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right">
-                          {teacher.isActive && !readOnly && (
-                            <button type="button" aria-label={`Take ${s.subjectName} of ${s.label} away from ${teacher.name}`} title="Remove" className={removeButton} onClick={() => setAsking({ kind: "subject", row: s })}>
-                              <Trash2 className="size-4" aria-hidden />
-                            </button>
-                          )}
-                        </td>
-                      </>
-                    ) : (
-                      <td colSpan={4} className="px-3.5 py-2.5 text-foreground-muted">No subject of this class yet.</td>
-                    )}
-                  </tr>
-                ))}
-                {/* Periods in some weeks of another teacher's subject (2026-12-26): what they teach there, and whose subject it stays. */}
-                {(classes.periodsOnly ?? []).map((p) => (
-                  <tr key={`only:${p.academicYear.id}:${p.classId}:${p.sectionId ?? "-"}:${p.subjectId}`} className="border-t border-border">
-                    <th scope="row" className="px-3.5 py-2.5 text-left align-middle text-sm font-bold text-foreground">
-                      {mayEdit ? (
-                        <Link to={timetableOf(p, teacher.id)} title={`Open the timetable of ${p.label}`} className="hover:text-primary-deep hover:underline">
-                          {p.label}
-                        </Link>
-                      ) : (
-                        p.label
-                      )}
-                    </th>
-                    <td className="px-3.5 py-2.5 font-semibold text-foreground">{p.subjectName}</td>
-                    <td className="px-3.5 py-2.5 tabular-nums text-foreground-muted">{p.periods}</td>
-                    <td className="px-3.5 py-2.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <Badge tone="info">{everyWeek(p.weeks) ? "Only these periods" : `${weeksText(p.weeks)} only`}</Badge>
-                        {p.mainTeacher && <span className="text-xs text-foreground-muted">{p.mainTeacher}'s subject</span>}
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right">
-                      {/* No reason to keep them (2026-12-26, the owner: "solid reason nahi hai to delete icon do"): the periods are taken out. */}
-                      {teacher.isActive && !readOnly && mayEdit && (
-                        <button type="button" aria-label={`Take ${teacher.name}'s ${p.subjectName} periods of ${p.label} out`} title="Remove" className={removeButton} onClick={() => setAsking({ kind: "periods", row: p })}>
-                          <Trash2 className="size-4" aria-hidden />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TeacherClassesTable
+            classes={classes}
+            toneOf={week ? classTones(week, [...classes.subjects, ...(classes.periodsOnly ?? []), ...posts]) : undefined}
+            timetableOf={mayEdit ? (u) => unitTimetable(u.classId, u.sectionId) : undefined}
+            mayRemove={teacher.isActive && !readOnly}
+            mayRemovePeriods={teacher.isActive && !readOnly && mayEdit}
+            teacherName={teacher.name}
+            onPut={teacher.isActive && !readOnly && mayEdit ? (s) => onAssign({ classId: s.classId, sectionId: s.sectionId, subjectId: s.subjectId }) : undefined}
+            onRemoveSubject={(row) => setAsking({ kind: "subject", row })}
+            onRemovePeriods={(row) => setAsking({ kind: "periods", row })}
+          />
         )}
       </Card>
 
@@ -380,7 +254,18 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
           </p>
         </ConfirmModal>
       )}
-      {heading && <MakeClassTeacherDialog teacher={teacher} onClose={() => setHeading(false)} />}
+      {heading && (
+        <MakeClassTeacherDialog
+          teacher={teacher}
+          posts={posts}
+          mayChoose={mayEdit}
+          onRemove={(unit) => {
+            setHeading(false);
+            setAsking({ kind: "post", unit });
+          }}
+          onClose={() => setHeading(false)}
+        />
+      )}
       {asking?.kind === "post" && (
         <ConfirmModal title={`Remove ${teacher.name} as class teacher of ${asking.unit.label}?`} confirmLabel="Remove" icon={UserMinus} onClose={() => setAsking(null)} onConfirm={() => takePostAway(asking.unit)}>
           <p>

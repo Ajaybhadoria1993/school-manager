@@ -19,6 +19,7 @@ import { TabPanel } from "../ui/TabPanel";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 
 type Tab = "away" | "not_in";
 
@@ -203,6 +204,7 @@ function Notice({ icon: Icon, text }: { icon: typeof CalendarOff; text: string }
  */
 function LessonRow({ date, canChange, absentId, absentName, lesson }: { date: string; canChange: boolean; absentId: string; absentName: string; lesson: ArrangementLesson }) {
   const { push } = useToast();
+  const sure = useAsk();
   const [save, { isLoading }] = useSaveArrangementMutation();
   const [handBack, { isLoading: handingBack }] = useHandBackPeriodMutation();
   const [choosing, setChoosing] = useState(false);
@@ -257,7 +259,7 @@ function LessonRow({ date, canChange, absentId, absentName, lesson }: { date: st
         )}
         {taken.length > 0 && <span className="text-xs font-semibold text-foreground-muted">{taken.map((t) => `${t.name} ${t.minutes} min`).join(" · ")}</span>}
         {lesson.canTakeBack && (
-          <Button size="sm" variant="outline" onClick={() => void takeRest()} disabled={handingBack}>
+          <Button size="sm" variant="outline" onClick={() => sure.ask({ say: `${absentName} takes the rest of ${name}. ${lesson.substitute?.name ?? "The substitute"} is free from now.`, yes: "Yes" }, takeRest)} disabled={handingBack}>
             {absentName} takes the rest
           </Button>
         )}
@@ -267,7 +269,7 @@ function LessonRow({ date, canChange, absentId, absentName, lesson }: { date: st
             <Button size="sm" variant="outline" onClick={() => setChoosing(true)} disabled={isLoading}>
               Change
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void send(null)} disabled={isLoading}>
+            <Button size="sm" variant="ghost" onClick={() => sure.ask({ say: `${lesson.substitute?.name ?? "The teacher"} will be taken off ${name}.`, yes: "Yes, remove", danger: true }, () => send(null))} disabled={isLoading}>
               Remove
             </Button>
           </>
@@ -301,6 +303,7 @@ function LessonRow({ date, canChange, absentId, absentName, lesson }: { date: st
           {error}
         </p>
       )}
+      {sure.dialog}
     </li>
   );
 }
@@ -314,6 +317,7 @@ function LessonRow({ date, canChange, absentId, absentName, lesson }: { date: st
  */
 function AttendanceRow({ date, canChange, absentId, unit }: { date: string; canChange: boolean; absentId: string; unit: ArrangementAttendance }) {
   const { push } = useToast();
+  const sure = useAsk();
   const [save, { isLoading }] = useSaveAttendanceCoverMutation();
   const [choosing, setChoosing] = useState(false);
   const [choice, setChoice] = useState("");
@@ -363,7 +367,7 @@ function AttendanceRow({ date, canChange, absentId, unit }: { date: string; canC
             <Button size="sm" variant="outline" onClick={() => setChoosing(true)} disabled={isLoading}>
               Change
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => void send(null)} disabled={isLoading}>
+            <Button size="sm" variant="ghost" onClick={() => sure.ask({ say: `${unit.cover?.name ?? "The teacher"} will no longer take the attendance of ${unit.label}.`, yes: "Yes, remove", danger: true }, () => send(null))} disabled={isLoading}>
               Remove
             </Button>
           </>
@@ -397,6 +401,7 @@ function AttendanceRow({ date, canChange, absentId, unit }: { date: string; canC
           {error}
         </p>
       )}
+      {sure.dialog}
     </li>
   );
 }

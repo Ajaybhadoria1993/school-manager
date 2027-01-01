@@ -82,7 +82,9 @@ export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true, 
   const mayPhoto = withPhoto && can("students.edit") && !readOnlyYear && !left;
   const [open, setOpen] = useState<"id" | "report" | "admit" | "issue" | null>(null);
   const [issued, setIssued] = useState<string | null>(null);
-  if (left ? !mayManage : !mayPrint && !mayPhoto) return null;
+  // A child who only comes for tuition is not admitted here, so there is no certificate to give.
+  const mayCertify = mayManage && !student.tuitionOnly;
+  if (left ? !mayCertify : !mayPrint && !mayPhoto) return null;
   const Frame = inline ? "div" : Card;
   return (
     <Frame className={inline ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center justify-between gap-4 p-4"} aria-label={inline ? "Documents" : "Photo and documents"} role="group">
@@ -104,7 +106,7 @@ export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true, 
             </Button>
           </>
         )}
-        {mayManage && (
+        {mayCertify && (
           <Button variant="outline" onClick={() => setOpen("issue")}>
             <FileBadge className="size-4" aria-hidden />
             {left ? "Transfer certificate" : "Certificate"}

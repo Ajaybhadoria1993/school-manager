@@ -164,6 +164,7 @@ describe("a class's attendance", () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A");
     const list = await screen.findByRole("list", { name: "Attendance" });
     await user.click(within(within(list).getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
@@ -203,8 +204,10 @@ describe("the reason of an absence (2026-11-06)", () => {
     await screen.findByRole("list", { name: "Attendance" });
     expect(asha().queryByRole("textbox", { name: "Reason for Asha Verma" })).not.toBeInTheDocument();
     await user.click(asha().getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(asha().getByRole("textbox", { name: "Reason for Asha Verma" })).toHaveAttribute("maxlength", "200");
     await user.click(asha().getByRole("radio", { name: "Late" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(asha().getByRole("textbox", { name: "Reason for Asha Verma" })).toBeInTheDocument();
     await user.click(asha().getByRole("radio", { name: "Present" }));
     expect(asha().queryByRole("textbox", { name: "Reason for Asha Verma" })).not.toBeInTheDocument();
@@ -214,6 +217,7 @@ describe("the reason of an absence (2026-11-06)", () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A");
     await screen.findByRole("list", { name: "Attendance" });
     await user.click(asha().getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.type(asha().getByRole("textbox", { name: "Reason for Asha Verma" }), "  Fever, doctor's advice ");
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
@@ -236,6 +240,7 @@ describe("the reason of an absence (2026-11-06)", () => {
     await changeSaved(user);
     await waitFor(() => expect(asha().getByRole("textbox", { name: "Reason for Asha Verma" })).toHaveValue("Wedding"));
     await user.click(asha().getByRole("radio", { name: "Present" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
@@ -246,8 +251,10 @@ describe("the reason of an absence (2026-11-06)", () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A");
     await screen.findByRole("list", { name: "Attendance" });
     await user.click(asha().getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.type(asha().getByRole("textbox", { name: "Reason for Asha Verma" }), "Bus");
     await user.click(asha().getByRole("radio", { name: "Late" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
@@ -281,9 +288,11 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
     expect(summary().getByRole("img", { name: "50% came to school" })).toBeInTheDocument();
     expect([countOf("Present"), countOf("Absent"), countOf("Late"), countOf("On leave")]).toEqual(["Present1", "Absent0", "Late0", "On leave1"]);
     await user.click(row("Asha Verma").getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect([countOf("Present"), countOf("Absent"), countOf("On leave")]).toEqual(["Present0", "Absent1", "On leave1"]);
     expect(summary().getByRole("img", { name: "0% came to school" })).toBeInTheDocument();
     await user.click(row("Asha Verma").getByRole("radio", { name: "Late" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     // A child who came late came: late is there.
     expect(summary().getByRole("img", { name: "50% came to school" })).toBeInTheDocument();
   });
@@ -291,8 +300,10 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
   it("Mark all present puts every child to Present except the one on an approved leave, and takes their reasons away", async () => {
     const { calls, user } = await open();
     await user.click(row("Asha Verma").getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.type(row("Asha Verma").getByRole("textbox", { name: "Reason for Asha Verma" }), "Fever");
     await user.click(screen.getByRole("button", { name: "Mark all present" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(row("Asha Verma").getByRole("radio", { name: "Present" })).toBeChecked();
     expect(row("Asha Verma").queryByRole("textbox", { name: "Reason for Asha Verma" })).not.toBeInTheDocument();
     expect(row("Kabir Rao").getByRole("radio", { name: "Leave" })).toBeChecked();
@@ -311,8 +322,11 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
     await changeSaved(user);
     await waitFor(() => expect(row("Asha Verma").getByRole("textbox", { name: "Reason for Asha Verma" })).toHaveValue("Wedding"));
     await user.click(row("Asha Verma").getByRole("radio", { name: "Present" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(row("Kabir Rao").getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(row("Asha Verma").getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(row("Asha Verma").getByRole("textbox", { name: "Reason for Asha Verma" })).toHaveValue("Wedding");
     expect(row("Kabir Rao").getByRole("radio", { name: "Leave" })).toBeChecked();
@@ -374,6 +388,7 @@ describe("the teacher given today's attendance of a class (2026-11-24)", () => {
     expect(screen.queryByRole("search", { name: "Choose the day" })).not.toBeInTheDocument();
     expect(calls.find((c) => c.path === "/classroom/attendance")?.query).toBe(`?classId=c5&sectionId=c5-A&date=${today}`);
     await user.click(within(within(list).getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));

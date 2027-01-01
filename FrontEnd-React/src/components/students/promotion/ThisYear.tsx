@@ -8,8 +8,10 @@ import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
 import { Button } from "../../ui/Button";
 import { useToast } from "../../ui/toast-context";
+import { useAsk } from "../../ui/useAsk";
 import { BringBackDialog } from "./BringBackDialog";
 import { RollNumbersDialog } from "./RollNumbersDialog";
+import { StudentTags } from "../StudentTags";
 
 /**
  * The promotion the running year began with, once it is done: how many went up (one promoted by mistake is brought back), who stays (Undo
@@ -89,6 +91,7 @@ function Fact({ icon: Icon, text, action, children }: { icon: LucideIcon; text: 
 /** Who stays this year, by the list or by a press since: Undo (a mistake, or a second exam that was passed) lets them wait again. */
 function Stayed({ items, mayEnter }: { items: StayedStudent[]; mayEnter: boolean }) {
   const { push } = useToast();
+  const sure = useAsk();
   const [undo, { isLoading }] = useUndoStayMutation();
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -114,7 +117,7 @@ function Stayed({ items, mayEnter }: { items: StayedStudent[]; mayEnter: boolean
         {items.map((item) => (
           <li key={`${item.batchId}:${item.studentId}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm">
             <span className="min-w-40 flex-1">
-              <span className="block font-semibold text-foreground">{item.name}</span>
+              <span className="block font-semibold text-foreground">{item.name}<StudentTags id={item.studentId} /></span>
               <span className="block font-mono text-xs text-foreground-muted">{item.admissionNumber}</span>
             </span>
             <span className="text-foreground-muted">
@@ -122,13 +125,14 @@ function Stayed({ items, mayEnter }: { items: StayedStudent[]; mayEnter: boolean
               {(item.failed ?? []).length > 0 ? ` · failed in ${item.failed!.join(", ")}` : item.percent != null ? ` · ${item.percent}%` : ""}
             </span>
             {mayEnter && (
-              <Button size="sm" variant="outline" aria-label={`${item.name}: Undo Stay`} disabled={isLoading} onClick={() => void wait(item)}>
+              <Button size="sm" variant="outline" aria-label={`${item.name}: Undo Stay`} disabled={isLoading} onClick={() => sure.ask({ say: `${item.name} will go back to Not promoted yet.`, yes: "Yes, undo" }, () => wait(item))}>
                 Undo
               </Button>
             )}
           </li>
         ))}
       </ul>
+      {sure.dialog}
     </div>
   );
 }

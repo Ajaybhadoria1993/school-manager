@@ -36,6 +36,7 @@ function StudentLeaves(props: ListProps) {
     ...l,
     name: l.student.name,
     seed: l.student.admissionNumber || l.student.id,
+    studentId: l.student.id,
     line: `${l.label} · ${l.appliedBy}`,
     canDecide: answers && l.canDecide !== false,
   }));

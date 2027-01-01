@@ -47,6 +47,7 @@ import type {
   UpdateStudentSettingsInput,
 } from "../../types";
 import { MAX_ROLL_NUMBER } from "../../constants/students";
+import type { StudentMark } from "../../constants/studentMarks";
 import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
 import { profileLoaded } from "../slices/authSlice";
 import { authApi } from "./authApi";
@@ -158,7 +159,7 @@ function seatsMoved(draft: StudentCapacity, from: Seat, to: Seat) {
 export const studentsApi = createApi({
   reducerPath: "studentsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "PromotionPast", "StudentProfile", "DocumentList", "Choices"],
+  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "PromotionPast", "StudentProfile", "DocumentList", "Choices", "StudentTags"],
   // Like the classes screens: a copy younger than a minute is shown as it is when a screen comes back; our own changes already
   // refresh what they touch.
   refetchOnMountOrArgChange: 60,
@@ -172,6 +173,8 @@ export const studentsApi = createApi({
       query: (id) => `/students/${id}`,
       providesTags: (_result, _error, id) => [{ type: "Student", id }],
     }),
+    /** Who has an RTE seat, is of a BPL family, lives in the hostel or only comes for tuition, by id: the tag beside every name (components/students/StudentTags.tsx). */
+    getStudentTags: build.query<ApiResponse<Record<StudentMark, string[]>>, void>({ query: () => "/students/tags", providesTags: ["StudentTags"] }),
     /** How complete a student's record is (the card at the right of their page). */
     getStudentProfile: build.query<ApiResponse<StudentProfile>, string>({
       query: (id) => `/students/${id}/profile`,
@@ -250,7 +253,7 @@ export const studentsApi = createApi({
       },
     }),
     /** The first students of the export (every column's value) and how many there are: the Export screen's preview. */
-    getExportPreview: build.query<ApiResponse<ExportPreview>, { q?: string; classId?: string; sectionId?: string }>({
+    getExportPreview: build.query<ApiResponse<ExportPreview>, { q?: string; classId?: string; sectionId?: string; mark?: string }>({
       query: (params) => ({ url: "/students/export/preview", params }),
       // An admission or a change shows in the preview too.
       providesTags: ["StudentList"],
@@ -272,7 +275,7 @@ export const studentsApi = createApi({
      */
     admitStudent: build.mutation<ApiResponse<StudentDetail>, AdmitStudentInput>({
       query: (body) => ({ url: "/students", method: "POST", body }),
-      invalidatesTags: (result) => (result ? ["StudentList", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : []),
+      invalidatesTags: (result) => (result ? ["StudentList", "StudentTags", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : []),
       async onQueryStarted(_input, { dispatch, queryFulfilled }) {
         void readSessionAgain(queryFulfilled, dispatch);
         try {
@@ -293,7 +296,7 @@ export const studentsApi = createApi({
     updateStudent: build.mutation<ApiResponse<StudentDetail>, { id: string; refresh?: boolean } & UpdateStudentInput>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/students/${id}`, method: "PATCH", body }),
       invalidatesTags: (result, _error, { refresh }) =>
-        result && refresh !== false ? ["StudentList", "StudentProfile", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : [],
+        result && refresh !== false ? ["StudentList", "StudentProfile", "StudentTags", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : [],
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -630,13 +633,13 @@ export const promotionChanged = () => studentsApi.util.invalidateTags(["StudentP
  * screen is not among them (it already holds the server's answer), nor the seats (a move updates them from the answer).
  */
 export const refreshAfterSave = (touched: { studentIds: string[] }) =>
-  studentsApi.util.invalidateTags(["StudentList", "StudentProfile", ...touched.studentIds.map((id) => ({ type: "Student" as const, id }))]);
+  studentsApi.util.invalidateTags(["StudentList", "StudentProfile", "StudentTags", ...touched.studentIds.map((id) => ({ type: "Student" as const, id }))]);
 
 /**
  * After a bulk import: the list and the seats changed, and parents already in the school may have gained children (their children's
  * pages show brothers and sisters), so every cached student page is dropped too. Only what is on screen is read again.
  */
-export const refreshAfterImport = () => studentsApi.util.invalidateTags(["StudentList", "Capacity", "Student"]);
+export const refreshAfterImport = () => studentsApi.util.invalidateTags(["StudentList", "Capacity", "Student", "StudentTags"]);
 
 export const {
   useGetStudentSettingsQuery,
@@ -649,6 +652,7 @@ export const {
   useMatchImportRowsMutation,
   useGetStudentsQuery,
   useGetStudentQuery,
+  useGetStudentTagsQuery,
   useGetCapacityQuery,
   useGetClassOverviewQuery,
   useLookupGuardianMutation,

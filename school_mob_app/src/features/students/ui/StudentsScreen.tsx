@@ -30,6 +30,15 @@ import {
 } from '../model';
 import { Avatar } from './Avatar';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
+import { StudentTags } from '@/features/students/ui/StudentTags';
+
+/** All students (no chip picked), or only the RTE, BPL, hosteler or tuition ones: as on the website's Students page. */
+const MARKS = [
+  { id: 'rte', name: 'RTE students' },
+  { id: 'bpl', name: 'BPL students' },
+  { id: 'hosteler', name: 'Hostelers' },
+  { id: 'tuition', name: 'Tuition only' },
+];
 
 function subLine(student: StudentRow | InactiveStudent) {
   const label =
@@ -61,8 +70,10 @@ export function StudentsScreen({
   const [which, setWhich] = useState<StudentTab>('active');
   const [typed, setTyped] = useState('');
   const [classId, setClassId] = useState<string | null>(null);
+  const [mark, setMark] = useState<string | null>(null);
   const search = useSettled(typed);
   const shownClass = which === 'inactive' ? null : classId;
+  const shownMark = which === 'inactive' ? null : mark;
 
   const counts = useQuery({
     queryKey: queryKeys.studentCounts,
@@ -73,9 +84,9 @@ export function StudentsScreen({
     queryFn: studentsApi.classes,
   });
   const list = useInfiniteQuery({
-    queryKey: queryKeys.studentList(which, search.trim(), shownClass),
+    queryKey: queryKeys.studentList(which, search.trim(), shownClass, shownMark),
     queryFn: ({ pageParam }) =>
-      studentsApi.list(which, search, shownClass, pageParam),
+      studentsApi.list(which, search, shownClass, pageParam, shownMark),
     initialPageParam: 1,
     getNextPageParam: last =>
       last.page < last.totalPages ? last.page + 1 : undefined,
@@ -122,7 +133,7 @@ export function StudentsScreen({
       onRefresh={reload}
       onEndReached={more}
     >
-      <TopOn value={`${which}-${classId ?? ''}`} />
+      <TopOn value={`${which}-${classId ?? ''}-${mark ?? ''}`} />
       <Segments items={tabs} value={which} onChange={setWhich} />
       <SearchBox
         value={typed}
@@ -130,11 +141,19 @@ export function StudentsScreen({
         placeholder="Search name, admission or form no."
       />
       {which !== 'inactive' && (
-        <ClassChips
-          classes={classes.data ?? []}
-          value={classId}
-          onChange={setClassId}
-        />
+        <>
+          <ClassChips
+            classes={classes.data ?? []}
+            value={classId}
+            onChange={setClassId}
+          />
+          <ClassChips
+            allLabel="All students"
+            classes={MARKS}
+            value={mark}
+            onChange={setMark}
+          />
+        </>
       )}
       {list.isPending ? (
         <>
@@ -159,6 +178,7 @@ export function StudentsScreen({
                 />
               }
               title={student.name}
+              beside={<StudentTags id={student.id} />}
               sub={subLine(student)}
               right={
                 'missingCount' in student && student.missingCount ? (

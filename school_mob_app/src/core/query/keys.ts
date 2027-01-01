@@ -7,9 +7,10 @@ export const queryKeys = {
   dashboard: (date: string) => ['dashboard', date] as const,
   myTeacher: ['staff', 'me'] as const,
   studentCounts: ['students', 'counts'] as const,
+  studentTags: ['students', 'tags'] as const,
   studentClasses: ['students', 'classes'] as const,
-  studentList: (tab: string, search: string, classId: string | null) =>
-    ['students', 'list', tab, search, classId] as const,
+  studentList: (tab: string, search: string, classId: string | null, mark: string | null) =>
+    ['students', 'list', tab, search, classId, mark] as const,
   studentsDay: (date: string, classId: string | null, search: string) =>
     ['attendance', 'students-day', date, classId, search] as const,
   /** Everything of Chat but the students' list. */

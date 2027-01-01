@@ -86,6 +86,8 @@ const LABELS: Record<string, string> = {
   emergencyMobile: 'Emergency / WhatsApp number',
   rteSeat: 'RTE seat',
   bpl: 'BPL family',
+  hosteler: 'Hosteler',
+  tuitionOnly: 'Tuition only (not admitted)',
   religion: 'Religion',
   samagraId: 'Samagra ID',
   apaarId: 'APAAR ID',
@@ -580,7 +582,7 @@ function Form({
       if (own) {
         return customBox(own);
       }
-      if (k === 'rteSeat' || k === 'bpl') {
+      if (k === 'rteSeat' || k === 'bpl' || k === 'hosteler' || k === 'tuitionOnly') {
         return (
           <ToggleRow
             key={k}

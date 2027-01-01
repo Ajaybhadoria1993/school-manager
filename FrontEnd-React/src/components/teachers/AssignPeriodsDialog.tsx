@@ -10,7 +10,7 @@ import type { AssignStart, GridView, Teacher, TeacherPeriodsEntry } from "../../
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { ALL_WEEKS, answeredEntry, byKey, daysText, entryOf, alwaysNoteOf, everyWeek, gridRefOf, rowOverlaps, rowProblems, unitOf, unitValue, weeksText, whenText, withHandoff, type Handoff, type PeriodRow, type RowFacts } from "../../utils/teacherPeriods";
-import { nextDates, oneDayDate } from "../../utils/teacherChange";
+import { periodDates } from "../../utils/teacherChange";
 import { todayInIndia } from "../../utils/students";
 import { TeacherChangeDialog, type TeacherScope } from "../timetable/TeacherChangeDialog";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
@@ -100,11 +100,13 @@ export function AssignPeriodsDialog({ teacher, start, onClose }: { teacher: Teac
         {
           index: i,
           subjectName: subjectOf(i) ?? "This subject",
+          classId: unitOf(r.unit).classId,
+          isMain: main === teacher.id,
           mainName: main ? (g.teachers.find((t) => t.id === main)?.name ?? null) : null,
           classLabel: labelOf(r.unit),
           periodText: `${daysText(row.days)}, Period ${row.period}`,
-          // The next four of each of those days (2026-12-26), in a published timetable.
-          dates: g.status === "published" ? handed.flatMap((d) => nextDates(oneDayDate(1, today, d, today))).sort() : [],
+          // Those days' dates to come, Week 1 to Week 4 (2027-01-01), in a published timetable.
+          dates: g.status === "published" ? handed.flatMap((d) => periodDates(1, today, d, today)).sort() : [],
           given: (g.oneDay ?? []).filter((o) => o.period === row.period).map((o) => ({ date: o.date, teacherName: o.teacher.name, mine: o.teacher.id === teacher.id })),
           alwaysNote: alwaysNoteOf(row, grids[i], teacher.id, teacher.name, subjectOf(i) ?? "The subject"),
           always: answeredEntry(row, f!, "always"),
@@ -187,6 +189,8 @@ export function AssignPeriodsDialog({ teacher, start, onClose }: { teacher: Teac
         teacherName={teacher.name}
         subjectName={q.subjectName}
         mainName={q.mainName}
+        isMain={q.isMain}
+        classId={q.classId}
         classLabel={q.classLabel}
         periodText={q.periodText}
         dates={q.dates}
@@ -500,6 +504,9 @@ function RowCard({
 /** A row's How long question: what each answer sends. */
 interface HowLong {
   index: number;
+  classId: string;
+  /** The teacher is the subject's main teacher already. */
+  isMain: boolean;
   subjectName: string;
   mainName: string | null;
   classLabel: string;

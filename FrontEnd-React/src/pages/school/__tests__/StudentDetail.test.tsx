@@ -53,6 +53,8 @@ const ASHA: StudentDetail = {
   transportStop: null,
   rteSeat: false,
   bpl: false,
+  hosteler: false,
+  tuitionOnly: false,
   createdAt: "2026-06-01T00:00:00.000Z",
 };
 

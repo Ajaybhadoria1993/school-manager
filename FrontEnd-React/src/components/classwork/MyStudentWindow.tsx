@@ -9,6 +9,7 @@ import { StudentAvatar } from "../students/StudentAvatar";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Skeleton } from "../ui/Skeleton";
+import { StudentTags } from "../students/StudentTags";
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -34,7 +35,7 @@ export function MyStudentWindow({ student, classLabel, onClose }: { student: Stu
       <div className="flex items-center gap-3">
         <StudentAvatar name={student.name} seed={student.admissionNumber} />
         <div className="min-w-0">
-          <p className="font-mono text-sm font-semibold text-foreground">{student.admissionNumber}</p>
+          <p className="font-mono text-sm font-semibold text-foreground">{student.admissionNumber}<StudentTags id={student.id} /></p>
           <p className="text-xs text-foreground-muted">
             {student.place?.rollNumber != null ? `${classLabel} · Roll ${student.place.rollNumber}` : classLabel}
           </p>

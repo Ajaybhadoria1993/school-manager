@@ -10,6 +10,7 @@ import { clock12, todayInIndia } from '@/core/utils/dates';
 import { homeApi, type MyDayOf } from '@/features/home/api';
 import { HalfDayWindow } from '@/features/home/ui/HalfDayWindow';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askFirst } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { FeatureGate } from '@/shared/ui/FeatureGate';
 import { DayStepper } from '@/shared/ui/DayStepper';
@@ -178,7 +179,14 @@ function Application({ leave }: { leave: StaffLeave }) {
           title="Take it back"
           ghost
           loading={cancel.isPending}
-          onPress={() => cancel.mutate()}
+          onPress={() =>
+            askFirst(
+              'Your leave will be taken back.',
+              'Yes, take it back',
+              () => cancel.mutate(),
+              { danger: true },
+            )
+          }
         />
       )}
     </LeaveCard>

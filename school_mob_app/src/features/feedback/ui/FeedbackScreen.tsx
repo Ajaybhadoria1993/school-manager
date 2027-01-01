@@ -12,6 +12,7 @@ import { ClassChips } from '@/shared/ui/filters';
 import { ListRow } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
+import { StudentTags } from '@/features/students/ui/StudentTags';
 
 export function FeedbackScreen({
   onBack,
@@ -73,6 +74,7 @@ export function FeedbackScreen({
                   key={s.id}
                   lead={<Avatar text={initialsOf(s.name)} />}
                   title={s.name}
+                  beside={<StudentTags id={s.id} />}
                   sub={[
                     s.place?.rollNumber ? `Roll ${s.place.rollNumber}` : null,
                     s.admissionNumber,

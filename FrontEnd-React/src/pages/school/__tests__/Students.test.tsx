@@ -350,13 +350,17 @@ describe("Students on ONE page with tabs (2026-11-22): Active students, New admi
     expect(here()).toBe("/school/students?tab=new");
   });
 
-  it("the tiles (students, classes, seats) belong to the Active students tab only", async () => {
-    school([ASHA], counted());
+  it("the tiles stay on every tab, and the first one counts the students of the open tab", async () => {
+    school([ASHA], { ...counted(), "GET /students/inactive": () => ({ items: [LEFT], page: 1, limit: 20, total: 1, totalPages: 1 }) });
     const user = openPage();
     await screen.findByText("Asha Verma");
-    expect(screen.getByRole("region", { name: "Students at a glance" })).toBeInTheDocument();
+    const tiles = () => within(screen.getByRole("region", { name: "Students at a glance" }));
+    expect(tiles().getByText("Students")).toBeInTheDocument();
     await user.click(tab(/New admissions/));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Students at a glance" })).not.toBeInTheDocument());
+    expect(await tiles().findByText("New admissions")).toBeInTheDocument();
+    await user.click(tab(/Inactive/));
+    expect(await tiles().findByText("Inactive students")).toBeInTheDocument();
+    expect(tiles().getByText("Seats left")).toBeInTheDocument();
   });
 
   it("the tabs sit BETWEEN the tiles and the filter row: tiles, then tabs, then the search box", async () => {

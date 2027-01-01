@@ -23,7 +23,7 @@ describe("the steps of Add student", () => {
       expect(stepsFor({ ...DEFAULT_FIELD_RULES, [key]: "optional" }, []).map((s) => s.label), key).toEqual(["Personal info", "Academic", "Parents", "More details"]);
     }
     // The emergency number, the RTE seat and the BPL are with the parents, the PEN and SR number with the class: no step of their own.
-    for (const key of ["emergencyMobile", "rteSeat", "bpl", "pen", "srNumber"] as const) {
+    for (const key of ["emergencyMobile", "rteSeat", "bpl", "hosteler", "tuitionOnly", "pen", "srNumber"] as const) {
       expect(stepsFor({ ...DEFAULT_FIELD_RULES, [key]: "optional" }, []), key).toHaveLength(3);
     }
     // The school's own fields too (but not one it does not ask).
@@ -57,7 +57,7 @@ describe("which step a box belongs to", () => {
   });
 
   it("the parents, what is said about them as a whole, and the family's emergency number, RTE seat and BPL: Parents", () => {
-    for (const path of ["guardians", "guardians.0.name", "guardians.1.mobile", "guardians.2.relation", "guardians.0.occupation", "emergencyMobile", "rteSeat", "bpl"]) {
+    for (const path of ["guardians", "guardians.0.name", "guardians.1.mobile", "guardians.2.relation", "guardians.0.occupation", "emergencyMobile", "rteSeat", "bpl", "hosteler", "tuitionOnly"]) {
       expect(stepKeyOfPath(path), path).toBe("parents");
     }
   });

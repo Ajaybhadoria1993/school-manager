@@ -5,6 +5,7 @@ import { cn } from "../../utils/helpers";
 import type { AttendanceStatus, SheetDay, TeacherDayStatus, TeacherSheetRow } from "../../types";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
+import { useAsk } from "../ui/useAsk";
 import { MARKS, isLit, markTip } from "./marks";
 import { PersonMarkDialog, type AskedMark, type MarkDetails } from "./PersonMarkDialog";
 import { PersonFace } from "../teachers/AdultAvatar";
@@ -38,6 +39,7 @@ const NOTHING_TO_MARK: readonly TeacherDayStatus[] = ["off", "holiday", "before"
  * click. Late is only for today: it is "came now".
  */
 function MarkButtons({ row, marking, onAsk }: { row: TeacherSheetRow; marking: SheetMarking; onAsk: (mark: AskedMark) => void }) {
+  const sure = useAsk();
   const record = row.records[0];
   if (!record || NOTHING_TO_MARK.includes(record.status)) return <span className="text-foreground-muted">–</span>;
   const own = record.source === "self";
@@ -45,6 +47,13 @@ function MarkButtons({ row, marking, onAsk }: { row: TeacherSheetRow; marking: S
   const lit: AttendanceStatus | null = record.source ? (record.status as AttendanceStatus) : null;
   const choices = MARKS.filter((m) => m.value !== "late" || marking.date === marking.today || lit === "late");
   const busy = marking.busy === row.id;
+  const press = (m: (typeof MARKS)[number]) => {
+    if (ASKS.includes(m.value)) onAsk(m.value as AskedMark);
+    else if (lit === m.value) return;
+    // Over a mark already there it asks first (2027-01-01, the owner); the first mark of the day is one click.
+    else if (lit) sure.ask({ say: `${row.name} will be marked ${m.label.toLowerCase()} in place of ${MARKS.find((x) => isLit(lit, x.value))?.label.toLowerCase() ?? "the mark there now"}.`, yes: "Yes, change" }, () => marking.onMark(row, m.value));
+    else void marking.onMark(row, m.value);
+  };
   return (
     <div role="group" aria-label={`Attendance of ${row.name}`} className="flex items-center gap-1.5">
       {choices.map((m) => {
@@ -57,7 +66,7 @@ function MarkButtons({ row, marking, onAsk }: { row: TeacherSheetRow; marking: S
             aria-pressed={on}
             title={own ? `${markTip(m)} (marked by themselves)` : markTip(m)}
             disabled={own || busy}
-            onClick={() => (ASKS.includes(m.value) ? onAsk(m.value as AskedMark) : void marking.onMark(row, m.value))}
+            onClick={() => press(m)}
             className={cn(
               "inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed",
               on ? m.on : "border-border bg-surface text-foreground-muted hover:border-primary/40 hover:text-foreground",
@@ -76,7 +85,7 @@ function MarkButtons({ row, marking, onAsk }: { row: TeacherSheetRow; marking: S
           aria-label={`Undo the last mark of ${row.name}`}
           title="Undo: put back the mark before this one"
           disabled={busy}
-          onClick={() => marking.onUndo(row)}
+          onClick={() => sure.ask({ say: `The last mark of ${row.name} will be taken back.`, yes: "Yes, undo" }, () => marking.onUndo(row))}
           className="ml-1 inline-flex h-9 items-center gap-1 rounded-lg border border-border bg-surface px-2 text-xs font-semibold text-foreground-muted transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:opacity-60"
         >
           <Undo2 className="size-3.5" aria-hidden />
@@ -89,6 +98,7 @@ function MarkButtons({ row, marking, onAsk }: { row: TeacherSheetRow; marking: S
           {reasonOf(record)}
         </span>
       )}
+      {sure.dialog}
     </div>
   );
 }

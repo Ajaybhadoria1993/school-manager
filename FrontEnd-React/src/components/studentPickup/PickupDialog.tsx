@@ -17,6 +17,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { StudentFace } from "../students/StudentFace";
 import { ParentAvatar } from "../teachers/AdultAvatar";
 import { ZoomPhoto } from "../ui/ZoomPhoto";
+import { StudentTags } from "../students/StudentTags";
 
 /** Who else may come for a child: picked when it is not one of the child's own parents. */
 const OTHER_RELATIONS = [
@@ -76,7 +77,10 @@ function FindStudent({ onPick }: { onPick: (student: PickupStudent) => void }) {
                 className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-primary-soft/40 disabled:opacity-60"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
+                  <span className="flex min-w-0 items-center text-sm font-semibold text-foreground">
+<span className="truncate">{s.name}</span>
+<StudentTags id={s.id} />
+</span>
                   <span className="block truncate text-xs text-foreground-muted">
                     {placeOf(s.place)}
                     {s.fatherName ? ` · Father: ${s.fatherName}` : ""}
@@ -196,7 +200,10 @@ function RecordPickup({ family, onBack, onSaved }: { family: PickupFamily; onBac
       <div className="flex items-center gap-3 rounded-xl bg-primary-soft/50 px-4 py-3">
         <StudentFace gender={student.gender} photo={student.photo} name={student.name} size="lg" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-foreground">{student.name}</p>
+          <p className="flex min-w-0 items-center font-semibold text-foreground">
+<span className="truncate">{student.name}</span>
+<StudentTags id={student.id} />
+</p>
           <p className="text-sm text-foreground-muted">
             {student.admissionNumber} · {placeOf(student.place)}
           </p>

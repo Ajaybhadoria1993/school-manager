@@ -58,6 +58,10 @@ export class CertificateService {
   private static async factsOf(school: Types.ObjectId, studentId: Types.ObjectId, type: CertificateType, yearId: Types.ObjectId): Promise<ICertificateFacts> {
     const student = await Student.findOne({ _id: studentId, tenantId: school }).lean();
     if (!student) throw ApiError.notFound("Student not found", "STUDENT_NOT_FOUND");
+    // A child who only comes for tuition is not officially admitted here: the school cannot certify them as its student (2027-01-01, owner).
+    if (student.tuitionOnly) {
+      throw ApiError.conflict(`${student.firstName} only comes for tuition and is not admitted in this school, so no certificate can be given.`, "STUDENT_NOT_ADMITTED");
+    }
     if (type === "transfer" && student.status !== "inactive") {
       throw ApiError.conflict("A transfer certificate is for a student who has left the school. Make the student inactive first.", "STUDENT_NOT_LEFT");
     }

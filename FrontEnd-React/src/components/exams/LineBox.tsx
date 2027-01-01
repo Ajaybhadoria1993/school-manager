@@ -1,8 +1,10 @@
 import type { MarkLine } from "../../types";
 import { lineAbsent, type LineBox as Typed } from "../../utils/examMarks";
 import { cn } from "../../utils/helpers";
+import { absentAsk } from "../../utils/absentAsk";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
+import { useAsk } from "../ui/useAsk";
 
 const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 const NONE = "none";
@@ -14,8 +16,8 @@ interface Props {
   disabled: boolean;
   grades: string[];
   asGrade?: boolean;
-  /** What a screen reader says of the line's own Absent button; left out, the line has none (the child's Absent box says it). */
-  absentLabel?: string;
+  /** The child whose own Absent button the line has; left out, it has none (the child's Absent box says it). */
+  child?: string;
   onChange: (next: Typed) => void;
 }
 
@@ -24,7 +26,8 @@ interface Props {
  * away in the oral but there in the written is absent in the oral only). `asGrade`: the sheet is being filled with grades; a line that takes a grade
  * only (max null) is one always.
  */
-export function LineBox({ line, value, label, disabled, grades, asGrade = false, absentLabel, onChange }: Props) {
+export function LineBox({ line, value, label, disabled, grades, asGrade = false, child, onChange }: Props) {
+  const sure = useAsk();
   const shut = disabled || !!value.absent;
   const over = line.max !== null && !value.absent && value.marks !== "" && Number(value.marks) > line.max;
   // A grade given before the school changed its scale stays readable.
@@ -44,13 +47,13 @@ export function LineBox({ line, value, label, disabled, grades, asGrade = false,
           {value.grade && <span className="text-xs font-semibold text-foreground">{value.grade}</span>}
         </>
       )}
-      {absentLabel && (
+      {child && (
         <button
           type="button"
           aria-pressed={!!value.absent}
-          aria-label={absentLabel}
+          aria-label={`${child} was absent in ${line.name}`}
           disabled={disabled}
-          onClick={() => onChange(lineAbsent(value, !value.absent))}
+          onClick={() => sure.ask(absentAsk(child, !value.absent, line.name), () => onChange(lineAbsent(value, !value.absent)))}
           className={cn(
             "h-10 shrink-0 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60",
             value.absent ? "border-danger/40 bg-danger-soft text-danger" : "border-border bg-surface text-foreground-muted hover:border-danger/40 hover:text-danger"
@@ -59,6 +62,7 @@ export function LineBox({ line, value, label, disabled, grades, asGrade = false,
           Absent
         </button>
       )}
+      {sure.dialog}
     </span>
   );
 }

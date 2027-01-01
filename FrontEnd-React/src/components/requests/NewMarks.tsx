@@ -1,10 +1,11 @@
 import type { MarkLine, MarksSheet } from "../../types";
 import { allAbsent, marksWords, withAbsent, type Entry } from "../../utils/examMarks";
+import { AbsentTick } from "../exams/AbsentTick";
 import { LineBox } from "../exams/LineBox";
 
 /** The child whose marks are asked to be changed, with the boxes of their sheet. */
 export interface AskedMarks {
-  student: Pick<MarksSheet["students"][number], "id" | "marks" | "absent" | "grade" | "parts">;
+  student: Pick<MarksSheet["students"][number], "id" | "name" | "marks" | "absent" | "grade" | "parts">;
   lines: MarkLine[];
   outOf: number | null;
   grades: string[];
@@ -32,7 +33,7 @@ export function NewMarks({ of, entry, onChange }: { of: AskedMarks; entry: Entry
                 grades={grades}
                 asGrade={byGrade}
                 label={`New ${line.name}`}
-                absentLabel={`Absent in ${line.name}`}
+                child={line.opens ? undefined : student.name}
                 disabled={!!line.opens}
                 value={entry.parts?.[i] ?? EMPTY}
                 onChange={(box) => onChange({ ...entry, parts: lines.map((_, k) => (k === i ? box : (entry.parts?.[k] ?? EMPTY))) })}
@@ -53,10 +54,9 @@ export function NewMarks({ of, entry, onChange }: { of: AskedMarks; entry: Entry
             />
           </div>
         )}
-        <label className="flex h-10 cursor-pointer items-center gap-2 text-sm font-semibold text-foreground-muted">
-          <input type="checkbox" className="size-4 accent-primary" checked={allAbsent(entry, lines)} onChange={(e) => onChange(withAbsent(entry, e.target.checked, lines))} />
-          {lined ? "Absent in all" : "Absent"}
-        </label>
+        <span className="flex h-10 items-center">
+          <AbsentTick name={student.name} text={lined ? "Absent in all" : "Absent"} lines={lines} absent={allAbsent(entry, lines)} onChange={(absent) => onChange(withAbsent(entry, absent, lines))} />
+        </span>
       </div>
     </div>
   );

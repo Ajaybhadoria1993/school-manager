@@ -6,6 +6,7 @@ import { formatDate } from "../../utils/helpers";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 
 /** Schools asking for a new attendance QR: the old one works until it is approved here. Nothing shows when nobody is waiting. */
 export function QrRequestsCard() {
@@ -13,6 +14,7 @@ export function QrRequestsCard() {
   const [decide, { isLoading }] = useDecideQrRequestMutation();
   const [busy, setBusy] = useState("");
   const { push } = useToast();
+  const sure = useAsk();
   const requests = data?.data ?? [];
   if (requests.length === 0) return null;
 
@@ -43,16 +45,17 @@ export function QrRequestsCard() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={isLoading} loading={isLoading && busy === `${r.id}-reject`} onClick={() => void answer(r.id, "reject")}>
+              <Button size="sm" variant="outline" disabled={isLoading} loading={isLoading && busy === `${r.id}-reject`} onClick={() => sure.ask({ say: `The request of ${r.schoolName} will be refused.`, yes: "Yes, reject", danger: true }, () => answer(r.id, "reject"))}>
                 Reject
               </Button>
-              <Button size="sm" disabled={isLoading} loading={isLoading && busy === `${r.id}-approve`} onClick={() => void answer(r.id, "approve")}>
+              <Button size="sm" disabled={isLoading} loading={isLoading && busy === `${r.id}-approve`} onClick={() => sure.ask({ say: `${r.schoolName} gets a new QR code. The old one stops working.`, yes: "Yes, approve" }, () => answer(r.id, "approve"))}>
                 Approve
               </Button>
             </div>
           </li>
         ))}
       </ul>
+      {sure.dialog}
     </Card>
   );
 }

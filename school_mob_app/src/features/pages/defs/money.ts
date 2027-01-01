@@ -126,10 +126,22 @@ export const studentFees: PageDef = {
           name: c.name,
         })),
     },
+    // As in the website's Show box (2027-01-01): what they pay differs.
+    {
+      key: 'mark',
+      all: 'All students',
+      load: async () => [
+        { id: 'rte', name: 'RTE' },
+        { id: 'bpl', name: 'BPL' },
+        { id: 'hosteler', name: 'Hostelers' },
+        { id: 'tuition', name: 'Tuition only' },
+      ],
+    },
   ],
   async load({ tab, page, search, picked }) {
     const f = await read<FeeList>('/fees/students', {
       show: tab,
+      mark: picked.mark,
       page,
       classId: picked.classId,
       q: search || undefined,
@@ -149,6 +161,7 @@ export const studentFees: PageDef = {
               empty: 'No student here.',
               rows: students.map(s => ({
                 id: s.studentId,
+                studentId: s.studentId,
                 title: s.name,
                 lead: initialsOf(s.name),
                 sub: dot(s.classLabel, s.admissionNumber),

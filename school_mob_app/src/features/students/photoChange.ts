@@ -8,6 +8,7 @@ import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { askCamera } from '@/core/device/camera';
 import { authedApi } from '@/core/network/apiClient';
 import { withProgress } from '@/core/network/uploadProgress';
+import { askFirst } from '@/shared/ui/askFirst';
 
 const MAX_PHOTO_BYTES = 300 * 1024;
 /** No side longer than this: a face for a card. */
@@ -105,7 +106,13 @@ export function askPhotoSource(
             {
               text: 'Remove',
               style: 'destructive' as const,
-              onPress: () => choose('remove'),
+              onPress: () =>
+                askFirst(
+                  `The photo of ${whose} will be removed.`,
+                  'Yes, remove',
+                  () => choose('remove'),
+                  { danger: true, onCancel: onDismiss },
+                ),
             },
           ]
         : []),

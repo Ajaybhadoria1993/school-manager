@@ -36,6 +36,7 @@ import {
   type EventStudent,
   type SchoolEvent,
 } from '../model';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 export interface TakeMoney {
   eventId: string;
@@ -319,9 +320,11 @@ function ChildRow({
     <Card style={styles.row}>
       <View style={styles.head}>
         <View style={styles.flex}>
-          <AppText size={14} weight={700} numberOfLines={1}>
-            {r.name}
-          </AppText>
+          <TaggedName id={r.studentId}>
+            <AppText size={14} weight={700} numberOfLines={1}>
+              {r.name}
+            </AppText>
+          </TaggedName>
           <AppText size={12} color={colors.muted} numberOfLines={1}>
             {dot(r.classLabel, r.admissionNumber, r.left && 'Left')}
           </AppText>

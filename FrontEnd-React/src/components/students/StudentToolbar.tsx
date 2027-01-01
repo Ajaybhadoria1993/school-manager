@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { StudentFilters as Filters } from "../../hooks/useStudentFilters";
+import { STUDENT_MARKS } from "../../constants/studentMarks";
 import type { AcademicStructure } from "../../types";
-import { cn } from "../../utils/helpers";
 import { Button } from "../ui/Button";
 import { WithTip } from "../ui/Hint";
 import { Input } from "../ui/Input";
@@ -11,33 +11,30 @@ import { ViewSwitch } from "../ui/ViewSwitch";
 
 /** "all" stands for "no class" / "no section" in the dropdowns (a dropdown cannot show an empty value as picked). */
 const ALL = "all";
+const MARK_OPTIONS = [{ value: ALL, label: "All students" }, ...STUDENT_MARKS.map((m) => ({ value: m.id as string, label: m.plural as string }))];
 
 /**
  * The row above the students, like the appointments list it is modelled on: a search that takes all the room that is left, the class
- * (with arrows to step to the class before or after it), the section of that class, and the
+ * (with arrows to step to the class before or after it), the section of that class, all students or only the RTE, BPL, hosteler or tuition ones, and the
  * List / Grid switch at the right. Nothing is filtered here: a change goes to the address and the server answers with the matching page
  * (the switch only changes how the answer is drawn). The search box waits until typing stops (300 ms), so a burst of typing is one
  * request. The students come in the server's order (by class and section, then by name): there is no sort to pick. Every control has a
- * fixed width except the search, and Clear keeps its place while hidden, so nothing moves when a class or a search is set.
+ * fixed width except the search, so nothing moves when a class or a search is set.
  */
 export function StudentToolbar({
   filters,
-  active,
   structure,
   onChange,
-  onClear,
 }: {
   filters: Filters;
-  active: number;
   structure: AcademicStructure;
   onChange: (patch: Partial<Filters>) => void;
-  onClear: () => void;
 }) {
   const [text, setText] = useState(filters.q);
   const typing = useRef(false);
   const timer = useRef<number | undefined>(undefined);
 
-  // Not typing: show what the address says (Clear, a link, the back button).
+  // Not typing: show what the address says (a link, the back button).
   useEffect(() => {
     if (!typing.current) setText(filters.q);
   }, [filters.q]);
@@ -119,13 +116,14 @@ export function StudentToolbar({
         </div>
       )}
 
-      {/* Its place is kept even when there is nothing to clear, so picking a class never moves the search or the dropdowns. */}
-      <div className={cn("shrink-0", active === 0 && "invisible")} aria-hidden={active === 0 || undefined}>
-        <WithTip tip="Clear the search and the class.">
-          <Button variant="ghost" className="px-2.5 text-primary-deep" aria-label="Clear" onClick={onClear} disabled={active === 0} tabIndex={active === 0 ? -1 : undefined}>
-            <X className="size-4" aria-hidden />
-          </Button>
-        </WithTip>
+      <div className="w-44">
+        <Select
+          id="students-mark"
+          aria-label="Show all students or only some"
+          value={filters.mark || ALL}
+          options={MARK_OPTIONS}
+          onChange={(mark) => onChange({ mark: mark === ALL ? "" : (mark as Filters["mark"]) })}
+        />
       </div>
 
       <ViewSwitch label="How to show the students" noun="student" value={filters.view} onChange={(view) => onChange({ view })} />

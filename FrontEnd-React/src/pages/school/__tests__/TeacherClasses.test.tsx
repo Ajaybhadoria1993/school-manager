@@ -123,7 +123,8 @@ describe("A teacher opened from Teacher", () => {
 
   it("asks first before they stop being the class teacher, and says the reason when the server refuses", async () => {
     const { calls, user } = openPage(FULL, { "PUT /staff/class-teachers": () => new Response(JSON.stringify({ success: false, message: "Could not save the class teacher" }), { status: 500, headers: { "Content-Type": "application/json" } }) });
-    await user.click(await screen.findByRole("button", { name: "Meena Singh is no longer the class teacher of Class 5 - A" }));
+    await user.click(await screen.findByRole("button", { name: "Class teacher: Class 5 - A" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Class teacher" })).getByRole("button", { name: "Remove Meena Singh as class teacher of Class 5 - A" }));
     const ask = await screen.findByRole("dialog", { name: "Remove Meena Singh as class teacher of Class 5 - A?" });
     expect(ask).toHaveTextContent("Class 5 - A will have no class teacher until you choose one.");
     expect(writes(calls)).toHaveLength(0);

@@ -8,6 +8,7 @@ import type { AcademicStructure, ClassItem, DepartmentItem } from "../../types";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 
 /**
  * The classes and departments the school made inactive. They are never deleted (a class holds students and their history), so this is
@@ -17,6 +18,7 @@ import { useToast } from "../ui/toast-context";
 export function InactiveList({ structure }: { structure: AcademicStructure }) {
   const [open, setOpen] = useState(false);
   const { push } = useToast();
+  const sure = useAsk();
   const [reactivateClass] = useReactivateClassMutation();
   const [reactivateDepartment] = useReactivateDepartmentMutation();
   const [working, setWorking] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function InactiveList({ structure }: { structure: AcademicStructure }) {
         </p>
         <p className="truncate text-xs text-foreground-muted">{detail}</p>
       </div>
-      <Button size="sm" variant="outline" loading={working === item.id} onClick={() => void bringBack(kind, item)} aria-label={`Make ${item.name} active`}>
+      <Button size="sm" variant="outline" loading={working === item.id} onClick={() => sure.ask({ say: `${item.name} will be active again.`, yes: "Yes, make active" }, () => bringBack(kind, item))} aria-label={`Make ${item.name} active`}>
         {working !== item.id && <CircleCheck className="size-4" aria-hidden />}
         Make active
       </Button>
@@ -80,6 +82,7 @@ export function InactiveList({ structure }: { structure: AcademicStructure }) {
           {classes.map((c) => row("class", c, [departmentName(c.departmentId) && `Was in ${departmentName(c.departmentId)}`, who(c)].filter(Boolean).join(" · ")))}
         </ul>
       )}
+      {sure.dialog}
     </Card>
   );
 }

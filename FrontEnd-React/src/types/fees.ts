@@ -157,6 +157,8 @@ export type StoredMode = PaymentMode | "advance";
 /** valid; pending: a cheque or a demand draft not cleared yet (counts nowhere); bounced: one that came back; cancelled. */
 export type ReceiptStatus = "valid" | "pending" | "bounced" | "cancelled";
 export type FeeShow = "all" | "due" | "late" | "paid" | "left";
+/** Only the RTE students, the BPL ones, or either of the two. */
+export type FeeMark = "rte" | "bpl" | "any" | "hosteler" | "tuition";
 /** "moved": not paid in its session, moved into a later one where it is asked again (2026-12-27, owner). */
 export type LineStatus = "paid" | "upcoming" | "due" | "late" | "moved";
 

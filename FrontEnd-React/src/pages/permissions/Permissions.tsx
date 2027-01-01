@@ -10,6 +10,7 @@ import { Input } from "../../components/ui/Input";
 import { LeaveGuard } from "../../components/ui/LeaveGuard";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { useAsk } from "../../components/ui/useAsk";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { PrincipalRequestsSwitch } from "../../components/requests/PrincipalRequestsSwitch";
 import { useAuth } from "../../hooks/useAuth";
@@ -56,6 +57,7 @@ const isNamedRole = (p: PermissionProfile) => p.key.startsWith("other:");
 export default function PermissionsPage() {
   const { user } = useAuth();
   const { push } = useToast();
+  const sure = useAsk();
   const res = useGetPermissionsQuery();
   const [save, saveState] = useSavePermissionsMutation();
   const [reset, resetState] = useResetPermissionsMutation();
@@ -266,7 +268,7 @@ export default function PermissionsPage() {
                     </Button>
                   )}
                   {(!picked.isDefault || changed(picked)) && (
-                    <Button variant="ghost" onClick={backToUsual} loading={resetting} disabled={saving}>
+                    <Button variant="ghost" onClick={() => sure.ask({ say: isNamedRole(picked) ? `The own list of ${picked.label} will be removed. They get what Other roles get.` : `What you changed for ${picked.label} will be lost. They get the usual list again.`, yes: "Yes, change", danger: true }, backToUsual)} loading={resetting} disabled={saving}>
                       <RotateCcw className="size-4" aria-hidden />
                       {isNamedRole(picked) ? "Same as Other roles" : "Back to the usual list"}
                     </Button>
@@ -327,6 +329,7 @@ export default function PermissionsPage() {
         </AppModal>
       )}
 
+      {sure.dialog}
       {deleting && picked && (
         <AppModal
           title={`Delete the role ${picked.label}?`}

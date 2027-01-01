@@ -15,6 +15,7 @@ import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from 
 import { shortDay } from "../../utils/calendar";
 import type { ClassPaper } from "../../types";
 import { LineBox } from "../exams/LineBox";
+import { AbsentTick } from "../exams/AbsentTick";
 import { GradeKey } from "../exams/GradeKey";
 import { NotListedNote } from "../exams/NotListedNote";
 import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
@@ -28,6 +29,7 @@ import { Card } from "../ui/Card";
 import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { Skeleton } from "../ui/Skeleton";
+import { StudentTags } from "../students/StudentTags";
 
 const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 
@@ -157,7 +159,10 @@ function MarksDialog({
               return (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
+                    <span className="flex min-w-0 items-center text-sm font-semibold text-foreground">
+<span className="truncate">{s.name}</span>
+<StudentTags id={s.id} />
+</span>
                     <span className="flex flex-wrap items-center gap-2">
                       <MarkHistory name={s.name} history={s.history} />
                       {editable && !open && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} marks={{ student: s, lines, grades, byGrade, outOf: sheet.gradeOnly ? null : sheet.maxMarks }} />}
@@ -173,7 +178,7 @@ function MarksDialog({
                           grades={grades}
                           asGrade={byGrade}
                           label={`${line.name} of ${s.name}`}
-                          absentLabel={`${s.name} was absent in ${line.name}`}
+                          child={s.name}
                           disabled={!editable || !lineOpen(s, line, open)}
                           value={m.parts?.[i] ?? { marks: "", grade: null }}
                           onChange={(box) => setMarks((all) => ({ ...all, [s.id]: { ...m, parts: lines.map((_, k) => (k === i ? box : (m.parts?.[k] ?? { marks: "", grade: null }))) } }))}
@@ -198,17 +203,14 @@ function MarksDialog({
                       onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: markText(e.target.value), absent: m.absent } }))}
                       className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
                     />}
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                      <input
-                        type="checkbox"
-                        aria-label={`${s.name} was absent`}
-                        disabled={!editable || !open}
-                        checked={allAbsent(m, lines)}
-                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: withAbsent(all[s.id] ?? savedEntry(s, lines), e.target.checked, lines) }))}
-                        className="size-4 accent-primary"
-                      />
-                      {lined ? "Absent in all" : "Absent"}
-                    </label>
+                    <AbsentTick
+                      name={s.name}
+                      text={lined ? "Absent in all" : "Absent"}
+                      lines={lines}
+                      disabled={!editable || !open}
+                      absent={allAbsent(m, lines)}
+                      onChange={(absent) => setMarks((all) => ({ ...all, [s.id]: withAbsent(all[s.id] ?? savedEntry(s, lines), absent, lines) }))}
+                    />
                   </span>
                 </li>
               );

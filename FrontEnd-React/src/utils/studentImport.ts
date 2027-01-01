@@ -60,6 +60,8 @@ export type ImportField =
   | "medicalNotes"
   | "rteSeat"
   | "bpl"
+  | "hosteler"
+  | "tuitionOnly"
   | "transportRoute"
   | "transportStop";
 
@@ -126,6 +128,8 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "medicalNotes", label: "Medical / allergy", kind: "optional", input: "text", hint: "", synonyms: ["medicalallergy", "medical", "allergy", "allergies", "medicalconditions", "medicalcondition", "healthissues", "medicalnotes"] },
   { key: "rteSeat", label: "RTE seat", kind: "optional", input: "yesNo", hint: "Yes or No", synonyms: ["rteseat", "rte", "rtestudent", "underrte"] },
   { key: "bpl", label: "BPL", kind: "optional", input: "yesNo", hint: "Yes or No", synonyms: ["bpl", "bplfamily", "bplcard", "belowpovertyline"] },
+  { key: "hosteler", label: "Hosteler", kind: "optional", input: "yesNo", hint: "Yes or No", synonyms: ["hosteler", "hosteller", "hostel", "hostelstudent", "hostler"] },
+  { key: "tuitionOnly", label: "Tuition only", kind: "optional", input: "yesNo", hint: "Yes or No", synonyms: ["tuitiononly", "onlytuition", "tuitionstudent", "notadmitted", "withoutadmission"] },
   { key: "transportRoute", label: "Transport route", kind: "optional", input: "text", hint: "", synonyms: ["transportroute", "busroute", "route", "vanroute"] },
   { key: "transportStop", label: "Transport stop", kind: "optional", input: "text", hint: "", synonyms: ["transportstop", "busstop", "stop", "pickuppoint", "boardingpoint"] },
 ];
@@ -161,6 +165,8 @@ const RULE_OF_FIELD: Partial<Record<ImportField, FormFieldKey>> = {
   medicalNotes: "medicalNotes",
   rteSeat: "rteSeat",
   bpl: "bpl",
+  hosteler: "hosteler",
+  tuitionOnly: "tuitionOnly",
   transportRoute: "transportRoute",
   transportStop: "transportStop",
 };
@@ -780,6 +786,8 @@ const PATH_FIELDS: Record<string, ImportField[]> = {
   medicalNotes: ["medicalNotes"],
   rteSeat: ["rteSeat"],
   bpl: ["bpl"],
+  hosteler: ["hosteler"],
+  tuitionOnly: ["tuitionOnly"],
   transportRoute: ["transportRoute"],
   transportStop: ["transportStop"],
 };
@@ -992,6 +1000,8 @@ export function prepareRow(
     transportStop: get("transportStop"),
     rteSeat: normaliseYesNo(get("rteSeat")) ?? false,
     bpl: normaliseYesNo(get("bpl")) ?? false,
+    hosteler: normaliseYesNo(get("hosteler")) ?? false,
+    tuitionOnly: normaliseYesNo(get("tuitionOnly")) ?? false,
   };
 
   const admissionNumber = get("admissionNumber").toUpperCase();
@@ -1003,7 +1013,7 @@ export function prepareRow(
   if (values.category && !(CATEGORIES as readonly string[]).includes(values.category)) gaps.push({ label: "Category", message: "Choose a category from the list", fields: ["category"] });
   if (values.religion && !(RELIGIONS as readonly string[]).includes(values.religion)) gaps.push({ label: "Religion", message: "Choose a religion from the list", fields: ["religion"] });
   if (values.disability && !(DISABILITIES as readonly string[]).includes(values.disability)) gaps.push({ label: "Disability (CWSN)", message: "Choose a disability from the list", fields: ["disability"] });
-  for (const key of ["rteSeat", "bpl"] as const) {
+  for (const key of ["rteSeat", "bpl", "hosteler", "tuitionOnly"] as const) {
     if (normaliseYesNo(get(key)) === null) gaps.push({ label: fieldDef(key).label, message: "Write Yes or No", fields: [key] });
   }
 

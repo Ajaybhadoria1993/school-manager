@@ -2,6 +2,7 @@ import { shortDay } from "../../utils/calendar";
 import { RESULT_TABLE, absentInText } from "../../utils/exams";
 import type { ClassResult } from "../../types";
 import { Card } from "../ui/Card";
+import { StudentTags } from "../students/StudentTags";
 
 export const RESULT_HEAD = "bg-surface-muted/50 text-xs font-bold uppercase tracking-wide text-foreground-muted";
 const percent = (v: number | null) => (v === null ? "–" : `${v}%`);
@@ -40,7 +41,7 @@ export function ClassTable({ result }: { result: ClassResult }) {
               <tr key={s.id} className="transition-colors hover:bg-surface-muted/40">
                 <td className="px-5 py-2.5 font-semibold text-foreground">{s.rollNumber ?? "–"}</td>
                 <td className="px-4 py-2.5">
-                  <span className="block font-semibold text-foreground">{s.name}</span>
+                  <span className="block font-semibold text-foreground">{s.name}<StudentTags id={s.id} /></span>
                   <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
                 </td>
                 {s.results.map((r, i) => (

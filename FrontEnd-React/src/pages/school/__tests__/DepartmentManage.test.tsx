@@ -536,6 +536,7 @@ describe("a department's screen, a class made inactive stays in the list", () =>
   it("Make active brings it back to a class that can be changed, still in its place", async () => {
     const { user, calls } = withStatus("inactive");
     await user.click(await screen.findByRole("button", { name: "Make Class 1 active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await screen.findByRole("textbox", { name: "Seats of Class 1" })).toBeInTheDocument();
     expect(within(listed("Class 1")).queryByText("Inactive")).toBeNull();
     expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/academics/classes/c1/reactivate"]);

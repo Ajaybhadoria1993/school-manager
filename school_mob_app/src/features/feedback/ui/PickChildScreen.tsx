@@ -20,6 +20,7 @@ import { ListRow } from '@/shared/ui/kit';
 import { ClassChips, SearchBox, useSettled } from '@/shared/ui/filters';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
+import { StudentTags } from '@/features/students/ui/StudentTags';
 
 export function PickChildScreen({
   onBack,
@@ -93,6 +94,7 @@ export function PickChildScreen({
               key={s.id}
               lead={<Avatar text={initialsOf(s.name)} />}
               title={s.name}
+              beside={<StudentTags id={s.id} />}
               sub={[
                 s.place
                   ? classLabel(

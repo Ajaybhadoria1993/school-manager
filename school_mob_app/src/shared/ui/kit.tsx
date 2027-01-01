@@ -101,6 +101,7 @@ export function ClassAndDay({ of, day }: { of?: string; day?: string }) {
 export function ListRow({
   lead,
   title,
+  beside,
   of,
   day,
   sub,
@@ -111,6 +112,8 @@ export function ListRow({
 }: {
   lead?: React.ReactNode;
   title: string;
+  /** Right after the title (a student's RTE / BPL tag). */
+  beside?: React.ReactNode;
   /** The class it is of, highlighted under the title. */
   of?: string;
   /** The day it is about, highlighted under the title. */
@@ -131,9 +134,18 @@ export function ListRow({
     >
       {lead}
       <View style={styles.rowText}>
-        <AppText size={14} weight={600} numberOfLines={2}>
-          {title}
-        </AppText>
+        {beside ? (
+          <View style={styles.titleLine}>
+            <AppText size={14} weight={600} numberOfLines={2} style={styles.titleText}>
+              {title}
+            </AppText>
+            {beside}
+          </View>
+        ) : (
+          <AppText size={14} weight={600} numberOfLines={2}>
+            {title}
+          </AppText>
+        )}
         <ClassAndDay of={of} day={day} />
         {sub ? (
           <AppText size={12} color={colors.muted} numberOfLines={2}>
@@ -429,6 +441,8 @@ export function Progress({
 }
 
 const styles = StyleSheet.create({
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  titleText: { flexShrink: 1 },
   flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
   card: { ...glass, borderRadius: 22, padding: 14 },

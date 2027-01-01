@@ -356,6 +356,7 @@ describe("sending a class's results to the parents' app", () => {
     const { calls, user } = open();
     const d = await dialog(user);
     await user.click(await within(d).findByRole("button", { name: "Take back Mira Das" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await screen.findByText("Mira Das is taken back from the parent app.");
     expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/exams/e1/release/withdraw", body: { studentIds: ["m"] } });
   });

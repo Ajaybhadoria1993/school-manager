@@ -10,7 +10,7 @@ import { clock12 } from "../../utils/clock";
 import { cn } from "../../utils/helpers";
 import { ALL_WEEKS, answeredEntry, byKey, daysText, entryOf, alwaysNoteOf, everyWeek, gridRefOf, rowProblems, unitOf, unitValue, weeksText, whenText, withHandoff, type PeriodRow } from "../../utils/teacherPeriods";
 import { openingDate, PRESET_PREFIX, subjectChoices, type Spread, type SubjectChoice } from "../../utils/timetable";
-import { dayAndMonth, nextDates, oneDayDate } from "../../utils/teacherChange";
+import { dayAndMonth, oneDayDate, periodDates } from "../../utils/teacherChange";
 import { todayInIndia } from "../../utils/students";
 import { TeacherChangeDialog, type TeacherScope } from "../timetable/TeacherChangeDialog";
 import { PeriodPicker } from "../timetable/PeriodPicker";
@@ -165,10 +165,10 @@ export function TeacherPeriodWindow({ teacher, day, period, start, end, week, on
     }
   }
 
-  // The days the period has this subject with another teacher, and the next four dates of each (2026-12-26), in a published timetable.
+  // The days the period has this subject with another teacher, and the dates of each to come, Week 1 to Week 4 (2027-01-01), in a published timetable.
   const handed = [...new Set(handoff.map((h) => h.day))].sort((a, b) => a - b);
   const today = todayInIndia();
-  const dates = grid?.status === "published" ? handed.flatMap((d) => nextDates(oneDayDate(week, openingDate(week, today), d, today))).sort() : [];
+  const dates = grid?.status === "published" ? handed.flatMap((d) => periodDates(week, openingDate(week, today), d, today)).sort() : [];
   const mainId = grid?.allotments.find((a) => a.subjectId === subjectId)?.teacherId ?? null;
   const nameOfTeacher = (id: string | null) => (id ? (grid?.teachers.find((t) => t.id === id)?.name ?? null) : null);
 
@@ -180,9 +180,12 @@ export function TeacherPeriodWindow({ teacher, day, period, start, end, week, on
         teacherName={teacher.name}
         subjectName={subjectName}
         mainName={nameOfTeacher(mainId)}
+        isMain={mainId === teacher.id}
+        classId={unitOf(unit).classId}
         classLabel={units.find((u) => unitValue(u.classId, u.sectionId) === unit)?.label ?? "this class"}
         periodText={`${daysText(row.days)}, Period ${period}`}
         dates={dates}
+        startOn={oneDayDate(week, openingDate(week, today), handed.includes(day) ? day : (handed[0] ?? day), today)}
         given={(grid?.oneDay ?? []).filter((o) => o.period === period).map((o) => ({ date: o.date, teacherName: o.teacher.name, mine: o.teacher.id === teacher.id }))}
         busy={saving || savingDay}
         error={askError}

@@ -65,8 +65,10 @@ export const STUDENT_FORM_FIELDS = [
   { key: "emergencyMobile", label: "Emergency / WhatsApp number", group: "More", default: "hidden", message: "Enter the emergency / WhatsApp number" },
   { key: "disability", label: "Disability (CWSN)", group: "More", default: "hidden", message: "Choose the disability (or None)" },
   { key: "medicalNotes", label: "Medical conditions / allergy", group: "More", default: "hidden", message: "Enter the medical conditions (or None)" },
-  { key: "rteSeat", label: "RTE seat", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
-  { key: "bpl", label: "BPL family", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
+  { key: "rteSeat", label: "RTE seat", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
+  { key: "bpl", label: "BPL family", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
+  { key: "hosteler", label: "Hosteler", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
+  { key: "tuitionOnly", label: "Tuition only (not admitted)", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
   { key: "transportRoute", label: "Student pickup (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus picks the student up" },
   { key: "transportStop", label: "Student drop (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus drops the student" },
 ] as const satisfies readonly { key: string; label: string; group: FieldGroup; default: FieldMode; message: string; yesNo?: boolean }[];
@@ -125,6 +127,8 @@ export const EXPORT_COLUMNS = [
   { key: "medicalNotes", heading: "Medical / Allergy", group: "More" },
   { key: "rteSeat", heading: "RTE Seat", group: "Fees and transport" },
   { key: "bpl", heading: "BPL", group: "Fees and transport" },
+  { key: "hosteler", heading: "Hosteler", group: "Fees and transport" },
+  { key: "tuitionOnly", heading: "Tuition Only", group: "Fees and transport" },
   { key: "transportRoute", heading: "Transport Route", group: "Fees and transport" },
   { key: "transportStop", heading: "Transport Stop", group: "Fees and transport" },
   { key: "previousSchool", heading: "Previous School", group: "Previous school", locked: true },
@@ -227,6 +231,8 @@ export const MOVABLE_FIELDS = [
   { key: "emergencyMobile", step: "parents" },
   { key: "rteSeat", step: "parents" },
   { key: "bpl", step: "parents" },
+  { key: "hosteler", step: "parents" },
+  { key: "tuitionOnly", step: "parents" },
   { key: "religion", step: "more" },
   { key: "samagraId", step: "more" },
   { key: "apaarId", step: "more" },
@@ -272,8 +278,8 @@ export const isUsualPlacements = (placements: readonly Placement[], custom: read
  * student of Class 1 to 12 (`effectiveRules`: before Class 1 it is optional).
  */
 export const FIXED_RULES = {} as const satisfies Partial<Record<FormFieldKey, FieldMode>>;
-/** Details that are always asked: none since 2026-12-22. */
-export const ALWAYS_ASKED_RULES: readonly FormFieldKey[] = [];
+/** Details that are always asked (as on the server): the RTE seat and the BPL family (2027-01-01, the owner: their fees differ and their name carries a tag). */
+export const ALWAYS_ASKED_RULES: readonly FormFieldKey[] = ["rteSeat", "bpl", "hosteler", "tuitionOnly"];
 /** The previous school's boxes: needed (when the school says so) only for a student of Class 1 to 12. */
 export const PREVIOUS_SCHOOL_RULES: readonly FormFieldKey[] = ["previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber"];
 

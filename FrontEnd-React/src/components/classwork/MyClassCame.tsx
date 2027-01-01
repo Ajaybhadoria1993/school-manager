@@ -11,6 +11,7 @@ import { Card } from "../ui/Card";
 import { DayStepper } from "../ui/DayStepper";
 import { Field } from "../ui/Field";
 import { Skeleton } from "../ui/Skeleton";
+import { StudentTags } from "../students/StudentTags";
 
 const markOf = (status: string) => MARKS.find((m) => m.value === status);
 
@@ -104,7 +105,10 @@ export function MyClassCame({ classId, sectionId, canTake }: { classId: string; 
                         <span className="flex items-center gap-3">
                           <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
                           <span className="min-w-0">
-                            <span className="block truncate font-semibold text-foreground">{s.name}</span>
+                            <span className="flex min-w-0 items-center font-semibold text-foreground">
+<span className="truncate">{s.name}</span>
+<StudentTags id={s.id} />
+</span>
                             <span className="text-xs text-foreground-muted">{s.admissionNumber}</span>
                           </span>
                         </span>

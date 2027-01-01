@@ -134,7 +134,10 @@ describe('the Requests screen', () => {
     expect(asked[0].params).toEqual({ status: 'pending' });
   });
 
-  it('Accept answers yes; the request leaves the waiting list', async () => {
+  it('Accept asks first, then answers yes; the request leaves the waiting list', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find(b => b.text === 'Yes, accept')?.onPress?.();
+    });
     await show();
     await press("Accept Student's Aadhaar card of Asha Verma");
     const call = asked.find(a => a.method === 'post');
@@ -144,7 +147,7 @@ describe('the Requests screen', () => {
 
   it('Decline asks first', async () => {
     jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
-      buttons?.find(b => b.text === 'Decline')?.onPress?.();
+      buttons?.find(b => b.text === 'Yes, decline')?.onPress?.();
     });
     await show();
     await press("Decline Student's Aadhaar card of Asha Verma");

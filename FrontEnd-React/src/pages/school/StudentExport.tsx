@@ -4,6 +4,7 @@ import { CircleCheck, Download, RotateCcw, Save, Users, X } from "lucide-react";
 import { useFieldsEditor } from "../../hooks/useFieldsEditor";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useDownloadSheetMutation, useGetExportPreviewQuery } from "../../redux/api/studentsApi";
+import { markOf } from "../../constants/studentMarks";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { defaultColumnsDraft, missingForUpload } from "../../utils/exportLayout";
@@ -36,7 +37,8 @@ export default function StudentExportPage() {
     const q = params.get("q")?.trim() ?? "";
     const classId = params.get("class") ?? "";
     const sectionId = classId ? (params.get("section") ?? "") : "";
-    return { ...(q ? { q } : {}), ...(classId ? { classId } : {}), ...(sectionId ? { sectionId } : {}) };
+    const mark = markOf(params.get("show"))?.id;
+    return { ...(q ? { q } : {}), ...(classId ? { classId } : {}), ...(sectionId ? { sectionId } : {}), ...(mark ? { mark } : {}) };
   }, [params]);
 
   const previewRes = useGetExportPreviewQuery(filters);
@@ -60,7 +62,7 @@ export default function StudentExportPage() {
 
   const klass = filters.classId ? structure?.classes.find((c) => c.id === filters.classId) : undefined;
   const section = filters.sectionId ? klass?.sections.find((s) => s.id === filters.sectionId) : undefined;
-  const who = [klass ? (section ? `${klass.name} · ${section.name}` : klass.name) : filters.classId ? "One class" : null, filters.q ? `matching "${filters.q}"` : null]
+  const who = [klass ? (section ? `${klass.name} · ${section.name}` : klass.name) : filters.classId ? "One class" : null, filters.mark ? `${markOf(filters.mark)?.name} students` : null, filters.q ? `matching "${filters.q}"` : null]
     .filter(Boolean)
     .join(", ");
   const total = previewRes.data?.data.total;

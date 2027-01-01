@@ -70,15 +70,15 @@ describe("the Add student form, as Manage fields shows it", () => {
     expect(ids("Personal info")).toEqual(["firstName", "lastName", "gender", "dateOfBirth", "category", "addressLine1", "addressArea", "addressCity", "addressState", "addressPincode", "bloodGroup"]);
     // The Aadhaar number (asked by a new school, like the blood group) is with the class, so the steps are about as tall as each other.
     expect(ids("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "formNumber", "house", "aadhaarNumber"]);
-    expect(ids("Parents")).toEqual(["guardianName", "guardianRelation", "guardianMobile", "guardianAlternate", "guardianOccupation", "guardianEmail", "secondParent"]);
+    expect(ids("Parents")).toEqual(["guardianName", "guardianRelation", "guardianMobile", "guardianAlternate", "guardianOccupation", "guardianEmail", "secondParent", "rteSeat", "bpl", "hosteler", "tuitionOnly"]);
     expect(ids("More details")).toEqual([]);
     // What a school may ask and does not, under each step, dimmed: a few in every step.
     expect(notAsked("Personal info")).toEqual([]);
     expect(notAsked("Academic")).toEqual(["srNumber", "pen"]);
-    expect(notAsked("Parents")).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
+    expect(notAsked("Parents")).toEqual(["emergencyMobile"]);
     expect(notAsked("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"]);
     const count = (step: string) => ids(step).length + notAsked(step).length;
-    expect([count("Personal info"), count("Academic"), count("Parents"), count("More details")]).toEqual([11, 12, 10, 8]);
+    expect([count("Personal info"), count("Academic"), count("Parents"), count("More details")]).toEqual([11, 12, 12, 8]);
     expect(within(block("Personal info")).getByText("First name")).toBeInTheDocument();
   });
 

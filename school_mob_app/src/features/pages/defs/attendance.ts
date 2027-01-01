@@ -481,6 +481,7 @@ export const studentLeave = leavePage('Student leave');
 interface PickupPage {
   items: {
     id: string;
+    studentId: string;
     studentName: string;
     admissionNumber: string;
     className: string;
@@ -567,6 +568,7 @@ export const pickup: PageDef = {
             empty: 'No students.',
             rows: q.items.map(s => ({
               id: s.id,
+              studentId: s.id,
               // Waiting: a tap opens Pickup for this child. Picked up: a tap shows who took them, and their photo (2026-12-28, the owner).
               pickupOf: s.pickup.pickedUp ? undefined : s.id,
               picture:
@@ -632,6 +634,7 @@ export const pickup: PageDef = {
           empty: 'Nobody was picked up this day.',
           rows: p.items.map(i => ({
             id: i.id,
+            studentId: i.studentId,
             title: i.studentName,
             lead: initialsOf(i.studentName),
             // The photo of the person who came (2026-12-27), when one was taken: it opens large.

@@ -174,6 +174,8 @@ export interface PRow {
   under?: RowAction[];
   /** Rings this number (a Call button in the opened row). */
   call?: string;
+  /** The student the row is about: their RTE / BPL tag beside the title. */
+  studentId?: string;
   /** Opens the student's whole fee page (Student fees). */
   fees?: { studentId: string; name: string };
   /** Opens one class's fees, where they are changed (Fee structure). */

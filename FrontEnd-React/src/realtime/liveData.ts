@@ -71,7 +71,7 @@ const choices = every(studentsApi, "Choices");
 const roleChange = every(roleChangeApi, "RoleChange");
 const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
 const studentProfile = every(studentsApi, "StudentProfile");
-const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "PromotionPast", "StudentProfile", "DocumentList");
+const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "PromotionPast", "StudentProfile", "DocumentList", "StudentTags");
 const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscription");
 const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review", "QrRequests");
 // The super admin's School health (its errors and logs): a log taken away shows on every open health screen.

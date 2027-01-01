@@ -12,6 +12,7 @@ import { canOnSchool } from '@/core/utils/permissions';
 import { refusalOf } from '@/features/students/admit/api';
 import { fullDay, rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askFirst } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
@@ -401,7 +402,15 @@ export function FeeAccountBlock({
                       icon="check"
                       accessibilityLabel={`Cleared: receipt ${p.number}`}
                       loading={clear.isPending && clear.variables?.id === p.id}
-                      onPress={() => clear.mutate(p)}
+                      onPress={() =>
+                        askFirst(
+                          `${p.mode === 'dd' ? 'Demand draft' : 'Cheque'} ${
+                            p.reference ?? ''
+                          } of ${rupees(p.amount)} will be marked cleared.`,
+                          'Yes, cleared',
+                          () => clear.mutate(p),
+                        )
+                      }
                     />
                   </View>
                   <View style={styles.flex}>

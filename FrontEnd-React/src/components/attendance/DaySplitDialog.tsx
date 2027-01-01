@@ -5,6 +5,7 @@ import { shortDay } from "../../utils/calendar";
 import type { StudentRangeRow } from "../../types";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
+import { StudentTags } from "../students/StudentTags";
 
 const WEEKDAY_NAME = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -22,7 +23,10 @@ function Side({ title, tone, marks, none }: { title: string; tone: "success" | "
           {marks.map((m) => (
             <li key={m.student.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">
               <span className="min-w-6 shrink-0 tabular-nums text-foreground-muted">{m.student.rollNumber ?? ""}</span>
-              <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{m.student.name}</span>
+              <span className="flex min-w-0 items-center min-w-0 flex-1 font-semibold text-foreground">
+<span className="truncate">{m.student.name}</span>
+<StudentTags id={m.student.id} />
+</span>
               {m.status === "late" && <Badge tone="warning">Late</Badge>}
               {m.status === "half_day" && <Badge tone="half">Half day</Badge>}
               {m.status === "leave" && <Badge tone="info">Leave</Badge>}

@@ -8,7 +8,7 @@ import { PhotoService } from "../../documents/services/photo.service";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { seatedIn } from "../../academics/services/viewedYear";
-import type { Relation } from "../constants";
+import { STUDENT_MARKS, type Relation, type StudentMark } from "../constants";
 import { Enrolment, type IEnrolment } from "../models/Enrolment";
 import { EnrolmentChange, type IPlaceSnapshot } from "../models/EnrolmentChange";
 import { Guardian } from "../models/Guardian";
@@ -235,6 +235,15 @@ export class StudentService {
     };
   }
 
+  /** Who has an RTE seat, is of a BPL family, lives in the hostel or only comes for tuition (ids only, active and inactive): the tag beside a name, wherever a student is shown. */
+  static async tags(tenantId: string): Promise<Record<StudentMark, string[]>> {
+    const marked = await Student.find({ tenantId: new Types.ObjectId(tenantId), $or: Object.values(STUDENT_MARKS).map((field) => ({ [field]: true })) })
+      .select(Object.values(STUDENT_MARKS).join(" "))
+      .lean();
+    const idsOf = (mark: StudentMark) => marked.filter((s) => s[STUDENT_MARKS[mark]]).map((s) => s._id.toString());
+    return { rte: idsOf("rte"), bpl: idsOf("bpl"), hosteler: idsOf("hosteler"), tuition: idsOf("tuition") };
+  }
+
   /**
    * The students of the current academic year (or of a past one being looked at: then everyone who sat in it, even those who left
    * later), searched (part of the name or of the admission number), filtered by class and section, sorted and cut into pages by the
@@ -307,10 +316,15 @@ export class StudentService {
         admissionDate: 1,
         status: 1,
         guardians: 1,
+        rteSeat: 1,
+        bpl: 1,
+        hosteler: 1,
+        tuitionOnly: 1,
       }),
       { $match: { student: { $exists: true } } },
       ...(currentYearOnly ? [{ $match: { "student.status": "active" } } as PipelineStage] : []),
       ...(query.gender ? [{ $match: { "student.gender": query.gender } } as PipelineStage] : []),
+      ...(query.mark ? [{ $match: { [`student.${STUDENT_MARKS[query.mark]}`]: true } } as PipelineStage] : []),
       // New admissions: admitted on a day of this year (a student brought in from another school's sheet keeps the admission date it had).
       ...(query.admitted === "year" ? [{ $match: { "student.admissionDate": { $gte: year.startDate, $lte: year.endDate } } } as PipelineStage] : []),
       ...search,
@@ -449,6 +463,8 @@ export class StudentService {
     else if (input.busRouteId === null) Object.assign(set, { transportRoute: null, transportStop: null });
     if (input.rteSeat !== undefined) set.rteSeat = input.rteSeat;
     if (input.bpl !== undefined) set.bpl = input.bpl;
+    if (input.hosteler !== undefined) set.hosteler = input.hosteler;
+    if (input.tuitionOnly !== undefined) set.tuitionOnly = input.tuitionOnly;
     // The school's own fields: each answer sent is set, each cleared one taken away; the others stay as they are.
     const custom = customAnswersOf(input.custom);
     for (const [key, value] of Object.entries(custom.set)) set[`custom.${key}`] = value;

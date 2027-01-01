@@ -7,6 +7,7 @@ import { useAppDispatch } from "../../redux/hooks";
 import { dayRange, daysWord, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
+import { absentAsk } from "../../utils/absentAsk";
 import { todayInIndia } from "../../utils/students";
 import type { AttendanceStatus, SheetLeave } from "../../types";
 import { AttendanceDonut } from "../attendance/AttendanceDonut";
@@ -22,10 +23,12 @@ import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { Skeleton } from "../ui/Skeleton";
+import { useAsk } from "../ui/useAsk";
 import { AddLeaveDialog } from "./AddLeaveDialog";
 import { AttendanceSideLists, type NotHere } from "./AttendanceSideLists";
 import { ABSENT_REASONS, HALF_DAY_REASONS, LATE_REASONS, NOT_INFORMED, ReasonPicker } from "./ReasonPicker";
 import { LeaveGuard } from "../ui/LeaveGuard";
+import { StudentTags } from "../students/StudentTags";
 
 type Show = "all" | AttendanceStatus;
 const FILTERS: { value: Show; label: string }[] = [
@@ -113,6 +116,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
   const [adding, setAdding] = useState<string | null>(null);
   const [taking, setTaking] = useState<{ studentId: string; name: string; leave: SheetLeave } | null>(null);
   const result = useResultModal();
+  const sure = useAsk();
   const dispatch = useAppDispatch();
   // A day already saved is only read until the class teacher says they want to change it (2026-12-10, the owner; as in the app).
   const [editing, setEditing] = useState(false);
@@ -142,6 +146,14 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
     const reason = reasonOf(s).trim();
     return { studentId: s.id, status, ...(status === "half_day" ? { periods: periodsOf(s) } : {}), ...((status === "absent" || status === "late" || status === "half_day") && reason ? { reason } : {}) };
   };
+
+  /** A mark tapped: Absent asks first, and so does taking Absent off for another mark (2027-01-01, the owner). */
+  function mark(s: { id: string; name: string; status: AttendanceStatus }, next: AttendanceStatus) {
+    const was = statusOf(s.id, s.status);
+    const go = () => setMarks((all) => ({ ...all, [s.id]: next }));
+    if (next === "absent" || was === "absent") sure.ask(absentAsk(s.name, next === "absent"), go);
+    else go();
+  }
 
   /** Save pressed: a half day needs its periods first; then "Are you sure?". */
   function askToSave() {
@@ -274,11 +286,11 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                 </div>
                 {marking && (
                   <>
-                    <Button variant="outline" onClick={markAllPresent}>
+                    <Button variant="outline" onClick={() => (counts.absent + counts.late + counts.half_day > 0 ? sure.ask({ say: "Every child except those on leave will be marked present. The absent, late and half day marks are lost.", yes: "Yes, all present" }, markAllPresent) : markAllPresent())}>
                       <CheckCheck className="size-4" aria-hidden />
                       Mark all present
                     </Button>
-                    <Button variant="outline" onClick={reset}>
+                    <Button variant="outline" onClick={() => ([marks, reasons, periods].some((typed) => Object.keys(typed).length > 0) ? sure.ask({ say: "What you marked here and did not save will be lost.", yes: "Yes, reset", danger: true }, reset) : reset())}>
                       <RotateCcw className="size-4" aria-hidden />
                       Reset
                     </Button>
@@ -366,7 +378,10 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                       <span className="w-7 shrink-0 text-sm font-semibold text-foreground-muted">{String(roll).padStart(2, "0")}</span>
                       <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
                       <span className="min-w-0 flex-1 basis-36 sm:w-52 sm:flex-none">
-                        <span className="block truncate font-semibold text-foreground">{s.name}</span>
+                        <span className="flex min-w-0 items-center font-semibold text-foreground">
+<span className="truncate">{s.name}</span>
+<StudentTags id={s.id} />
+</span>
                         <span className="text-xs text-foreground-muted">{s.admissionNumber}</span>
                       </span>
                       <span role="radiogroup" aria-label={`Mark of ${s.name}`} className="flex gap-1.5">
@@ -380,7 +395,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                               isLit(status, m.value) ? m.on : cn("border-border bg-surface text-foreground-muted", marking && "hover:bg-surface-muted hover:text-foreground")
                             )}
                           >
-                            <input type="radio" className="sr-only" name={`mark-${s.id}`} disabled={!marking} checked={status === m.value} onChange={() => setMarks((all) => ({ ...all, [s.id]: m.value }))} />
+                            <input type="radio" className="sr-only" name={`mark-${s.id}`} disabled={!marking} checked={status === m.value} onChange={() => mark(s, m.value)} />
                             <span aria-hidden>{m.letter}</span>
                             <span className="sr-only">{m.label}</span>
                           </label>
@@ -514,6 +529,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
           </p>
         </AppModal>
       )}
+      {sure.dialog}
       {result.modal}
     </section>
   );

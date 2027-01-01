@@ -42,7 +42,9 @@ describe("the Add student form, step by step, as the form shows it", () => {
     // What a school may move and does not ask is shared out over the four steps, so the steps are about as long as each other.
     expect(ids(steps.academic.asked)).toEqual(["formNumber", "house", "aadhaarNumber"]);
     expect(ids(steps.academic.notAsked)).toEqual(["srNumber", "pen"]);
-    expect(ids(steps.parents.notAsked)).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
+    // The RTE seat and the BPL family are always asked (2027-01-01).
+    expect(ids(steps.parents.asked)).toEqual(["rteSeat", "bpl", "hosteler", "tuitionOnly"]);
+    expect(ids(steps.parents.notAsked)).toEqual(["emergencyMobile"]);
     expect(ids(steps.more.notAsked)).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "transportRoute", "transportStop"]);
   });
 
@@ -71,7 +73,7 @@ describe("the Add student form, step by step, as the form shows it", () => {
   it("a yes / no detail (RTE seat, BPL, an own tick) can be asked but never mandatory", () => {
     const withTick = addCustom(draft(), HOSTEL);
     const more = formSteps(withTick).more;
-    expect(row(formSteps(withTick).parents.notAsked, "rteSeat").canRequire).toBe(false);
+    expect(row(formSteps(withTick).parents.asked, "rteSeat")).toMatchObject({ control: "mandatory", canRequire: false, mandatory: false });
     expect(row(more.asked, "c_hostel1")).toMatchObject({ canRequire: false, own: true, movable: true });
     expect(row(more.notAsked, "nationality").canRequire).toBe(true);
   });

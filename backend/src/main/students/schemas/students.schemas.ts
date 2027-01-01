@@ -60,6 +60,8 @@ import {
   MIN_AGE,
   MIN_GUARDIANS,
   RELATIONS,
+  STUDENT_MARKS,
+  type StudentMark,
 } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
@@ -355,6 +357,8 @@ const profileShape = {
   ...recordsOptional,
   rteSeat: yesNo,
   bpl: yesNo,
+  hosteler: yesNo,
+  tuitionOnly: yesNo,
 };
 
 /**
@@ -534,6 +538,8 @@ export const updateStudentSchema = z
     ...recordsClearable,
     rteSeat: yesNo,
     bpl: yesNo,
+    hosteler: yesNo,
+    tuitionOnly: yesNo,
     custom: customAnswers,
   })
   .refine(hasAChange, NOTHING_TO_CHANGE);
@@ -591,6 +597,9 @@ export const formNumberCheckSchema = z.object({
   studentId: objectId.optional(),
 });
 
+/** Only the RTE students, the BPL ones, the hostelers or those who only come for tuition (the lists' All students dropdown). */
+const studentMark = z.enum(Object.keys(STUDENT_MARKS) as [StudentMark, ...StudentMark[]], { errorMap: () => ({ message: "Choose RTE, BPL, hosteler or tuition only" }) }).optional();
+
 export const STUDENT_SORTS = ["class", "name", "admissionNumber", "admissionDate"] as const;
 
 /** The student list: search, filters, sort and page, all done by the database. */
@@ -610,6 +619,7 @@ export const listStudentsQuerySchema = z.object({
   gender: z.enum(GENDERS).optional(),
   /** `year`: only the students admitted on a day of the shown year (the list's "New admissions" tab). */
   admitted: z.literal("year").optional(),
+  mark: studentMark,
   sort: z.enum(STUDENT_SORTS).default("name"),
   dir: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
@@ -922,6 +932,7 @@ export const exportStudentsQuerySchema = z.object({
     .transform((value) => value || undefined),
   classId: objectId.optional(),
   sectionId: z.union([objectId, z.literal("none")]).optional(),
+  mark: studentMark,
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1214,7 +1225,7 @@ export const updateStudentSettingsSchema = z
           if (!FORM_KEYS.has(key)) say("This detail cannot be changed");
           else if (!(FIELD_MODES as readonly unknown[]).includes(mode)) say("Choose needed, optional or not asked");
           else if (YES_NO_KEYS.has(key) && mode === "required") say("A yes / no detail is a tick: it cannot be needed");
-          // Nothing is fixed since 2026-12-22 (FIXED_RULES and ALWAYS_ASKED_RULES are empty).
+          // Nothing is fixed since 2026-12-22 (FIXED_RULES is empty); the RTE seat and the BPL family are always asked (2027-01-01).
           else if (key in FIXED_RULES && mode !== FIXED_RULES[key as keyof typeof FIXED_RULES]) say("This detail is always needed");
           else if ((ALWAYS_ASKED_RULES as readonly string[]).includes(key) && mode === "hidden") say("This detail is always asked: choose needed or optional");
         }

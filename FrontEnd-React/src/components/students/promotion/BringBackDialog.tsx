@@ -12,6 +12,7 @@ import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
+import { StudentTags } from "../StudentTags";
 
 const ALL = "all";
 const NONE: MovedStudent[] = [];
@@ -108,7 +109,7 @@ export function BringBackDialog({ year, onClose }: { year: string; onClose: () =
                     <label className="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm hover:bg-background">
                       <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={ticked.has(x.studentId)} onChange={(e) => tick([x], e.target.checked)} />
                       <span className="min-w-0 flex-1">
-                        <span className="block font-semibold text-foreground">{x.name}</span>
+                        <span className="block font-semibold text-foreground">{x.name}<StudentTags id={x.studentId} /></span>
                         <span className="block font-mono text-xs text-foreground-muted">{x.admissionNumber}</span>
                       </span>
                       <span className="text-right text-foreground-muted">

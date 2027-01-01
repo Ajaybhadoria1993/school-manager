@@ -41,6 +41,9 @@ A sidebar row **Fees** > **Fee structure**, full width (second layout of 2026-11
   only once), move it up or down, remove it. A section that holds fees of the running or upcoming session cannot be removed (409 `FEE_SECTION_IN_USE`
   names the classes). Each fee has a `sectionId`; a fee of a school's own yearly section (Activities: Abacus) is part of the yearly fee like any other. A
   past year still shows a section removed since. `PUT /api/v1/fees/sections { sections: [{ id?, name, kind }] }`; `GET /structure` carries `sections`.
+- **RTE and BPL students** (2027-01-01, owner; `RteBplFees`): for one class, a highlighted table of its RTE / BPL children with their tags, total, paid and
+  still to pay, and **Change fees** (`fees.manage`), which opens the student's account with `?change=1`. For all classes, one strip with how many there are and
+  **See students** (`/fees/students?show=rteBpl`). Only for people with `fees.collect` or `fees.manage`; nothing is drawn when there are none. In the app: Class fees.
 - **Download PDF**: prints what is shown (the class, or every class with fees) through the browser's print window, which saves a PDF.
 
 The four parts of a class, in their default order:
@@ -123,7 +126,7 @@ A second sidebar row under **Fees**, for people with `fees.collect` or `fees.man
 
 - **Cards**: total fee (and how many students), paid, still to pay (what is due now, and what earlier years still owe), **collected today** (receipts dated
   today, of any year).
-- **Filters** on one line: year, class (with arrows), **Show** (all, fee due, late, fully paid, left school), a search (name, admission number or a parent's
+- **Filters** on one line: year, class (with arrows), **Show** (all, fee due, late, fully paid, left school, **RTE students**, **BPL students**, **RTE or BPL**, **Hostelers**, **Tuition only**), a search (name, admission number or a parent's
   mobile; asks once the typing stops), Reset.
 - **All classes** (2026-12-07, owner): **a card per class** (`ClassMoneyCards`): name and students, **still to pay** large with a bar of how much is
   paid ("63% paid"), then total fee, paid, to pay now; a click anywhere on the card opens the class. A class, a search or a filter: the **students** (50 a
@@ -409,7 +412,7 @@ are not read; nothing deletes them. The sums are in `services/accountCalc.ts` (n
 | `POST /structure/:classId/items`, `PUT` / `DELETE .../items/:itemId` | add, change, remove a fee (`amount`, `oldAmount`; unsaid old = the same, nothing at admission) | `fees.manage` |
 | `PUT /structure/:classId/plan`, `PUT` / `DELETE .../full-pay`, `POST .../copy` | instalments, discount, copy | `fees.manage` |
 | `PUT /reminder`, `PUT /sections` | the school's reminder and sections | `fees.manage` |
-| `GET /students?classId&show&q&page` | totals, classes and (for a class, search or filter) students | `fees.collect` or `fees.manage` |
+| `GET /students?classId&show&mark&q&page` | totals, classes and (for a class, search or filter) students; `mark` is `rte`, `bpl`, `any` (either of the two), `hosteler` or `tuition` and joins the other filters | `fees.collect` or `fees.manage` |
 | `GET /students/:studentId?yearId` | one account | `fees.collect` or `fees.manage` |
 | `PUT /students/type { studentIds, type }` | new / old, many at once | `fees.manage` |
 | `PUT /students/:id/optional { itemIds }` | optional fees | `fees.manage` |

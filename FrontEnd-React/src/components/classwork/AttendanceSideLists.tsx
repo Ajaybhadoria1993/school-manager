@@ -3,6 +3,7 @@ import { cn } from "../../utils/helpers";
 import type { AttendanceSheet, AttendanceStatus } from "../../types";
 import { MARKS } from "../attendance/marks";
 import { StudentAvatar } from "../students/StudentAvatar";
+import { StudentTags } from "../students/StudentTags";
 
 export interface NotHere {
   id: string;
@@ -29,7 +30,10 @@ export function AttendanceSideLists({ notHere, upcoming }: { notHere: NotHere[];
               <li key={child.id} className="flex items-center gap-2.5">
                 <StudentAvatar name={child.name} seed={child.admissionNumber} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-foreground">{child.name}</span>
+                  <span className="flex min-w-0 items-center text-sm font-semibold text-foreground">
+<span className="truncate">{child.name}</span>
+<StudentTags id={child.id} />
+</span>
                   <span className="block truncate text-xs text-foreground-muted">{child.note}</span>
                 </span>
                 <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", MARKS.find((m) => m.value === child.status)?.dot)} />

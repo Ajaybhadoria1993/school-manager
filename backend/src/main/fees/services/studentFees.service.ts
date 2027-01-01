@@ -15,6 +15,7 @@ import { busLines, concessionHeads, customLines, isSystemLine, linesOfPart, mont
 import { dayOf, lineOf, moneyOfAccount, newId, runningYear, storedLine, syncAccounts, type FeeYear } from "./accountSync";
 import { askedOf, CarriedFees, freshLines } from "./carriedFees";
 import { accountDto, classLabels, FIGURE_FIELDS, figureOf, offeredTo, STUDENT_FIELDS, structureOf, yearlyItemsOf, type StudentLean } from "./accountView";
+import { STUDENT_MARKS } from "../../students/constants";
 import { settleAdvance } from "./advance";
 import { duesAfterChange } from "./dues";
 import { FINE_NOT_FOUND, lateFineRule, settleFines } from "./fines";
@@ -555,10 +556,11 @@ export class StudentFeesService {
 
     let items = null;
     let count = 0;
-    if (query.classId || query.q || query.show !== "all") {
+    if (query.classId || query.q || query.mark || query.show !== "all") {
       const q = query.q?.toLowerCase() ?? "";
       const matches = rows.filter((r) => {
         if (q && !fullName(r.student).toLowerCase().includes(q) && !r.student.admissionNumber.toLowerCase().includes(q) && !r.mobiles.some((m) => m.includes(q))) return false;
+        if (query.mark && !(query.mark === "any" ? r.student.rteSeat || r.student.bpl : r.student[STUDENT_MARKS[query.mark]])) return false;
         if (query.show === "due") return r.totals.dueNow > 0 || r.previousDue > 0;
         if (query.show === "late") return r.totals.late > 0 || r.previousDue > 0;
         if (query.show === "paid") return r.totals.total > 0 && r.totals.due <= 0 && r.previousDue <= 0;

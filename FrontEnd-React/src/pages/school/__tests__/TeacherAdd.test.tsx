@@ -172,6 +172,7 @@ describe("Add teacher: a resume (optional)", () => {
     await user.click(screen.getByRole("button", { name: "Previous step" }));
     expect(screen.getByText("meena-cv.pdf")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove the resume" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(screen.queryByText("meena-cv.pdf")).not.toBeInTheDocument();
     await next(user);
     await next(user);

@@ -13,12 +13,14 @@ import { Card } from "../../ui/Card";
 import { Input } from "../../ui/Input";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
+import { useAsk } from "../../ui/useAsk";
 import { StudentFace } from "../StudentFace";
 import { StudentsNotice } from "../StudentsNotice";
 import { PlacementDialog } from "./PlacementDialog";
 import { RelationDialog } from "./RelationDialog";
 import { RollNumberDialog } from "./RollNumberDialog";
 import { relationNeeds, rollNumberNeeds } from "./relationNeeds";
+import { StudentTags } from "../StudentTags";
 
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 const outlineLink =
@@ -75,6 +77,14 @@ export function InactiveStudentsList() {
       if (!next.delete(id)) next.add(id);
       return next;
     });
+
+  const sure = useAsk();
+
+  /** Asks first; without a class of this year the window that asks for one is the question. */
+  function askActive(students: InactiveStudent[]) {
+    if (students.some((s) => s.className === null)) setPlacing(students);
+    else sure.ask({ say: `${students.length === 1 ? students[0].name : `${students.length} students`} will be active again.`, yes: "Yes, make active" }, () => makeActive(students));
+  }
 
   async function makeActive(students: InactiveStudent[]) {
     if (students.some((s) => s.className === null)) {
@@ -138,7 +148,7 @@ export function InactiveStudentsList() {
                   <X className="size-4" aria-hidden />
                   Clear
                 </Button>
-                <Button size="sm" loading={working} onClick={() => void makeActive(chosen)}>
+                <Button size="sm" loading={working} onClick={() => askActive(chosen)}>
                   <UserCheck className="size-4" aria-hidden />
                   Make selected active
                 </Button>
@@ -203,7 +213,10 @@ export function InactiveStudentsList() {
                             <Link to={`/school/students/${s.id}`} className="block truncate font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                               {s.name}
                             </Link>
-                            <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{s.admissionNumber}</span>
+                            <span className="flex items-center font-mono text-xs font-semibold text-foreground-muted">
+                              <span className="truncate">{s.admissionNumber}</span>
+                              <StudentTags id={s.id} className="font-sans" />
+                            </span>
                             {/* On a phone the class column is hidden: the same line under the name. */}
                             {s.rollNumber != null && s.rollNumberTakenBy && (
                               <span className="block truncate text-xs font-semibold text-warning md:hidden">
@@ -249,7 +262,7 @@ export function InactiveStudentsList() {
                       </td>
                       {!readOnly && (
                         <td className="px-4 py-3 text-right align-middle">
-                          <Button variant="outline" size="sm" disabled={working} aria-label={`Make ${s.name} active`} onClick={() => void makeActive([s])}>
+                          <Button variant="outline" size="sm" disabled={working} aria-label={`Make ${s.name} active`} onClick={() => askActive([s])}>
                             <UserCheck className="size-4" aria-hidden />
                             Make active
                           </Button>
@@ -279,6 +292,7 @@ export function InactiveStudentsList() {
           )}
         </section>
       )}
+      {sure.dialog}
       {relating && <RelationDialog ids={relating.ids} needs={relating.needs} onClose={() => setRelating(null)} onDone={() => setTicked(new Set())} />}
       {rolling && <RollNumberDialog ids={rolling.ids} needs={rolling.needs} onClose={() => setRolling(null)} onDone={() => setTicked(new Set())} />}
       {placing && <PlacementDialog students={placing} onClose={() => setPlacing(null)} onDone={() => setTicked(new Set())} />}

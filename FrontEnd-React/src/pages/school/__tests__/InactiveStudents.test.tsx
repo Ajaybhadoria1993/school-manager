@@ -116,6 +116,7 @@ describe("the inactive students", () => {
     });
     const { user } = openPage();
     await user.click(await screen.findByRole("button", { name: "Make Asha Verma active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(screen.queryByText("Asha Verma")).not.toBeInTheDocument());
     expect(posts(calls, "/students/reactivate")).toHaveLength(1);
     expect(posts(calls, "/students/reactivate")[0].body).toEqual({ ids: ["s1"] });
@@ -128,6 +129,7 @@ describe("the inactive students", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Select all students on this page" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Make selected active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(posts(calls, "/students/reactivate")).toHaveLength(1));
     expect(posts(calls, "/students/reactivate")[0].body).toEqual({ ids: ["s1", "s2"] });
   });
@@ -146,6 +148,7 @@ describe("the inactive students", () => {
     });
     const { user } = openPage();
     await user.click(await screen.findByRole("button", { name: "Make Asha Verma active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     const ask = await screen.findByRole("dialog", { name: "Are the children related?" });
     expect(ask).toHaveTextContent("Is Asha Verma related to Kabir Rao?");
     // Never switched off (useGuardedSave, 2026-12-24): pressed with no answer, it says what is missing and sends nothing more.
@@ -164,6 +167,7 @@ describe("the inactive students", () => {
     school([ASHA], { "POST /students/reactivate": () => ({ reactivated: 1, skipped: 0, rollNumbersLost: 1 }) });
     const { user } = openPage();
     await user.click(await screen.findByRole("button", { name: "Make Asha Verma active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await screen.findByText(/1 came back without a roll number/)).toBeInTheDocument();
   });
 });

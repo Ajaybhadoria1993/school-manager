@@ -71,7 +71,7 @@ describe("a timing that does not work", () => {
     await save(user);
     await waitFor(() => expect(message()).toHaveClass("shake"));
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(message()).toHaveTextContent("A period lasts 10 to 120 minutes");
+    expect(message()).toHaveTextContent("A period lasts 10 to 60 minutes");
 
     // The shake ends by itself; the next press shakes again, though the words are the same.
     await waitFor(() => expect(message()).not.toHaveClass("shake"), { timeout: 2000 });

@@ -31,6 +31,7 @@ import { Avatar } from './Avatar';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { SchoolBusFields } from './SchoolBusFields';
 import { askPhotoSource, photoApi, pickPhoto } from '../photoChange';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 type Fact = [string, string | null | undefined];
 
@@ -257,6 +258,8 @@ function Record({
           ['Transport stop', student.transportStop],
           ['RTE seat', student.rteSeat ? 'Yes' : null],
           ['BPL', student.bpl ? 'Yes' : null],
+          ['Hosteler', student.hosteler ? 'Yes' : null],
+          ['Tuition only (not admitted)', student.tuitionOnly ? 'Yes' : null],
         ]}
       />
       <Facts
@@ -429,9 +432,11 @@ export function StudentDetailScreen({
                 />
               )}
               <View style={styles.whoText}>
-                <AppText size={17} weight={800}>
-                  {data.name}
-                </AppText>
+                <TaggedName id={data.id}>
+                  <AppText size={17} weight={800}>
+                    {data.name}
+                  </AppText>
+                </TaggedName>
                 <AppText size={12.5} color={colors.muted}>
                   {[
                     classLabel(

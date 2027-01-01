@@ -107,6 +107,7 @@ describe("A class's timetable by week", () => {
     });
     await user.click(await screen.findByRole("tab", { name: /Week 2/ }));
     await user.click(await screen.findByRole("button", { name: "Same as Week 1" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/timetable/grid/week" && c.query.includes("week=2"))).toBe(true));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Same as Week 1" })).not.toBeInTheDocument());
   });

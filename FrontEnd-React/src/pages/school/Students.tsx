@@ -21,6 +21,7 @@ import { useToast } from "../../components/ui/toast-context";
 import { useCan } from "../../hooks/useCan";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useDownloadSheetMutation, useGetCapacityQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
+import { markOf } from "../../constants/studentMarks";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { KpiCard } from "../../components/dashboard/school/KpiCard";
@@ -121,7 +122,7 @@ export default function StudentsPage() {
   };
 
   async function exportNow() {
-    const params = Object.fromEntries(Object.entries({ q: query.q, classId: query.classId, sectionId: query.sectionId }).filter((e): e is [string, string] => !!e[1]));
+    const params = Object.fromEntries(Object.entries({ q: query.q, classId: query.classId, sectionId: query.sectionId, mark: query.mark }).filter((e): e is [string, string] => !!e[1]));
     try {
       await download({ url: "/students/export", params, fallbackName: "students.xlsx" }).unwrap();
       push("success", "The students file is downloaded");
@@ -132,7 +133,7 @@ export default function StudentsPage() {
 
   /** The Export page gets the students the list shows (its search, class and section; every page). */
   const exportSearch = new URLSearchParams(
-    Object.entries({ q: query.q, class: query.classId, section: query.sectionId }).filter((e): e is [string, string] => !!e[1])
+    Object.entries({ q: query.q, class: query.classId, section: query.sectionId, show: query.mark }).filter((e): e is [string, string] => !!e[1])
   ).toString();
 
   const chosen = (page?.items ?? []).filter((s) => ticked.has(s.id));
@@ -149,23 +150,28 @@ export default function StudentsPage() {
 
   const classesWithStudents = capacity?.classes.filter((c) => c.enrolled > 0).length ?? 0;
   const year = capacity?.academicYear?.name ?? page?.academicYear?.name ?? null;
-  const selectedClass = structure?.classes.find((klass) => klass.id === filters.classId);
-  const selectedSection = capacity?.sections.find((section) => section.sectionId === filters.sectionId);
-  const selectedClassStudents = capacity?.classes.find((klass) => klass.classId === filters.classId)?.enrolled ?? 0;
-  const selectedStudentCount = filters.q.trim()
+  // What the cards count. The Inactive tab has a search of its own, so the class and the search in the address do not narrow its cards.
+  const scope = tab === "inactive" ? { q: "", classId: "", sectionId: "", mark: "" } : filters;
+  const selectedClass = structure?.classes.find((klass) => klass.id === scope.classId);
+  const selectedSection = capacity?.sections.find((section) => section.sectionId === scope.sectionId);
+  const selectedClassStudents = capacity?.classes.find((klass) => klass.classId === scope.classId)?.enrolled ?? 0;
+  const activeCount = scope.q.trim() || scope.mark
     ? page?.total ?? 0
-    : filters.sectionId
+    : scope.sectionId
       ? selectedSection?.enrolled ?? 0
-      : filters.classId
+      : scope.classId
         ? selectedClassStudents
         : total;
-  const selectedClassesWithStudents = filters.classId
-    ? Number(filters.sectionId ? (selectedSection?.enrolled ?? 0) > 0 : selectedClassStudents > 0)
+  // The first card counts the students of the open tab.
+  const newCount = active ? page?.total ?? 0 : capacity?.totals.newAdmissions ?? 0;
+  const selectedStudentCount = tab === "inactive" ? capacity?.totals.inactive ?? 0 : tab === "new" ? newCount : activeCount;
+  const selectedClassesWithStudents = scope.classId
+    ? Number(scope.sectionId ? (selectedSection?.enrolled ?? 0) > 0 : selectedClassStudents > 0)
     : classesWithStudents;
   const selectedSections = (capacity?.sections ?? []).filter(
     (section) =>
-      (!filters.classId || section.classId === filters.classId) &&
-      (!filters.sectionId || section.sectionId === filters.sectionId),
+      (!scope.classId || section.classId === scope.classId) &&
+      (!scope.sectionId || section.sectionId === scope.sectionId),
   );
   const selectedLimitedSections = selectedSections.filter((section) => section.capacity !== null);
   const selectedSeatCapacity = selectedLimitedSections.reduce((sum, section) => sum + (section.capacity ?? 0), 0);
@@ -174,7 +180,7 @@ export default function StudentsPage() {
     selectedClass?.sections.length === 0 && selectedClass.capacity !== null
       ? Math.max(0, selectedClass.capacity - selectedClassStudents)
       : null;
-  const hasClassScope = !!filters.classId;
+  const hasClassScope = !!scope.classId;
   const seatsLeft = hasClassScope
     ? selectedClass?.sections.length === 0
       ? unsectionedClassSeatsLeft
@@ -185,25 +191,30 @@ export default function StudentsPage() {
   const fullSections = hasClassScope
     ? selectedLimitedSections.filter((section) => section.seatsLeft === 0).length
     : capacity?.totals.fullSections ?? 0;
-  const selectedSectionName = selectedClass?.sections.find((section) => section.id === filters.sectionId)?.name;
+  const selectedSectionName = selectedClass?.sections.find((section) => section.id === scope.sectionId)?.name;
   const studentScopeName = selectedClass
     ? selectedClass.name + (selectedSectionName ? " · Section " + selectedSectionName : "")
     : undefined;
-  const studentHint = filters.q.trim()
-    ? "Matching" + (studentScopeName ? " " + studentScopeName : "") + " students"
+  const studentLabel = tab === "inactive" ? "Inactive students" : tab === "new" ? "New admissions" : "Students";
+  const markName = scope.mark ? markOf(scope.mark)?.name + " " : "";
+  const scopeHint = scope.q.trim()
+    ? "Matching " + (studentScopeName ? studentScopeName + " " : "") + markName + "students"
+    : scope.mark
+      ? markName + "students" + (studentScopeName ? " in " + studentScopeName : "")
     : studentScopeName
       ? "In " + studentScopeName
       : year
         ? "In " + year
         : "This year";
+  const studentHint = tab === "inactive" ? "Of every year" : scopeHint;
   const classesHint = selectedClass ? "In " + (studentScopeName ?? selectedClass.name) : "Of " + (structure?.classes.length ?? 0) + " classes";
-  const seatsHint = filters.sectionId
+  const seatsHint = scope.sectionId
     ? selectedSection
       ? selectedSection.capacity === null
         ? "No seat limit"
         : "Of " + selectedSection.capacity + " seats in section"
       : "Section not found"
-    : filters.classId
+    : scope.classId
       ? !selectedClass
         ? "Class not found"
         : selectedClass.sections.length === 0
@@ -323,29 +334,27 @@ export default function StudentsPage() {
         </StudentsNotice>
       ) : (
         <>
-          {/* Order of the page: the tiles (Active students only), the tabs, then the filter row and the list of the open tab. */}
-          {tab === "active" && (
-            <section aria-label="Students at a glance" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <KpiCard index={0} label="Students" value={selectedStudentCount} hint={studentHint} icon={GraduationCap} tone="primary" />
-              <KpiCard
-                index={1}
-                label="Classes with students"
-                value={selectedClassesWithStudents}
-                hint={classesHint}
-                icon={FolderTree}
-                tone="success"
-              />
-              <KpiCard
-                index={2}
-                label="Seats left"
-                value={seatsLeft}
-                hint={seatsHint}
-                icon={Armchair}
-                tone="warning"
-              />
-              <KpiCard index={3} label="Full sections" value={fullSections} hint={hasClassScope ? "In " + (studentScopeName ?? selectedClass?.name ?? "selected class") : "With no seat left"} icon={ShieldAlert} tone="danger" />
-            </section>
-          )}
+          {/* Order of the page: the tiles (on every tab), the tabs, then the filter row and the list of the open tab. */}
+          <section aria-label="Students at a glance" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <KpiCard index={0} label={studentLabel} value={selectedStudentCount} hint={studentHint} icon={GraduationCap} tone="primary" />
+            <KpiCard
+              index={1}
+              label="Classes with students"
+              value={selectedClassesWithStudents}
+              hint={classesHint}
+              icon={FolderTree}
+              tone="success"
+            />
+            <KpiCard
+              index={2}
+              label="Seats left"
+              value={seatsLeft}
+              hint={seatsHint}
+              icon={Armchair}
+              tone="warning"
+            />
+            <KpiCard index={3} label="Full sections" value={fullSections} hint={hasClassScope ? "In " + (studentScopeName ?? selectedClass?.name ?? "selected class") : "With no seat left"} icon={ShieldAlert} tone="danger" />
+          </section>
 
           {showTabs && <PageTabs label="Which students to show" tabs={tabItems} value={tab} onChange={(next) => change({ tab: next })} />}
 
@@ -392,7 +401,7 @@ export default function StudentsPage() {
             />
           ) : (
             <section aria-label="Find and read the students" className="space-y-4">
-              <StudentToolbar filters={filters} active={active} structure={structure} onChange={change} onClear={clear} />
+              <StudentToolbar filters={filters} structure={structure} onChange={change} />
 
               {page && page.items.length === 0 && tab === "new" && !active ? (
                 <StudentsNotice icon={UserPlus} tone="primary" title="No new admissions this year" />
@@ -403,7 +412,7 @@ export default function StudentsPage() {
                   title="Nobody matches"
                   actions={
                     <Button variant="outline" onClick={clear}>
-                      Clear the search and the class
+                      Clear the search and the filters
                     </Button>
                   }
                 >
