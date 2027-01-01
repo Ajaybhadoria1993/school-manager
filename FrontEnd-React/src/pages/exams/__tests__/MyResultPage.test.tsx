@@ -152,7 +152,7 @@ describe("a teacher's Result page", () => {
     expect(box("Kabir Rao")).toHaveValue("");
     expect(outOf()).toHaveValue("50");
     expect(save()).toBeDisabled();
-    expect(reads(calls).filter((c) => !c.endsWith("/exams/teacher"))).toEqual(["GET /exams/teacher/results?examId=e1", "GET /exams/papers/p1/marks?classId=c5&sectionId=none"]);
+    expect(reads(calls).filter((c) => !c.endsWith("/exams/teacher"))).toEqual(["GET /exams/teacher/results?examId=e1", "GET /exams/papers/p1/marks?classId=c5&sectionId=none", "GET /students/tags"]);
   });
 
   it("saves the marks and the out-of the teacher writes", async () => {

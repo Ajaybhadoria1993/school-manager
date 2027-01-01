@@ -76,7 +76,7 @@ describe("the Attendance tab", () => {
   it("opens the teacher's class, and the chips count the marks and show only those", async () => {
     const { user, calls } = openPage();
     await sheetList();
-    expect(calls.map((c) => c.path).sort()).toEqual(["/classroom/attendance", "/classroom/my-classes"]);
+    expect(calls.map((c) => c.path).sort()).toEqual(["/classroom/attendance", "/classroom/my-classes", "/students/tags"]);
     for (const name of ["All (3)", "Present (2)", "Absent (0)", "Late (0)", "Leave (1)"]) expect(chip(name)).toBeInTheDocument();
     await user.click(line("Aarav Mishra").getByRole("radio", { name: "Absent" }));
     await user.click(await screen.findByRole("button", { name: /^Yes/ }));
@@ -196,7 +196,7 @@ describe("the Attendance tab", () => {
     // A class they only teach in is not one to take attendance of.
     expect(within(screen.getByRole("tablist", { name: "My classes" })).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Nursery - A", "LKG"]);
     await user.click(screen.getByRole("tab", { name: "LKG" }));
-    await waitFor(() => expect(calls.at(-1)?.query).toBe(`?classId=c2&sectionId=none&date=${today}`));
+    await waitFor(() => expect(calls.filter((c) => c.path === "/classroom/attendance").at(-1)?.query).toBe(`?classId=c2&sectionId=none&date=${today}`));
   });
 
   it("names the teacher at the top: the Class teacher, or the Mother teacher where the week is kept that way", async () => {

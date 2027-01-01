@@ -117,7 +117,7 @@ describe("the school's Result page", () => {
     const table = await screen.findByRole("table", { name: "Result of Class 5" });
     expect(router.state.location.search).toContain("class=c5");
     expect(router.state.location.search).toContain("section=a");
-    expect(calls.at(-1)?.query).toBe("?classId=c5&sectionId=a");
+    expect(calls.filter((c) => c.path !== "/students/tags").at(-1)?.query).toBe("?classId=c5&sectionId=a");
     expect(rowsOf(table)).toEqual([
       ["Roll no.", "Student", "Englishout of 20", "Mathematicsout of 100on 20 Feb", "Total", "Percent"],
       ["1", "Asha VermaA1", "18", "–", "18 / 20", "90%"],

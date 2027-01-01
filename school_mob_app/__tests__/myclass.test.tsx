@@ -85,6 +85,8 @@ const sheet = (date: string) => ({
 
 const asked: { method: string; url: string; params: unknown; body: unknown }[] =
   [];
+/** The last request but for the marks beside the names, which the lists ask for by themselves. */
+const lastAsked = () => asked.filter(a => a.url !== '/students/tags').at(-1);
 
 function serve() {
   authedApi.defaults.adapter = async config => {
@@ -572,7 +574,7 @@ describe('the students', () => {
   it('opens another class the teacher teaches', async () => {
     await show();
     await press('Class 2');
-    expect(asked.at(-1)?.params).toEqual({ classId: 'c2', sectionId: 'none' });
+    expect(lastAsked()?.params).toEqual({ classId: 'c2', sectionId: 'none' });
   });
 });
 
@@ -580,7 +582,7 @@ describe('taking attendance', () => {
   it('marks the class and saves every child once', async () => {
     await show();
     await press('Attendance');
-    expect(asked.at(-1)?.params).toEqual({
+    expect(lastAsked()?.params).toEqual({
       classId: 'c1',
       sectionId: 'none',
       date: todayInIndia(),
@@ -680,7 +682,7 @@ describe('taking attendance', () => {
     await show();
     await press('Class 2');
     await press('Attendance');
-    expect(asked.at(-1)?.url).toBe('/classroom/my-class/attendance');
+    expect(lastAsked()?.url).toBe('/classroom/my-class/attendance');
     expect(words()).toContain('Rohit Jain');
     expect(has('Save attendance')).toBe(false);
     expect(has('Absent of Rohit Jain')).toBe(false);
