@@ -19,6 +19,7 @@ import {
   Star,
   UserRound,
   UsersRound,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { PRIMARY_MEANS } from "../../../constants/students";
@@ -31,12 +32,13 @@ import { ConcessionValue } from "./FeeConcession";
 import { customFieldIsFor } from "../../../utils/fieldRules";
 import { ageText, formatAadhaar, formatMobile, placeLabel } from "../../../utils/students";
 import type { StudentDetail } from "../../../types";
-import type { StudentSection } from "../../../utils/studentSections";
+import { SECTION_TITLES, type StudentSection } from "../../../utils/studentSections";
 import { Card } from "../../ui/Card";
 import { InfoTip } from "../../ui/Hint";
 import { StudentAvatar } from "../StudentAvatar";
 import { ParentPhotoField } from "../../documents/ParentPhotoField";
 import { useGetParentPhotosQuery } from "../../../redux/api/documentsApi";
+import { StudentTags } from "../StudentTags";
 
 /** Opens a part's Edit window; nothing when the student cannot be changed here. */
 type EditPart = (section: StudentSection, focus?: string) => void;
@@ -82,6 +84,26 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     </div>
   );
 }
+
+/** The rows of a full-width card in two columns as tall as each other (on a narrow screen one under the other). */
+function TwoColumns({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+  const half = Math.ceil(rows.length / 2);
+  return (
+    <div className="grid gap-x-12 @2xl:grid-cols-2">
+      {[rows.slice(0, half), rows.slice(half)].map((part, i) => (
+        <dl key={i} className={cn(i === 0 && rows.length > 1 && "border-b border-border/70 @2xl:border-0")}>
+          {part.map((r) => (
+            <Row key={r.label} label={r.label}>
+              {r.value}
+            </Row>
+          ))}
+        </dl>
+      ))}
+    </div>
+  );
+}
+
+const yes = (on: boolean) => (on ? "Yes" : "No");
 
 /** A detail with no answer (it is filled in with the Edit of its part). */
 const none = <span className="font-normal text-foreground-muted">Not given</span>;
@@ -250,7 +272,7 @@ export function StudentOverview({
                 >
                   <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
                   <span className="min-w-0">
-                    <span className="block font-semibold text-foreground group-hover:text-primary-deep">{s.name}</span>
+                    <span className="block font-semibold text-foreground group-hover:text-primary-deep">{s.name}<StudentTags id={s.id} /></span>
                     <span className="block text-xs text-foreground-muted">{[s.familyRelation, placeLabel(s.className ? { className: s.className, sectionName: s.sectionName, sectionCount: s.sectionCount } : null)].filter(Boolean).join(" · ")}</span>
                   </span>
                 </Link>
@@ -325,27 +347,36 @@ export function StudentOverview({
           <Row label="Emergency / WhatsApp">{student.emergencyMobile ? formatMobile(student.emergencyMobile) : none}</Row>
           <Row label="Disability (CWSN)">{student.disability ?? none}</Row>
           <Row label="Medical / allergy">{student.medicalNotes ?? none}</Row>
-          <Row label="RTE seat">{student.rteSeat ? "Yes" : "No"}</Row>
-          <Row label="BPL family">{student.bpl ? "Yes" : "No"}</Row>
-          <Row label="Fee concession">
-            <ConcessionValue studentId={student.id} note={student.feeConcession} />
-          </Row>
-          <Row label="Transport">{student.bus ? [student.bus.routeName, student.bus.stop, student.bus.vehicle].filter(Boolean).join(" · ") : student.transportRoute || student.transportStop ? [student.transportRoute, student.transportStop].filter(Boolean).join(" · ") : none}</Row>
-          {/* With the school bus: where it picks the student up and drops them (2026-12-27, owner). */}
-          {student.bus && <Row label="Student pickup (Bus)">{student.transportRoute ?? none}</Row>}
-          {student.bus && <Row label="Student drop (Bus)">{student.transportStop ?? none}</Row>}
         </dl>
       </Block>
 
+      {/* A card of its own across the page (2027-01-01, owner: More details was twice as tall as the card beside it). */}
+      <Block icon={Wallet} tone="success" title={SECTION_TITLES.fees} index={9} section="fees" className="@2xl:col-span-2">
+        <TwoColumns
+          rows={[
+            { label: "RTE seat", value: yes(student.rteSeat) },
+            { label: "BPL family", value: yes(student.bpl) },
+            { label: "Hosteler", value: yes(student.hosteler) },
+            { label: "Tuition only (not admitted)", value: yes(student.tuitionOnly) },
+            { label: "Fee concession", value: <ConcessionValue studentId={student.id} note={student.feeConcession} /> },
+            {
+              label: "Transport",
+              value: (student.bus ? [student.bus.routeName, student.bus.stop, student.bus.vehicle] : [student.transportRoute, student.transportStop]).filter(Boolean).join(" · ") || none,
+            },
+            // With the school bus: where it picks the student up and drops them (2026-12-27, owner).
+            ...(student.bus
+              ? [
+                  { label: "Student pickup (Bus)", value: student.transportRoute ?? none },
+                  { label: "Student drop (Bus)", value: student.transportStop ?? none },
+                ]
+              : []),
+          ]}
+        />
+      </Block>
+
       {own.length > 0 && (
-        <Block icon={Sparkles} tone="success" title="Your school's own details" index={9} section="own">
-          <dl>
-            {own.map((f) => (
-              <Row key={f.key} label={f.label}>
-                {ownAnswer(f, student.custom?.[f.key])}
-              </Row>
-            ))}
-          </dl>
+        <Block icon={Sparkles} tone="success" title="Your school's own details" index={10} section="own" className="@2xl:col-span-2">
+          <TwoColumns rows={own.map((f) => ({ label: f.label, value: ownAnswer(f, student.custom?.[f.key]) }))} />
         </Block>
       )}
     </div>

@@ -7,6 +7,7 @@ import { cn } from "../../../utils/helpers";
 import { ageText, avatarTone, formatMoment, placeLabel } from "../../../utils/students";
 import { PhotoField } from "../../documents/PhotoField";
 import { Card } from "../../ui/Card";
+import { StudentTags } from "../StudentTags";
 
 function Tile({ icon: Icon, tone, label, children }: { icon: LucideIcon; tone: Tone; label: string; children: ReactNode }) {
   return (
@@ -42,7 +43,7 @@ export function StudentHeroCard({ student, canPhoto, children }: { student: Stud
       <PhotoField studentId={student.id} name={student.name} canChange={canPhoto} gender={student.gender} variant="hero" />
       <div className="min-w-0 flex-1 basis-56 space-y-2">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-section-heading">{student.name}</h2>
+          <h2 className="text-section-heading">{student.name}</h2><StudentTags id={student.id} />
           {!inactive && student.place && <span className={cn("rounded-lg px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset", t.chip)}>{placeLabel(student.place)}</span>}
         </div>
         {/* The facts, and at the right of the last of them (Academic Year) the buttons: their middle is the line's middle. */}

@@ -4,7 +4,7 @@ import { calendarDayOf } from "../../academics/services/academicYear.service";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { sectionCounts, sectionedName } from "../../academics/sectionName";
-import type { Relation } from "../constants";
+import type { Relation, STUDENT_MARKS, StudentMark } from "../constants";
 import type { IGuardian } from "../models/Guardian";
 import type { IStudent } from "../models/Student";
 import { Enrolment } from "../models/Enrolment";
@@ -162,12 +162,12 @@ export const RECORD_FIELDS = [
   "transportStop",
 ] as const satisfies readonly (keyof IStudent)[];
 export type RecordField = (typeof RECORD_FIELDS)[number];
-export type StudentRecordsDto = { [K in RecordField]: IStudent[K] } & { rteSeat: boolean; bpl: boolean };
+export type StudentRecordsDto = { [K in RecordField]: IStudent[K] } & Record<(typeof STUDENT_MARKS)[StudentMark], boolean>;
 
 /** The records of a student as they leave the API (and as they are written: each not given = null, the ticks false). */
-export function recordsOf(source: Partial<Record<RecordField, unknown>> & { rteSeat?: boolean | null; bpl?: boolean | null }): StudentRecordsDto {
+export function recordsOf(source: Partial<Record<RecordField, unknown>> & { [K in (typeof STUDENT_MARKS)[StudentMark]]?: boolean | null }): StudentRecordsDto {
   const out = Object.fromEntries(RECORD_FIELDS.map((key) => [key, source[key] ?? null])) as { [K in RecordField]: IStudent[K] };
-  return { ...out, rteSeat: !!source.rteSeat, bpl: !!source.bpl };
+  return { ...out, rteSeat: !!source.rteSeat, bpl: !!source.bpl, hosteler: !!source.hosteler, tuitionOnly: !!source.tuitionOnly };
 }
 
 type CustomAnswer = string | number | boolean;

@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { StudentTags } from "../students/StudentTags";
 
 /**
  * Which child takes which subject (2026-12-22): a row per child, a dropdown per choice ("Third language"), a tick per subject only some
@@ -172,7 +173,7 @@ function Choices({ data, label, onClose }: { data: SubjectChoices; label: string
                     <tr key={child.id}>
                       <td className="hidden px-4 py-2 font-semibold text-foreground sm:table-cell">{child.rollNumber ?? "–"}</td>
                       <td className="px-4 py-2">
-                        <span className="block font-semibold text-foreground">{child.name}</span>
+                        <span className="block font-semibold text-foreground">{child.name}<StudentTags id={child.id} /></span>
                         <span className="block text-xs text-foreground-muted">{child.admissionNumber}</span>
                       </td>
                       {groups.map((g) => (

@@ -35,6 +35,7 @@ import { RegisterView } from '@/features/attendance/ui/RegisterView';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askAbsent, askFirst } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { ClassChips, Segments } from '@/shared/ui/filters';
@@ -58,6 +59,7 @@ import {
   type MyClassRef,
   type SheetStudent,
 } from '../model';
+import { StudentTags, TaggedName } from '@/features/students/ui/StudentTags';
 
 type View_ = 'students' | 'attendance' | 'teachers' | 'timetable';
 type Unit = Pick<MyClassRef, 'classId' | 'sectionId'>;
@@ -122,6 +124,7 @@ function Students({
               />
             }
             title={s.name}
+            beside={<StudentTags id={s.id} />}
             sub={[
               s.place?.rollNumber ? `Roll ${s.place.rollNumber}` : null,
               s.admissionNumber,
@@ -273,7 +276,14 @@ function Attendance({
       setLeaving({ id: s.id, name: s.name });
       return;
     }
-    setMarks(m => ({ ...m, [s.id]: mark }));
+    const go = () => setMarks(m => ({ ...m, [s.id]: mark }));
+    // Absent asks first, and so does taking Absent off for another mark (2027-01-01, the owner).
+    const was = statusOf(s);
+    if (was !== mark && (mark === 'absent' || was === 'absent')) {
+      askAbsent(s.name, mark === 'absent', go);
+    } else {
+      go();
+    }
   };
   const takeLeaveAway = (s: SheetStudent) =>
     Alert.alert(`Remove the leave of ${s.name}?`, undefined, [
@@ -452,18 +462,31 @@ function Attendance({
                       title="Mark all present"
                       ghost
                       onPress={() => {
-                        setMarks(
-                          Object.fromEntries(
-                            day.students.map(s => [
-                              s.id,
-                              statusOf(s) === 'leave' ? 'leave' : 'present',
-                            ]),
-                          ),
-                        );
-                        setReasons(
-                          Object.fromEntries(day.students.map(s => [s.id, ''])),
-                        );
-                        setPeriods({});
+                        const go = () => {
+                          setMarks(
+                            Object.fromEntries(
+                              day.students.map(s => [
+                                s.id,
+                                statusOf(s) === 'leave' ? 'leave' : 'present',
+                              ]),
+                            ),
+                          );
+                          setReasons(
+                            Object.fromEntries(
+                              day.students.map(s => [s.id, '']),
+                            ),
+                          );
+                          setPeriods({});
+                        };
+                        if (counts.absent + counts.late + counts.half_day > 0) {
+                          askFirst(
+                            'Every child except those on leave will be marked present. The absent, late and half day marks are lost.',
+                            'Yes, all present',
+                            go,
+                          );
+                        } else {
+                          go();
+                        }
                       }}
                     />
                   </View>
@@ -472,9 +495,25 @@ function Attendance({
                       title="Reset"
                       ghost
                       onPress={() => {
-                        setMarks({});
-                        setReasons({});
-                        setPeriods({});
+                        const go = () => {
+                          setMarks({});
+                          setReasons({});
+                          setPeriods({});
+                        };
+                        if (
+                          [marks, reasons, periods].some(
+                            typed => Object.keys(typed).length > 0,
+                          )
+                        ) {
+                          askFirst(
+                            'What you marked here and did not save will be lost.',
+                            'Yes, reset',
+                            go,
+                            { danger: true },
+                          );
+                        } else {
+                          go();
+                        }
                       }}
                     />
                   </View>
@@ -501,9 +540,11 @@ function Attendance({
                           )}
                         </AppText>
                         <View style={styles.flex}>
-                          <AppText size={13.5} weight={600} numberOfLines={1}>
-                            {s.name}
-                          </AppText>
+                          <TaggedName id={s.id}>
+                            <AppText size={13.5} weight={600} numberOfLines={1}>
+                              {s.name}
+                            </AppText>
+                          </TaggedName>
                           <AppText size={11.5} color={colors.muted}>
                             {s.admissionNumber}
                           </AppText>

@@ -18,6 +18,7 @@ import {
 } from '../subjectResult';
 import { useHeldClass } from '../useHeldClass';
 import { MARK_TONE, MarkCards } from './MarkCards';
+import { StudentTags } from '@/features/students/ui/StudentTags';
 
 export interface SubjectResultPlace {
   examId: string;
@@ -98,6 +99,7 @@ export function SubjectResultScreen({
             <ListRow
               key={c.id}
               title={c.name}
+              beside={<StudentTags id={c.id} />}
               sub={c.rollNumber != null ? `Roll ${c.rollNumber}` : undefined}
               right={<Pill text={c.words} tone={MARK_TONE[c.state]} />}
             />

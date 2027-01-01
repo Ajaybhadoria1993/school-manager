@@ -5,6 +5,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn, initials } from "../../utils/helpers";
 import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
 import { Button } from "../ui/Button";
+import { useAsk } from "../ui/useAsk";
 import { ZoomPhoto } from "../ui/ZoomPhoto";
 
 /**
@@ -39,6 +40,7 @@ export function PhotoPicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const sure = useAsk();
   const busy = saving || removing;
 
   async function run(action: () => unknown, failed: string) {
@@ -87,7 +89,7 @@ export function PhotoPicker({
             </Button>
             </FeatureGate>
             {photo && onRemove && (
-              <Button type="button" variant="ghost" size="sm" aria-label="Remove the photo" loading={removing} disabled={busy} onClick={() => void run(onRemove, "The photo could not be removed. Please try again.")}>
+              <Button type="button" variant="ghost" size="sm" aria-label="Remove the photo" loading={removing} disabled={busy} onClick={() => sure.ask({ say: `The photo of ${name || "this person"} will be removed.`, yes: "Yes, remove", danger: true }, () => run(onRemove, "The photo could not be removed. Please try again."))}>
                 <Trash2 className="size-4" aria-hidden />
               </Button>
             )}
@@ -99,6 +101,7 @@ export function PhotoPicker({
           {problem}
         </p>
       )}
+      {sure.dialog}
     </div>
   );
 }

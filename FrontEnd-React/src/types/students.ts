@@ -1,5 +1,6 @@
 /** The Students module (backend/src/main/students): shapes as the API sends them. Days are calendar days, "2026-04-01". */
 
+import type { MarkField, StudentMark } from "../constants/studentMarks";
 import type { StudentType } from "./fees";
 
 export type Gender = "Male" | "Female" | "Other";
@@ -46,8 +47,10 @@ export interface StudentRecords {
   transportStop: string | null;
   rteSeat: boolean;
   bpl: boolean;
+  hosteler: boolean;
+  tuitionOnly: boolean;
 }
-export type RecordTextKey = Exclude<keyof StudentRecords, "rteSeat" | "bpl">;
+export type RecordTextKey = Exclude<keyof StudentRecords, MarkField>;
 
 export interface PreviousSchool {
   name: string;
@@ -212,6 +215,8 @@ export interface StudentListQuery {
   gender?: Gender;
   /** `year`: only the students admitted on a day of the year shown (the New admissions tab). */
   admitted?: "year";
+  /** Only the RTE students, the BPL ones, the hostelers, or those who only come for tuition. */
+  mark?: StudentMark;
   sort?: StudentSort;
   dir?: "asc" | "desc";
   page?: number;
@@ -286,7 +291,7 @@ export interface GuardianInput {
 export type CustomAnswers = Record<string, string | number | boolean>;
 
 /** The records as they are sent: a text left empty is not sent (an admission) or null (a change clears it). */
-export type RecordsInput = { [K in RecordTextKey]?: string | null } & { rteSeat?: boolean; bpl?: boolean };
+export type RecordsInput = { [K in RecordTextKey]?: string | null } & { [K in MarkField]?: boolean };
 
 export interface AdmitStudentInput extends RecordsInput {
   /** How the child is related to the children their (already known) parent has here. */

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import store from "../../../../redux/store";
 import { DEFAULT_FIELD_RULES } from "../../../../constants/studentFields";
 import { useStudentForm } from "../../../../hooks/useStudentForm";
 import type { GuardianMatch } from "../../../../types";
@@ -23,7 +25,12 @@ function Card({ lookup, both = false }: { lookup?: (mobile: string) => Promise<G
   // `both`: the school needs both parents (father and mother), which is the usual rule; the other tests here run with it optional.
   const rules = { ...DEFAULT_FIELD_RULES, secondParent: both ? ("required" as const) : ("optional" as const) };
   const form = useStudentForm(emptyStudentForm(rules), { mode: "admit", classHasSections: () => false, rules, lookup });
-  return <GuardiansCard form={form} mode="admit" />;
+  // The RTE / BPL tag beside a parent's other children is read from the store.
+  return (
+    <Provider store={store}>
+      <GuardiansCard form={form} mode="admit" />
+    </Provider>
+  );
 }
 
 /** One box of the first card, by its part of the path ("name", "mobile"...). */

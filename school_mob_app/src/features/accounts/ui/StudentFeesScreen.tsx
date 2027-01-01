@@ -20,6 +20,7 @@ import { Card, ListRow, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
+import { StudentTags } from '@/features/students/ui/StudentTags';
 import { remindOnWhatsApp } from '../api';
 import { confirmWhatsApp } from '../confirmWhatsApp';
 import {
@@ -251,6 +252,7 @@ export function StudentFeesScreen({
         />
       ) : (
         <>
+          <StudentTags id={studentId} />
           <FeeFigures account={a} />
           {years.length > 1 && (
             <ClassChips
@@ -424,6 +426,7 @@ export function StudentFeesScreen({
             <SheetWindow
               title={hasFees(a) ? 'Change fees' : 'Add fees'}
               sub={a.student.name}
+              beside={<StudentTags id={studentId} />}
               onClose={() => setChanging(false)}
             >
               {changes.map(c => (
@@ -443,6 +446,7 @@ export function StudentFeesScreen({
             <SheetWindow
               title="Fee bill"
               sub={a.student.name}
+              beside={<StudentTags id={studentId} />}
               onClose={() => setBill(false)}
             >
               <PaperButtons
@@ -459,6 +463,7 @@ export function StudentFeesScreen({
             <SheetWindow
               title="Total receipt"
               sub={a.student.name}
+              beside={<StudentTags id={studentId} />}
               onClose={() => setTotal(false)}
             >
               <PaperButtons
@@ -475,6 +480,7 @@ export function StudentFeesScreen({
             <AskWindow
               key={asking.title}
               spec={asking}
+              beside={<StudentTags id={studentId} />}
               onClose={() => setAsking(null)}
             />
           )}

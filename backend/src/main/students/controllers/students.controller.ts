@@ -101,6 +101,11 @@ export const listStudents = asyncHandler(async (req: Request, res: Response) => 
   return sendOk(res, await StudentService.list(tenantOf(req), req.validatedQuery as ListStudentsQuery));
 });
 
+/** The students with an RTE seat and the ones of a BPL family, by id: every screen puts the tag beside the name from it. */
+export const listStudentTags = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentService.tags(tenantOf(req)));
+});
+
 export const capacity = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await CapacityService.summary(tenantOf(req)));
 });

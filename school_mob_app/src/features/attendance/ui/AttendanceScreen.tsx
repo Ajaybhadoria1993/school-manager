@@ -29,6 +29,7 @@ import {
   type DayLine,
   type Mark,
 } from '../model';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 const MARK_TONE = {
   present: 'green',
@@ -63,9 +64,11 @@ function Child({ line, taken }: { line: DayLine; taken: boolean }) {
         {String(line.rollNumber ?? line.position).padStart(2, '0')}
       </AppText>
       <View style={styles.childText}>
-        <AppText size={13.5} weight={600} numberOfLines={1}>
-          {line.name}
-        </AppText>
+        <TaggedName id={line.id}>
+          <AppText size={13.5} weight={600} numberOfLines={1}>
+            {line.name}
+          </AppText>
+        </TaggedName>
         <AppText size={11.5} color={colors.muted} numberOfLines={2}>
           {[line.admissionNumber, note].filter(Boolean).join(' · ')}
         </AppText>

@@ -77,6 +77,7 @@ describe("the admin's Requests", () => {
       "POST /requests/r1/decide": (body) => request({ status: (body as { approve: boolean }).approve ? "approved" : "declined" }),
     });
     await user.click(await screen.findByRole("button", { name: "Accept Student's Aadhaar card of Asha Verma" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/requests/r1/decide", body: { approve: true } });
   });

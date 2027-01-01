@@ -17,6 +17,7 @@ import { useGetFeedbackInboxQuery, useLazyGetFeedbackInboxQuery } from "../../re
 import type { FeedbackInboxFilter, FeedbackInboxItem, FeedbackInboxPage } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { diaryStamp } from "../../utils/diaryEdits";
+import { StudentTags } from "../../components/students/StudentTags";
 
 /**
  * Feedback Inbox (`/feedback-inbox`, docs/feedback.md): for the school admin and the principal. Every note the teachers wrote about a child, newest first,
@@ -100,7 +101,7 @@ export default function FeedbackInboxPage() {
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <Link to={`/school/students/${note.student.id}`} className="text-sm font-bold text-foreground hover:text-primary-deep">
                       {note.student.name}
-                    </Link>
+                    </Link><StudentTags id={note.student.id} />
                     {note.classLabel && <span className="text-xs font-semibold text-foreground-muted">{note.classLabel}</span>}
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{note.text}</p>

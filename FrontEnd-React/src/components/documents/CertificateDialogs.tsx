@@ -3,6 +3,7 @@ import { Ban, Search, Stamp } from "lucide-react";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useCancelCertificateMutation, useGetCertificateQuery, useIssueCertificateMutation, useSearchDocumentStudentsQuery } from "../../redux/api/documentsApi";
 import type { Certificate, CertificateType } from "../../types";
+import { useGetStudentTagsQuery } from "../../redux/api/studentsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
@@ -13,6 +14,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { CertificateView, CERTIFICATE_TITLE } from "./CertificateView";
 import { DocumentDialog } from "./DocumentDialog";
+import { StudentTags } from "../students/StudentTags";
 
 export const CERTIFICATE_LABEL: Record<CertificateType, string> = { bonafide: "Bonafide certificate", character: "Character certificate", transfer: "Transfer certificate (TC)" };
 
@@ -29,7 +31,7 @@ export function CertificateDialog({ id, onClose }: { id: string; onClose: () => 
 
 /**
  * Issue a certificate: for the student the person is on (a student's page), or one found by name or admission number. A transfer certificate is only for
- * a student who has left; the other two are for one who is here. The certificate is numbered and written in the register, then shown to print.
+ * a student who has left; the other two are for one who is here (a child who only comes for tuition gets none). The certificate is numbered and written in the register, then shown to print.
  */
 export function IssueCertificateDialog({ student, onClose, onIssued }: { student?: { id: string; name: string; left: boolean }; onClose: () => void; onIssued: (c: Certificate) => void }) {
   const [typed, setTyped] = useState("");
@@ -42,7 +44,9 @@ export function IssueCertificateDialog({ student, onClose, onIssued }: { student
   const found = useSearchDocumentStudentsQuery(query, { skip: chosen !== null || query.length < 2 });
   const [issue, issuing] = useIssueCertificateMutation();
   const { push } = useToast();
-  const kinds: CertificateType[] = student ? (student.left ? ["transfer"] : ["bonafide", "character"]) : ["bonafide", "character"];
+  // No certificate for a child who only comes for tuition: they are not admitted here (the server refuses it too).
+  const { tuition } = useGetStudentTagsQuery(undefined, { selectFromResult: ({ data }) => ({ tuition: chosen !== null && !!data?.data?.tuition?.includes(chosen.id) }) });
+  const kinds: CertificateType[] = student?.left ? ["transfer"] : ["bonafide", "character"];
 
   async function submit() {
     if (!chosen) return setProblem("Choose the student");
@@ -65,7 +69,7 @@ export function IssueCertificateDialog({ student, onClose, onIssued }: { student
       footer={
         <>
           <CancelButton onClose={onClose} disabled={issuing.isLoading} />
-          <Button onClick={() => void submit()} loading={issuing.isLoading} disabled={!chosen}>
+          <Button onClick={() => void submit()} loading={issuing.isLoading} disabled={!chosen || tuition}>
             Issue
           </Button>
         </>
@@ -96,7 +100,7 @@ export function IssueCertificateDialog({ student, onClose, onIssued }: { student
                 {found.data!.data.items.map((s) => (
                   <li key={s.id}>
                     <button type="button" className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-surface-muted" onClick={() => setChosen({ id: s.id, name: s.name })}>
-                      <span className="font-semibold">{s.name}</span>
+                      <span className="font-semibold">{s.name}<StudentTags id={s.id} /></span>
                       <span className="text-xs text-foreground-muted">{[s.classLabel, s.admissionNumber].filter(Boolean).join(" · ")}</span>
                     </button>
                   </li>
@@ -108,6 +112,7 @@ export function IssueCertificateDialog({ student, onClose, onIssued }: { student
         </>
       )}
 
+      {tuition && <ModalError message={`${chosen!.name} only comes for tuition and is not admitted in this school, so no certificate can be given.`} />}
       <Field id="cert-type" label="Kind of certificate">
         <Select id="cert-type" options={kinds.map((k) => ({ value: k, label: CERTIFICATE_LABEL[k] }))} value={type} onChange={(v) => setType(v as CertificateType)} disabled={kinds.length === 1} />
       </Field>

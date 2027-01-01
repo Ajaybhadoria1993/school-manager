@@ -6,6 +6,7 @@ import type { MyClass } from "../../../types";
 import { unitKeyOf } from "../../../utils/teacherDay";
 import { StudentAvatar } from "../../students/StudentAvatar";
 import { Input } from "../../ui/Input";
+import { StudentTags } from "../../students/StudentTags";
 
 const heading = "px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-foreground-muted";
 const row = "flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-primary-soft focus-visible:bg-primary-soft focus-visible:outline-none";
@@ -92,7 +93,7 @@ export function TeacherSearch({ classes, compact = false }: { classes: readonly 
                   <Link to={`/my-class?class=${unitKeyOf(s)}&student=${s.id}`} className={row}>
                     <StudentAvatar name={s.name} seed={s.admissionNumber} />
                     <span className="min-w-0">
-                      <span className="block text-sm font-bold text-foreground">{s.name}</span>
+                      <span className="block text-sm font-bold text-foreground">{s.name}<StudentTags id={s.id} /></span>
                       <span className="block truncate text-xs text-foreground-muted">{[s.classLabel, s.rollNumber !== null ? `Roll ${s.rollNumber}` : null, s.admissionNumber].filter(Boolean).join(" · ")}</span>
                     </span>
                   </Link>

@@ -87,6 +87,10 @@ export interface IStudent {
   rteSeat: boolean;
   /** The family is below the poverty line. */
   bpl: boolean;
+  /** Lives in the hostel. */
+  hosteler: boolean;
+  /** Only comes for tuition: sits in a class and pays fees here, but is not officially admitted in this school (2027-01-01, owner). */
+  tuitionOnly: boolean;
   feeConcession: string | null;
   /** The school bus (there is no transport module yet: the words as the school writes them). */
   transportRoute: string | null;
@@ -193,6 +197,8 @@ const studentSchema = new Schema<IStudent>(
     medicalNotes: { type: String, default: null, trim: true, maxlength: 300 },
     rteSeat: { type: Boolean, default: false },
     bpl: { type: Boolean, default: false },
+    hosteler: { type: Boolean, default: false },
+    tuitionOnly: { type: Boolean, default: false },
     feeConcession: { type: String, default: null, trim: true, maxlength: 80 },
     transportRoute: { type: String, default: null, trim: true, maxlength: 60 },
     transportStop: { type: String, default: null, trim: true, maxlength: 60 },

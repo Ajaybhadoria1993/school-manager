@@ -12,6 +12,7 @@ import { colors, tones, layout } from '@/core/theme/theme';
 import { shortDay, todayInIndia } from '@/core/utils/dates';
 import { rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askFirst } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Note, Pill } from '@/shared/ui/kit';
@@ -27,6 +28,7 @@ import {
   type ReleaseChild,
   type ReleaseSheet,
 } from '../model';
+import { StudentTags, TaggedName } from '@/features/students/ui/StudentTags';
 
 /** "Sent 22 Dec by Anita Rao", with what was due that day when it was sent anyway. */
 const sentWords = (sent: NonNullable<ReleaseChild['sent']>) =>
@@ -87,9 +89,11 @@ function ChildRow({
           <Box on={picked} off={!canPick} />
         )}
         <View style={styles.flex}>
-          <AppText size={14} weight={600} numberOfLines={1}>
-            {child.rollNumber !== null ? `${child.rollNumber}. ${child.name}` : child.name}
-          </AppText>
+          <TaggedName id={child.id}>
+            <AppText size={14} weight={600} numberOfLines={1}>
+              {child.rollNumber !== null ? `${child.rollNumber}. ${child.name}` : child.name}
+            </AppText>
+          </TaggedName>
           <AppText size={12} color={colors.muted} numberOfLines={2}>
             {child.sent
               ? sentWords(child.sent)
@@ -236,6 +240,7 @@ function AskSend({
                 >
                   {c.name}
                 </AppText>
+                <StudentTags id={c.id} />
                 <Pill text={`${rupees(c.fees.dueNow)} due`} tone="amber" />
               </Pressable>
             ))}
@@ -406,10 +411,17 @@ function Sheet({
                 busy={busy}
                 seenByAll={data.everyoneSees}
                 onFlip={() => flip(c.id)}
-                onTakeBack={() => {
-                  setFailed(null);
-                  takeBack.mutate(c);
-                }}
+                onTakeBack={() =>
+                  askFirst(
+                    `The parents of ${c.name} will no longer see this result in the parent app.`,
+                    'Yes, take back',
+                    () => {
+                      setFailed(null);
+                      takeBack.mutate(c);
+                    },
+                    { danger: true },
+                  )
+                }
               />
             ))}
           </Card>

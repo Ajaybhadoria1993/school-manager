@@ -18,17 +18,25 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useYearView } from "../../hooks/useYearView";
 import { useGetStudentFeesQuery, useSetStudentTypeMutation } from "../../redux/api/feesApi";
-import type { FeeShow, StudentFeeRow, StudentType } from "../../types";
+import type { FeeMark, FeeShow, StudentFeeRow, StudentType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { countWords, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
+import { StudentTags } from "../../components/students/StudentTags";
 
-const SHOW: { value: FeeShow; label: string }[] = [
+/** The RTE, BPL, hosteler and tuition only students are chosen in the same box (2027-01-01, owner); the server is asked for them by `mark`. */
+const MARK: Record<string, FeeMark> = { rte: "rte", bpl: "bpl", rteBpl: "any", hosteler: "hosteler", tuition: "tuition" };
+const SHOW: { value: FeeShow | "rte" | "bpl" | "rteBpl" | "hosteler" | "tuition"; label: string }[] = [
   { value: "all", label: "All students" },
   { value: "due", label: "Fee due" },
   { value: "late", label: "Late" },
   { value: "paid", label: "Fully paid" },
   { value: "left", label: "Left school" },
+  { value: "rte", label: "RTE students" },
+  { value: "bpl", label: "BPL students" },
+  { value: "rteBpl", label: "RTE or BPL" },
+  { value: "hosteler", label: "Hostelers" },
+  { value: "tuition", label: "Tuition only" },
 ];
 
 const TH = "whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
@@ -104,7 +112,7 @@ function Students({
                   <span className="flex flex-wrap items-center gap-1.5 font-bold">
                     <Link to={`/fees/students/${r.studentId}`} className="hover:text-primary-deep hover:underline">
                       {r.name}
-                    </Link>
+                    </Link><StudentTags id={r.studentId} />
                     {r.type === "old" && <Badge tone="neutral">Old</Badge>}
                     {r.type === "new" && <Badge tone="primary">New</Badge>}
                     {r.custom && <Badge tone="info">Own fees</Badge>}
@@ -164,13 +172,14 @@ export default function StudentFeesPage() {
   const years = useYearView();
   const [params, setParams] = useSearchParams();
   const classId = params.get("class") ?? "";
-  const show = (SHOW.some((s) => s.value === params.get("show")) ? params.get("show") : "all") as FeeShow;
+  const show = SHOW.find((s) => s.value === params.get("show"))?.value ?? "all";
+  const marked = MARK[show];
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const [text, setText] = useState(q);
   const settled = useDebouncedValue(text.trim());
   const [picked, setPicked] = useState<string[]>([]);
-  const res = useGetStudentFeesQuery({ classId: classId || undefined, show, q: q || undefined, page });
+  const res = useGetStudentFeesQuery({ classId: classId || undefined, ...(marked ? { mark: marked } : { show: show as FeeShow }), q: q || undefined, page });
   const [setType, typing] = useSetStudentTypeMutation();
   // While another class or page is on its way the one on screen stays, so the page does not jump.
   const data = res.data?.data;

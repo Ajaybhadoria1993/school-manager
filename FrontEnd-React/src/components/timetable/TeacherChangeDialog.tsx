@@ -2,7 +2,8 @@ import { useState } from "react";
 import { UserRoundCog } from "lucide-react";
 import { Button } from "@heroui/react";
 import { DAY_SHORT } from "../../constants/timetable";
-import { dayAndMonth } from "../../utils/teacherChange";
+import { useDaysOff } from "../../hooks/useDaysOff";
+import { datesByWeek, dayAndMonth } from "../../utils/teacherChange";
 import { cn } from "../../utils/helpers";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 
@@ -24,8 +25,8 @@ const dateChip = (date: string) => `${DAY_SHORT[new Date(`${date}T00:00:00Z`).ge
  * A period that has its teacher is given to another (2026-12-10, the owner: "ek din ke liye ya har week, aur is subject ka main teacher kaun hai"):
  * for how long. Two answers since 2026-12-26 (the owner: "dono mein ek jaisa rahe aur zyada option nahi: aaj se Asha karegi, aur sirf 28 ke liye,
  * 28 ke saath multiple date bhi choose kar paun, jab jo period ho wahi date aaye"), the same in the class timetable and on the teacher's page:
- * **From now on** (the subject becomes theirs, all its periods), or **only on the dates chosen** (the next four of the period's days; the
- * timetable stays as it is). Nothing changes until the school answers; Cancel leaves it as it was.
+ * **From now on** (the subject becomes theirs, all its periods), or **only on the dates chosen** (the period's days to come, under
+ * Week 1 to Week 4, 2027-01-01; the timetable stays as it is). Nothing changes until the school answers; Cancel leaves it as it was.
  */
 export function TeacherChangeDialog({
   teacherName,
@@ -43,7 +44,14 @@ export function TeacherChangeDialog({
   alwaysNote = null,
   step = null,
   given = [],
+  startOn = null,
+  classId,
+  isMain = false,
 }: {
+  /** The class: its days without school are said on the dates and cannot be chosen (2027-01-01). */
+  classId: string;
+  /** The teacher is the subject's main teacher already, and only takes its periods back from another one. */
+  isMain?: boolean;
   /**
    * The dates of these that were given to a teacher for that day already (2026-12-26, the owner: "naam aur peeli line dikhao"): said on the
    * date, and in a line when chosen (that teacher loses it). `mine`: it is this teacher's already (nothing to do).
@@ -66,6 +74,8 @@ export function TeacherChangeDialog({
   takeBack?: { text: string; onKeep: () => void } | null;
   /** The dates that can be chosen (the period's days to come), or none when they cannot (a timetable that is not published, an empty period). */
   dates: string[];
+  /** The date of the week on screen, chosen to begin with when it is free; else the first free one is. */
+  startOn?: string | null;
   busy: boolean;
   error: string | null;
   /** Under From now on: the weeks with a timetable of their own that it fills too, and what it would bring at a time the teacher is busy. */
@@ -79,14 +89,18 @@ export function TeacherChangeDialog({
   const [scope, setScope] = useState<TeacherScope | null>(null);
   const [freeing, setFreeing] = useState(true);
   const givenOn = (d: string) => given.find((g) => g.date === d);
-  // The first date that is free starts chosen; one given to someone already is chosen only on purpose.
-  const [chosen, setChosen] = useState<string[]>(dates.filter((d) => !givenOn(d)).slice(0, 1));
+  // The date of the week on screen starts chosen, else the first free one; one given to someone already is chosen only on purpose.
+  // Worked out until a date is clicked, as the holidays can be read a moment after the window opens; a holiday is never chosen.
+  const offOn = useDaysOff(classId, dates.length === 0);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const free = dates.filter((d) => !givenOn(d) && !offOn(d));
+  const chosen = picked ? picked.filter((d) => !offOn(d)) : startOn && free.includes(startOn) ? [startOn] : free.slice(0, 1);
   const losing = chosen.map((d) => ({ d, g: givenOn(d) })).filter((x) => x.g && !x.g.mine);
   const busyWeeks = scope === "always" ? ownWeeks.filter((w) => w.busy) : [];
   const options: { value: TeacherScope; label: string; note: string }[] = [
-    { value: "always", label: `From now on, all ${subjectName} periods of ${classLabel}`, note: `${subjectName} becomes ${teacherName}'s.` },
+    { value: "always", label: `From now on, all ${subjectName} periods of ${classLabel}`, note: isMain ? `${teacherName} takes all ${subjectName} periods.` : `${subjectName} becomes ${teacherName}'s.` },
     ...(dates.length > 0
-      ? [{ value: "day" as const, label: "Only on the dates I choose", note: `Only those days${mainName ? `; ${subjectName} stays ${mainName}'s` : ""} and the timetable stays as it is.` }]
+      ? [{ value: "day" as const, label: "Only on the dates I choose", note: `Only those days${mainName && !isMain ? `; ${subjectName} stays ${mainName}'s` : ""} and the timetable stays as it is.` }]
       : []),
   ];
   const noDate = scope === "day" && chosen.length === 0;
@@ -120,32 +134,41 @@ export function TeacherChangeDialog({
             <p className="mt-1 ml-6.5 text-xs text-foreground-muted">{o.note}</p>
             {o.value === "always" && alwaysNote && <p className="mt-1.5 ml-6.5 text-xs font-medium text-warning">{alwaysNote}</p>}
             {o.value === "day" && scope === "day" && (
-              <div role="group" aria-label="Dates" className="mt-2 ml-6.5 flex flex-wrap gap-1.5">
-                {dates.map((d) => {
-                  const on = chosen.includes(d);
-                  const g = givenOn(d);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      aria-pressed={on}
-                      disabled={g?.mine}
-                      title={g ? (g.mine ? `${teacherName} has it already` : `Given to ${g.teacherName} for that day`) : undefined}
-                      onClick={() => setChosen(on ? chosen.filter((x) => x !== d) : [...chosen, d])}
-                      className={cn(
-                        "h-8 rounded-lg border px-2.5 text-xs font-bold transition-colors",
-                        g?.mine
-                          ? "cursor-not-allowed border-border bg-surface-muted text-foreground-muted"
-                          : on
-                            ? "cursor-pointer border-primary bg-primary text-white"
-                            : cn("cursor-pointer bg-surface hover:border-primary/40 hover:text-foreground", g ? "border-warning/50 text-warning" : "border-border text-foreground-muted")
-                      )}
-                    >
-                      {dateChip(d)}
-                      {g && <span className="font-semibold"> · {g.mine ? "already" : g.teacherName}</span>}
-                    </button>
-                  );
-                })}
+              <div role="group" aria-label="Dates" className="mt-2 ml-6.5 flex flex-wrap gap-x-3 gap-y-2.5">
+                {datesByWeek(dates).map((w) => (
+                  <div key={w.monday}>
+                    <p className="pb-1 text-[11px] font-bold text-foreground-muted">Week {w.week}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {w.dates.map((d) => {
+                        const on = chosen.includes(d);
+                        const g = givenOn(d);
+                        const off = offOn(d);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            aria-pressed={on}
+                            disabled={!!off || g?.mine}
+                            title={off ? off : g ? (g.mine ? `${teacherName} has it already` : `Given to ${g.teacherName} for that day`) : undefined}
+                            onClick={() => setPicked(on ? chosen.filter((x) => x !== d) : [...chosen, d])}
+                            className={cn(
+                              "h-8 rounded-lg border px-2.5 text-xs font-bold transition-colors",
+                              off || g?.mine
+                                ? "cursor-not-allowed border-border bg-surface-muted text-foreground-muted"
+                                : on
+                                  ? "cursor-pointer border-primary bg-primary text-white"
+                                  : cn("cursor-pointer bg-surface hover:border-primary/40 hover:text-foreground", g ? "border-warning/50 text-warning" : "border-border text-foreground-muted")
+                            )}
+                          >
+                            {dateChip(d)}
+                            {off && <span className="font-semibold"> · Holiday</span>}
+                            {!off && g && <span className="font-semibold"> · {g.mine ? "already" : g.teacherName}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
             {o.value === "day" && scope === "day" && losing.length > 0 && (

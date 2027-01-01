@@ -18,6 +18,7 @@ import {
   type Mark,
   type RegisterStudent,
 } from '../model';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 const MARK_TONE = {
   present: 'green',
@@ -49,9 +50,11 @@ function Child({ child, open }: { child: RegisterStudent; open: boolean }) {
         style={styles.childHead}
       >
         <View style={styles.flex}>
-          <AppText size={13.5} weight={600} numberOfLines={1}>
-            {child.name}
-          </AppText>
+          <TaggedName id={child.id}>
+            <AppText size={13.5} weight={600} numberOfLines={1}>
+              {child.name}
+            </AppText>
+          </TaggedName>
           <AppText size={11.5} color={colors.muted}>
             {`${cameCount(tally)} came · ${tally.absent} absent · ${
               tally.leave

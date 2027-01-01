@@ -484,7 +484,9 @@ beforeEach(() => {
   jest
     .spyOn(Alert, 'alert')
     .mockImplementation((_title, _message, buttons) => {
-      buttons?.find(b => b.text === 'Save')?.onPress?.();
+      buttons
+        ?.find(b => b.text === 'Save' || /^Yes/.test(b.text ?? ''))
+        ?.onPress?.();
     });
   useSession.setState({
     user: {
@@ -600,7 +602,11 @@ describe('taking attendance', () => {
   });
 
   it('asks "Are you sure?" with the counts, and saves nothing until the teacher says Save', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation((_title, _message, buttons) => {
+        buttons?.find(b => b.text === 'Yes, absent')?.onPress?.();
+      });
     await show();
     await press('Attendance');
     await press('Absent of Rohit Jain');

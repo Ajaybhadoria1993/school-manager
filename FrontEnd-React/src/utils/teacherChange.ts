@@ -1,5 +1,5 @@
 import type { GridCell, TeacherChange } from "../types";
-import { cellAt, teacherOf, weekDayIso, type GridModel } from "./timetable";
+import { cellAt, teacherOf, weekDayIso, weekNumberOf, type GridModel } from "./timetable";
 
 /** A saved lesson given to another teacher: what the school is asked about. */
 export interface TeacherAsk {
@@ -77,8 +77,33 @@ export function oneDayDate(week: number, shownDate: string, day: number, today: 
   return date.toISOString().slice(0, 10);
 }
 
-/** The date and the next ones of the same weekday, a week apart (2026-12-26: the dates the How long question offers; four by default). */
-export function nextDates(first: string, count = 4): string[] {
-  const at = new Date(`${first}T00:00:00Z`);
-  return Array.from({ length: count }, (_, i) => new Date(at.getTime() + i * 7 * 86_400_000).toISOString().slice(0, 10));
+/** The date `days` days after another. */
+const daysAfter = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** The Monday of a date's week. */
+const mondayOf = (date: string) => daysAfter(date, 1 - (new Date(`${date}T00:00:00Z`).getUTCDay() || 7));
+
+/**
+ * The dates the How long question offers for a weekday (2027-01-01, the owner: "date sab dikhe, Week 1 se Week 4 tak"): every one from today to the
+ * end of the month on screen, whichever week tab is open, and on until Week 1 to Week 4 are all there. Before, they were counted
+ * from the week on screen: with Week 4 open, the dates of Weeks 1 to 3 were missing.
+ */
+export function periodDates(week: number, shownDate: string, day: number, today: string): string[] {
+  const month = mondayOf(oneDayDate(week, shownDate, day, today)).slice(0, 7);
+  const dates: string[] = [];
+  const weeks = new Set<number>();
+  let at = daysAfter(today, (day - (new Date(`${today}T00:00:00Z`).getUTCDay() || 7) + 7) % 7);
+  while (weeks.size < 4 || mondayOf(at).slice(0, 7) <= month) {
+    dates.push(at);
+    weeks.add(weekNumberOf(mondayOf(at)));
+    at = daysAfter(at, 7);
+  }
+  return dates;
+}
+
+/** Dates under the week each is in, in order: "Week 1" with its Monday and Tuesday. */
+export function datesByWeek(dates: readonly string[]): { monday: string; week: number; dates: string[] }[] {
+  const weeks = new Map<string, string[]>();
+  for (const d of [...dates].sort()) weeks.set(mondayOf(d), [...(weeks.get(mondayOf(d)) ?? []), d]);
+  return [...weeks].map(([monday, list]) => ({ monday, week: weekNumberOf(monday), dates: list }));
 }

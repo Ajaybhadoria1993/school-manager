@@ -10,6 +10,7 @@ import {
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { shortDay, todayInIndia } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askFirst } from '@/shared/ui/askFirst';
 import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Pill } from '@/shared/ui/kit';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
@@ -167,7 +168,14 @@ function GiveWindow({
             <AppButton
               ghost
               title="Remove access"
-              onPress={() => save.mutate(null)}
+              onPress={() =>
+                askFirst(
+                  `${given.name} will no longer take the attendance.`,
+                  'Yes, remove',
+                  () => save.mutate(null),
+                  { danger: true },
+                )
+              }
               disabled={save.isPending || query.isPlaceholderData}
             />
           )}

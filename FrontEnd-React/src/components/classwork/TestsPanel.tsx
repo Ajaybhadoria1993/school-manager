@@ -13,6 +13,7 @@ import { onlyDigits } from "../../utils/teachers";
 import { todayInIndia } from "../../utils/students";
 import type { ClassTestItem, TestUnit } from "../../types";
 import { useSave } from "../classes/useSave";
+import { AbsentTick } from "../exams/AbsentTick";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -28,6 +29,7 @@ import { LockedActions } from "../requests/LockedActions";
 import { MarkHistory } from "../requests/MarkHistory";
 import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { markText, useTestMarks } from "./useTestMarks";
+import { StudentTags } from "../students/StudentTags";
 
 const fourDigits = onlyDigits(4);
 
@@ -182,7 +184,10 @@ export function MarksDialog({ testId, onClose, onSaved, held = true }: { testId:
               return (
                 <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
+                    <span className="flex min-w-0 items-center text-sm font-semibold text-foreground">
+<span className="truncate">{s.name}</span>
+<StudentTags id={s.id} />
+</span>
                     <span className="flex flex-wrap items-center gap-2">
                       <MarkHistory name={s.name} history={s.history} />
                       {writes && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} marks={{ student: s, lines: NO_LINES, grades: [], byGrade: false, outOf: test.maxMarks }} />}
@@ -198,10 +203,7 @@ export function MarksDialog({ testId, onClose, onSaved, held = true }: { testId:
                         onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
                         className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
                       />
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={!writes || !open} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, absent: e.target.checked } }))} className="size-4 accent-primary" />
-                        Absent
-                      </label>
+                      <AbsentTick name={s.name} text="Absent" disabled={!writes || !open} absent={m.absent} onChange={(absent) => setMarks((all) => ({ ...all, [s.id]: { ...m, absent } }))} />
                     </span>
                   )}
                 </li>

@@ -14,6 +14,7 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { useToast } from "../../ui/toast-context";
+import { useAsk } from "../../ui/useAsk";
 
 const WAYS: { by: ShareWay; label: string; hint: string }[] = [
   { by: "same", label: "Same section as now", hint: "5-A goes to 6-A. Anyone without a matching section joins the smallest one." },
@@ -28,6 +29,7 @@ const WAYS: { by: ShareWay; label: string; hint: string }[] = [
 export function SectionsDialog({ promotion, next, onClose }: { promotion: Promotion; next: NextClass; onClose: () => void }) {
   const manages = useCan()("classes.manage");
   const { push } = useToast();
+  const sure = useAsk();
   const { busy, error, run } = useSave(() => undefined);
   const [share] = useShareSectionsMutation();
   const [add] = useAddNextSectionMutation();
@@ -61,6 +63,7 @@ export function SectionsDialog({ promotion, next, onClose }: { promotion: Promot
       <p className="text-sm text-foreground-muted">
         {plural(students, "student")} in {className} next year. This year's sections don't change.
       </p>
+      {sure.dialog}
 
       {sections.length === 0 ? (
         <p className="rounded-xl bg-background px-4 py-3 text-sm text-foreground">{className} has no sections, so all its students are together.</p>
@@ -82,10 +85,12 @@ export function SectionsDialog({ promotion, next, onClose }: { promotion: Promot
                   variant="ghost"
                   aria-label={`Remove section ${s.name}`}
                   disabled={busy}
-                  onClick={() => {
-                    setAdded(null);
-                    press(async () => ({ message: (await remove(s.id).unwrap()).message }));
-                  }}
+                  onClick={() =>
+                    sure.ask({ say: `Section ${s.name} of ${className} will be removed for ${year}.`, yes: "Yes, remove", danger: true }, () => {
+                      setAdded(null);
+                      press(async () => ({ message: (await remove(s.id).unwrap()).message }));
+                    })
+                  }
                 >
                   <Trash2 className="size-4 text-danger" aria-hidden />
                 </Button>

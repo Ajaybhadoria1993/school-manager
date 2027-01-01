@@ -18,6 +18,7 @@ import { Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
 import { Switch } from "../../ui/Switch";
 import { useToast } from "../../ui/toast-context";
+import { useAsk } from "../../ui/useAsk";
 import { LayoutCards } from "./LayoutCards";
 import { MarksheetEditor } from "./MarksheetEditor";
 import { SheetStage } from "./SheetStage";
@@ -82,6 +83,8 @@ function Designer({ page }: { page: MarksheetPage }) {
     setHead(kept.head);
     setDesign(kept.design);
   }
+
+  const sure = useAsk();
 
   async function boardLogo(file: File | null) {
     try {
@@ -216,13 +219,14 @@ function Designer({ page }: { page: MarksheetPage }) {
         }
       >
         {view === "edit" ? (
-          <MarksheetEditor design={design} change={(patch) => setDesign((d) => ({ ...d, ...patch }))} table={table} head={head} changeHead={changeHead} page={page} errors={errors} onBoardLogo={(file) => void boardLogo(file)} />
+          <MarksheetEditor design={design} change={(patch) => setDesign((d) => ({ ...d, ...patch }))} table={table} head={head} changeHead={changeHead} page={page} errors={errors} onBoardLogo={(file) => (file ? void boardLogo(file) : sure.ask({ say: "The second logo will be removed from the marksheets.", yes: "Yes, remove", danger: true }, () => boardLogo(null)))} />
         ) : (
           <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={format} boardLogo={page.boardLogo} />
         )}
       </SheetStage>
 
       <LeaveGuard when={dirty} params={["tab"]} />
+      {sure.dialog}
       {printing && (
         <PrintPortal onDone={printed}>
           {/* The paper is the whole page: no margin of the printer's around it. */}

@@ -82,7 +82,7 @@ The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... e
 * `GET /exams/papers/:paperId/marks?classId&sectionId` returns the **marks sheet** (every active child of that class or section with their
   marks, `held`, `canWrite`, `marked`, `average`); `PUT /exams/papers/:paperId/marks { classId, sectionId, marks: [{ studentId, marks,
   absent }] }` saves it. A child left out keeps what they had; marks and no absence (`marks: null, absent: false`) **clears** a child's
-  result; **absent** has no marks (marks sent with it are dropped); a child named twice counts once (the last line); an empty list is fine.
+  result; **absent** has no marks (marks sent with it are dropped), and ticking it or taking it off asks "Are you sure?" on the web and the app (2027-01-01); a child named twice counts once (the last line); an empty list is fine.
   Errors: `PAPER_NOT_FOUND` (not for that class), `NOT_YOUR_CLASS`, `NOT_THEIR_SUBJECT`, `NO_MAX_MARKS` (the paper has no out-of: the school
   sets it first), `PAPER_NOT_HELD`, `VALIDATION_ERROR` "Marks are out of 50" / "Marks are whole or half marks" (**whole or half marks only**:
   44.5 yes, 33.3 no) / "Marks cannot be below 0", `NOT_IN_CLASS`.
@@ -598,7 +598,7 @@ the weekdays a timing it follows runs; a class no timing covers, and an exam's f
 timing, only Sunday is off. A special day with classes opens a weekly off. Refusals: `NOT_A_SCHOOL_DAY` (test), `PAPER_ON_SUNDAY` /
 `_HOLIDAY` / `_NO_CLASSES` / `_WEEKLY_OFF` (paper), 400 on `startDate` / `endDate` (exam).
 
-- **Forms:** `GET /classroom/days-off?classId=` (teacher, school admin, principal) lists the days from today to the year's end with the reason;
+- **Forms:** `GET /classroom/days-off?classId=` (teacher, school admin, principal, and whoever may change the timetable) lists the days from today to the year's end with the reason;
   the web dialogs and the app's test form do not offer them, and the app starts a new test on the next school day.
 - **Declared off afterwards:** nothing is undone. Papers and coming tests carry `holiday` (the reason) and show a badge; for a holiday or a
   no-classes special day the test's subject teacher is told (`test.holiday`). A change of the timings tells nobody, it only shows the badge.

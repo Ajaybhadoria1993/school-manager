@@ -37,7 +37,7 @@ export function ConcessionValue({ studentId, note }: { studentId: string; note: 
 }
 
 /**
- * In the More details Edit window: the concession as it stands and Give / Change concession, the same window as on the student's fees page,
+ * In the Fees and transport Edit window: the concession as it stands and Give / Change concession, the same window as on the student's fees page,
  * for whoever manages the fees in the running year. Saved by that window on its own (it is not a box of this form): so the Save of the More
  * details window stays dim for it, and "Saved" shows here once it is saved (2026-12-27, owner: "Save button kyu disable h?").
  */

@@ -13,6 +13,8 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
+import { StudentTags } from "../students/StudentTags";
 
 /**
  * The students who ride a route (docs/transport.md): who they are, their class and the stop each boards at. To add one the person finds the
@@ -30,6 +32,7 @@ export function RidersDialog({ route, onClose }: { route: TransportRoute; onClos
   const [add, adding] = useAddRiderMutation();
   const [remove, removing] = useRemoveRiderMutation();
   const { push } = useToast();
+  const sure = useAsk();
   const data = riders.data?.data;
   const busy = adding.isLoading || removing.isLoading;
   const stopOptions = route.stops.map((s) => ({ value: s.name, label: s.name }));
@@ -107,7 +110,7 @@ export function RidersDialog({ route, onClose }: { route: TransportRoute; onClos
                 {found.data!.data.items.map((s) => (
                   <li key={s.id}>
                     <button type="button" className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-surface-muted" onClick={() => setChosen(s)}>
-                      <span className="font-semibold">{s.name}</span>
+                      <span className="font-semibold">{s.name}<StudentTags id={s.id} /></span>
                       <span className="text-xs text-foreground-muted">
                         {[s.classLabel, s.admissionNumber, s.route && `rides ${s.route}`].filter(Boolean).join(" · ")}
                       </span>
@@ -147,13 +150,16 @@ export function RidersDialog({ route, onClose }: { route: TransportRoute; onClos
             {data.items.map((r) => (
               <li key={r.studentId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{r.name}</p>
+                  <p className="flex min-w-0 items-center font-semibold">
+<span className="truncate">{r.name}</span>
+<StudentTags id={r.studentId} />
+</p>
                   <p className="truncate text-xs text-foreground-muted">
                     {[r.classLabel, r.admissionNumber].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <p className={cn("shrink-0 text-xs", r.stopKnown ? "text-foreground-secondary" : "font-semibold text-warning")}>{r.stopKnown ? r.stopName : `${r.stopName} (not on the route now)`}</p>
-                <Button variant="ghost" size="sm" aria-label={`Take ${r.name} off the route`} onClick={() => void take(r.studentId, r.name)} disabled={busy}>
+                <Button variant="ghost" size="sm" aria-label={`Take ${r.name} off the route`} onClick={() => sure.ask({ say: `${r.name} will be taken off ${route.name}.`, yes: "Yes, remove", danger: true }, () => take(r.studentId, r.name))} disabled={busy}>
                   <Trash2 className="size-4" aria-hidden />
                 </Button>
               </li>
@@ -162,6 +168,7 @@ export function RidersDialog({ route, onClose }: { route: TransportRoute; onClos
         )}
       </section>
       <ModalError message={problem} />
+      {sure.dialog}
     </AppModal>
   );
 }

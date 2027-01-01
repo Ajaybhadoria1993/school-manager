@@ -173,10 +173,13 @@ describe("the Class tests page", () => {
     // Ticking Absent and unticking it again keeps what was typed (2026-12-23); ticked, only "absent" is sent.
     await user.type(screen.getByLabelText("Marks of Kabir Rao"), "7");
     await user.click(screen.getByLabelText("Kabir Rao was absent"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(screen.getByLabelText("Marks of Kabir Rao")).toBeDisabled();
     await user.click(screen.getByLabelText("Kabir Rao was absent"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(screen.getByLabelText("Marks of Kabir Rao")).toHaveValue("7");
     await user.click(screen.getByLabelText("Kabir Rao was absent"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(save);
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Yes, save" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));

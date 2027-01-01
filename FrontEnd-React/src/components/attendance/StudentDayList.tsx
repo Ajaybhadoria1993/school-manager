@@ -12,6 +12,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { AttendanceDonut } from "./AttendanceDonut";
 import { GiveAttendance } from "./GiveAttendance";
 import { MARKS, SUMMARY_LINES, isLit, isSunday, markTip } from "./marks";
+import { StudentTags } from "../students/StudentTags";
 
 /** One child of a class: roll number, photo, name and admission number, the four marks (fixed; lit only when the class took the day) and the note. */
 function ChildLine({ child: s, taken }: { child: StudentsDayLine; taken: boolean }) {
@@ -36,7 +37,10 @@ function ChildLine({ child: s, taken }: { child: StudentsDayLine; taken: boolean
       <span className="min-w-7 shrink-0 text-sm font-semibold tabular-nums text-foreground-muted">{String(s.rollNumber ?? s.position).padStart(2, "0")}</span>
       <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
       <span className="min-w-0 flex-1 basis-36 sm:w-52 sm:flex-none">
-        <span className="block truncate font-semibold text-foreground">{s.name}</span>
+        <span className="flex min-w-0 items-center font-semibold text-foreground">
+<span className="truncate">{s.name}</span>
+<StudentTags id={s.id} />
+</span>
         <span className="text-xs text-foreground-muted">{s.admissionNumber}</span>
       </span>
       <span role="radiogroup" aria-label={`Mark of ${s.name}`} className="flex gap-1.5">

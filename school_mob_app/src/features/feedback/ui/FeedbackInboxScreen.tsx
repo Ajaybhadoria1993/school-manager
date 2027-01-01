@@ -29,6 +29,7 @@ import {
   type FeedbackInboxPage,
   type InboxFilter,
 } from '../model';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 export function FeedbackInboxScreen({
   onBack,
@@ -140,9 +141,11 @@ export function FeedbackInboxScreen({
         <>
           {items.map(note => (
             <Card key={note.id} style={{ gap: 6 }}>
-              <AppText size={14} weight={700}>
-                {note.student.name}
-              </AppText>
+              <TaggedName id={note.student.id}>
+                <AppText size={14} weight={700}>
+                  {note.student.name}
+                </AppText>
+              </TaggedName>
               {note.classLabel ? (
                 <AppText size={12} color={colors.muted}>
                   {note.classLabel}

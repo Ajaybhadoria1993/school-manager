@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { STUDENT_PAGE_SIZES } from "../constants/students";
+import { markOf, type StudentMark } from "../constants/studentMarks";
 import type { StudentListQuery } from "../types";
 
 export type StudentView = "table" | "grid";
@@ -17,6 +18,8 @@ export interface StudentFilters {
   classId: string;
   /** "" = every section of the class. */
   sectionId: string;
+  /** Only the RTE students, the BPL ones, the hostelers or the tuition ones (`?show=rte`); "" = all students. */
+  mark: StudentMark | "";
   page: number;
   limit: number;
   /** How the same page of students is drawn: a table or cards. It is only a look: it is not part of the server's query. */
@@ -37,7 +40,7 @@ function rememberedView(): StudentView {
 }
 
 /**
- * The search, class and section, page, view and tab of the student list, kept in the address (`?q=&class=&section=&page=&limit=&view=&tab=`) and
+ * The search, class and section, page, view and tab of the student list, kept in the address (`?q=&class=&section=&show=&page=&limit=&view=&tab=`) and
  * turned into the query the server answers. Nothing is filtered in the browser: a change here is a new request, except the view, which
  * only changes how the answer is drawn. The order is the server's default (by class and section, then by name): the screen offers no
  * sort, so an old `sort=` / `dir=` in a saved link is simply ignored.
@@ -50,10 +53,12 @@ export function useStudentFilters() {
     const limit = Number(params.get("limit"));
     const view = params.get("view");
     const tab = params.get("tab") as StudentTab;
+    const show = params.get("show");
     return {
       q: params.get("q") ?? "",
       classId: params.get("class") ?? "",
       sectionId: params.get("class") ? (params.get("section") ?? "") : "",
+      mark: markOf(show)?.id ?? "",
       page: Math.max(1, Number(params.get("page")) || 1),
       limit: (STUDENT_PAGE_SIZES as readonly number[]).includes(limit) ? limit : STUDENT_PAGE_SIZES[0],
       view: view === "grid" || view === "table" ? view : rememberedView(),
@@ -66,15 +71,16 @@ export function useStudentFilters() {
       ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
       ...(filters.classId ? { classId: filters.classId } : {}),
       ...(filters.classId && filters.sectionId ? { sectionId: filters.sectionId } : {}),
+      ...(filters.mark ? { mark: filters.mark } : {}),
       ...(filters.tab === "new" ? { admitted: "year" as const } : {}),
       page: filters.page,
       limit: filters.limit,
     }),
-    [filters.q, filters.classId, filters.sectionId, filters.tab, filters.page, filters.limit]
+    [filters.q, filters.classId, filters.sectionId, filters.mark, filters.tab, filters.page, filters.limit]
   );
 
   /** How many filters are set (the page and the view are not filters). */
-  const active = (filters.q.trim() ? 1 : 0) + (filters.classId ? 1 : 0) + (filters.classId && filters.sectionId ? 1 : 0);
+  const active = (filters.q.trim() ? 1 : 0) + (filters.classId ? 1 : 0) + (filters.classId && filters.sectionId ? 1 : 0) + (filters.mark ? 1 : 0);
 
   const latest = useRef(params);
   useEffect(() => {
@@ -104,6 +110,7 @@ export function useStudentFilters() {
           next.delete("section");
         }
         if ("sectionId" in patch) set("section", patch.sectionId ?? "", "");
+        if ("mark" in patch) set("show", patch.mark ?? "", "");
         if ("tab" in patch) set("tab", patch.tab ?? "active", "active");
         if ("limit" in patch) set("limit", patch.limit ?? STUDENT_PAGE_SIZES[0], STUDENT_PAGE_SIZES[0]);
         if ("view" in patch && patch.view) {
@@ -122,11 +129,11 @@ export function useStudentFilters() {
     [apply]
   );
 
-  /** Takes the search, the class and the section away (the view stays). */
+  /** Takes the search, the class, the section and RTE / BPL away (the view stays). */
   const clear = useCallback(
     () =>
       apply((next) => {
-        for (const key of ["q", "class", "section", "page"]) next.delete(key);
+        for (const key of ["q", "class", "section", "show", "page"]) next.delete(key);
       }),
     [apply]
   );

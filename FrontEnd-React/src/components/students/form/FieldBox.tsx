@@ -1,6 +1,7 @@
 import { CalendarDays, Hash, Phone } from "lucide-react";
 import { BLOOD_GROUPS } from "../../../constants/students";
 import { DISABILITIES, NATIONALITIES, RELIGIONS, fieldOf, type CustomFieldDef, type MovableKey } from "../../../constants/studentFields";
+import type { MarkField } from "../../../constants/studentMarks";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { asks, mayLeave } from "../../../utils/fieldRules";
 import { Field } from "../../ui/Field";
@@ -36,6 +37,8 @@ const BOXES: Record<MovableKey, Box> = {
   transportStop: { kind: "text", maxLength: 60, placeholder: "Where the student gets off" },
   rteSeat: { kind: "tick", hint: "A free seat under the Right to Education Act" },
   bpl: { kind: "tick", hint: "Below the poverty line" },
+  hosteler: { kind: "tick", hint: "Lives in the hostel" },
+  tuitionOnly: { kind: "tick", hint: "Comes only for tuition, no official admission here" },
 };
 
 /** The student's bus pickup and drop: asked only under "School bus needed", while it is on (2026-12-27, owner). */
@@ -67,12 +70,12 @@ export function FieldBox({ form, rule, underBus = false }: { form: StudentForm; 
   );
 }
 
-/** A yes / no detail of the list (RTE seat, BPL family) as a switch, when the school asks it. */
+/** A yes / no detail of the list (RTE seat, BPL family, hosteler, tuition only) as a switch, when the school asks it. */
 export function TickBox({ form, rule }: { form: StudentForm; rule: MovableKey }) {
   const box = BOXES[rule];
   if (box.kind !== "tick" || !asks(form.rules, rule)) return null;
   return (
-    <Switch checked={form.values[rule as "rteSeat" | "bpl"]} onChange={(on) => form.set(rule, on)} hint={box.hint}>
+    <Switch checked={form.values[rule as MarkField]} onChange={(on) => form.set(rule, on)} hint={box.hint}>
       {fieldOf(rule).label}
     </Switch>
   );

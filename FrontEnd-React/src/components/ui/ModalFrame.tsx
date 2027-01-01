@@ -4,6 +4,8 @@ import { Modal } from "@heroui/react";
 
 export interface ModalFrameProps {
   title: string;
+  /** Right after the title (the tags of the student the window is about). */
+  beside?: ReactNode;
   icon: LucideIcon;
   /** "danger" for a dialog that deletes something, "success" for one that approves. */
   tone?: "primary" | "danger" | "success";
@@ -30,6 +32,7 @@ const TONES = { primary: "bg-primary-soft text-primary", danger: "bg-danger-soft
 /** How a dialog looks, and nothing else: `AppModal` is the one to use (it also asks before what was typed is thrown away). */
 export function ModalFrame({
   title,
+  beside,
   icon: Icon,
   tone = "primary",
   busy = false,
@@ -62,7 +65,14 @@ export function ModalFrame({
             <Modal.Icon className={TONES[tone]}>
               <Icon className="size-5" aria-hidden />
             </Modal.Icon>
-            <Modal.Heading>{title}</Modal.Heading>
+            {beside ? (
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <Modal.Heading>{title}</Modal.Heading>
+                {beside}
+              </div>
+            ) : (
+              <Modal.Heading>{title}</Modal.Heading>
+            )}
           </Modal.Header>
           <Modal.Body className="space-y-4" {...watch}>
             {children}

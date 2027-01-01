@@ -20,6 +20,7 @@ import { PaperCard } from '@/features/exams/ui/PaperCard';
 import { TimingCard } from '@/features/timetable/ui/TimingCard';
 import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { Avatar } from '@/features/students/ui/Avatar';
+import { StudentTags } from '@/features/students/ui/StudentTags';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -73,6 +74,7 @@ function MarksRow({ row }: { row: PRow }) {
     <View style={styles.rowBox}>
       <ListRow
         title={row.title}
+        beside={row.studentId ? <StudentTags id={row.studentId} /> : undefined}
         of={row.of}
         day={row.day}
         sub={row.sub}
@@ -378,6 +380,7 @@ function Row({ row }: { row: PRow }) {
           ) : undefined
         }
         title={row.title}
+        beside={row.studentId ? <StudentTags id={row.studentId} /> : undefined}
         sub={row.sub}
         bar={row.bar}
         right={

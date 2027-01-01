@@ -123,6 +123,7 @@ describe("Arrangements: who is away today and who takes their periods", () => {
     const { calls, user } = openPage();
     await screen.findByRole("region", { name: "Meena Singh" });
     await user.click(within(row("Class 5, Period 3")).getByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0]).toMatchObject({ period: 3, substituteTeacherId: null });
   });
@@ -254,6 +255,7 @@ describe("Arrangements: the student attendance of a class whose class teacher is
     const { calls, user } = openPage(withUnit(unit({ cover: { id: "t2", name: "Dev Patel" } })), { "PUT /timetable/arrangements/attendance": answer });
     await screen.findByRole("region", { name: "Meena Singh" });
     await user.click(within(attendanceRow()).getByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(coverPuts(calls)).toHaveLength(1));
     expect(coverPuts(calls)[0]).toMatchObject({ absentTeacherId: "t1", coverTeacherId: null });
   });
@@ -364,6 +366,7 @@ describe("Arrangements: a teacher who was away has come (2026-11-24)", () => {
     const { calls, user } = openPage(arrivedDay(), { "POST /timetable/arrangements/hand-back": () => handedBack() });
     await screen.findByRole("region", { name: "Meena Singh" });
     await user.click(within(row("Class 5, Period 1")).getByRole("button", { name: "Meena Singh takes the rest" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(handPosts(calls)).toHaveLength(1));
     expect(handPosts(calls)[0]).toEqual({ date: TODAY, classId: "c5", sectionId: null, period: 1, absentTeacherId: "t1" });
     expect(await within(row("Class 5, Period 1")).findByText("Kiran Rao 30 min · Meena Singh 10 min")).toBeInTheDocument();
@@ -382,6 +385,7 @@ describe("Arrangements: a teacher who was away has come (2026-11-24)", () => {
     const { user } = openPage(arrivedDay(), { "POST /timetable/arrangements/hand-back": refuse });
     await screen.findByRole("region", { name: "Meena Singh" });
     await user.click(within(row("Class 5, Period 1")).getByRole("button", { name: "Meena Singh takes the rest" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await within(row("Class 5, Period 1")).findByRole("alert")).toHaveTextContent("This period is over, not begun, or already handed back.");
   });
 });

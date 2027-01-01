@@ -6,6 +6,7 @@ import { formatDate } from "../../../utils/helpers";
 import type { ClassItem } from "../../../types";
 import { Button } from "../../ui/Button";
 import { useToast } from "../../ui/toast-context";
+import { useAsk } from "../../ui/useAsk";
 
 /**
  * A class that is inactive is read, not changed (the server refuses a change): its name, seats and sections as they were, who made it
@@ -14,6 +15,7 @@ import { useToast } from "../../ui/toast-context";
  */
 export function InactiveClassView({ classItem }: { classItem: ClassItem }) {
   const { push } = useToast();
+  const sure = useAsk();
   const [reactivate, { isLoading }] = useReactivateClassMutation();
 
   async function makeActive() {
@@ -28,6 +30,7 @@ export function InactiveClassView({ classItem }: { classItem: ClassItem }) {
   const note = classItem.inactive;
   return (
     <div className="fade-in">
+      {sure.dialog}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border bg-background px-5 py-5">
         <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-border text-xl font-bold text-foreground-muted">
           {classMark(classItem.name)}
@@ -40,7 +43,7 @@ export function InactiveClassView({ classItem }: { classItem: ClassItem }) {
             {note && <> · made inactive by {note.by.name} on {formatDate(note.at)}</>}
           </p>
         </div>
-        <Button type="button" loading={isLoading} onClick={() => void makeActive()} aria-label={`Make ${classItem.name} active`}>
+        <Button type="button" loading={isLoading} onClick={() => sure.ask({ say: `${classItem.name} will be active again.`, yes: "Yes, make active" }, makeActive)} aria-label={`Make ${classItem.name} active`}>
           {!isLoading && <CircleCheck className="size-4" aria-hidden />}
           Make active
         </Button>

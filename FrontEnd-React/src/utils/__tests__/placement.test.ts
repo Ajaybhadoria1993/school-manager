@@ -14,9 +14,9 @@ describe("where the details go on Add student", () => {
     // The blood group, the Aadhaar number and the optional form number are what a new school asks: different steps, so the four steps are about as tall.
     expect(keysIn(list, "personal")).toEqual(["bloodGroup"]);
     expect(keysIn(list, "academic")).toEqual(["formNumber", "house", "srNumber", "pen", "aadhaarNumber"]);
-    expect(keysIn(list, "parents")).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
+    expect(keysIn(list, "parents")).toEqual(["emergencyMobile", "rteSeat", "bpl", "hosteler", "tuitionOnly"]);
     expect(keysIn(list, "more").slice(0, 3)).toEqual(["religion", "samagraId", "apaarId"]);
-    expect([keysIn(list, "personal").length, keysIn(list, "academic").length, keysIn(list, "parents").length, keysIn(list, "more").length - 2]).toEqual([1, 5, 3, 8]);
+    expect([keysIn(list, "personal").length, keysIn(list, "academic").length, keysIn(list, "parents").length, keysIn(list, "more").length - 2]).toEqual([1, 5, 5, 8]);
     expect(keysIn(list, "more").slice(-3)).toEqual(["transportStop", "c_house1", "c_buspass"]);
     expect(isUsualPlacements(list, [HOUSE, BUS])).toBe(true);
   });

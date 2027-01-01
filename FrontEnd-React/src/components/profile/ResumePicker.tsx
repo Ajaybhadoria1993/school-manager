@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Download, FileText, Trash2, Upload } from "lucide-react";
 import { getApiError } from "../../utils/apiErrors";
 import { RESUME_ACCEPT, fileSizeText, resumeProblem } from "../../utils/resume";
+import { useAsk } from "../ui/useAsk";
 import { Button } from "../ui/Button";
 
 /**
@@ -36,6 +37,7 @@ export function ResumePicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const sure = useAsk();
   const busy = saving || removing;
 
   async function run(action: () => unknown, failed: string) {
@@ -92,7 +94,7 @@ export function ResumePicker({
             </FeatureGate>
           )}
           {file && onRemove && (
-            <Button type="button" variant="ghost" size="sm" aria-label="Remove the resume" loading={removing} disabled={busy} onClick={() => void run(onRemove, "The resume could not be removed.")}>
+            <Button type="button" variant="ghost" size="sm" aria-label="Remove the resume" loading={removing} disabled={busy} onClick={() => sure.ask({ say: `${file.name} will be removed.`, yes: "Yes, remove", danger: true }, () => run(onRemove, "The resume could not be removed."))}>
               <Trash2 className="size-4" aria-hidden />
             </Button>
           )}
@@ -103,6 +105,7 @@ export function ResumePicker({
           {problem}
         </p>
       )}
+      {sure.dialog}
     </div>
   );
 }

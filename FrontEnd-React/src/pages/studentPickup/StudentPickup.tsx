@@ -20,6 +20,7 @@ import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { TabPanel } from "../../components/ui/TabPanel";
 import { sectionedName } from "../../utils/academics";
+import { StudentTags } from "../../components/students/StudentTags";
 
 const PAGE_SIZE = 25;
 /** The "All classes" and "All sections" choice (the Select keeps "" for nothing chosen). */
@@ -152,7 +153,7 @@ function PickupRegisterRow({ row, onPreview }: { row: StudentPickupRecord; onPre
   return (
     <tr className="border-t border-border/70 align-top">
       <td className="px-5 py-3.5">
-        <p className="font-semibold text-foreground">{row.studentName}</p>
+        <p className="font-semibold text-foreground">{row.studentName}<StudentTags id={row.studentId} /></p>
         <p className="mt-0.5 text-xs text-foreground-muted">{row.admissionNumber} · {row.academicYearName}</p>
       </td>
       <td className="px-5 py-3.5 text-sm text-foreground-muted">{sectionedName(row.className, row.sectionName, row.sectionCount)}{row.rollNumber ? ` · Roll ${row.rollNumber}` : ""}</td>
@@ -277,7 +278,7 @@ export default function StudentPickupPage() {
                     <tbody>
                       {studentPage.items.map((student) => (
                         <tr key={student.id} className="border-t border-border/70">
-                          <td className="px-5 py-3.5"><p className="font-semibold text-foreground">{student.name}</p><p className="mt-0.5 text-xs text-foreground-muted">{student.admissionNumber}{student.fatherName ? ` · Father: ${student.fatherName}` : ""}</p></td>
+                          <td className="px-5 py-3.5"><p className="font-semibold text-foreground">{student.name}<StudentTags id={student.id} /></p><p className="mt-0.5 text-xs text-foreground-muted">{student.admissionNumber}{student.fatherName ? ` · Father: ${student.fatherName}` : ""}</p></td>
                           <td className="px-5 py-3.5 text-sm text-foreground-muted">{placeLabel(student)}</td>
                           <td className="px-5 py-3.5">
                             {student.pickup.pickedUp ? <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success"><Check className="size-3.5" /> Picked up at {timeOnly(student.pickup.releasedAt!)}</span> : <span className="rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">Waiting for pickup</span>}

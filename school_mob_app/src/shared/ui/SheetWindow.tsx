@@ -13,12 +13,15 @@ import { KeyboardRoom, useKeyboardHeight } from '@/shared/ui/KeyboardRoom';
 export function SheetWindow({
   title,
   sub,
+  beside,
   onClose,
   footer,
   children,
 }: {
   title: string;
   sub?: string;
+  /** Under the title (the tags of the student the window is about). */
+  beside?: React.ReactNode;
   onClose: () => void;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -43,6 +46,7 @@ export function SheetWindow({
                   {sub}
                 </AppText>
               )}
+              {beside}
             </View>
             <Pressable
               onPress={onClose}

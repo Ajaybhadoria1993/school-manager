@@ -21,6 +21,7 @@ import { useToWrong, WrongSpot } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { StudentTags } from '@/features/students/ui/StudentTags';
 import { accountsApi } from '../api';
 import {
   CLEARED_LATER,
@@ -126,6 +127,7 @@ export function CollectFeeScreen({
 
   return (
     <PageScreen title="Collect fee" sub={name} onBack={onBack}>
+      <StudentTags id={studentId} />
       {account.isLoading ? (
         <Skeleton height={220} />
       ) : account.data ? (

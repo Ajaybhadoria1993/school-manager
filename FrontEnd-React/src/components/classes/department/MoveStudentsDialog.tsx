@@ -12,6 +12,7 @@ import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
+import { StudentTags } from "../../students/StudentTags";
 
 /**
  * A section is being given fewer seats than it has students, and the class has another section: this says how many are too many and shows
@@ -152,7 +153,10 @@ export function MoveStudentsDialog({
                       {numbered && (
                         <span className="min-w-14 shrink-0 text-xs font-semibold tabular-nums text-foreground-muted">{student.rollNumber === null ? "-" : `Roll ${student.rollNumber}`}</span>
                       )}
-                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">{student.name}</span>
+                      <span className="flex min-w-0 items-center min-w-0 flex-1 font-medium text-foreground">
+<span className="truncate">{student.name}</span>
+<StudentTags id={student.id} />
+</span>
                       <span className="shrink-0 text-xs text-foreground-muted">{student.admissionNumber}</span>
                     </label>
                   </li>

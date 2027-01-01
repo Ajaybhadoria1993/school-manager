@@ -247,8 +247,15 @@ admission number, birthday, class and section). The screen shows them with a lin
 
 Schools keep different registers, so each school decides about the details of its admission form (`STUDENT_FORM_FIELDS` in
 `backend/src/main/students/constants.ts`, mirrored in `FrontEnd-React/src/constants/studentFields.ts`): **required** (an admission is
-refused without it), **optional** (asked, may be empty) or **hidden** (not asked). A yes / no detail (RTE seat, BPL) is a tick: optional
-or hidden, never required.
+refused without it), **optional** (asked, may be empty) or **hidden** (not asked). A yes / no detail (RTE seat, BPL, hosteler, tuition only) is a
+switch: always asked (`ALWAYS_ASKED_RULES`, 2027-01-01, owner), so a school that had it hidden sees it again; never required.
+
+- **RTE, BPL, Hosteler, Tuition only** (2027-01-01, owner): four switches on Add student and in the **Fees and transport** card of the student's page (across the page, two columns: these four, the concession, the bus) (`rteSeat`, `bpl`, `hosteler`,
+  `tuitionOnly`; `STUDENT_MARKS`, mirrored in `FrontEnd-React/src/constants/studentMarks.ts`), also columns of the Excel. Tuition only is a child who sits in a class
+  and pays fees but is not officially admitted in this school; in every other way a student like the rest (counted, billed, marked). Each has its tag (**RTE**, **BPL**,
+  **HOSTELER**, **TUITION**) beside the name on every screen of the school, web and app. `GET /students/tags` answers `{ rte, bpl, hosteler, tuition }` (lists of ids) once (`STUDENT_TAG_READERS`: every school role, never a parent)
+  and `StudentTags` draws it from the student's id, so no list carries the two details itself. A new screen with a student's name puts
+  `<StudentTags id={studentId} />` beside it. Not on printed papers (report card, admit card, ID card, certificates) nor in the parent app.
 
 - **Always needed**, whatever the school says (the software depends on them): the first and last name, gender, date of birth, the class
   (and the section when the class has sections), and the primary parent's name and mobile number.
@@ -257,7 +264,7 @@ or hidden, never required.
   PIN code) and the previous school. In code: `locked: true` on those 16 `EXPORT_COLUMNS` (the switch is on and cannot be turned off,
   title *Always in the Excel*; `withFixedColumns` puts back a locked column a saved layout lacks), `FIXED_RULES` (the four address
   parts and the previous school's name are always `required`: `PUT /settings` answers *This detail is always needed*),
-  `ALWAYS_ASKED_RULES` (category is never hidden: *This detail is always asked: choose needed or optional*) and `normaliseRules`, which
+  `ALWAYS_ASKED_RULES` (RTE seat, BPL, hosteler and tuition only are never hidden: *This detail is always asked: choose needed or optional*) and `normaliseRules`, which
   applies both to older stored settings when they are read. The father's and mother's *numbers* are the school's choice of needed or
   optional, as before.
 - **The previous school follows the class** (`classNumber(name)` in `backend/src/main/students/classNumber.ts`, mirrored in
@@ -347,9 +354,10 @@ or hidden, never required.
 
 | Method and path | What it does | Who |
 | :-- | :-- | :-- |
-| `GET /` | this year's students: `q` (part of a name or an admission number), `departmentId` (an id or `none`: the students of the classes in that department), `classId`, `sectionId` (an id or `none`), `admitted=year` (only the students admitted on a day of the shown year: the **New admissions** tab), `sort` (`class`, `name`, `admissionNumber`, `admissionDate`), `dir`, `page`, `limit` (1 to 50, default 12). Without `sort` it is `name`: every list of people reads A to Z (2026-12-14), also inside a class (registers, marks and exam lists no longer go by roll number). One aggregation over the year's enrolments. Answers `{ academicYear, items, page, limit, total, totalPages }`; a row has the student, `place` (class, section, roll number) and `primaryGuardian` | readers |
+| `GET /` | this year's students: `q` (part of a name or an admission number), `departmentId` (an id or `none`: the students of the classes in that department), `classId`, `sectionId` (an id or `none`), `admitted=year` (only the students admitted on a day of the shown year: the **New admissions** tab), `mark` (`rte`, `bpl`, `hosteler` or `tuition`: the All students dropdown, `?show=` in the page's address; the export takes it too), `sort` (`class`, `name`, `admissionNumber`, `admissionDate`), `dir`, `page`, `limit` (1 to 50, default 12). Without `sort` it is `name`: every list of people reads A to Z (2026-12-14), also inside a class (registers, marks and exam lists no longer go by roll number). One aggregation over the year's enrolments. Answers `{ academicYear, items, page, limit, total, totalPages }`; a row has the student, `place` (class, section, roll number) and `primaryGuardian` | readers |
 | `GET /capacity` | `{ academicYear, sections: [{ sectionId, classId, capacity, enrolled, seatsLeft, nextRollNumber }], classes: [{ classId, enrolled, nextRollNumber }], totals: { students, seats, seatsLeft, fullSections, newAdmissions, inactive } }` (`newAdmissions`: of those students, the ones admitted on a day of the year; `inactive`: every inactive student of the school: the two tab counts of the Students page, no request of their own). `nextRollNumber` goes on with the way the section numbers its students (or, in `classes`, the students of a class without sections): the step most of them are apart (1, or 10 for 10, 20, 30), after the last of the longest run (a number far from the rest, a 545 among 1 to 20, is not the pattern), past every number used there this year, those of students who left too (`students/rollPattern.ts`); 1 when none is given yet, null past the last (12 digits); the same aggregation, no extra query | readers |
 | `GET /class-overview` | the classes at a glance (School Class): `departmentId` (an id or `none`), `classId`, `q` (part of a class name); the server filters. `{ academicYear, departments, summary: { classes, sections, students, seats, seatsLeft, fullSections }, classes: [{ id, name, departmentId, departmentName, students, seats, seatsLeft, percent, sections: [{ id, name, room, capacity, enrolled, seatsLeft, state, percent }] }] }`; `departments` is every department (for the dropdown), `summary` is of the classes returned; inactive students are not counted; a class's `seats` = its sections' seats added up, or its own seats when it has no sections (or none with a limit) | readers |
+| `GET /tags` | `{ rte, bpl, hosteler, tuition }`, each a list of student ids: who has which tag | every school role, not parents |
 | `GET /:id` | the student with `guardians`, `place`, `enrolments` (every year, newest first) and `siblings` | readers |
 | `POST /` | the admission (above). `studentType` (`new`, the default, or `old`) is kept on the enrolment and read by fees. `admissionDate` defaults to today; `allowOverCapacity`, `confirmNotDuplicate` are the person's answers | writers |
 | `PATCH /:id` | the student's own details, only what is sent (null clears an optional one); the age rule is checked on the result; the admission number never changes | writers |
@@ -441,7 +449,7 @@ other record is inactive (`details[0].student.inactive`), and the screen sends t
 
 On the screens (2026-11-22): Students is ONE sidebar row and ONE page with tabs side by side, kept in the address (`?tab=`): **Active students**, **New admissions**
 (`?tab=new`: this year's admissions, the same search and class filters, `admitted=year`) and **Inactive** (`?tab=inactive`; only for `students.status`; it was the
-page `/school/students/inactive`, which now redirects there). Each tab shows its count. A tab of the new look has an orange bar; **Add student** is the orange
+page `/school/students/inactive`, which now redirects there). Each tab shows its count. The four cards are above the tabs on every tab (2027-01-01, owner); the first counts the students of the open tab. A tab of the new look has an orange bar; **Add student** is the orange
 button. (The **Fee overdue** tab was removed on 2026-11-28 with the old fee collection; students who owe fees are on **Fees > Student fees** with Show "Fee due" or
 "Late", docs/fees.md.) In the active
 list, tick rows (the List view) and press **Make inactive** (a dialog with an optional reason), or use the button on a student's page. The

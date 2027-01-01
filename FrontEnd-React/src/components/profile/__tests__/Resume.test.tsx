@@ -77,6 +77,7 @@ describe("a teacher's resume on the school's pages", () => {
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Replace" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove the resume" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await screen.findByRole("button", { name: "Upload resume" })).toBeInTheDocument();
     expect(writes(calls).map((c) => c.method)).toEqual(["DELETE"]);
     click.mockRestore();

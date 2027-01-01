@@ -34,6 +34,7 @@ import {
   type StudentType,
 } from '../feeAsks';
 import { PLAN_TYPES } from '../feeRules';
+import { RteBplFees } from './RteBplFees';
 
 export const feeStructureKey = ['page', 'fee-structure'] as const;
 
@@ -292,6 +293,9 @@ export function ClassFeesScreen({
               </React.Fragment>
             );
           })}
+          {user && canOnSchool(user, 'fees.collect', 'fees.manage') && (
+            <RteBplFees classId={klass.id} />
+          )}
           {manages &&
             (klass.items.length > 0 ||
               s.classes.some(c => c.items.length > 0)) &&

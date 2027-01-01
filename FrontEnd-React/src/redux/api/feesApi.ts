@@ -13,6 +13,7 @@ import type {
   LateFine,
   FeeSection,
   FeeSectionBody,
+  FeeMark,
   FeeShow,
   FeeStructure,
   FullPayBody,
@@ -100,10 +101,10 @@ export const feesApi = createApi({
     }),
 
     // ---- student fees ----------------------------------------------------------------------------------------------------------------
-    getStudentFees: build.query<ApiResponse<StudentFeeList>, { classId?: string; show?: FeeShow; q?: string; page?: number }>({
-      query: ({ classId, show, q, page }) => ({
+    getStudentFees: build.query<ApiResponse<StudentFeeList>, { classId?: string; show?: FeeShow; mark?: FeeMark; q?: string; page?: number }>({
+      query: ({ classId, show, mark, q, page }) => ({
         url: "/fees/students",
-        params: { ...(classId ? { classId } : {}), ...(show && show !== "all" ? { show } : {}), ...(q ? { q } : {}), ...(page && page > 1 ? { page } : {}) },
+        params: { ...(classId ? { classId } : {}), ...(show && show !== "all" ? { show } : {}), ...(mark ? { mark } : {}), ...(q ? { q } : {}), ...(page && page > 1 ? { page } : {}) },
       }),
       providesTags: ["StudentFees"],
     }),

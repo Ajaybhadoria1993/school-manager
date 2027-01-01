@@ -1,7 +1,7 @@
 import { refuseFilesWhenOff } from "../../../features/services/featureAccess.service";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
+import { requirePermission, requireRoleOrPermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { diaryFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
@@ -195,8 +195,8 @@ router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), 
 router.get("/tests", requirePermission("classwork.view"), validate(unitQuerySchema, "query"), listTests);
 const SEE_TESTS = requirePermission("classwork.view", "classtests.view");
 router.get("/tests/all", SEE_TESTS, listAllTests);
-// The days without school, for the calendars of the class test and exam forms (the families have no such form).
-router.get("/days-off", requireRole("teacher", "school_admin", "principal"), validate(daysOffQuerySchema, "query"), listDaysOff);
+// The days without school, for the calendars of the class test and exam forms and the timetable's dates (the families have no such form).
+router.get("/days-off", requireRoleOrPermission(["teacher", "school_admin", "principal"], "timetable.edit"), validate(daysOffQuerySchema, "query"), listDaysOff);
 router.post("/tests", requirePermission("classwork.manage"), validate(addTestSchema), addTest);
 router.get("/tests/:id", SEE_TESTS, validate(idParamSchema, "params"), getTest);
 router.patch("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(updateTestSchema), updateTest);

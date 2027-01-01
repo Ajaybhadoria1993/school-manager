@@ -2,16 +2,13 @@ import { Fragment } from "react";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
 import { DAY_SHORT } from "../../constants/timetable";
-import { TONES, type Tone } from "../../constants/tones";
 import type { TeacherWeek } from "../../types";
+import { classTones } from "../../utils/classTones";
 import { clock12 } from "../../utils/clock";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 import { dayAndMonth } from "../../utils/teacherChange";
 import { openingDate, weekDayIso } from "../../utils/timetable";
-
-/** Each class keeps one colour in the grid (danger is left out: red says something is wrong). */
-const CLASS_TONES: Tone[] = ["primary", "success", "warning", "info", "navy"];
 
 /** "9:35–10:15 AM", or "11:45 AM–12:25 PM" across noon. */
 function range(start: string, end: string): string {
@@ -49,9 +46,7 @@ export function TeacherWeekGrid({
     week.times && week.times.length > 0
       ? week.times
       : [...new Map(week.lessons.map((l) => [`${l.start}-${l.end}`, { start: l.start, end: l.end, periods: [l.period] }])).values()].sort((a, b) => a.start.localeCompare(b.start));
-  // A class keeps its colour in every week: the classes they were given first, then any other they have a period in.
-  const units = [...new Set([...week.teaches, ...week.lessons, ...(week.oneDays ?? [])].map((l) => `${l.classId}|${l.sectionId}`))];
-  const toneOf = (l: { classId: string; sectionId: string | null }) => TONES[CLASS_TONES[units.indexOf(`${l.classId}|${l.sectionId}`) % CLASS_TONES.length]];
+  const toneOf = classTones(week);
   const off = new Set(week.teacher.offDays);
   // A gap between one period and the next (lunch, a short break): a thin row with its time.
   const gapBefore = (i: number) => {
