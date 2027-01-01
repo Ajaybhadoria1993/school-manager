@@ -22,7 +22,7 @@ export const SITE = {
   /** The launch offer: months free after approval (the plan's default in the app, docs/subscription.md). A limited-time offer: the pages say so. */
   freeMonths: 3,
   /** The date printed on the policy pages. Change it when a policy's words change. */
-  policiesUpdated: "16 December 2026",
+  policiesUpdated: "1 January 2027",
 } as const;
 
 /** Google Analytics 4 id (G-XXXXXXX), the same one the help guide uses. Empty: no script is loaded and no cookie is set. */

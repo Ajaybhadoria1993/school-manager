@@ -1,4 +1,4 @@
-/** While someone is signed in: open pages read again when the school changes. */
+/** While someone is signed in: open pages read again when the school changes, and a chat message that comes is shown at the top of the screen. */
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { queryClient } from '@/core/query/queryClient';
@@ -8,6 +8,8 @@ import { connectLive, disconnectLive } from '@/core/services/socketService';
 import { useSession } from '@/core/session/sessionStore';
 import { tokenStorage } from '@/core/session/tokenStorage';
 import { maySubscribe } from '@/core/utils/permissions';
+import { announce } from '@/features/chat/announce';
+import { hideBanner } from '@/shared/ui/banner';
 
 /** Saves that can change what the person may do, their name and role, or the school's name. */
 const SESSION_AREAS = new Set([
@@ -38,6 +40,8 @@ export function useLiveUpdates() {
       return;
     }
     const everything = () => void queryClient.invalidateQueries();
+    const chatAgain = () =>
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chat });
     connectLive({
       onDataChanged: areas => {
         for (const key of staleForAreas(areas)) {
@@ -58,7 +62,11 @@ export function useLiveUpdates() {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.notifications,
         }),
-      onChat: () => void queryClient.invalidateQueries({ queryKey: ['chat'] }),
+      onChatMessage: message => {
+        chatAgain();
+        announce(message, useSession.getState().user?.id);
+      },
+      onChat: chatAgain,
       onSessionEnded: reason => {
         void tokenStorage
           .delete()
@@ -76,6 +84,7 @@ export function useLiveUpdates() {
     return () => {
       app.remove();
       disconnectLive();
+      hideBanner();
     };
   }, [signedIn, mediumId]);
 }

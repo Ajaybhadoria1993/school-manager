@@ -10,13 +10,16 @@ import {
 } from '@/core/network/apiClient';
 import { requestContext } from '@/core/network/requestContext';
 import { tokenStorage } from '@/core/session/tokenStorage';
+import type { ChatMessage } from '@/features/chat/model';
 
 export interface LiveHandlers {
   /** Something was saved in the school: these modules changed. */
   onDataChanged: (areas: string[]) => void;
   /** A notification, or the unread count changed. */
   onNotifications: () => void;
-  /** A chat message came, or a conversation was read. */
+  /** A chat message: one that came to me, or my own from another phone. */
+  onChatMessage: (message: ChatMessage) => void;
+  /** A conversation was read, somebody was blocked, a message was taken away, or something was reported. */
   onChat: () => void;
   /** This login was switched off or reset, or the school was suspended. */
   onSessionEnded: (reason: SessionEndReason) => void;
@@ -78,8 +81,9 @@ export function connectLive(handlers: LiveHandlers): void {
     }
     handlers.onDataChanged(p?.areas ?? []);
   });
-  line.on('chat:message', handlers.onChat);
+  line.on('chat:message', handlers.onChatMessage);
   line.on('chat:read', handlers.onChat);
+  line.on('chat:changed', handlers.onChat);
   line.on('session:ended', (p?: { reason?: string }) =>
     handlers.onSessionEnded(ENDED[p?.reason ?? ''] ?? 'expired'),
   );

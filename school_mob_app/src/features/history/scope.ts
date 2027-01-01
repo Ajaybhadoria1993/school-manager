@@ -21,6 +21,7 @@ const NONE = new Set([
   'Notifications',
   'QrScan',
   'ChatThread',
+  'ChatReports',
   'History',
   'ComingSoon',
   'AdmitStudent',

@@ -196,6 +196,7 @@ export function HomeScreen({
   sub,
   post,
   unread,
+  chat,
   onProfile,
   onNotifications,
   onSchool,
@@ -206,6 +207,8 @@ export function HomeScreen({
   /** "Class Teacher · 5A", shown as a badge before the school. */
   post?: string;
   unread: number;
+  /** Chat beside the bell, with how many messages wait; left out when the school has no chat. */
+  chat?: { unread: number; onPress: () => void };
   onProfile: () => void;
   onNotifications: () => void;
   /** Given when there is another school to move to: the school's name is then tapped to switch. */
@@ -279,6 +282,14 @@ export function HomeScreen({
               )}
             </View>
           </View>
+          {chat ? (
+            <GlassButton
+              icon="chat"
+              label="Chat"
+              count={chat.unread}
+              onPress={chat.onPress}
+            />
+          ) : null}
           <GlassButton
             icon="bell"
             label="Notifications"

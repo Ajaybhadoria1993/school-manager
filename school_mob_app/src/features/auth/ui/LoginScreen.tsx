@@ -217,29 +217,28 @@ export function LoginScreen() {
               </AppText>
             </Pressable>
           </View>
-          <View style={styles.legal}>
+          <AppText size={12} color={colors.onHeader} style={styles.legal}>
+            By signing in, you agree to our{'\n'}
             <AppText
               size={12}
-              weight={600}
+              weight={700}
+              color={colors.white}
+              accessibilityRole="link"
+              onPress={openTerms}
+            >
+              Terms of Service
+            </AppText>{' '}
+            and{' '}
+            <AppText
+              size={12}
+              weight={700}
               color={colors.white}
               accessibilityRole="link"
               onPress={openPrivacy}
             >
               Privacy Policy
             </AppText>
-            <AppText size={12} color={colors.onHeader}>
-              ·
-            </AppText>
-            <AppText
-              size={12}
-              weight={600}
-              color={colors.white}
-              accessibilityRole="link"
-              onPress={openTerms}
-            >
-              Terms of Service
-            </AppText>
-          </View>
+          </AppText>
         </ScrollView>
       </KeyboardAvoidingView>
       {busy && (
@@ -283,7 +282,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   pressed: { opacity: 0.7 },
-  legal: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  legal: { textAlign: 'center', lineHeight: 20 },
   card: {
     gap: 14,
     padding: 22,

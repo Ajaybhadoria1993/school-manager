@@ -39,8 +39,17 @@ export const ApiEndpoints = {
   schoolDashboard: '/dashboard/school',
 
   chatPeople: '/chat/people',
+  chatPerson: (id: string) => `/chat/people/${id}`,
+  chatStudents: '/chat/students',
+  chatUnread: '/chat/unread',
   chatMessages: (id: string) => `/chat/${id}/messages`,
   chatRead: (id: string) => `/chat/${id}/read`,
+  chatBlock: (id: string) => `/chat/${id}/block`,
+  chatReport: (id: string) => `/chat/${id}/report`,
+  chatHide: (id: string, messageId: string) =>
+    `/chat/${id}/messages/${messageId}/hide`,
+  chatReports: '/chat/reports',
+  chatReportAct: (reportId: string) => `/chat/reports/${reportId}`,
   myLeaves: '/attendance/leaves/mine',
   cancelMyLeave: (id: string) => `/attendance/leaves/mine/${id}/cancel`,
   dayDiary: '/classroom/day-diary',

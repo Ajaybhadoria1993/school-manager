@@ -9,6 +9,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useHasBus } from "../hooks/useHasBus";
 import { useLiveNotifications } from "../hooks/useLiveNotifications";
 import { usePermissionRefresh } from "../hooks/usePermissionRefresh";
+import { cn } from "../utils/helpers";
 import { postLoginPath } from "../utils/postLoginPath";
 import { Sidebar } from "../components/layout/Sidebar";
 import { FooterSlotContext } from "../components/layout/FooterSlot";
@@ -118,8 +119,9 @@ export default function MainLayout() {
           {/* `relative`: what is placed absolutely inside a page (a hidden radio button far down a long list) stays in this pane. Without it
               such things reach down the whole document, and the page scrolls past the app into blank space. */}
           <main ref={mainRef} className="relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto p-4 [scrollbar-gutter:stable] lg:px-8 lg:py-5 print:block print:overflow-visible print:p-0">
-            {/* A new key on every page, so each page eases in instead of snapping. */}
-            <div key={pathname} className="rise-in shrink-0">
+            {/* A new key on every page, so each page eases in instead of snapping. Chat is as tall as the pane, whatever stands above it, so
+                the box to write in is always in sight. */}
+            <div key={pathname} className={cn("rise-in", pathname === "/chat" ? "flex min-h-0 flex-1 flex-col" : "shrink-0")}>
               {isPathOff(pathname, featuresOff) ? <FeatureOffNotice /> : <Outlet />}
             </div>
             {/* The bar of a form's buttons (student forms): pushed to the bottom of the pane when the page is short and kept there while

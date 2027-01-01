@@ -1,6 +1,7 @@
 import { academicsApi } from "../redux/api/academicsApi";
 import { accountsApi } from "../redux/api/accountsApi";
 import { attendanceApi } from "../redux/api/attendanceApi";
+import { chatApi } from "../redux/api/chatApi";
 import { classroomApi } from "../redux/api/classroomApi";
 import { dashboardApi } from "../redux/api/dashboardApi";
 import { documentsApi } from "../redux/api/documentsApi";
@@ -41,6 +42,8 @@ function every<Tag extends string>(api: { reducerPath: string; util: { invalidat
 
 const academics = every(academicsApi, "Structure", "ClassList", "Class", "AcademicYear");
 const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr", "PaidLeave");
+// Whom one may write to follows the class teacher, the child's class and a closed login (docs/chat.md).
+const chat = every(chatApi, "ChatPeople", "ChatStudents");
 const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback");
 // The number on the menu's Leave row is on every screen: read again for a leave alone, not for every register and diary saved.
 const leaveCounts = every(classroomApi, "LeaveCounts");
@@ -80,11 +83,11 @@ const whatsapp = every(whatsappApi, "WhatsApp");
 /** The key is the first part of the API address the save went to (/api/v1/<module>/…); `leaves` comes beside it when the save was about a leave. */
 const BY_AREA: Record<string, Stale[]> = {
   leaves: [leaveCounts],
-  academics: [academics, students, timetable, classroom, exams, attendance, fees, pickup, dashboard],
-  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription, inquiries, office, events, requests],
+  academics: [academics, students, timetable, classroom, exams, attendance, fees, pickup, dashboard, chat],
+  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription, inquiries, office, events, requests, chat],
   "student-pickup": [pickup],
   subjects: [timetable, classroom, exams],
-  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard, payroll, requests, choices],
+  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard, payroll, requests, choices, chat],
   timetable: [timetable, classroom, attendance, dashboard],
   classroom: [classroom, attendance, pickup, dashboard, requests],
   attendance: [attendance, timetable, classroom, pickup, dashboard],

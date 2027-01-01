@@ -1424,6 +1424,61 @@
     }
   },
   {
+    "model": "ChatBlock",
+    "collection": "chatblocks",
+    "timestamps": {
+      "createdAt": true,
+      "updatedAt": false
+    },
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "by": 1,
+          "who": 1
+        },
+        "unique": true,
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "who": 1
+        },
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "by": {
+        "type": "ObjectId",
+        "ref": "User",
+        "default": null
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "who": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "User"
+      }
+    }
+  },
+  {
     "model": "ChatMessage",
     "collection": "chatmessages",
     "timestamps": {
@@ -1472,11 +1527,19 @@
         "required": true,
         "ref": "User"
       },
+      "hiddenAt": {
+        "type": "Date",
+        "default": null
+      },
       "pair": {
         "type": "String",
         "required": true
       },
       "readAt": {
+        "type": "Date",
+        "default": null
+      },
+      "removedAt": {
         "type": "Date",
         "default": null
       },
@@ -1492,6 +1555,97 @@
         "maxlength": 2000
       },
       "toId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "User"
+      }
+    }
+  },
+  {
+    "model": "ChatReport",
+    "collection": "chatreports",
+    "timestamps": {
+      "createdAt": true,
+      "updatedAt": false
+    },
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "by": 1,
+          "who": 1,
+          "messageId": 1
+        },
+        "unique": true,
+        "partialFilterExpression": {
+          "doneAt": null
+        },
+        "background": true
+      },
+      {
+        "keys": {
+          "tenantId": 1,
+          "doneAt": 1,
+          "_id": -1
+        },
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "by": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "User"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "doneAt": {
+        "type": "Date",
+        "default": null
+      },
+      "doneBy": {
+        "type": "ObjectId",
+        "ref": "User",
+        "default": null
+      },
+      "messageId": {
+        "type": "ObjectId",
+        "ref": "ChatMessage",
+        "default": null
+      },
+      "note": {
+        "type": "String",
+        "maxlength": 500,
+        "default": null
+      },
+      "reason": {
+        "type": "String",
+        "required": true,
+        "enum": [
+          "abuse",
+          "threat",
+          "sexual",
+          "child",
+          "spam",
+          "other"
+        ]
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "who": {
         "type": "ObjectId",
         "required": true,
         "ref": "User"
@@ -7012,7 +7166,8 @@
           "student.feedback",
           "student.parent_document",
           "student.document",
-          "pickup.released"
+          "pickup.released",
+          "chat.report"
         ]
       },
       "link": {
@@ -14718,6 +14873,9 @@
       "alternatePhone": {
         "type": "String",
         "trim": true
+      },
+      "chatAt": {
+        "type": "Date"
       },
       "createdAt": {
         "type": "Date",

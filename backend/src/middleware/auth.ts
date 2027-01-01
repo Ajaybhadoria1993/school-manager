@@ -132,13 +132,13 @@ async function openMedium(req: Request): Promise<void> {
 
 /**
  * A feature the super admin switched off for the school is refused here, for every module at once (features/catalog.ts says which address
- * belongs to which feature). Parents are left as they were.
+ * belongs to which feature). Parents are left as they were, but for Chat: with nobody at the school to read it, a parent must not write.
  */
 async function refuseSwitchedOff(req: Request): Promise<void> {
   const user = req.user;
-  if (!user?.tenantId || user.role === "parent" || user.role === "super_admin") return;
+  if (!user?.tenantId || user.role === "super_admin") return;
   // The router's own reading of the address: `originalUrl` also carries "http://host" when the request line names the whole address.
-  const needed = featuresNeeded(req.method, `${req.baseUrl}${req.path}`.replace(/^\/api\/v1/i, ""));
+  const needed = featuresNeeded(req.method, `${req.baseUrl}${req.path}`.replace(/^\/api\/v1/i, "")).filter((feature) => user.role !== "parent" || feature === "chat");
   if (needed.length === 0) return;
   const off = await disabledFeaturesOf(user.tenantId);
   if (needed.some((feature) => off.includes(feature))) throw FEATURE_OFF();

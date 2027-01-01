@@ -4,7 +4,7 @@
  */
 import type { AuthUser } from '@/core/session/types';
 import { todayInIndia } from '@/core/utils/dates';
-import { can, canOnSchool } from '@/core/utils/permissions';
+import { can, canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
 import { leavePageOf, seesPage } from '@/features/more/menu';
 import { routeOf, type PageRoute, type PageStart } from '@/navigation/routes';
 
@@ -187,6 +187,11 @@ export function targetOf(lead: Lead, user: AuthUser): PageRoute | null {
       return page('My exams', asked('tab') === 'mine' ? { tab: 'papers' } : {});
     case '/calendar':
       return can(user, 'calendar.view') ? { name: 'Calendar' } : null;
+    // A report from chat: only whoever runs the school reads them.
+    case '/chat':
+      return FULL_ACCESS_ROLES.includes(user.role)
+        ? { name: 'ChatReports' }
+        : null;
     case '/settings':
       return routeOf('Settings');
     // Only the website has it: the page says so.

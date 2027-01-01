@@ -205,4 +205,4 @@ export const FEATURES: Feature[] = [
 export const featureBySlug = (slug: string) => FEATURES.find((f) => f.slug === slug);
 
 /** Said plainly wherever a school might assume them: not built yet. */
-export const NOT_YET = ["Online fee payment by parents", "SMS messages", "Library and hostel modules", "iPhone apps", "Push notifications when the app is closed"];
+export const NOT_YET = ["Online fee payment by parents", "SMS messages", "Library and hostel modules", "iPhone apps"];

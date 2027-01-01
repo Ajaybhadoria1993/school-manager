@@ -46,7 +46,7 @@ export default function DataDeletion() {
           heading: "What is deleted and what may stay",
           body: (
             <ul>
-              <li>Deleted: account and profile details, records, documents and photos covered by the request.</li>
+              <li>Deleted: account and profile details, records, documents, photos and chat messages covered by the request.</li>
               <li>May be kept for a time: records that law requires the school or us to keep (for example fee and accounting records), and entries needed to deal with a dispute or misuse.</li>
               <li>Copies in backups disappear as the backups expire.</li>
             </ul>

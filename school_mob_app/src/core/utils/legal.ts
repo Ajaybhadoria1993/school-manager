@@ -7,3 +7,5 @@ const open = (path: string) =>
 
 export const openPrivacy = () => open('/privacy');
 export const openTerms = () => open('/terms');
+/** How to ask for one's account and its data to be deleted. */
+export const openDeletion = () => open('/data-deletion');

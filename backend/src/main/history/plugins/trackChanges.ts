@@ -29,7 +29,7 @@ export interface SaveStore {
 export const saveContext = new AsyncLocalStorage<SaveStore>();
 
 /** Records that are not the school's data but its machinery: the log itself, the bell, messages, counters. */
-const NOT_TRACKED = new Set(["ChangeLog", "Notification", "ChatMessage", "AdmissionCounter", "PhoneUpload"]);
+const NOT_TRACKED = new Set(["ChangeLog", "Notification", "ChatMessage", "ChatBlock", "ChatReport", "AdmissionCounter", "PhoneUpload"]);
 /**
  * What says nothing to a person: ids of the record itself, the school, the times Mongoose keeps, lower-cased copies ("nameKey"), and who gave a thing
  * and when (the 15 minutes of docs/requests.md) with the marks' own record of changes.

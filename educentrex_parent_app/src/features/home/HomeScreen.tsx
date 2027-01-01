@@ -36,6 +36,7 @@ import {
   useSpecialDays,
   useTests,
 } from '../child/api';
+import { useChatUnread } from '../chat/api';
 import { ChildChips, useChild, useRefreshAll } from '../child/ChildPage';
 import type { ChildSummary } from '../child/types';
 import { busState } from '../bus/model';
@@ -247,6 +248,7 @@ export function HomeScreen() {
   const navigation = useRootNavigation();
   const { query, items, child } = useChild();
   const unread = useNotifications().data?.unread ?? 0;
+  const messages = useChatUnread();
   const refresh = useRefreshAll();
   const { canSwitch } = useMySchools();
   const [switching, setSwitching] = useState(false);
@@ -256,6 +258,14 @@ export function HomeScreen() {
       name={query.data?.parent.name || user?.name || ''}
       sub={query.data?.parent.school || tenant?.name || ''}
       unread={unread}
+      chat={
+        messages === null
+          ? undefined
+          : {
+              unread: messages,
+              onPress: () => navigation.navigate('Chat'),
+            }
+      }
       onProfile={() => navigation.navigate('Profile')}
       onNotifications={() => navigation.navigate('Notifications')}
       onSchool={canSwitch ? () => setSwitching(true) : undefined}

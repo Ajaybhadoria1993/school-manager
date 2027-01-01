@@ -20,6 +20,8 @@ export interface BarItem<K extends string = string> {
   key: K;
   label: string;
   icon: IconName;
+  /** How many wait there (unread messages): a small number on the icon. */
+  count?: number;
   /** Switched off for the school: greyed and cannot be pressed. */
   off?: boolean;
 }
@@ -84,13 +86,27 @@ export function BottomBar<K extends string>({
             onPress={() => onSelect(item.key)}
             disabled={item.off}
             accessibilityRole="tab"
-            accessibilityLabel={item.label}
+            accessibilityLabel={
+              item.count ? `${item.label}, ${item.count} unread` : item.label
+            }
             accessibilityState={{ selected: on, ...(item.off && { disabled: true }) }}
             style={[styles.item, item.off && styles.off]}
           >
             {/* The open tab's icon is up in the circle. */}
             <View style={styles.icon}>
               {!on && <Icon name={item.icon} size={22} color={ink} />}
+              {!on && !!item.count && (
+                <View style={styles.count}>
+                  <AppText
+                    size={10}
+                    weight={800}
+                    color={colors.white}
+                    maxFontSizeMultiplier={1}
+                  >
+                    {item.count > 99 ? '99+' : item.count}
+                  </AppText>
+                </View>
+              )}
             </View>
             <AppText
               size={11}
@@ -150,6 +166,18 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   icon: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  count: {
+    position: 'absolute',
+    top: -5,
+    left: 11,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.danger,
+  },
   // Always painted (clear), so Android keeps it round when it turns orange.
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.orange },
   noDot: { width: 6, height: 6 },

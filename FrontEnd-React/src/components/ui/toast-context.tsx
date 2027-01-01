@@ -9,9 +9,13 @@ interface Toast {
   message: string;
   /** A bold first line above the message (a notification: its title, then what it says). */
   title?: string;
+  /** What a press on it does (a chat message opens its conversation). */
+  onPress?: () => void;
 }
 
-const ToastContext = createContext<{ push: (kind: ToastKind, message: string, title?: string) => void } | undefined>(undefined);
+type Push = (kind: ToastKind, message: string, title?: string, onPress?: () => void) => void;
+
+const ToastContext = createContext<{ push: Push } | undefined>(undefined);
 
 const icons: Record<ToastKind, typeof CheckCircle2> = {
   success: CheckCircle2,
@@ -28,9 +32,9 @@ const styles: Record<ToastKind, string> = {
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const push = useCallback((kind: ToastKind, message: string, title?: string) => {
+  const push = useCallback<Push>((kind, message, title, onPress) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-3), { id, kind, message, title }]);
+    setToasts((t) => [...t.slice(-3), { id, kind, message, title, onPress }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
   }, []);
 
@@ -41,11 +45,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div role="status" aria-live="polite" className="pointer-events-none fixed left-1/2 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-col items-center gap-2">
         {toasts.map((t) => {
           const Icon = icons[t.kind];
+          const { onPress } = t;
+          const Box = onPress ? "button" : "div";
           return (
-            <div
+            <Box
               key={t.id}
+              {...(onPress && {
+                type: "button",
+                onClick: () => {
+                  setToasts((list) => list.filter((x) => x.id !== t.id));
+                  onPress();
+                },
+              })}
               className={cn(
-                "pop-in pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border bg-surface px-4 py-3 text-sm shadow-float",
+                "pop-in pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border bg-surface px-4 py-3 text-left text-sm shadow-float",
+                onPress && "cursor-pointer",
                 styles[t.kind]
               )}
             >
@@ -58,7 +72,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               ) : (
                 <span className="text-foreground">{t.message}</span>
               )}
-            </div>
+            </Box>
           );
         })}
       </div>

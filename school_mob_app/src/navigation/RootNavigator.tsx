@@ -30,6 +30,7 @@ import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
 import { HistoryScreen } from '@/features/history/ui/HistoryScreen';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
 import { NotificationsScreen } from '@/features/notifications/ui/NotificationsScreen';
+import { ChatReportsScreen } from '@/features/chat/ui/ChatReportsScreen';
 import { ChatThreadScreen } from '@/features/chat/ui/ChatThreadScreen';
 import { FeedbackInboxScreen } from '@/features/feedback/ui/FeedbackInboxScreen';
 import { FeedbackScreen } from '@/features/feedback/ui/FeedbackScreen';
@@ -153,6 +154,11 @@ export function RootNavigator() {
                   name={route.params.name}
                   onBack={() => navigation.goBack()}
                 />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="ChatReports">
+              {({ navigation }) => (
+                <ChatReportsScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="Feedback">

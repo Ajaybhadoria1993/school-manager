@@ -6,6 +6,7 @@ import { ComingSoon } from './ComingSoon';
 const SCREEN_FEATURES: Record<string, string[]> = {
   Calendar: ['calendar'],
   ChatThread: ['chat'],
+  ChatReports: ['chat'],
   MyLeave: ['leave'],
   Letter: ['letters'],
   MakeLetter: ['letters'],

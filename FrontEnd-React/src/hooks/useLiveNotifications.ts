@@ -1,9 +1,10 @@
 import { useEffect } from "react";
+import { useNavigate } from "react-router";
 import { sessionEnded } from "../redux/slices/authSlice";
 import { clearTokens } from "../utils/auth";
 import { useToast } from "../components/ui/toast-context";
 import { addLive, notificationsApi, setUnread } from "../redux/api/notificationsApi";
-import { applyChatMessage, applyChatRead, chatApi } from "../redux/api/chatApi";
+import { applyChatMessage, applyChatRead, rereadChat } from "../redux/api/chatApi";
 import { useAppDispatch } from "../redux/hooks";
 import { everything, staleForAreas } from "../realtime/liveData";
 import { savedHereJustNow } from "../realtime/ownWrites";
@@ -25,6 +26,8 @@ function areasOf(kind: string): string[] {
   if (kind === "school.activity") return [];
   if (kind.startsWith("letter.")) return ["letters"];
   if (kind.startsWith("transport.")) return ["transport"];
+  // A chat report is announced on its own (chat:changed).
+  if (kind.startsWith("chat.")) return [];
   return ["classroom"];
 }
 
@@ -45,6 +48,7 @@ export function useLiveNotifications() {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { push } = useToast();
+  const navigate = useNavigate();
   const readSessionAgain = useReadSessionAgain();
   const userId = user?.id;
 
@@ -66,16 +70,17 @@ export function useLiveNotifications() {
       onUnread: (unread, readId) => dispatch(setUnread(unread, readId)),
       onReconnect: () => {
         dispatch(notificationsApi.util.invalidateTags(["Notifications"]));
-        dispatch(chatApi.util.invalidateTags(["ChatPeople", "ChatUnread", "ChatThread"]));
+        dispatch(rereadChat());
         queue.add(everything());
       },
       onChatMessage: (m) => {
         dispatch(applyChatMessage(m, userId));
-        // Said aloud only for one that came to me, when that conversation is not the one on screen.
+        // Said aloud only for one that came to me, when that conversation is not the one on screen. A press opens it.
         const open = window.location.pathname === "/chat" && new URLSearchParams(window.location.search).get("with") === m.fromId;
-        if (m.fromId !== userId && !open) push("info", clip(m.text), `Message from ${m.fromName ?? "a colleague"}`);
+        if (m.fromId !== userId && !open) push("info", clip(m.text), `Message from ${m.fromName ?? "a colleague"}`, () => void navigate(`/chat?with=${m.fromId}`));
       },
       onChatRead: (signal) => dispatch(applyChatRead(signal, userId)),
+      onChatChanged: () => dispatch(rereadChat()),
       // A teacher marked themselves present: the school's sheet of the teachers (if it is open) reads again.
       // (A teacher who checked in may have had a substitute taken off: the arrangement page reads again too.)
       onTeacherAttendance: () => queue.add(staleForAreas(["attendance"])),
@@ -90,5 +95,5 @@ export function useLiveNotifications() {
       queue.stop();
       close();
     };
-  }, [userId, dispatch, push, readSessionAgain]);
+  }, [userId, dispatch, push, navigate, readSessionAgain]);
 }

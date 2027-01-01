@@ -26,7 +26,7 @@ the server starting, a job for all schools).
 | `error` | a 500 (errorHandler gives the method, the path with ids as `:id`, and the user's school), or any other `reportError` |
 | `message` | sources `whatsapp`, `push` (one per school), `notifications`, `reminders`, `feeReminders`, `staffReport`, `festival`, `national`, `invite` |
 | `payment` | `razorpay` (an order refused or not answered, a payment whose signature did not match), `subscriptionDuplicate`, `extraStudents` |
-| `activity` | a wrong password on a real account (`source: "login"`, the account in `detail`); kept without slowing or changing the login's answer |
+| `activity` | a wrong password on a real account (`source: "login"`, the account in `detail`); kept without slowing or changing the login's answer. A chat message or a person reported to the school (`source: "chat"`, only the reason in `detail`; docs/chat.md > Report and block) |
 
 The same failure (kind, source, message, detail) of one school on one day is one row that counts up (`count`, `firstAt`, `lastAt`), so a flood
 stays small. A message is cut at 300 characters; never put a password, token or key in one.

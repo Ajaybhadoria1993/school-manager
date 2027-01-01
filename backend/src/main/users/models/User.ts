@@ -55,6 +55,11 @@ export interface IUser {
    */
   loginResetAt?: Date;
   lastLoginAt?: Date;
+  /**
+   * A parent only: when their app first asked for Chat. An app from before 2027-01-01 has no chat, so a parent without this is not written to
+   * (chat/services/chatRule.ts): the message would ring a phone that cannot show it.
+   */
+  chatAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -80,6 +85,7 @@ const userSchema = new Schema<IUser>(
     invitePending: { type: Boolean },
     loginResetAt: { type: Date },
     lastLoginAt: { type: Date },
+    chatAt: { type: Date },
   },
   { timestamps: true }
 );

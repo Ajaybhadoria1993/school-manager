@@ -2,6 +2,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { useFocusEffect, type RouteProp } from '@react-navigation/native';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query/keys';
 import { useUser } from '@/core/session/sessionStore';
 import { appKindOf, canOnSchool, isDriver } from '@/core/utils/permissions';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
@@ -12,6 +14,7 @@ import { ReceptionHome } from '@/features/home/ui/ReceptionHome';
 import { StaffHome } from '@/features/home/ui/StaffHome';
 import { TeacherHome } from '@/features/home/ui/TeacherHome';
 import { MoreScreen } from '@/features/more/ui/MoreScreen';
+import { chatApi } from '@/features/chat/api';
 import { ChatScreen } from '@/features/chat/ui/ChatScreen';
 import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
@@ -38,10 +41,18 @@ export function MainScreen({ route }: { route: RouteProp<RootRoutes, 'Main'> }) 
   const user = useUser();
   const kind = appKindOf(user);
   const off = useFeaturesOff();
-  const tabs = tabsFor(kind, user).map(t => ({
+  const bar = tabsFor(kind, user).map(t => ({
     ...t,
     off: !!TAB_FEATURE[t.key] && off.includes(TAB_FEATURE[t.key]!),
   }));
+  const unread = useQuery({
+    queryKey: queryKeys.chatUnread,
+    queryFn: chatApi.unread,
+    enabled: bar.some(t => t.key === 'chat' && !t.off),
+  }).data;
+  const tabs = bar.map(t =>
+    t.key === 'chat' && !t.off ? { ...t, count: unread } : t,
+  );
   const [active, setActive] = useState<TabKey>('home');
   const [visited, setVisited] = useState<TabKey[]>(['home']);
 

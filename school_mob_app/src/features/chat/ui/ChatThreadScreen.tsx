@@ -1,55 +1,90 @@
-/** One conversation: the messages, oldest first, and the box to write in. */
-import React, { useEffect, useRef, useState } from 'react';
+/** One conversation: the messages, oldest first, and the box to write in, or why it can only be read now. */
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { queryKeys } from '@/core/query/keys';
 import { useUser } from '@/core/session/sessionStore';
 import { colors, font, glass } from '@/core/theme/theme';
+import { useAppInFront } from '@/core/utils/appInFront';
 import { chatDay, chatTime } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { hideBanner } from '@/shared/ui/banner';
 import { Icon } from '@/shared/ui/Icon';
-import { PageScreen } from '@/shared/ui/Screen';
+import { GlassButton, PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { chatApi } from '../api';
-import { CHAT_TEXT_MAX, type ChatMessage } from '../model';
+import { CHAT_TEXT_MAX, type ChatMessage, type ChatPerson } from '../model';
+import { ChatSafety, type SafetyWindow } from './ChatSafety';
+import { ChatTerms } from './ChatTerms';
 
-function Bubble({ message, mine }: { message: ChatMessage; mine: boolean }) {
+function Bubble({
+  message,
+  mine,
+  onMore,
+}: {
+  message: ChatMessage;
+  mine: boolean;
+  /** Report or hide it: for a message of theirs. */
+  onMore: () => void;
+}) {
+  const ink = mine ? colors.white : message.gone ? colors.muted : colors.ink;
   return (
-    <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-      <AppText size={14} color={mine ? colors.white : colors.ink} selectable>
-        {message.text}
-      </AppText>
-      <AppText
-        size={10.5}
-        color={mine ? colors.onHeader : colors.muted}
-        style={styles.time}
-      >
-        {chatTime(message.createdAt)}
-        {mine && message.readAt ? ' · Seen' : ''}
-      </AppText>
+    <View style={[styles.line, mine && styles.lineMine]}>
+      <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+        <AppText size={14} color={ink} selectable>
+          {message.text}
+        </AppText>
+        <AppText
+          size={10.5}
+          color={mine ? colors.onHeader : colors.muted}
+          style={styles.time}
+        >
+          {chatTime(message.createdAt)}
+          {mine && message.readAt ? ' · Seen' : ''}
+        </AppText>
+      </View>
+      {!mine && message.gone !== 'removed' && (
+        <Pressable
+          onPress={onMore}
+          accessibilityRole="button"
+          accessibilityLabel="Report or hide this message"
+          hitSlop={8}
+          style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+        >
+          <Icon name="more" size={18} color={colors.muted} />
+        </Pressable>
+      )}
     </View>
   );
 }
 
-export function ChatThreadScreen({
-  userId,
-  name,
-  onBack,
-}: {
+interface ThreadProps {
   userId: string;
   name: string;
   onBack: () => void;
-}) {
+}
+
+export function ChatThreadScreen(props: ThreadProps) {
+  return (
+    <ChatTerms onBack={props.onBack}>
+      <Thread {...props} />
+    </ChatTerms>
+  );
+}
+
+function Thread({ userId, name, onBack }: ThreadProps) {
   const me = useUser().id;
   const client = useQueryClient();
   const [text, setText] = useState('');
+  const [window, setWindow] = useState<SafetyWindow | null>(null);
   const query = useInfiniteQuery({
     queryKey: queryKeys.chatThread(userId),
     queryFn: ({ pageParam }) => chatApi.messages(userId, pageParam),
@@ -62,6 +97,15 @@ export function ChatThreadScreen({
     .reverse()
     .flatMap(page => page.items);
   const last = messages.at(-1);
+  // What the list already says of them is shown until the server has answered.
+  const person = useQuery({
+    queryKey: queryKeys.chatPerson(userId),
+    queryFn: () => chatApi.person(userId),
+    placeholderData: () =>
+      client
+        .getQueryData<ChatPerson[]>(queryKeys.chatPeople)
+        ?.find(p => p.userId === userId),
+  }).data;
 
   const send = useMutation({
     mutationFn: (body: string) => chatApi.send(userId, body),
@@ -70,24 +114,32 @@ export function ChatThreadScreen({
       void client.invalidateQueries({ queryKey: queryKeys.chatThread(userId) });
       void client.invalidateQueries({ queryKey: queryKeys.chatPeople });
     },
-    onError: e => showToast(apiErrorMessage(e), true),
+    onError: e => {
+      showToast(apiErrorMessage(e), true);
+      // Perhaps they may not be written to any more (the class teacher changed a moment ago): the list says so too.
+      void client.invalidateQueries({ queryKey: queryKeys.chat });
+    },
   });
   const read = useMutation({
     mutationFn: () => chatApi.read(userId),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: queryKeys.chatPeople }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.chatPeople });
+      void client.invalidateQueries({ queryKey: queryKeys.chatUnread });
+    },
   });
 
-  // What they wrote is read once it is on the screen.
-  const unread = messages.filter(m => m.fromId !== me && !m.readAt).length;
-  const told = useRef(0);
+  // What they wrote is read once it is on the screen, each new one too; not while the app is behind another or the phone is locked.
+  const inFront = useAppInFront();
+  const unreadId = messages.filter(m => m.fromId !== me && !m.readAt).at(-1)?.id;
   useEffect(() => {
-    if (unread > 0 && told.current !== unread) {
-      told.current = unread;
+    if (unreadId && inFront) {
       read.mutate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unread]);
+  }, [unreadId, inFront]);
+
+  // The card at the top that told of this conversation has done its work.
+  useEffect(hideBanner, []);
 
   const submit = () => {
     const body = text.trim();
@@ -100,31 +152,54 @@ export function ChatThreadScreen({
   return (
     <PageScreen
       title={name}
+      sub={person?.roleLabel}
       onBack={onBack}
+      action={
+        person && (
+          <GlassButton
+            icon="more"
+            label="Report or block"
+            onPress={() => setWindow({ about: 'person' })}
+          />
+        )
+      }
       endKey={last?.id ?? (query.isSuccess ? 'empty' : undefined)}
       footer={
-        <View style={styles.compose}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Write a message"
-            placeholderTextColor={colors.chevron}
-            accessibilityLabel="Message"
-            multiline
-            maxLength={CHAT_TEXT_MAX}
-            maxFontSizeMultiplier={1.3}
-            style={styles.input}
-          />
-          <Pressable
-            onPress={submit}
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            accessibilityState={{ disabled: send.isPending }}
-            style={({ pressed }) => [styles.send, pressed && styles.pressed]}
-          >
-            <Icon name="send" size={20} color={colors.white} />
-          </Pressable>
-        </View>
+        person?.canWrite === false ? (
+          <View style={styles.closed}>
+            <AppText
+              size={13}
+              weight={600}
+              color={colors.muted}
+              style={styles.closedText}
+            >
+              {person.note ?? 'You can only read this chat now.'}
+            </AppText>
+          </View>
+        ) : (
+          <View style={styles.compose}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder="Write a message"
+              placeholderTextColor={colors.chevron}
+              accessibilityLabel="Message"
+              multiline
+              maxLength={CHAT_TEXT_MAX}
+              maxFontSizeMultiplier={1.3}
+              style={styles.input}
+            />
+            <Pressable
+              onPress={submit}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: send.isPending }}
+              style={({ pressed }) => [styles.send, pressed && styles.pressed]}
+            >
+              <Icon name="send" size={20} color={colors.white} />
+            </Pressable>
+          </View>
+        )
       }
     >
       {query.isPending ? (
@@ -166,32 +241,41 @@ export function ChatThreadScreen({
                     {heading}
                   </AppText>
                 )}
-                <Bubble message={message} mine={message.fromId === me} />
+                <Bubble
+                  message={message}
+                  mine={message.fromId === me}
+                  onMore={() => setWindow({ about: 'message', message })}
+                />
               </React.Fragment>
             );
           })}
         </>
+      )}
+      {person && window && (
+        <ChatSafety person={person} window={window} onWindow={setWindow} />
       )}
     </PageScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  lineMine: { justifyContent: 'flex-end' },
+  more: { padding: 6 },
   bubble: {
     maxWidth: '82%',
+    flexShrink: 1,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 18,
     gap: 2,
   },
   mine: {
-    alignSelf: 'flex-end',
     backgroundColor: '#1d4ed8',
     borderBottomRightRadius: 6,
   },
   theirs: {
     ...glass,
-    alignSelf: 'flex-start',
     borderBottomLeftRadius: 6,
   },
   time: { alignSelf: 'flex-end' },
@@ -208,6 +292,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
+  closed: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: colors.page,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  closedText: { textAlign: 'center' },
   input: {
     flex: 1,
     ...font(400),
