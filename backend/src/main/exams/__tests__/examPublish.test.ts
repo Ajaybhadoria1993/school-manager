@@ -38,7 +38,7 @@ async function setUp() {
       .set(auth(token))
       .send({ classId: s.a.classId, sectionId: s.a.sectionId, marks: marks.map((m) => ({ absent: false, ...m })) });
   const classes = (token: string) => request(app).get(`${api}/teacher/class-results?examId=${exam.id}`).set(auth(token));
-  const state = async (token = s.tokens.meena) => (await classes(token)).body.data.classes[0].report as { ready: boolean; waiting: { subject: string; left: number }[]; canPublish: boolean; published: { at: string; by: string } | null };
+  const state = async (token = s.tokens.meena) => (await classes(token)).body.data.classes[0].report as { ready: boolean; waiting: { subject: string; left: number }[]; canPublish: boolean; canTakeBack: boolean; published: { at: string; by: string } | null };
   const publish = (token: string, over: object = {}, id = exam.id) => request(app).post(`${api}/${id}/publish`).set(auth(token)).send({ classId: s.a.classId, sectionId: s.a.sectionId, ...over });
   const unpublish = (token: string, over: object = {}) => request(app).post(`${api}/${exam.id}/unpublish`).set(auth(token)).send({ classId: s.a.classId, sectionId: s.a.sectionId, ...over });
   const preview = (token: string, u: { classId: string; sectionId: string | null } = s.a) => request(app).get(`${api}/${exam.id}/class-report-cards?classId=${u.classId}&sectionId=${u.sectionId ?? "none"}`).set(auth(token));
@@ -82,6 +82,7 @@ describe("what the class teacher sees of the report cards", () => {
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00" });
 
     expect(await state()).toEqual({
+      canTakeBack: false,
       sent: null,
       ready: false,
       waiting: [
@@ -178,7 +179,7 @@ describe("publishing", () => {
     await sendAll([s.asha.id]);
     expect(await outs()).toBe(1);
     // The whole class taken back and published again.
-    await unpublish(s.tokens.meena);
+    await unpublish(s.token);
     await publish(s.tokens.meena);
     await sendAll();
     expect(await outs()).toBe(1);
@@ -302,7 +303,14 @@ describe("taking the publishing back", () => {
     await sendAll();
     await bell(s.tokens.ravi);
 
-    const back = await unpublish(s.tokens.meena);
+    // The parents see it now: only the school takes it from them (2027-01-01).
+    const refused = await unpublish(s.tokens.meena);
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe("SENT_TO_PARENTS");
+    expect(await state()).toMatchObject({ canPublish: true, canTakeBack: false });
+    expect((await parentExam(s.tokens.ravi, s.asha.id)).published).toBe(true);
+
+    const back = await unpublish(s.token);
     expect(back.status, JSON.stringify(back.body)).toBe(200);
     expect(back.body.data).toMatchObject({ published: null, ready: true });
     expect((await state()).published).toBeNull();
@@ -310,6 +318,10 @@ describe("taking the publishing back", () => {
     expect((await parentCard(s.tokens.ravi, s.asha.id)).body.code).toBe("REPORT_NOT_PUBLISHED");
 
     // Nothing was lost: published again, the marks are still there, but nobody is sent any more: the school sends the children again (2026-12-22).
+    expect((await publish(s.tokens.meena)).status).toBe(200);
+    // Not sent yet: the class teacher may take it back.
+    expect(await state()).toMatchObject({ canTakeBack: true });
+    expect((await unpublish(s.tokens.meena)).status).toBe(200);
     expect((await publish(s.tokens.meena)).status).toBe(200);
     expect((await parentExam(s.tokens.ravi, s.asha.id)).published).toBe(false);
     await sendAll();
@@ -405,13 +417,26 @@ describe("the class teacher's remark", () => {
     expect(((await preview(s.tokens.meena)).body.data.items as { remark: string | null }[])[0].remark).toBeNull();
   });
 
-  it("can still be changed after the class is published, and the parent reads the new line", async () => {
-    const { s, everyMarkIn, remark, publish, sendAll, parentCard } = await setUp();
+  it("is locked for the class teacher once the class is published, until it is taken back; the school is never held", async () => {
+    const { s, everyMarkIn, remark, preview, publish, unpublish, sendAll, parentCard } = await setUp();
     await everyMarkIn();
+    await remark(s.tokens.meena, WORDS);
+    expect((await preview(s.tokens.meena)).body.data.canRemark).toBe(true);
     await publish(s.tokens.meena);
     await sendAll();
-    expect((await remark(s.tokens.meena, WORDS)).status).toBe(200);
+    for (const words of ["Changed behind the school", ""]) {
+      const res = await remark(s.tokens.meena, words);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("REMARK_LOCKED");
+    }
+    expect((await preview(s.tokens.meena)).body.data.canRemark).toBe(false);
     expect((await parentCard(s.tokens.ravi, s.asha.id)).body.data.remark).toBe(WORDS);
+    expect((await preview(s.token)).body.data.canRemark).toBe(true);
+    expect((await remark(s.token, "From the school")).status).toBe(200);
+    expect((await parentCard(s.tokens.ravi, s.asha.id)).body.data.remark).toBe("From the school");
+    await unpublish(s.token);
+    expect((await preview(s.tokens.meena)).body.data.canRemark).toBe(true);
+    expect((await remark(s.tokens.meena, "After take back")).status).toBe(200);
   });
 
   it("works before every mark is in (the teacher may write it while she waits)", async () => {
@@ -476,7 +501,7 @@ describe("the school's list of classes", () => {
     const before = (await list(s.token, exam.id)).body.data.classes as Row[];
     // Class 1 has no paper in this exam, so it is not listed.
     expect(before.map((c) => c.label)).toEqual(["Class 5"]);
-    expect(before[0].report).toEqual({ ready: false, waiting: [{ subject: "English", left: 2 }], canPublish: true, published: null, sent: null });
+    expect(before[0].report).toEqual({ canTakeBack: false, ready: false, waiting: [{ subject: "English", left: 2 }], canPublish: true, published: null, sent: null });
   });
 
   it("is ready once every mark is in, and published after the class teacher (or the school) publishes", async () => {
@@ -670,7 +695,7 @@ describe("after the code review (2026-12-18)", () => {
     await sendAll();
     expect((await bell(s.tokens.ravi)).filter((b) => b.title.includes("results are out"))).toHaveLength(1);
     // Taken back and published again, the school sends the child again: the family sees it again.
-    expect((await unpublish(s.tokens.meena)).status).toBe(200);
+    expect((await unpublish(s.token)).status).toBe(200);
     expect((await publish(s.tokens.meena)).status).toBe(200);
     await sendAll();
     expect(((await request(app).get(`/api/v1/parent/children/${s.asha.id}/exams`).set(auth(s.tokens.ravi))).body.data.items[0] as { published: boolean }).published).toBe(true);

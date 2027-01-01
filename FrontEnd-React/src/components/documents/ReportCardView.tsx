@@ -2,6 +2,7 @@ import { API_URL } from "../../redux/api/baseQueryWithReauth";
 import type { ReportCard } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { sectionedName } from "../../utils/academics";
+import { absentInText } from "../../utils/exams";
 import "./documents.css";
 
 /** "7:12" style marks: whole numbers without a decimal, half marks with one. */
@@ -14,12 +15,16 @@ const RESULT_WORDS = {
 } as const;
 
 /**
- * One student's exam report card on an A4 page: the school's header, the student, each subject's marks out of its maximum with the percentage and
- * the grade, the total, the grade and the result (a pass needs every subject with a mark at or above the pass mark), the attendance of the session,
- * and the lines to sign. A subject with no mark in yet shows "-" and is not in the total; an absent one says "Absent" and counts as 0 of its marks.
+ * One student's exam report card on an A4 page: the school's header, the student, each subject's marks out of its maximum with the percentage,
+ * the total and the result (a pass needs every subject with a mark at or above the pass mark), the attendance of the session,
+ * and the lines to sign. No grades and no rank (2027-01-01, the owner); a grade given instead of marks stands in the place of the marks. A subject with no mark in yet shows "-" and is not in the total; an absent one says "Absent" and counts as 0 of its marks.
  */
 export function ReportCardView({ card }: { card: ReportCard }) {
   const { school, student: s, totals, attendance: a } = card;
+  // An exam given only in grades has no total: the grades themselves say whether it is passed.
+  const graded = card.subjects.some((r) => r.given);
+  const byGrades = card.subjects.some((r) => r.passed === false) ? "fail" : card.subjects.every((r) => r.absent || r.given || r.marks !== null) ? "pass" : "awaited";
+  const result = totals?.result ?? (graded ? byGrades : null);
   return (
     <article className="report-card" aria-label={`Report card of ${s.name}`}>
       <header>
@@ -83,13 +88,12 @@ export function ReportCardView({ card }: { card: ReportCard }) {
             <th scope="col" className="num">
               %
             </th>
-            <th scope="col">Grade</th>
           </tr>
         </thead>
         <tbody>
           {card.subjects.length === 0 ? (
             <tr>
-              <td colSpan={5}>No paper of this exam is set for this class.</td>
+              <td colSpan={4}>No paper of this exam is set for this class.</td>
             </tr>
           ) : (
             card.subjects.map((r) => (
@@ -97,11 +101,14 @@ export function ReportCardView({ card }: { card: ReportCard }) {
                 <th scope="row" style={{ background: "transparent" }}>
                   {r.subject}
                 </th>
-                <td className={r.passed === false ? "num fail" : "num"}>{r.absent ? "Absent" : (r.given ?? (r.marks === null ? "-" : num(r.marks)))}</td>
+                <td className={r.passed === false ? "num fail" : "num"}>
+                  {r.absent ? "Absent" : (r.given ?? (r.marks === null ? "-" : num(r.marks)))}
+                  {r.gradesIn && <span style={{ display: "block", fontSize: "0.85em" }}>{r.gradesIn.join(", ")}</span>}
+                  {absentInText(r.absentIn) && <span style={{ display: "block", fontSize: "0.85em" }}>{absentInText(r.absentIn)}</span>}
+                </td>
                 <td className="num">{r.percent === null ? "-" : r.outOf}</td>
                 {/* A grade given has no per cent of its own to show. */}
                 <td className="num">{r.percent === null || r.given ? "-" : r.percent}</td>
-                <td>{r.given ?? r.grade ?? "-"}</td>
               </tr>
             ))
           )}
@@ -117,9 +124,6 @@ export function ReportCardView({ card }: { card: ReportCard }) {
               <td className="num">
                 <b>{totals.percent}</b>
               </td>
-              <td>
-                <b>{totals.grade}</b>
-              </td>
             </tr>
           </tfoot>
         )}
@@ -127,17 +131,8 @@ export function ReportCardView({ card }: { card: ReportCard }) {
 
       <p style={{ margin: "3mm 0 0" }}>
         <b>Result:</b>{" "}
-        {totals === null ? (
-          "Marks are not in yet."
-        ) : (
-          <b className={totals.result === "fail" ? "fail" : undefined}>{RESULT_WORDS[totals.result]}</b>
-        )}
+        {result === null ? "Marks are not in yet." : <b className={result === "fail" ? "fail" : undefined}>{RESULT_WORDS[result]}</b>}
       </p>
-      {card.rank && (
-        <p style={{ margin: "1mm 0 0" }}>
-          <b>Rank in class:</b> {card.rank.position} of {card.rank.of}
-        </p>
-      )}
       <p style={{ margin: "1mm 0 0" }}>
         <b>Attendance:</b> {a.days === 0 ? "not taken yet" : `${a.present + a.late + a.half_day} of ${a.days} days (${a.percent}%)`}
       </p>
@@ -147,7 +142,7 @@ export function ReportCardView({ card }: { card: ReportCard }) {
         </p>
       )}
       <p className="small" style={{ margin: "3mm 0 0" }}>
-        Pass mark {card.passPercent}%. Grades: {card.gradeBands.map((b, i) => (i === card.gradeBands.length - 1 ? `${b.grade} below ${card.gradeBands[i - 1]?.min ?? 100}` : `${b.grade} ${b.min}+`)).join(", ")}.
+        Pass mark {card.passPercent}%.
       </p>
 
       <div className="signs">

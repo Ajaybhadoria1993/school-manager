@@ -36,7 +36,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
 
   it("a teacher's own leave and letters stand together under My work, above Account", () => {
     expect(headingsOf(person("teacher"))).toEqual([
-      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Syllabus & Target", "Calendar"]],
+      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Add marks", "Class tests", "Syllabus & Target", "Calendar"]],
       ["Attendance & leave", ["Student leave"]],
       ["My work", ["My leave", "My letters", "My documents", "My salary"]],
       ["Account", ["Settings"]],
@@ -201,7 +201,7 @@ describe("the menu of the people who run a school", () => {
   });
 
   it("gives teachers the Calendar and the leave requests, parents the Calendar (2026-11-04), and nothing of the school's setup, until the school says otherwise", () => {
-    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Syllabus & Target", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Add marks", "Class tests", "Syllabus & Target", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("parent"))).toEqual(["Dashboard", "Calendar", "Settings"]);
   });
 
@@ -214,8 +214,8 @@ describe("the menu of the people who run a school", () => {
 
   it("has Result as its own row under the exams' row (2026-12-04): the school's under Exam, a teacher's under Exams", () => {
     expect(NAV_ITEMS.find((i) => i.href === "/school/results")).toMatchObject({ label: "Result", group: "Academics", permission: ["exams.manage"], schoolWide: true });
-    expect(NAV_ITEMS.find((i) => i.href === "/my-results")).toMatchObject({ label: "Result", group: "Main", permission: ["exams.view"], teachersOnly: true });
-    expect(menuOf(person("teacher", ["exams.view"])).filter((i) => i.label === "Result").map((i) => i.href)).toEqual(["/my-results"]);
+    expect(NAV_ITEMS.find((i) => i.href === "/my-results")).toMatchObject({ label: "Add marks", group: "Main", permission: ["exams.view"], teachersOnly: true });
+    expect(menuOf(person("teacher", ["exams.view"])).filter((i) => ["Result", "Add marks"].includes(i.label)).map((i) => i.href)).toEqual(["/my-results"]);
     expect(menuOf(person("school_admin")).filter((i) => i.label === "Result").map((i) => i.href)).toEqual(["/school/results"]);
     expect(activeNavItem("/school/results")?.label).toBe("Result");
     expect(activeNavItem("/my-results")?.href).toBe("/my-results");

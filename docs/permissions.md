@@ -92,6 +92,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | | `progress.view` (Teacher Daily Report), `progress.manage` (its daily reminder to teachers who have not written; 2026-12-04) | staff |
 | Test & Exam | `exams.view`, `exams.marks` | teacher |
 | | `exams.manage` (the school's exams, papers, marks and the Result page) | staff |
+| | `exams.release` (check results and send them to the parent app, seeing the fees due; brings `exams.manage`) | staff |
 | Timetable | `timetable.view` | teacher |
 | | `timetable.edit` (School timings, teacher timings, special days, Class timetables, subjects and who teaches them, Arrangements: a substitute for a teacher who is away) | staff |
 | Calendar | `calendar.view` | staff, teacher, parent |

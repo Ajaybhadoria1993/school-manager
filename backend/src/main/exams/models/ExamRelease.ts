@@ -20,8 +20,10 @@ export interface IExamRelease {
   /** What the child owed (fees due by that day) when the school sent it. */
   withDues: number;
   withdrawnAt: Date | null;
-  /** When the parents were told. Set once, so sending again after a take back rings nobody a second time. */
+  /** When the parents were told. Set once, so sending again after a take back rings nobody a second time; emptied when a teacher changes a mark (the result is new to them). */
   notifiedAt?: Date | null;
+  /** A teacher changed a mark after the child was sent, which took the result back from the parents (2027-01-01): the school is asked to check and send again. */
+  marksChangedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +42,7 @@ const examReleaseSchema = new Schema<IExamRelease>(
     withDues: { type: Number, default: 0, min: 0 },
     withdrawnAt: { type: Date, default: null },
     notifiedAt: { type: Date, default: null },
+    marksChangedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

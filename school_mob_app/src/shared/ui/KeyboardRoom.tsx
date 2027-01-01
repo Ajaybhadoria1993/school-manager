@@ -8,9 +8,9 @@ import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavArea } from './NavArea';
 
-export function KeyboardRoom({ children }: { children: React.ReactNode }) {
+/** How high the keyboard stands now; 0 while it is down. */
+export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0);
-  const insets = useSafeAreaInsets();
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', e =>
       setHeight(e.endCoordinates.height),
@@ -21,6 +21,12 @@ export function KeyboardRoom({ children }: { children: React.ReactNode }) {
       hidden.remove();
     };
   }, []);
+  return height;
+}
+
+export function KeyboardRoom({ children }: { children: React.ReactNode }) {
+  const height = useKeyboardHeight();
+  const insets = useSafeAreaInsets();
   return (
     <View
       testID="keyboard-room"

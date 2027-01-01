@@ -1,5 +1,6 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import type { SentMarks } from '@/features/exams/model';
 import type { ChangeRequest, ChangeTarget } from './model';
 
 export const requestsApi = {
@@ -17,10 +18,16 @@ export const requestsApi = {
     });
     return unwrap<{ items: ChangeRequest[]; pending: number }>(res.data);
   },
-  async create(target: ChangeTarget, reason: string): Promise<ChangeRequest> {
+  /** `newMarks`: what a child's marks are to become; written as the admin accepts. */
+  async create(
+    target: ChangeTarget,
+    reason: string,
+    newMarks?: Omit<SentMarks, 'studentId'>,
+  ): Promise<ChangeRequest> {
     const res = await authedApi.post(ApiEndpoints.requests, {
       ...target,
       reason,
+      ...(newMarks ? { newMarks } : {}),
     });
     return unwrap<ChangeRequest>(res.data);
   },

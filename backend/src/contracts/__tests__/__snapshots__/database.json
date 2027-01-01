@@ -1329,6 +1329,31 @@
           "exam_chapters"
         ]
       },
+      "newMarks": {
+        "type": "Embedded",
+        "fields": {
+          "from": {
+            "type": "String",
+            "required": true
+          },
+          "outOf": {
+            "type": "Number",
+            "default": null
+          },
+          "sent": {
+            "type": "Mixed",
+            "required": true
+          },
+          "to": {
+            "type": "String",
+            "required": true
+          },
+          "was": {
+            "type": "Mixed",
+            "required": true
+          }
+        }
+      },
       "note": {
         "type": "String",
         "maxlength": 300,
@@ -1616,6 +1641,9 @@
         "type": "Array",
         "default": [],
         "fields": {
+          "acceptedBy": {
+            "type": "String"
+          },
           "at": {
             "type": "Date",
             "required": true
@@ -2349,10 +2377,6 @@
         "trim": true,
         "default": null
       },
-      "showRank": {
-        "type": "Boolean",
-        "default": true
-      },
       "tenantId": {
         "type": "ObjectId",
         "required": true,
@@ -2984,6 +3008,35 @@
           "ref": "SchoolClass"
         }
       },
+      "classTimings": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "classId": {
+            "type": "ObjectId",
+            "required": true,
+            "ref": "SchoolClass"
+          },
+          "duration": {
+            "type": "Number",
+            "required": true,
+            "min": 1,
+            "max": 1440
+          },
+          "start": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 1439
+          }
+        }
+      },
+      "counts": {
+        "type": "Number",
+        "min": 0,
+        "max": 100,
+        "default": 100
+      },
       "createdAt": {
         "type": "Date",
         "immutable": true
@@ -3056,6 +3109,24 @@
         "required": true,
         "immutable": true,
         "ref": "Tenant"
+      },
+      "timing": {
+        "type": "Embedded",
+        "default": null,
+        "fields": {
+          "duration": {
+            "type": "Number",
+            "required": true,
+            "min": 1,
+            "max": 1440
+          },
+          "start": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 1439
+          }
+        }
       },
       "type": {
         "type": "String",
@@ -3441,6 +3512,12 @@
         "type": "Array",
         "default": [],
         "fields": {
+          "absent": {
+            "type": "Boolean"
+          },
+          "at": {
+            "type": "Date"
+          },
           "grade": {
             "type": "String",
             "default": null
@@ -3553,6 +3630,9 @@
         "type": "Array",
         "default": [],
         "fields": {
+          "acceptedBy": {
+            "type": "String"
+          },
           "at": {
             "type": "Date",
             "required": true
@@ -3680,6 +3760,10 @@
         "required": true,
         "ref": "Exam"
       },
+      "gradeOnly": {
+        "type": "Boolean",
+        "default": null
+      },
       "inactiveAt": {
         "type": "Date",
         "default": null
@@ -3694,6 +3778,16 @@
         "type": "Array",
         "default": [],
         "fields": {
+          "date": {
+            "type": "Date",
+            "default": null
+          },
+          "duration": {
+            "type": "Number",
+            "min": 1,
+            "max": 1440,
+            "default": null
+          },
           "max": {
             "type": "Number",
             "min": 1,
@@ -3705,6 +3799,12 @@
             "required": true,
             "maxlength": 20,
             "trim": true
+          },
+          "start": {
+            "type": "Number",
+            "min": 0,
+            "max": 1439,
+            "default": null
           }
         }
       },
@@ -3732,7 +3832,7 @@
       },
       "topic": {
         "type": "String",
-        "maxlength": 200,
+        "maxlength": 500,
         "trim": true,
         "default": null
       },
@@ -3883,6 +3983,10 @@
         "type": "ObjectId",
         "required": true,
         "ref": "Exam"
+      },
+      "marksChangedAt": {
+        "type": "Date",
+        "default": null
       },
       "notifiedAt": {
         "type": "Date",
@@ -6334,6 +6438,105 @@
       "createdAt": {
         "type": "Date",
         "immutable": true
+      },
+      "design": {
+        "type": "Embedded",
+        "default": null,
+        "fields": {
+          "percentageRow": {
+            "type": "String",
+            "maxlength": 40,
+            "trim": true,
+            "default": null
+          },
+          "studentFields": {
+            "type": "Array",
+            "default": [],
+            "fields": {
+              "key": {
+                "type": "String",
+                "required": true,
+                "enum": [
+                  "name",
+                  "fatherName",
+                  "motherName",
+                  "className",
+                  "section",
+                  "dateOfBirth",
+                  "rollNumber",
+                  "admissionNumber",
+                  "formNumber",
+                  "address",
+                  "custom"
+                ]
+              },
+              "label": {
+                "type": "String",
+                "required": true,
+                "maxlength": 40,
+                "trim": true
+              },
+              "size": {
+                "type": "String",
+                "enum": [
+                  "full",
+                  "half",
+                  "small"
+                ],
+                "default": "half"
+              }
+            }
+          },
+          "summary": {
+            "type": "Array",
+            "default": [],
+            "fields": {
+              "key": {
+                "type": "String",
+                "required": true,
+                "enum": [
+                  "total",
+                  "percentage",
+                  "grade",
+                  "division",
+                  "rank",
+                  "attendance",
+                  "result",
+                  "remark",
+                  "custom"
+                ]
+              },
+              "label": {
+                "type": "String",
+                "required": true,
+                "maxlength": 40,
+                "trim": true
+              }
+            }
+          },
+          "summaryPairs": {
+            "type": "Boolean",
+            "default": false
+          },
+          "tableTitle": {
+            "type": "String",
+            "maxlength": 40,
+            "trim": true,
+            "default": null
+          },
+          "totalColumn": {
+            "type": "String",
+            "maxlength": 40,
+            "trim": true,
+            "default": null
+          },
+          "totalRow": {
+            "type": "String",
+            "maxlength": 40,
+            "trim": true,
+            "default": null
+          }
+        }
       },
       "email": {
         "type": "String",

@@ -105,7 +105,8 @@ function LeftOut({ left }: { left: ExamRooms["left"] }) {
  * and see it on their home.
  */
 export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPicker: React.ReactNode }) {
-  const readOnly = useReadOnlyYear();
+  const pastYear = useReadOnlyYear();
+  const readOnly = pastYear || !!exam.closed;
   const toast = useToast();
   const res = useGetExamRoomsQuery(exam.id);
   const data = res.currentData?.data;

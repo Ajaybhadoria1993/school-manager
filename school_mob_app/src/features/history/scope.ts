@@ -72,6 +72,7 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
   'Exam timetable': list('Exam timetable', 'exams'),
   'My exams': list('Exams', 'exams'),
   Result: list('Results', 'exams'),
+  'Class result': list('Results', 'exams'),
   'School results': list('Results', 'exams'),
   'Class tests': list('Class tests', 'classroom'),
   'School class tests': list('Class tests', 'classroom'),
@@ -131,6 +132,8 @@ export function historyScopeOf(
     case 'Requests':
       return list('Requests', 'requests');
     case 'ExamMarks':
+    case 'SubjectResult':
+    case 'StudentResult':
       return list('Marks', 'exams');
     case 'AttendanceDay':
       return list('Attendance', 'attendance', 'classroom');

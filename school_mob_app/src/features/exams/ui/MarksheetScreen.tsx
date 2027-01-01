@@ -1,5 +1,5 @@
 /**
- * A class's marks on the school's marksheet template (2026-12-20, the owner: "preview button do jisse marks dekh paye, template jo save ki hai us mein"):
+ * A class's marks on the school's marksheet (2026-12-20, the owner: "preview button do jisse marks dekh paye, template jo save ki hai us mein"):
  * one child's sheet at a time, for the class teacher and the school.
  */
 import React, { useState } from 'react';
@@ -9,12 +9,14 @@ import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import { colors } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
+import { SearchBox } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Note } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
-import { ErrorCard, Skeleton } from '@/shared/ui/states';
+import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { examsApi } from '../api';
 import { marksheetHtml } from '../marksheetPage';
+import { isFound } from '../subjectResult';
 
 // react-native-webview's class typings resolve to `never` props under React 19 types.
 const WebView = RNWebView as unknown as React.ComponentType<WebViewProps>;
@@ -23,11 +25,14 @@ export function MarksheetScreen({
   classId,
   sectionId,
   label,
+  studentId,
   onBack,
 }: {
   classId: string;
   sectionId: string | null;
   label: string;
+  /** Opens on this child; the first of the class when left out. */
+  studentId?: string;
   onBack: () => void;
 }) {
   const query = useQuery({
@@ -36,15 +41,24 @@ export function MarksheetScreen({
     // Read fresh each time: teachers go on entering marks.
     gcTime: 0,
   });
-  const [at, setAt] = useState(0);
+  const [moved, setAt] = useState<number | null>(null);
+  const [typed, setTyped] = useState('');
   const data = query.data;
-  const count = data?.students.length ?? 0;
-  const child = data?.students[Math.min(at, count - 1)];
+  // The arrows go through the children the search found; the first of them opens.
+  const found = (data?.students ?? []).filter(s => isFound(s, typed));
+  const at =
+    moved ?? Math.max(0, found.findIndex(s => s.id === studentId));
+  const count = found.length;
+  const child = found[Math.min(at, count - 1)];
+  const search = (text: string) => {
+    setTyped(text);
+    setAt(0);
+  };
   const arrow = (by: -1 | 1) => {
     const off = by < 0 ? at <= 0 : at >= count - 1;
     return (
       <Pressable
-        onPress={() => setAt(i => Math.min(count - 1, Math.max(0, i + by)))}
+        onPress={() => setAt(Math.min(count - 1, Math.max(0, at + by)))}
         disabled={off}
         accessibilityRole="button"
         accessibilityLabel={by < 0 ? 'Previous student' : 'Next student'}
@@ -61,38 +75,45 @@ export function MarksheetScreen({
         <Skeleton />
       ) : !data ? (
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
-      ) : !child ? (
+      ) : data.students.length === 0 ? (
         <Note text="No children in this class yet." tone="amber" />
       ) : (
         <>
-          {data.missing.length > 0 && (
-            <Note text={`Not on the template: ${data.missing.join(', ')}`} tone="amber" />
+          <SearchBox value={typed} onChange={search} placeholder="Search student" />
+          {!!data.unplaced?.length && (
+            <Note text={`Not on the marksheet: ${data.unplaced.join(', ')}`} tone="amber" />
           )}
-          <View style={styles.bar}>
-            {arrow(-1)}
-            <View style={styles.who}>
-              <AppText size={14} weight={700} numberOfLines={1}>
-                {child.name}
-              </AppText>
-              <AppText size={11.5} color={colors.muted}>
-                {`${Math.min(at, count - 1) + 1} of ${count}`}
-              </AppText>
-            </View>
-            {arrow(1)}
-          </View>
-          <View style={styles.paper}>
-            <WebView
-              key={child.id}
-              originWhitelist={['*']}
-              source={{ html: marksheetHtml(data, child, ApiEndpoints.baseUrl) }}
-              // A page to look at: no script of its own, and nothing leads anywhere.
-              javaScriptEnabled={false}
-              setBuiltInZoomControls
-              setDisplayZoomControls={false}
-              scalesPageToFit
-              nestedScrollEnabled
-            />
-          </View>
+          {!child ? (
+            <EmptyCard icon="users" text="No student here." />
+          ) : (
+            <>
+              <View style={styles.bar}>
+                {arrow(-1)}
+                <View style={styles.who}>
+                  <AppText size={14} weight={700} numberOfLines={1}>
+                    {child.name}
+                  </AppText>
+                  <AppText size={11.5} color={colors.muted}>
+                    {`${Math.min(at, count - 1) + 1} of ${count}`}
+                  </AppText>
+                </View>
+                {arrow(1)}
+              </View>
+              <View style={styles.paper}>
+                <WebView
+                  key={child.id}
+                  originWhitelist={['*']}
+                  source={{ html: marksheetHtml(data, child, ApiEndpoints.baseUrl) }}
+                  // A page to look at: no script of its own, and nothing leads anywhere.
+                  javaScriptEnabled={false}
+                  setBuiltInZoomControls
+                  setDisplayZoomControls={false}
+                  scalesPageToFit
+                  nestedScrollEnabled
+                />
+              </View>
+            </>
+          )}
         </>
       )}
     </PageScreen>
@@ -100,7 +121,17 @@ export function MarksheetScreen({
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // A card of its own: it lies over the dark header.
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 8,
+    borderRadius: 16,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   who: { flex: 1, alignItems: 'center' },
   arrow: {
     width: 40,

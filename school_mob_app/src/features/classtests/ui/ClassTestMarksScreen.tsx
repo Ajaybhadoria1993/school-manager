@@ -13,9 +13,10 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { SearchBox } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
-import { Card, Note } from '@/shared/ui/kit';
+import { Card, ClassAndDay, Note } from '@/shared/ui/kit';
 import { ToWrong, WrongSpot, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
+import { useDiscardGuard } from '@/shared/ui/discard';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import {
@@ -107,7 +108,7 @@ export function ClassTestMarksScreen({
           ? 'Marks saved.'
           : `Marks saved. Class average ${saved.average}%.`,
       );
-      onBack();
+      leaveSaved();
     },
     onError: e => {
       // The server may have locked it meanwhile: read the sheet again.
@@ -121,10 +122,16 @@ export function ClassTestMarksScreen({
     onSuccess: () => {
       done();
       showToast('Test taken away.');
-      onBack();
+      leaveSaved();
     },
     onError: e => showToast(apiErrorMessage(e), true),
   });
+
+  const leaveSaved = useDiscardGuard(
+    changed.length > 0,
+    save.isPending || remove.isPending,
+    onBack,
+  );
 
   const submit = () => {
     setTried(true);
@@ -187,8 +194,11 @@ export function ClassTestMarksScreen({
       ) : (
         <>
           <Card style={styles.card}>
+            <ClassAndDay of={sheet.label} day={weekdayDay(sheet.date)} />
             <AppText size={13} weight={600}>
-              {`${weekdayDay(sheet.date)} · out of ${sheet.maxMarks}`}
+              {sheet.by
+                ? `Teacher: ${sheet.by} · out of ${sheet.maxMarks}`
+                : `Out of ${sheet.maxMarks}`}
             </AppText>
             <AppText size={12} color={colors.muted}>
               {sheet.marked > 0 || sheet.hasMarks
@@ -311,6 +321,13 @@ export function ClassTestMarksScreen({
                       state={state}
                       target={targetOf(s)}
                       label={`the marks of ${s.name}`}
+                      marks={{
+                        student: s,
+                        lines: [],
+                        outOf: sheet.maxMarks,
+                        scale: [],
+                        byGrade: false,
+                      }}
                     />
                   )}
                 </View>

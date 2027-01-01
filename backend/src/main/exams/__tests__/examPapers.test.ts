@@ -93,7 +93,7 @@ describe("a timetable for some classes", () => {
     expect(details(await add([s.class5.id], [paper(s.maths, "2026-09-15", "11:00", 120)]))).toContainEqual({ path: "papers.0.durationMinutes", message: "The paper must fall inside school time, 8:00 AM to 12:30 PM" });
     expect(details(await add([s.class5.id], [paper(s.maths, "2026-09-15", "09:00", 3)]))).toContainEqual({ path: "papers.0.durationMinutes", message: "The time is 5 minutes to 10 hours" });
     expect(details(await add([s.class5.id], [paper(s.maths, "2026-09-15", "9am", 60)]))).toContainEqual({ path: "papers.0.startTime", message: "Enter the start time" });
-    expect(details(await add([s.class5.id], [paper(s.maths, "2026-09-15", "09:00", 60, { topic: "x".repeat(201) })]))).toContainEqual({ path: "papers.0.topic", message: "The topic is up to 200 letters" });
+    expect(details(await add([s.class5.id], [paper(s.maths, "2026-09-15", "09:00", 60, { topic: "x".repeat(501) })]))).toContainEqual({ path: "papers.0.topic", message: "The syllabus is up to 500 letters" });
     expect((await add([s.class5.id], [paper(s.maths, "2026-09-15")], "64b64b64b64b64b64b64b64b")).body.code).toBe("EXAM_NOT_FOUND");
     expect(exam.id).toBeTruthy();
   });

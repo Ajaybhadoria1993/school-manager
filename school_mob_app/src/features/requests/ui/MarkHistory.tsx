@@ -49,7 +49,9 @@ export function MarkHistory({
                 {historyWords(h)}
               </AppText>
               <AppText size={12} color={colors.muted}>
-                {`${stamp(h.at)} by ${h.by}`}
+                {`${stamp(h.at)} by ${h.by}${
+                  h.acceptedBy ? `, accepted by ${h.acceptedBy}` : ''
+                }`}
               </AppText>
             </View>
           ))}

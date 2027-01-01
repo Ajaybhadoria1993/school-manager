@@ -28,6 +28,8 @@ import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto }
 import { dayOffNames } from "./holidays";
 import { sortExams } from "./status";
 import { LIVE, inactiveExamIds } from "./live";
+import { isDone } from "./marksRules";
+import { otherDaysOf, spanOf, type OtherDayDto } from "./paperParts";
 import { publishedForChild } from "./published";
 
 /** What a paper is, as a class's teacher or a child's parent reads it. */
@@ -46,6 +48,10 @@ interface PaperBase {
   /** The accepted photos of that syllabus. */
   chapterFiles: ChapterFileInfo[];
   maxMarks: number | null;
+  /** Given as a grade, not in marks; left out when it is in marks. */
+  gradeOnly?: true;
+  /** The oral or the practical of it that is held on another day, or at its own time (2027-01-01); left out when there is none. */
+  otherDays?: OtherDayDto[];
 }
 
 export interface ClassPaperDto extends PaperBase {
@@ -64,7 +70,7 @@ export interface ClassExamDto extends ExamDto {
 
 export interface ChildPaperDto extends PaperBase {
   /** `grade`: the grade the teacher gave instead of marks (2026-12-20), shown in place of the number. `parts`: the lines the paper was split into (Written / Oral / Rhymes), as the teacher gave them (2026-12-23). */
-  result: { marks: number | null; absent: boolean; percent: number | null; grade?: string; parts?: { name: string; max: number | null; marks: number | null; grade: string | null }[] } | null;
+  result: { marks: number | null; absent: boolean; percent: number | null; grade?: string; parts?: { name: string; max: number | null; marks: number | null; grade: string | null; /** Away for this line only. */ absent?: boolean }[] } | null;
 }
 export interface ChildExamDto extends ExamDto {
   papers: ChildPaperDto[];
@@ -107,6 +113,8 @@ const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<str
   chapters: chapters.get(p._id.toString())?.text ?? null,
   chapterFiles: chapters.get(p._id.toString())?.files ?? [],
   maxMarks: p.maxMarks ?? null,
+  ...(p.gradeOnly ? { gradeOnly: true as const } : {}),
+  ...otherDaysOf(p),
 });
 
 const byTime = (a: PaperBase, b: PaperBase) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.subject.name.localeCompare(b.subject.name);
@@ -144,7 +152,7 @@ export class ClassExamsService {
       Exam.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId }).lean(),
       ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
       childrenOf(tenantId, unit),
-      ExamMark.find({ tenantId: school, academicYearId: unit.yearId, ...place }).select("paperId studentId absent outOf").lean(),
+      ExamMark.find({ tenantId: school, academicYearId: unit.yearId, ...place }).select("paperId studentId absent marks outOf").lean(),
       SchoolClass.findOne({ tenantId: school, _id: place.classId }).select("departmentId").lean(),
     ]);
     // An exam for other classes (a department's, some classes') is not this class's (2026-11-26).
@@ -161,7 +169,7 @@ export class ClassExamsService {
       const subjectId = p.subjectId.toString();
       const paperId = p._id.toString();
       return {
-        marked: written.filter((m) => m.paperId.equals(p._id) && onPaper(takers, m.studentId.toString(), subjectId, m)).length,
+        marked: written.filter((m) => m.paperId.equals(p._id) && isDone(m) && onPaper(takers, m.studentId.toString(), subjectId, m)).length,
         children: children.filter((c) => onPaper(takers, c.id, subjectId, rowOf.get(`${paperId}:${c.id}`))).length,
       };
     };
@@ -176,7 +184,7 @@ export class ClassExamsService {
       groupByExam(papers, (p) => ({
         ...baseOf(p, names, before, chapters),
         maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
-        held: toDay(p.date) <= today,
+        held: spanOf(p).first <= today,
         canWrite: mayMark && (access.all || access.subjects.has(p.subjectId.toString()) || (me !== null && !!p.teacherId && p.teacherId.equals(me))),
         ...countsOf(p),
         holiday: offOf.get(p._id.toString()) ?? null,
@@ -231,12 +239,13 @@ export class ChildExamsService {
       exams,
       groupByExam(papers, (p) => {
         const written = resultOf.get(p._id.toString());
-        const mine = written && published.shows(written) ? written : undefined;
-        const max = mine?.outOf ?? p.maxMarks ?? null;
+        const mine = written && isDone(written) && published.shows(written) ? written : undefined;
+        // A grade is out of nothing and in no total.
+        const max = p.gradeOnly ? null : (mine?.outOf ?? p.maxMarks ?? null);
         return {
           ...baseOf(p, names, reportBeforeOf(allExams), chapters),
           maxMarks: max,
-          result: mine ? { marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: !mine.absent && mine.marks !== null && max ? percentOf(mine.marks, max) : null, ...(mine.grade ? { grade: mine.grade } : {}), ...(!mine.absent && mine.parts && mine.parts.length > 0 ? { parts: mine.parts.map((x) => ({ name: x.name, max: x.max ?? null, marks: x.marks ?? null, grade: x.grade ?? null })) } : {}) } : null,
+          result: mine ? { marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: !mine.absent && mine.marks !== null && max ? percentOf(mine.marks, max) : null, ...(mine.grade ? { grade: mine.grade } : {}), ...(!mine.absent && mine.parts && mine.parts.length > 0 ? { parts: mine.parts.map((x) => ({ name: x.name, max: x.max ?? null, marks: x.marks ?? null, grade: x.grade ?? null, ...(x.absent ? { absent: true } : {}) })) } : {}) } : null,
         };
       }),
       today

@@ -101,7 +101,7 @@ export const MENU: MenuEntry[] = [
     'Class attendance',
     'Attendance',
     'usercheck',
-    'green',
+    'blue',
     ['teacher'],
     { ofClass: true },
   ),
@@ -112,9 +112,16 @@ export const MENU: MenuEntry[] = [
     permission: ['exams.view'],
     teachersOnly: true,
   }),
-  entry('Teaching', 'Result', 'Result', 'award', 'green', [], {
+  // "Add marks" (2026-12-31, the owner: a name that says it): each teacher writes the marks of their own subjects. The key stays Result.
+  entry('Teaching', 'Result', 'Add marks', 'award', 'green', [], {
     permission: ['exams.view'],
     teachersOnly: true,
+  }),
+  // The class they are the class teacher of (2026-12-31): which teacher has given the marks, and each child's marksheet.
+  entry('Teaching', 'Class result', 'Class result', 'grid', 'violet', [], {
+    permission: ['exams.view'],
+    teachersOnly: true,
+    ofClass: true,
   }),
   entry('Teaching', 'Class tests', 'Class tests', 'pencil', 'sky', [], {
     permission: ['classwork.view'],
@@ -577,3 +584,12 @@ export function menuFor(user: AuthUser, own: { hasBus?: boolean } = {}) {
 /** A staff member's pages that their school gave them (not their own leave and papers). */
 export const allowedForYou = (user: AuthUser) =>
   MENU.filter(item => item.group !== 'My work' && menuVisible(item, user));
+
+/** A page as the menu draws it, for a home that shows it too. */
+export function menuEntry(title: string): MenuEntry {
+  const found = MENU.find(e => e.title === title);
+  if (!found) {
+    throw new Error(`${title} is not in the menu`);
+  }
+  return found;
+}

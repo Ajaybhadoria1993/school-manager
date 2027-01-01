@@ -16,7 +16,7 @@ import { EmptyCard } from '@/shared/ui/states';
 import { useExams, useTests } from '../child/api';
 import { ChildPage, Loaded } from '../child/ChildPage';
 import type { ChildExam, ChildSummary, ExamPaper } from '../child/types';
-import { linesText } from './lines';
+import { linesText, otherDaysText } from './lines';
 
 type View_ = 'dates' | 'marks' | 'tests';
 
@@ -40,7 +40,7 @@ function Dates({ child, exams }: { child: ChildSummary; exams: ChildExam[] }) {
   const user = useSession(s => s.user);
   const today = todayInIndia();
   const [syllabus, setSyllabus] = useState<ExamPaper | null>(null);
-  const coming = exams.filter(e => e.papers.some(p => p.date >= today));
+  const coming = exams.filter(e => e.papers.some(p => p.date >= today || p.otherDays?.some(d => d.date >= today)));
 
   if (coming.length === 0) {
     return <EmptyCard icon="cal" text="No exam dates to come." />;
@@ -81,7 +81,8 @@ function Dates({ child, exams }: { child: ChildSummary; exams: ChildExam[] }) {
                 p.reportTime ? `Reach by ${clock12(p.reportTime)}` : null,
               ]
                 .filter(Boolean)
-                .join(' · ')}
+                .join(' · ')
+                .concat(p.otherDays ? `\n${otherDaysText(p.otherDays)}` : '')}
               right={
                 p.chapters || p.topic ? (
                   <CardAction title="Syllabus" onPress={() => setSyllabus(p)} />
@@ -149,8 +150,9 @@ function Marks({ exams }: { exams: ChildExam[] }) {
                 sub={[longDay(p.date), linesText(p.result!.parts)]
                   .filter(Boolean)
                   .join('\n')}
+                // Given as grades line by line: the lines say them all.
                 right={
-                  <Pill
+                  p.result!.grade && p.result!.parts?.length ? undefined : <Pill
                     text={marksText(p.result!, p.maxMarks)}
                     tone={
                       p.result!.percent === null

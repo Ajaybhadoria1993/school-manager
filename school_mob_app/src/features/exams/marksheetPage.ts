@@ -1,4 +1,4 @@
-/** One child's marksheet on the school's template, as a page for a web view (the website draws the same paper: components/marksheet). */
+/** One child's marksheet in the school's design, as a page for a web view (the website draws the same paper: components/marksheet). */
 import { MARKSHEET_CSS } from './marksheetCss';
 
 export interface SheetLine {
@@ -78,8 +78,8 @@ export interface ClassMarksheets {
     summaryPairs: boolean;
     summary: { key: string; label: string }[];
   };
-  /** Subjects with a paper that the template has no line for. */
-  missing: string[];
+  /** Exams with marks that found no room on the sheet (12 at most). */
+  unplaced?: string[];
   students: MarksheetChild[];
 }
 

@@ -8,7 +8,7 @@ import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 
 /**
- * Documents, the second part (2026-11-19): the school's own grading and pass mark, the class rank and the class teacher's remark on a report card, the
+ * Documents, the second part (2026-11-19): the school's own grading and pass mark and the class teacher's remark on a report card, the
  * admit card, and the certificates (bonafide, character, transfer) with their register.
  */
 const api = "/api/v1/documents";
@@ -55,27 +55,28 @@ describe("how the school grades", () => {
   it("has the usual scale until the school saves its own; saving it changes the grades and the result of every report card", async () => {
     const s = await school();
     const usual = (await get(s.token, "/settings")).body.data;
-    expect(usual).toMatchObject({ passPercent: 33, showRank: true, principalName: null, isDefault: true });
-    expect(usual.gradeBands[0]).toEqual({ min: 91, grade: "A1" });
+    expect(usual).toMatchObject({ passPercent: 33, principalName: null, isDefault: true });
+    expect(usual.gradeBands[0]).toEqual({ min: 90, grade: "A+" });
     // Kabir sat English too (20% of each paper): that fails by the usual mark and passes by a pass mark of 15; the grades are the school's own.
     await s.mark(s.english, [{ studentId: s.kabir.id, marks: 10, absent: false }]);
     expect((await card(s.token, s.kabir.id, s.exam)).totals.result).toBe("fail");
-    const saved = await put(s.token, "/settings", { passPercent: 15, gradeBands: [{ min: 0, grade: "Needs work" }, { min: 80, grade: "Excellent" }, { min: 50, grade: "Good" }], showRank: false, principalName: "Dr. R. Sharma" });
+    const saved = await put(s.token, "/settings", { passPercent: 15, gradeBands: [{ min: 0, grade: "N" }, { min: 80, grade: "A++" }, { min: 50, grade: "G" }], principalName: "Dr. R. Sharma" });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     // Listed in any order, kept best first.
-    expect(saved.body.data).toMatchObject({ passPercent: 15, isDefault: false, principalName: "Dr. R. Sharma", gradeBands: [{ min: 80, grade: "Excellent" }, { min: 50, grade: "Good" }, { min: 0, grade: "Needs work" }] });
+    expect(saved.body.data).toMatchObject({ passPercent: 15, isDefault: false, principalName: "Dr. R. Sharma", gradeBands: [{ min: 80, grade: "A++" }, { min: 50, grade: "G" }, { min: 0, grade: "N" }] });
     const kabir = await card(s.token, s.kabir.id, s.exam);
-    expect(kabir.totals).toMatchObject({ percent: 20, grade: "Needs work", result: "pass" });
-    expect(kabir).toMatchObject({ passPercent: 15, principalName: "Dr. R. Sharma", rank: null });
-    expect((await card(s.token, s.asha.id, s.exam)).totals.grade).toBe("Excellent");
-    expect((await request(app).delete(`${api}/settings`).set(auth(s.token))).body.data.isDefault).toBe(true);
+    expect(kabir.totals).toMatchObject({ percent: 20, grade: "N", result: "pass" });
+    expect(kabir).toMatchObject({ passPercent: 15, principalName: "Dr. R. Sharma" });
+    expect((await card(s.token, s.asha.id, s.exam)).totals.grade).toBe("A++");
+    // The name is saved apart from the grades (the two pages), and the usual grades back leave it.
+    expect((await request(app).delete(`${api}/settings`).set(auth(s.token))).body.data).toMatchObject({ isDefault: true, principalName: "Dr. R. Sharma" });
     expect((await card(s.token, s.kabir.id, s.exam)).totals.result).toBe("fail");
   });
 
   it("says what is wrong with a scale: no grade from 0, two from the same percentage, a grade twice, too few, a pass mark that is not 1 to 100", async () => {
     const s = await school();
     const band = (min: number, grade: string) => ({ min, grade });
-    const bad = async (over: object) => put(s.token, "/settings", { passPercent: 33, gradeBands: [band(0, "E"), band(50, "B")], showRank: true, ...over });
+    const bad = async (over: object) => put(s.token, "/settings", { passPercent: 33, gradeBands: [band(0, "E"), band(50, "B")], ...over });
     expect(details(await bad({ gradeBands: [band(10, "E"), band(50, "B")] }))[0].message).toBe("The lowest grade must start at 0, so every percentage has a grade");
     expect(details(await bad({ gradeBands: [band(0, "E"), band(50, "B"), band(50, "C")] }))[0].message).toBe("Two grades start at the same percentage");
     expect(details(await bad({ gradeBands: [band(0, "B"), band(50, "b")] }))[0].message).toBe("A grade is named once");
@@ -83,28 +84,7 @@ describe("how the school grades", () => {
     expect(details(await bad({ passPercent: 0 }))[0].message).toBe("The pass mark is 1 to 100");
     expect(details(await bad({ passPercent: 101 }))[0].message).toBe("The pass mark is 1 to 100");
     expect(details(await bad({ gradeBands: [band(0, ""), band(50, "B")] }))[0].message).toBe("Enter the grade");
-  });
-});
-
-describe("the class rank", () => {
-  it("a report card says the child's place among the class's children who have a total; the same percentage shares a place", async () => {
-    const s = await school();
-    expect((await card(s.token, s.asha.id, s.exam)).rank).toEqual({ position: 1, of: 2 });
-    expect((await card(s.token, s.kabir.id, s.exam)).rank).toEqual({ position: 2, of: 2 });
-    // Kabir catches up to the same total: both are first.
-    await s.mark(s.maths, [{ studentId: s.kabir.id, marks: 90 }]);
-    await s.mark(s.english, [{ studentId: s.kabir.id, marks: 40, absent: false }]);
-    expect((await card(s.token, s.asha.id, s.exam)).rank).toEqual({ position: 1, of: 2 });
-    expect((await card(s.token, s.kabir.id, s.exam)).rank).toEqual({ position: 1, of: 2 });
-    const all = (await get(s.token, `/classes/${s.class5.id}/report-cards?examId=${s.exam}`)).body.data.items as { rank: unknown }[];
-    expect(all.map((c) => c.rank)).toEqual([{ position: 1, of: 2 }, { position: 1, of: 2 }]);
-  });
-
-  it("a child with no mark yet has no rank and is not counted", async () => {
-    const s = await school();
-    for (const paper of [s.maths, s.english]) await s.mark(paper, [{ studentId: s.kabir.id, marks: null, absent: false }]);
-    expect((await card(s.token, s.kabir.id, s.exam)).rank).toBeNull();
-    expect((await card(s.token, s.asha.id, s.exam)).rank).toEqual({ position: 1, of: 1 });
+    expect(details(await bad({ gradeBands: [band(0, "E"), band(50, "GOOD")] }))[0].message).toBe("A grade is up to 3 letters, like A++");
   });
 });
 
@@ -197,8 +177,8 @@ describe("the certificates", () => {
     expect(first.body.data).toMatchObject({ type: "bonafide", number: "BON/2026-2027/0001", purpose: "opening a bank account", status: "valid" });
     expect(first.body.data.facts).toMatchObject({ studentName: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", dateOfBirth: "2018-05-14", fatherName: "Ravi Verma", leftOn: null });
     expect((await issue(s.token, s.kabir.id, { type: "bonafide" })).body.data.number).toBe("BON/2026-2027/0002");
-    const character = await issue(s.token, s.asha.id, { type: "character", conduct: "Good" });
-    expect(character.body.data).toMatchObject({ number: "CHR/2026-2027/0001", conduct: "Good" });
+    const character = await issue(s.token, s.asha.id, { type: "character", conduct: "G" });
+    expect(character.body.data).toMatchObject({ number: "CHR/2026-2027/0001", conduct: "G" });
   });
 
   it("a transfer certificate is for a student who has left; the other two are for one who is here", async () => {
@@ -232,7 +212,7 @@ describe("the certificates", () => {
     expect((await get(s.token, "/certificates")).body.data.items.map((c: { number: string }) => c.number)).toEqual(["CHR/2026-2027/0001", "BON/2026-2027/0001"]);
     expect((await get(s.token, "/certificates?type=bonafide")).body.data.items).toHaveLength(1);
     expect((await get(s.token, `/certificates?studentId=${s.kabir.id}`)).body.data.items).toHaveLength(1);
-    await put(s.token, "/settings", { passPercent: 33, gradeBands: [{ min: 0, grade: "E" }, { min: 33, grade: "D" }], showRank: true, principalName: "Dr. R. Sharma" });
+    await put(s.token, "/settings", { passPercent: 33, gradeBands: [{ min: 0, grade: "E" }, { min: 33, grade: "D" }], principalName: "Dr. R. Sharma" });
     const whole = (await get(s.token, `/certificates/${bon.id}`)).body.data;
     expect(whole).toMatchObject({ number: "BON/2026-2027/0001", year: "2026-2027", principalName: "Dr. R. Sharma", school: { name: "Sunrise Public School" } });
     expect((await get(s.token, `/certificates/${"a".repeat(24)}`)).status).toBe(404);
@@ -275,7 +255,7 @@ describe("who may, and one school never reaches another's", () => {
     expect((await get(reception, "/settings")).status).toBe(200);
     expect((await get(reception, "/certificates")).status).toBe(200);
     expect((await get(reception, `/students/${s.asha.id}/admit-card?examId=${s.exam}`)).status).toBe(200);
-    expect((await put(reception, "/settings", { passPercent: 40, gradeBands: [{ min: 0, grade: "E" }, { min: 40, grade: "P" }], showRank: true })).status).toBe(403);
+    expect((await put(reception, "/settings", { passPercent: 40, gradeBands: [{ min: 0, grade: "E" }, { min: 40, grade: "P" }] })).status).toBe(403);
     expect((await put(reception, "/remarks", { studentId: s.asha.id, examId: s.exam, remark: "ok" })).status).toBe(403);
     expect((await post(reception, `/students/${s.asha.id}/certificates`, { type: "bonafide" })).status).toBe(403);
     // Writing brings reading with it.
@@ -293,7 +273,7 @@ describe("who may, and one school never reaches another's", () => {
     const a = await school("Sunrise Public School", "sun.");
     const b = await school("Moonrise Public School", "moon.");
     const made = (await post(a.token, `/students/${a.asha.id}/certificates`, { type: "bonafide" })).body.data;
-    await put(a.token, "/settings", { passPercent: 50, gradeBands: [{ min: 0, grade: "F" }, { min: 50, grade: "P" }], showRank: true, principalName: "A's principal" });
+    await put(a.token, "/settings", { passPercent: 50, gradeBands: [{ min: 0, grade: "F" }, { min: 50, grade: "P" }], principalName: "A's principal" });
     expect((await get(b.token, `/certificates/${made.id}`)).status).toBe(404);
     expect((await post(b.token, `/certificates/${made.id}/cancel`, { reason: "x" })).status).toBe(404);
     expect((await post(b.token, `/students/${a.asha.id}/certificates`, { type: "bonafide" })).status).toBe(404);

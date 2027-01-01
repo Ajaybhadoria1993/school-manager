@@ -4,7 +4,7 @@
  */
 import type { AuthUser } from '@/core/session/types';
 import { todayInIndia } from '@/core/utils/dates';
-import { can } from '@/core/utils/permissions';
+import { can, canOnSchool } from '@/core/utils/permissions';
 import { leavePageOf, seesPage } from '@/features/more/menu';
 import { routeOf, type PageRoute, type PageStart } from '@/navigation/routes';
 
@@ -115,7 +115,10 @@ export function targetOf(lead: Lead, user: AuthUser): PageRoute | null {
         return page(teaches ? 'Class tests' : 'School class tests');
       case 'exams':
         return kind === 'exam.marks'
-          ? page(teaches ? 'Result' : 'School results')
+          ? // A class teacher hears of the marks another teacher gave their class.
+            teaches
+            ? page('Class result') ?? page('Result')
+            : page('School results')
           : page(teaches ? 'My exams' : 'Exam');
       default:
         break;
@@ -215,6 +218,24 @@ export function targetOf(lead: Lead, user: AuthUser): PageRoute | null {
       name: 'StudentFees',
       params: { studentId: id, name: lead.body?.split(' · ')[0] || 'Fees' },
     });
+  }
+  if (path === '/school/results') {
+    // A class teacher published their class: whoever sends the results opens it to send, anyone else the school's results.
+    const examId = asked('exam');
+    const classId = asked('class');
+    return examId && classId && canOnSchool(user, 'exams.release')
+      ? within('School results', {
+          name: 'SendToParents',
+          params: {
+            examId,
+            classId,
+            sectionId: asked('section') ?? null,
+            label:
+              /^Results of (.+) are published: /.exec(lead.title ?? '')?.[1] ??
+              'Results',
+          },
+        })
+      : page('School results');
   }
   if (path === '/documents' && asked('kind') === 'report-cards') {
     return page('School results');

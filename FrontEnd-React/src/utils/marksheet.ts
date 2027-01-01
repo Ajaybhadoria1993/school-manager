@@ -1,83 +1,29 @@
-import type { MarkBox, MarksheetLetterhead, MarksheetSchool, MarksheetTemplateBody } from "../types";
+import type { MarkBox, MarksheetDesign, MarksheetFormat, MarksheetLetterhead, MarksheetSchool, MarksheetTable } from "../types";
 
-/** A template as it is being typed: the boxes and the numbers are text. */
-export type TemplateDraft = Omit<MarksheetTemplateBody, "columns" | "subjects"> & {
-  columns: { label: string; counts: string; exam?: string | null }[];
-  subjects: { name: string; parts: { name: string; cells: string[] }[] }[];
-};
-
-/** What is typed in a box: a number, G for a grade, nothing when the exam does not have the line. */
-export const cellText = (box: MarkBox) => (box === null ? "" : box === "grade" ? "G" : String(box));
-
-/** undefined: not something a box takes. */
-export function cellOf(typed: string): MarkBox | undefined {
-  const text = typed.trim();
-  if (text === "" || text === "-") return null;
-  if (/^g(rade)?$/i.test(text)) return "grade";
-  const n = Number(text);
-  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : undefined;
-}
-
-export const draftOf = (t: MarksheetTemplateBody): TemplateDraft => ({
-  name: t.name,
-  classIds: [...t.classIds],
-  studentFields: t.studentFields.map((f) => ({ ...f })),
-  columns: t.columns.map((c) => ({ label: c.label, counts: String(c.counts), ...(c.exam ? { exam: c.exam } : {}) })),
-  subjects: t.subjects.map((s) => ({ name: s.name, parts: s.parts.map((p) => ({ name: p.name, cells: p.cells.map(cellText) })) })),
-  summary: t.summary.map((l) => ({ ...l })),
-  tableTitle: t.tableTitle,
-  totalColumn: t.totalColumn,
-  totalRow: t.totalRow,
-  percentageRow: t.percentageRow,
-  summaryPairs: t.summaryPairs,
-});
-
-/** What would be saved, and the boxes that are not filled (the paths and words the server uses). */
-export function templateOf(d: TemplateDraft): { template: MarksheetTemplateBody; errors: Record<string, string> } {
+/** The design as it would be saved, and its lines that have no name (the paths and words the server uses). */
+export function designOf(d: MarksheetDesign): { design: MarksheetDesign; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
-  if (!d.name.trim()) errors.name = "Name the template";
-  if (d.columns.length === 0) errors.columns = "Add at least one column";
-  if (d.subjects.length === 0) errors.subjects = "Add at least one subject";
-  const columns = d.columns.map((c, i) => {
-    const counts = Number(c.counts);
-    if (!c.label.trim()) errors[`columns.${i}.label`] = "Name this column";
-    if (!(counts >= 1 && counts <= 100)) errors[`columns.${i}.counts`] = "1 to 100 per cent";
-    return { label: c.label.trim(), counts, ...(c.exam ? { exam: c.exam } : {}) };
-  });
-  const subjects = d.subjects.map((s, i) => {
-    if (!s.name.trim()) errors[`subjects.${i}.name`] = "Name this subject";
-    const parts = s.parts.map((p, j) => {
-      if (s.parts.length > 1 && !p.name.trim()) errors[`subjects.${i}.parts.${j}.name`] = "Name this line";
-      const cells = p.cells.map((typed, k) => {
-        const box = cellOf(typed);
-        if (box === undefined) errors[`subjects.${i}.parts.${j}.cells.${k}`] = "A number from 1 to 1000, G or empty";
-        return box ?? null;
-      });
-      return { name: p.name.trim(), cells };
-    });
-    return { name: s.name.trim(), parts };
-  });
   d.studentFields.forEach((f, i) => {
-    if (!f.label.trim()) errors[`studentFields.${i}.label`] = "Name this field";
+    if (!f.label.trim()) errors[`design.studentFields.${i}.label`] = "Name this field";
   });
   d.summary.forEach((l, i) => {
-    if (!l.label.trim()) errors[`summary.${i}.label`] = "Name this line";
+    if (!l.label.trim()) errors[`design.summary.${i}.label`] = "Name this line";
   });
   const trimmed = (text: string | null) => (text === null ? null : text.trim());
-  const template = {
-    ...d,
-    name: d.name.trim(),
+  const design = {
     studentFields: d.studentFields.map((f) => ({ ...f, label: f.label.trim() })),
-    columns,
-    subjects,
-    summary: d.summary.map((l) => ({ key: l.key, label: l.label.trim() })),
+    summary: d.summary.map((l) => ({ ...l, label: l.label.trim() })),
     tableTitle: trimmed(d.tableTitle),
     totalColumn: trimmed(d.totalColumn),
     totalRow: trimmed(d.totalRow),
     percentageRow: trimmed(d.percentageRow),
+    summaryPairs: d.summaryPairs,
   };
-  return { template, errors };
+  return { design, errors };
 }
+
+/** A class's marks inside the school's design. */
+export const formatOf = (design: MarksheetDesign, { columns, subjects }: MarksheetTable): MarksheetFormat => ({ ...design, columns, subjects });
 
 /** As it is saved: null shows the school's own, "" (an emptied line) is not printed. */
 export const letterheadOf = (head: MarksheetLetterhead, school: MarksheetSchool): MarksheetLetterhead => {
@@ -112,7 +58,7 @@ export function fitZoom(room: { width: number; height: number }, view: "edit" | 
 export const divisionOf = (percent: number) => (percent >= 60 ? "First" : percent >= 45 ? "Second" : percent >= 33 ? "Third" : "-");
 
 const SHARES = [0.86, 0.78, 0.92, 0.74, 0.88];
-const GRADES = ["A1", "A2", "B1", "A1", "B2"];
+const GRADES = ["A+", "A", "B+", "A+", "B"];
 const round = (n: number) => Math.round(n * 100) / 100;
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const sameOf = (numbers: number[]) => (numbers.length > 0 && numbers.every((n) => n === numbers[0]) ? numbers[0] : null);
@@ -123,7 +69,7 @@ const percentOf = (got: number, outOf: number) => (outOf ? `${round((got / outOf
  * Lines with marks come first and are added up; lines with grades only follow the total.
  * `blank` is the same sheet to be filled by hand: what the school fixed stays (out of how much, "-" where an exam has no such line), no marks.
  */
-export function sampleSheet(t: MarksheetTemplateBody, blank = false) {
+export function sampleSheet(t: MarksheetTable, blank = false) {
   const all = t.subjects.flatMap((s) => s.parts.map((p) => ({ label: [s.name, p.name].filter(Boolean).join(" "), boxes: p.cells })));
   // Lines of grades only follow the total (the server's rule, for a real child).
   const graded = all.filter((l) => l.boxes.includes("grade") && !l.boxes.some((b) => typeof b === "number"));

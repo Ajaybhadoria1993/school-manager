@@ -14,8 +14,8 @@ on a credit-card-sized card (85.6 x 54 mm) and an A4 page, and the browser print
   grade key, and lines to sign (class teacher with the name, parent, principal).
   * A subject's marks are the sum of its **papers in that exam that have a result**; a paper with no marks yet is left out ("-"); an absent paper shows **Absent** and counts as 0 of its full marks (a subject missed altogether is not passed). The **result** is Fail as soon as a subject is under the pass mark, **Awaited** while a paper of the class has no marks, and Pass only when every paper has them (2026-12-14).
   * **Pass**: every subject with a mark is at or above the pass mark; otherwise "Not passed". While no mark is in: "Marks are not in yet", no total.
-  * The pass mark and the grades are **the school's own** (Documents > Grading, below); until it saves them, the usual scale is used (`documents/constants.ts`: pass 33%, A1 91+, A2 81+, B1 71+,
-    B2 61+, C1 51+, C2 41+, D 33+, E below).
+  * The pass mark and the grades are **the school's own** (Exam timetable > Grading system, `docs/exams.md`); until it saves them, the usual scale is used (`documents/constants.ts`: pass 33%, A+ 90, A 80, B+ 70,
+    B 60, C+ 50, C 40, D 33, F below).
 
 ## API (`/api/v1/documents`, backend/src/main/documents)
 
@@ -63,11 +63,10 @@ the Documents page of the school in the browser (covered by its tests), and a re
 
 ## Part two (2026-11-19, "the rest of the documents")
 
-* **The school's own grading** (`DocumentSettings`, one per school, year-free): the **pass mark** (1 to 100), the **grades** (2 to 12, each "from this percentage up", the lowest from 0, no two from the same percentage or with the
-  same name; saved best first), the **principal's name** (printed under the principal's line) and whether the **rank** is shown. `GET|PUT|DELETE /documents/settings` (`documents.manage` to change; DELETE goes back to the usual
-  scale). Every report card reads it, so changing it changes the grade and the pass / fail of every report card at once. The card prints the pass mark and the grade key it was made with.
-* **Class rank**: on the report card, "Rank in class: 2 of 38": the child's place among the children **of their class** who have a total in that exam, by the sum of their marks over the sum of what those papers are out
-  of; the same percentage shares a place and the next is skipped (1, 1, 3). A child with no mark yet has no rank and is not counted. Switched off with *Show the rank* in Grading.
+* **The school's own grading** (`DocumentSettings`, one per school, year-free): the **pass mark** (1 to 100), the **grades** (2 to 12, capital letters, 3 at most, each "from this percentage up", the lowest from 0, no two from the same percentage or with the
+  same name; saved best first), and the **principal's name** (printed under the principal's line). `GET|PUT|DELETE /documents/settings` (`documents.manage` or `exams.manage` to change; what PUT leaves out stays; DELETE goes back to the usual
+  scale and keeps the name). The grades and the pass mark are set on Exam timetable > Grading system, the name on Documents (2027-01-01). Every report card reads it, so changing it changes the pass / fail of every report card at once. The card prints the pass mark. Grades are not printed on it (2027-01-01, the owner), except one the teacher gave instead of marks.
+* **Class rank**: taken off the report card, the parent app and Grading (2027-01-01, the owner). `rank: null` is still sent for the parent apps already installed.
 * **The class teacher's remark** (`ReportRemark`, one per child and exam): `PUT /documents/remarks { studentId, examId, remark }` (`documents.manage`; up to 300 characters; empty takes it away). It is printed on the report
   card, the parent's too. It is written in the report card window of the student's page (*Class teacher's remark* + *Save remark*).
 * **The admit card** (hall ticket): `GET /documents/students/:id/admit-card?examId=`, `GET /documents/classes/:id/admit-cards?examId=[&sectionId=]`, parent `GET /parent/children/:id/admit-card?examId=`. The school's header, the
@@ -84,14 +83,14 @@ the Documents page of the school in the browser (covered by its tests), and a re
 
 ### Screens (part two)
 
-* **Documents** now has five tabs: **ID cards**, **Report cards**, **Admit cards** (each for a class or section, printed together), **Certificates** (the register: kind chips, open to print, *Issue a certificate*, cancel with a
-  reason) and **Grading** (pass mark, grades, principal, rank; read only without `documents.manage`).
+* **Documents** has four tabs: **ID cards**, **Report cards**, **Admit cards** (each for a class or section, printed together), and **Certificates** (the register: kind chips, open to print, *Issue a certificate*, cancel with a
+  reason). **Principal's name** is a button at the top (`documents.manage`). Grading moved to Exam timetable (2027-01-01).
 * **A student's page**: *ID card*, *Report card* (with the remark box), *Admit card*, and *Certificate* (a bonafide or a character certificate); on the page of a student who has left, only *Transfer certificate*.
-* **The child's page (parent)**: *ID card*, *Report card* (with the remark and the rank), *Admit card*.
+* **The child's page (parent)**: *ID card*, *Report card* (with the remark), *Admit card*.
 
 ### Permissions
 
-`documents.view` (see and print: ID cards, report cards, admit cards, the register, the grading) and **`documents.manage`** (write remarks, issue and cancel certificates, set the grading; brings `documents.view`). Parents:
+`documents.view` (see and print: ID cards, report cards, admit cards, the register, the grading) and **`documents.manage`** (write remarks, issue and cancel certificates, the principal's name and the grading; brings `documents.view`). Parents:
 `child.documents` as before. A teacher cannot write a remark yet (the class teacher is not a `documents.manage` kind of person: the school gives the permission to a staff kind, or writes the remark itself).
 
 ### Tests (part two)

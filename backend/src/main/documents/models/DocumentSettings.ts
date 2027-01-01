@@ -21,8 +21,6 @@ export interface IDocumentSettings {
   gradeBands: IGradeBand[];
   /** What teachers fill in exam marks (2026-12-22). Grades are the names of `gradeBands`. */
   marksEntry: MarksEntry;
-  /** Whether a report card says the child's place in the class ("Rank 3 of 38"). */
-  showRank: boolean;
   /** The name printed under the principal's line on a report card or a certificate; empty = the line only. */
   principalName: string | null;
   updatedBy: Types.ObjectId | null;
@@ -37,7 +35,6 @@ const documentSettingsSchema = new Schema<IDocumentSettings>(
     passPercent: { type: Number, required: true, min: 1, max: 100 },
     gradeBands: { type: [gradeBandSchema], required: true },
     marksEntry: { type: String, enum: MARKS_ENTRY, default: "teacher" },
-    showRank: { type: Boolean, default: true },
     principalName: { type: String, default: null, trim: true, maxlength: 80 },
     updatedBy: { type: Schema.Types.ObjectId, default: null },
   },

@@ -48,7 +48,8 @@ export function SearchSelect({
   id?: string;
   value: string;
   onChange: (value: string) => void;
-  options: readonly SelectOption[];
+  /** `name`: the choice's own name when its label says more ("Dance (Esha Saxena)"): that name typed in full is this choice, not a new answer. */
+  options: readonly (SelectOption & { name?: string })[];
   create?: SearchSelectCreate;
   placeholder?: string;
   disabled?: boolean;
@@ -78,7 +79,7 @@ export function SearchSelect({
 
   const search = text.trim();
   const searching = search !== "" && search.toLowerCase() !== chosen.toLowerCase();
-  const alreadyThere = options.some((o) => o.label.toLowerCase() === search.toLowerCase());
+  const alreadyThere = options.some((o) => [o.label, o.name].some((said) => said?.toLowerCase() === search.toLowerCase()));
   const offer = !create ? null : !searching ? create.idle : alreadyThere ? null : create.typed(search);
   // A word that cannot become a new answer says why, in the place of the offer.
   const refusal = create && searching && !alreadyThere ? (create.refuse?.(search) ?? null) : null;

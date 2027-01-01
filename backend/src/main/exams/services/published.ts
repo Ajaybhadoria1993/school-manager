@@ -1,5 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { RUNNER_ROLES } from "../../classroom/services/access";
+import type { Caller } from "../../classroom/services/leave.service";
 import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPublish, type IExamPublish } from "../models/ExamPublish";
 import { ExamRelease } from "../models/ExamRelease";
@@ -22,8 +24,15 @@ export interface ReportStateDto {
   ready: boolean;
   /** The papers that still miss children's results, in the order they are written, with how many children are left. */
   waiting: { subject: string; left: number }[];
-  /** The caller may publish and take back (the class teacher or the school), not only read. */
+  /** The class's subjects with no paper in the exam, said before publishing (nothing is refused for them); left out when there is none. */
+  noPaper?: string[];
+  /** The caller may publish (the class teacher or the school), not only read. */
   canPublish: boolean;
+  /**
+   * The caller may take the class back now. Until the school has sent a child the class teacher may; once parents see a result only the school, or whoever it gave
+   * exams.release, takes it from them (2027-01-01, the owner).
+   */
+  canTakeBack: boolean;
   published: PublishedDto | null;
   /**
    * Since 2026-12-22 a published class is seen by the parents child by child, as the school sends each one: how many children were sent, of how many in the class.
@@ -48,13 +57,37 @@ export const waitingWords = (waiting: { subject: string; left: number }[]) => wa
 export const publishedOf = (record: Pick<IExamPublish, "publishedAt" | "publishedBy" | "withdrawnAt"> | null | undefined): PublishedDto | null =>
   record && !record.withdrawnAt ? { at: record.publishedAt.toISOString(), by: record.publishedBy.name } : null;
 
-export function stateOf(result: Pick<ClassResultDto, "papers" | "students">, record: IExamPublish | null | undefined, canPublish: boolean, sent = 0): ReportStateDto {
+/** Who sends results to the parents, and so takes them back from them: the school, and whoever it gave exams.release. */
+export const sendsResults = (caller: Pick<Caller, "role" | "schoolPermissions">): boolean => RUNNER_ROLES.includes(caller.role) || (caller.schoolPermissions ?? []).includes("exams.release");
+
+/**
+ * A teacher's change of a mark takes the child's result back from the parents, until the school has looked at it and sends it again (2027-01-01, the owner), unless it is
+ * the mark of a request the school accepted, which it has seen. Called before the mark is written, so no parent reads a mark the school has not checked. Answers the children
+ * taken back; nobody for a class published before children were sent one by one.
+ */
+export async function takeBackChanged(school: Types.ObjectId, examId: Types.ObjectId, studentIds: string[]): Promise<string[]> {
+  if (studentIds.length === 0) return [];
+  const live = { tenantId: school, examId, studentId: { $in: studentIds.map((id) => new Types.ObjectId(id)) }, withdrawnAt: null };
+  const rows = await ExamRelease.find(live).select("studentId").lean();
+  if (rows.length === 0) return [];
+  const now = new Date();
+  await ExamRelease.updateMany(live, { $set: { withdrawnAt: now, marksChangedAt: now, notifiedAt: null } });
+  return rows.map((r) => r.studentId.toString());
+}
+
+/** Whether any parent sees this published class: a child of it was sent, or it was published before children were sent one by one. */
+export const seenByParents = (record: Pick<IExamPublish, "withdrawnAt" | "byChild"> | null | undefined, sent: number): boolean => !!record && !record.withdrawnAt && (!record.byChild || sent > 0);
+
+/** `sends`: the caller sends results to the parents (the school, or whoever has exams.release). */
+export function stateOf(result: Pick<ClassResultDto, "papers" | "students" | "noPaper">, record: IExamPublish | null | undefined, canPublish: boolean, sent = 0, sends = false): ReportStateDto {
   const waiting = waitingOf(result);
   const published = publishedOf(record);
   return {
     ready: result.papers.length > 0 && result.students.length > 0 && waiting.length === 0,
     waiting,
+    ...(result.noPaper ? { noPaper: result.noPaper } : {}),
     canPublish,
+    canTakeBack: canPublish && published !== null && (sends || !seenByParents(record, sent)),
     published,
     sent: published && record?.byChild ? { count: sent, of: result.students.length } : null,
   };
@@ -70,6 +103,16 @@ export async function sentCounts(school: Types.ObjectId, examId: Types.ObjectId)
 
 /** The classes (sections) of an exam that are published now, as "classId:sectionId" keys. */
 export const unitKey = (u: { classId: Types.ObjectId | string; sectionId: Types.ObjectId | string | null }) => `${u.classId.toString()}:${u.sectionId?.toString() ?? ""}`;
+
+/**
+ * Whether the marks of a class (section) in this exam are shut for their teachers (2027-01-01, the owner: after Publish the school checks the results and sends them, so
+ * a mark must not change behind it): from Publish until the class is taken back there are no 15 minutes, and a change takes an accepted request.
+ */
+export async function shutIn(school: Types.ObjectId, examId: Types.ObjectId): Promise<(u: { classId: Types.ObjectId | string; sectionId?: Types.ObjectId | string | null }) => boolean> {
+  const rows = await ExamPublish.find({ tenantId: school, examId, ...PUBLISHED }).select("classId sectionId").lean();
+  const shut = new Set(rows.map((r) => unitKey(r)));
+  return (u) => shut.has(unitKey({ classId: u.classId, sectionId: u.sectionId ?? null }));
+}
 
 /** One result of a child, as far as the publishing rule cares: which exam, and the class (section) it was written in. */
 export type MarkPlace = Pick<IExamMark, "examId" | "classId"> & { sectionId?: Types.ObjectId | null };

@@ -1,6 +1,5 @@
 import type { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { renameExamOnTemplates } from "../../documents/services/marksheetNames";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -8,19 +7,20 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Notify } from "../../notifications/services/events";
 import { clockToMinutes } from "../../timetable/time";
 import { EXAM_TYPE_INFO, type ExamType } from "../constants";
-import { Exam } from "../models/Exam";
+import { Exam, type IExam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
 import type { CreateExamInput, ListExamsQuery, UpdateExamInput } from "../schemas/exams.schemas";
-import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, toDay, toExamDto, type ExamDetailDto, type ExamDto } from "./dto";
+import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, timesOf, toDay, toExamDto, type ExamDetailDto, type ExamDto } from "./dto";
+import { datedParts } from "./paperParts";
+import { EXAM_OVER, heldPapers, locksOf, type ExamLocks } from "./held";
 import { LIVE, refuseClosedYear } from "./live";
 import { audienceOf, cleanWhom, isInAudience, schoolLayout, type SchoolLayout, type Whom } from "./audience";
 import { eachDay } from "../../attendance/services/schoolDays";
 import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "./holidays";
 import { sortExams } from "./status";
 import { dayWithYear, shortDay } from "./text";
-import { logger } from "../../../utils/logger";
 
 type Detail = { path: string; message: string };
 const invalid = (details: Detail[]) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
@@ -57,6 +57,12 @@ export class ExamService {
     return exam;
   }
 
+  /** Whether some of its papers are over, and whether the whole exam is (held.ts). */
+  static async locks(exam: IExam): Promise<ExamLocks> {
+    const papers = await ExamPaper.find({ ...LIVE, tenantId: exam.tenantId, examId: exam._id }).select("date classIds").lean();
+    return locksOf(exam, papers, await heldPapers(exam.tenantId, papers));
+  }
+
   /** This year's exams (or those of a past year being looked at): the one that is on first, then the next ones, then the ones that are over. */
   static async list(tenantId: string, query: ListExamsQuery): Promise<{ items: ExamDto[]; inactive: number }> {
     const yearId = await AcademicYearService.shownYearId(tenantId);
@@ -64,12 +70,13 @@ export class ExamService {
     const school = asId(tenantId);
     const [exams, papers, layout] = await Promise.all([
       Exam.find({ tenantId: school, academicYearId: yearId }).lean(),
-      ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId }).select("examId classIds").lean(),
+      ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId }).select("examId classIds date").lean(),
       schoolLayout(tenantId),
     ]);
     const counts = countPapers(papers);
     const today = todayInIndia();
-    const all = exams.map((e) => toExamDto(e, counts.get(e._id.toString()), today, audienceOf(e, layout)));
+    const over = await heldPapers(school, papers);
+    const all = exams.map((e) => toExamDto(e, counts.get(e._id.toString()), today, audienceOf(e, layout), locksOf(e, papers.filter((p) => p.examId.equals(e._id)), over)));
     const wanted = query.status;
     const items = all.filter((e) => (wanted === "inactive" ? !e.active : e.active && (!wanted || e.status === wanted)));
     return { items: sortExams(items), inactive: all.filter((e) => !e.active).length };
@@ -94,7 +101,9 @@ export class ExamService {
     const marked = await ExamMark.aggregate<{ n: number }>([{ $match: { tenantId: asId(tenantId), examId: exam._id, paperId: { $in: papers.map((p) => p._id) } } }, { $group: { _id: "$studentId" } }, { $count: "n" }]);
     return {
       markedStudents: marked[0]?.n ?? 0,
-      ...toExamDto(exam, countPapers(papers).get(exam._id.toString()), todayInIndia(), audienceOf(exam, layout)),
+      ...toExamDto(exam, countPapers(papers).get(exam._id.toString()), todayInIndia(), audienceOf(exam, layout), locksOf(exam, papers, new Set(described.filter((p) => p.closed).map((p) => p.id)))),
+      timing: exam.timing ? timesOf(exam.timing) : null,
+      classTimings: (exam.classTimings ?? []).map((t) => ({ classId: t.classId.toString(), ...timesOf(t) })),
       papers: described.map((p, i) => ({ ...p, holiday: holidays[i] })),
       inactivePapers,
       holidays: dayHolidays,
@@ -133,6 +142,7 @@ export class ExamService {
         ...whom,
         note: input.note ?? null,
         reportBefore: input.reportBefore ?? null,
+        counts: input.counts ?? 100,
       });
       const dto = toExamDto(made.toObject(), undefined, todayInIndia(), audienceOf(made.toObject(), layout));
       Notify.examScheduled(tenantId, actorId, factsOf(dto));
@@ -146,6 +156,7 @@ export class ExamService {
   /** Changes what is sent. The exam cannot be shortened, or its school hours narrowed, past a paper that is already in it. */
   static async update(tenantId: string, id: string, input: UpdateExamInput, actorId: string): Promise<ExamDto> {
     const current = await ExamService.find(tenantId, id);
+    await refuseClosedYear(tenantId, current.academicYearId);
     const type = input.type ?? current.type;
     const mentionsHours = input.schoolStart !== undefined || input.schoolEnd !== undefined;
     // A full exam turned into a test keeps no school hours (a day that goes on as usual) unless the change says so itself.
@@ -204,6 +215,7 @@ export class ExamService {
     }
     if (input.note !== undefined) set.note = input.note;
     if (input.reportBefore !== undefined) set.reportBefore = input.reportBefore;
+    if (input.counts !== undefined) set.counts = input.counts;
     try {
       const updated = await Exam.findOneAndUpdate({ _id: id, tenantId: asId(tenantId) }, { $set: set }, { new: true }).lean();
       if (!updated) throw EXAM_NOT_FOUND();
@@ -219,9 +231,6 @@ export class ExamService {
         updated.schoolEnd !== current.schoolEnd ||
         (updated.reportBefore ?? null) !== (current.reportBefore ?? null);
       if (differs) Notify.examChanged(tenantId, actorId, factsOf(dto));
-      // The marksheet templates take an exam's marks by its name: they follow it.
-      // Best effort: the rename is already saved, so a failure here must not answer "error" (a retry would see no change and never mend the templates).
-      if (updated.name !== current.name) await renameExamOnTemplates(tenantId, current.name, updated.name).catch((e) => logger.error("rename_exam_on_templates_failed", e, { tenantId, from: current.name, to: updated.name }));
       return dto;
     } catch (err) {
       if (isDuplicateKey(err)) throw EXISTS(input.name ?? current.name);
@@ -232,12 +241,14 @@ export class ExamService {
   /**
    * Makes an exam inactive, or active again. Nothing of it is removed: papers, marks, rooms and duties stay. Inactive, its classes are free on
    * its days, so it comes back only if no other exam has taken them. Everyone hears that it is off, or on again; the same state twice tells nobody.
+   * Once a paper of it is over it stays (held.ts); and one that was off on its days is not put among the exams that were written, unless it has marks.
    */
   static async setActive(tenantId: string, id: string, active: boolean, actorId: string): Promise<ExamDetailDto> {
     const school = asId(tenantId);
     const exam = await ExamService.find(tenantId, id);
     await refuseClosedYear(tenantId, exam.academicYearId);
     if (!exam.inactiveAt !== active) {
+      if ((await ExamService.locks(exam)).held && !(active && (await ExamMark.exists({ tenantId: school, examId: exam._id })))) throw EXAM_OVER();
       if (active) {
         const shape: Shape = { type: exam.type, startDate: toDay(exam.startDate), endDate: toDay(exam.endDate), schoolStart: exam.schoolStart, schoolEnd: exam.schoolEnd };
         await ExamService.noClash(tenantId, exam.academicYearId, shape, exam, await schoolLayout(tenantId), exam._id, "Make that one inactive first.");
@@ -339,9 +350,9 @@ export class ExamService {
 
   /** Refuses new days or school hours that leave papers of the exam outside them. */
   private static async papersStillFit(tenantId: string, examId: unknown, shape: Shape): Promise<void> {
-    const papers = await ExamPaper.find({ ...LIVE, tenantId: asId(tenantId), examId: asId(String(examId)) }).select("date start duration").lean();
+    const papers = await ExamPaper.find({ ...LIVE, tenantId: asId(tenantId), examId: asId(String(examId)) }).select("date start duration parts").lean();
     const count = (what: (p: (typeof papers)[number]) => boolean) => papers.filter(what).length;
-    const outsideDays = count((p) => toDay(p.date) < shape.startDate || toDay(p.date) > shape.endDate);
+    const outsideDays = count((p) => [toDay(p.date), ...datedParts(p).map((x) => x.date)].some((d) => d < shape.startDate || d > shape.endDate));
     const outsideHours = shape.schoolStart === null || shape.schoolEnd === null ? 0 : count((p) => p.start < shape.schoolStart! || p.start + p.duration > shape.schoolEnd!);
     const say = (n: number, where: string) => `${n} ${n === 1 ? "paper falls" : "papers fall"} outside ${where}: move or take off ${n === 1 ? "it" : "them"} first`;
     if (outsideDays > 0) throw ApiError.conflict(say(outsideDays, "these days"), "PAPERS_OUTSIDE");

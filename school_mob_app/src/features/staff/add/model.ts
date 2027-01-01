@@ -110,6 +110,7 @@ const needs = (key: string): string | null => {
     'fees.collect': 'fees.view',
     'events.collect': 'events.view',
     'promotion.approve': 'promotion.manage',
+    'exams.release': 'exams.manage',
     'payroll.undo': 'payroll.manage',
     'staff.status': 'staff.edit',
     'staff.teaching': 'staff.edit',

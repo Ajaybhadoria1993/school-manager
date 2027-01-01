@@ -59,7 +59,8 @@ export function announceChanges(req: Request, res: Response, next: NextFunction)
       // The administrator's own name and mobile are on the platform's pages too.
       platform: PLATFORM_AREAS.has(area) || (area === "profile" && req.user.role === "school_admin"),
       area,
-      also: LEAVE_PATHS.some((leave) => leave.test(path)) ? "leaves" : undefined,
+      // Or what the controller says it changed beside its own module (an accepted request writes the marks it asks for).
+      also: LEAVE_PATHS.some((leave) => leave.test(path)) ? "leaves" : (res.locals.alsoChanged as string | undefined),
       by: SOCKET_ID.test(from) ? from : null,
     });
   });

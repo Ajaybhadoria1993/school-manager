@@ -9,6 +9,8 @@ import { Exam } from "../../exams/models/Exam";
 import { ExamChapters } from "../../exams/models/ExamChapters";
 import { ExamMark } from "../../exams/models/ExamMark";
 import { ExamPaper } from "../../exams/models/ExamPaper";
+import { ExamRelease } from "../../exams/models/ExamRelease";
+import { PAPER_OVER, heldPapers } from "../../exams/services/held";
 import { PersonDocument } from "../../staff/models/PersonDocument";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
@@ -58,9 +60,9 @@ async function personOf(tenantId: string, recordId: string) {
 
 /**
  * What a request is about, in words the admin understands (who, what, which class...), checking that the thing is this school's and that
- * something was given (a request to change nothing is refused).
+ * something was given (a request to change nothing is refused). `asksNew`: the request says the old and the new marks itself.
  */
-export async function describe(tenantId: string, target: ChangeTarget): Promise<About> {
+export async function describe(tenantId: string, target: ChangeTarget, asksNew = false): Promise<About> {
   if (!Types.ObjectId.isValid(target.targetId)) throw NOT_FOUND();
   const school = asId(tenantId);
   const id = asId(target.targetId);
@@ -124,7 +126,7 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
       ]);
       return {
         title: `Marks of ${student ? fullName(student) : "a student"} in the class test of ${subject?.name ?? "a subject"}`,
-        detail: `${unit ? await shownName(tenantId, unit) : "A class"} · ${day(test.date)} · Adm. no. ${student?.admissionNumber ?? "-"} · Entered: ${given}`,
+        detail: `${unit ? await shownName(tenantId, unit) : "A class"} · ${day(test.date)} · Adm. no. ${student?.admissionNumber ?? "-"}${asksNew ? "" : ` · Entered: ${given}`}`,
       };
     }
     case "marks": {
@@ -133,22 +135,26 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
       if (!paper) throw NOT_FOUND();
       const mark = await ExamMark.findOne({ tenantId: school, paperId: id, studentId: asId(target.part) }).lean();
       if (!mark) throw NOTHING_GIVEN();
-      const [student, exam, subject, unit] = await Promise.all([
+      const [student, exam, subject, unit, sent] = await Promise.all([
         Student.findOne({ tenantId: school, _id: mark.studentId }).select("firstName lastName admissionNumber").lean(),
         Exam.findOne({ tenantId: school, _id: paper.examId }).select("name").lean(),
         Subject.findOne({ tenantId: school, _id: paper.subjectId }).select("name").lean(),
         resolveUnit(tenantId, mark.classId.toString(), mark.sectionId ? mark.sectionId.toString() : null).catch(() => null),
+        ExamRelease.exists({ tenantId: school, examId: paper.examId, studentId: mark.studentId, withdrawnAt: null }),
       ]);
       const outOf = mark.outOf ?? paper.maxMarks;
-      const given = mark.absent ? "Absent" : mark.grade ? `Grade ${mark.grade}` : `${mark.marks}${outOf ? ` / ${outOf}` : ""}`;
+      const given = resultText(mark, outOf) ?? "-";
       return {
         title: `Marks of ${student ? fullName(student) : "a student"} in ${exam?.name ?? "an exam"}, ${subject?.name ?? "a subject"}`,
-        detail: `${unit ? await shownName(tenantId, unit) : "A class"} · Adm. no. ${student?.admissionNumber ?? "-"} · Entered: ${given}`,
+        detail: `${unit ? await shownName(tenantId, unit) : "A class"} · Adm. no. ${student?.admissionNumber ?? "-"}${asksNew ? "" : ` · Entered: ${given}`}${sent ? " · Already sent to the parents" : ""}`,
       };
     }
     case "exam_chapters": {
       const chapters = target.part === "chapters" ? await ExamChapters.findOne({ tenantId: school, _id: id }).lean() : null;
       if (!chapters?.approved) throw NOT_FOUND();
+      // A paper that is over is not changed any more, so there is nothing to ask for (exams/services/held.ts).
+      const paper = await ExamPaper.findOne({ tenantId: school, _id: chapters.paperId }).select("date classIds").lean();
+      if (paper && (await heldPapers(school, [paper])).size > 0) throw PAPER_OVER();
       const [exam, subject, unit] = await Promise.all([
         Exam.findOne({ tenantId: school, _id: chapters.examId }).select("name").lean(),
         Subject.findOne({ tenantId: school, _id: chapters.subjectId }).select("name").lean(),

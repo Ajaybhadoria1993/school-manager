@@ -65,6 +65,10 @@ export type PLines = [label: string, value: string][];
 export interface PRow {
   id: string;
   title: string;
+  /** The class it is of (a class test's), highlighted under the title. */
+  of?: string;
+  /** The day it is about (a paper's), highlighted under the title. */
+  day?: string;
   sub?: string | null;
   /** A small coloured word on the right ("Active", "Late"). */
   tag?: string;
@@ -105,6 +109,24 @@ export interface PRow {
   };
   /** Opens a class's marksheets on the school's template. */
   marksheet?: { classId: string; sectionId: string | null; label: string };
+  /** Opens one subject of the class teacher's class: each child's marks, only to read. */
+  subjectResult?: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    paperId: string;
+    title: string;
+    label: string;
+  };
+  /** Opens one child of the class teacher's class: their marks in every subject, and the marksheet. */
+  studentResult?: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    studentId: string;
+    title: string;
+    label: string;
+  };
   /** Lines read only when the row is opened (an exam's time table), so the list costs one request. */
   lazy?: {
     key: string;
@@ -178,8 +200,10 @@ export interface PSection {
 /** A line of chips that narrows what is already read: all of it, or the rows of one choice. */
 export interface PFilter {
   key: string;
-  /** The first chip ("All classes"). */
-  all: string;
+  /** The first chip ("All classes"); left out: one choice is always on, the first until another is pressed. */
+  all?: string;
+  /** Drawn as cards with how many rows each has; none is on until pressed. */
+  cards?: boolean;
   choices: PChoice[];
 }
 
@@ -192,6 +216,8 @@ export interface PView {
   charts?: PChart[];
   /** A line of plain words above the lists. */
   note?: string;
+  /** What the line is about is over: it is green with a tick. */
+  noteDone?: boolean;
   sections: PSection[];
   /** The list has more to read (only the first section grows). */
   hasMore?: boolean;
@@ -200,6 +226,10 @@ export interface PView {
 export interface PChoice {
   id: string;
   name: string;
+  /** It is over (an exam): its chip has a green tick. */
+  done?: boolean;
+  /** The colour of its card (`PFilter.cards`). */
+  tone?: Tone;
 }
 
 export interface PCtx {
@@ -287,6 +317,8 @@ export interface PageDef {
   choiceName?: string;
   /** A box that filters what is read, by words in a row. */
   search?: string;
+  /** Only on some of the tabs. */
+  searchOn?: (tab: string) => boolean;
   /** The server finds the rows for the words typed (the whole list, not only the pages read), and the box does not filter them again. */
   serverSearch?: boolean;
   load: (ctx: PCtx) => Promise<PView>;

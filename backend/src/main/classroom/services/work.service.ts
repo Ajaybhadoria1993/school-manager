@@ -410,17 +410,18 @@ export class WorkService {
     return testDto(saved, await subjectNames(tenantId, [saved.subjectId]), true, await offOfTests(tenantId, [saved]));
   }
 
-  private static async testWithAccess(tenantId: string, caller: Caller, id: string, reading = false) {
+  private static async testWithAccess(tenantId: string, caller: Caller, id: string, reading = false, trusted = false) {
     const test = await ClassTest.findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) }).lean();
     if (!test) throw TEST_NOT_FOUND();
     const unit = await resolveUnit(tenantId, test.classId.toString(), test.sectionId?.toString() ?? null);
+    if (trusted) return { test, unit, canWrite: true };
     if (!(reading && worksOnAllClasses(caller, "classtests.view"))) await accessTo(tenantId, caller, unit);
     return { test, unit, canWrite: (await ownSubjects(tenantId, caller, unit)).has(test.subjectId.toString()) };
   }
 
   /** One test with each child of the class and their marks (empty until entered). */
-  static async test(tenantId: string, caller: Caller, id: string) {
-    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id, true);
+  static async test(tenantId: string, caller: Caller, id: string, trusted = false) {
+    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id, true, trusted);
     const [children, names, off] = await Promise.all([childrenOf(tenantId, unit), subjectNames(tenantId, [test.subjectId]), offOfTests(tenantId, [test])]);
     const marks = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
     const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, children.map((c) => c.id));
@@ -439,12 +440,15 @@ export class WorkService {
       canMark: canWrite || (decides && test.marks.some(isEntered)),
       classId: unit.classId,
       label: await shownName(tenantId, unit),
+      /** Who set the test: the subject's teacher, as the list says it. */
+      by: test.createdBy.name,
       students: children.filter((c) => on.has(c.id)).map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false, ...lockOf(c.id) })),
     };
   }
 
-  static async saveMarks(tenantId: string, caller: Caller, id: string, input: SaveMarksInput) {
-    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
+  /** Everything checked before a test's marks are written. A change request is checked with it when it is sent; `trusted`: one the school accepted. */
+  static async prepareMarks(tenantId: string, caller: Caller, id: string, input: SaveMarksInput, trusted = false) {
+    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id, false, trusted);
     // The school admin puts marks that are in right (2026-12-29); entering them is the teacher's.
     if (!canWrite && !(test.marks.some(isEntered) && (await ChangeRequestService.mayDecide(tenantId, caller)))) throw TEST_TEACHER_ONLY();
     if (toDay(test.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the test is held.", "TEST_NOT_HELD");
@@ -457,6 +461,12 @@ export class WorkService {
     const takers = await takersOf(new Types.ObjectId(tenantId), unit.yearId, input.marks.map((m) => m.studentId));
     const on = onTest(takers, test, children);
     if (input.marks.some((m) => (m.absent || m.marks !== null) && !on.has(m.studentId))) throw ApiError.badRequest("A child in this list does not take this subject.", "SUBJECT_NOT_TAKEN");
+    return { test, unit, names };
+  }
+
+  /** `accepted`: the marks of a request, by who accepted it having seen them; `caller` is then the teacher who asked (docs/requests.md). */
+  static async saveMarks(tenantId: string, caller: Caller, id: string, input: SaveMarksInput, accepted?: { by: string }) {
+    const { test, unit, names } = await WorkService.prepareMarks(tenantId, caller, id, input, !!accepted);
     const given = new Map(input.marks.map((m) => [m.studentId, m]));
     // A mark that was entered and is now different (or taken away) is a change; a first mark for a child, or the same mark again, is not (2026-12-18).
     const old = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
@@ -466,7 +476,7 @@ export class WorkService {
       return !!was && isEntered(was) && (was.marks !== marksOf(m) || was.absent !== m.absent);
     });
     const locked = changedOnes.filter((m) => !markUntil(old.get(m.studentId)!, caller.userId));
-    if (locked.length > 0) {
+    if (!accepted && locked.length > 0) {
       const what = locked.length === 1 ? `The marks of ${names.get(locked[0].studentId) ?? "this child"}` : "The marks of these children";
       await ChangeRequestService.unlockAll(tenantId, caller, locked.map((m) => ({ kind: "test_marks", targetId: id, part: m.studentId })), what);
     }
@@ -482,13 +492,13 @@ export class WorkService {
       return { ...next, givenAt: was.givenAt ?? null, givenBy: isChanged.has(m.studentId) ? me : (was.givenBy ?? null) };
     };
     const user = await User.findById(caller.userId).select("name").lean();
-    const log = logOf([...given.values()].map((m) => ({ studentId: m.studentId, from: resultText(old.get(m.studentId), test.maxMarks), to: resultText(m, test.maxMarks) })), caller, user?.name ?? "The school", now);
+    const log = logOf([...given.values()].map((m) => ({ studentId: m.studentId, from: resultText(old.get(m.studentId), test.maxMarks), to: resultText(m, test.maxMarks) })), caller, user?.name ?? "The school", now, accepted?.by);
     const kept = test.marks.filter((m) => !given.has(m.studentId.toString()));
     const next = [...kept, ...[...given.values()].map(rowOf)];
     // Only onto the marks this save was checked against.
     const wrote = await ClassTest.updateOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId), updatedAt: test.updatedAt }, { $set: { marks: next }, ...(changedOnes.length > 0 ? { $inc: { marksChanges: 1 } } : {}), ...pushLog(log) });
     if (wrote.matchedCount === 0) throw MARKS_SAVED_MEANWHILE();
-    const saved = await WorkService.test(tenantId, caller, id);
+    const saved = await WorkService.test(tenantId, caller, id, !!accepted);
     // The parents of the children whose marks are new or different hear them; the others are not told again.
     const nameOf = new Map(saved.students.map((c) => [c.id, c.name]));
     const changed = input.marks

@@ -319,8 +319,9 @@ describe("scheduling an exam", () => {
     await waitFor(() => expect(within(dialog).queryByRole("button", { name: "Tomorrow" })).not.toBeInTheDocument());
     const boxes = within(document.getElementById("exam-start")!).getAllByRole("spinbutton");
     for (const [i, text] of ["07", "11", "2026"].entries()) await user.type(boxes[i], text);
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    // Said at once, before Save is pressed (2026-12-31).
     expect((await within(dialog).findAllByText("No school that day (Founders Day): choose another day")).length).toBeGreaterThan(0);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(writes(calls)).toHaveLength(0);
   });
 

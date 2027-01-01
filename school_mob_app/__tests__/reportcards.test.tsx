@@ -11,7 +11,7 @@ import { authedApi } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
 import type { ReportState } from '@/features/exams/model';
-import { classSheetSections, schoolResults } from '@/features/pages/defs/exams';
+import { reportSection, schoolResults } from '@/features/pages/defs/exams';
 import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
 import { ReportCardsScreen } from '@/features/exams/ui/ReportCardsScreen';
 
@@ -29,15 +29,15 @@ const klass = (report?: ReportState) => ({
   sectionId: null,
   label: 'Class 5',
   report,
-  papers: [{ id: 'p1', subject: { name: 'English' }, date: '2026-12-10', held: true }],
+  papers: [{ id: 'p1', subject: { name: 'English' }, date: '2026-12-10', held: true, marked: 1, takers: 1, teachers: ['Dev Sharma'], enteredBy: ['Dev Sharma'] }],
   students: [{ id: 'a', name: 'Asha Verma', rollNumber: 1, results: [{ marks: 40, absent: false, outOf: 50 }], total: 40, outOf: 50, percent: 80 }],
 });
-const reportOf = (report?: ReportState, examId: string | undefined = 'e1') => classSheetSections([klass(report)], examId)[0].rows[0];
+const reportOf = (report: ReportState) => reportSection([klass(report)], 'e1')[0].rows[0];
 
 describe('the report cards row', () => {
   it('says which subjects still wait for marks, and opens nothing and offers nothing yet', () => {
     const row = reportOf(WAITING);
-    expect(row).toMatchObject({ title: 'Report cards', tag: 'Waiting', tone: 'amber', sub: 'Marks still to come: Maths (2 left), English (1 left)' });
+    expect(row).toMatchObject({ title: 'Class 5', tag: 'Waiting', tone: 'amber', sub: 'Marks still to come: Maths (2 left), English (1 left)' });
     expect(row.reportCards).toBeUndefined();
     expect(row.under).toEqual([]);
   });
@@ -76,10 +76,8 @@ describe('the report cards row', () => {
     expect(row.under).toEqual([]);
   });
 
-  it('is not there for a server that does not send the state, for an empty class, or without the exam', () => {
-    expect(classSheetSections([klass(undefined)], 'e1')[0].rows).toHaveLength(1);
-    expect(classSheetSections([{ ...klass(READY), students: [] }], 'e1')[0].rows).toEqual([]);
-    expect(classSheetSections([klass(READY)])[0].rows).toHaveLength(1);
+  it('is not there for a server that does not send the state', () => {
+    expect(reportSection([klass(undefined)], 'e1')).toEqual([]);
   });
 
   it('asks first, and Publish and Take back send the class and the exam to the server', async () => {
@@ -91,7 +89,7 @@ describe('the report cards row', () => {
     const publish = reportOf(READY).under![0].ask!();
     const spec = await publish;
     expect(spec.title).toBe('Publish the report cards of Class 5?');
-    expect(spec.note).toContain('only after the school sends that child to the parent app');
+    expect(spec.note).toContain('The school checks them and then sends them to the parent app');
     expect(asked).toEqual([]);
     await spec.send({ text: {}, lines: [] } as never);
     expect(asked).toEqual([{ method: 'post', url: '/exams/e1/publish', data: { classId: 'c5', sectionId: null } }]);
@@ -104,7 +102,7 @@ describe('the report cards row', () => {
   });
 });
 
-describe('the Result page of a class teacher', () => {
+describe('the Class result page of a class teacher', () => {
   let tree: ReactTestRenderer.ReactTestRenderer;
   const words = () =>
     tree.root
@@ -137,7 +135,7 @@ describe('the Result page of a class teacher', () => {
     await act(async () => {
       tree = ReactTestRenderer.create(
         <QueryClientProvider client={client}>
-          <PageViewScreen title="Result" />
+          <PageViewScreen title="Class result" />
         </QueryClientProvider>,
       );
     });
@@ -159,14 +157,15 @@ describe('the Result page of a class teacher', () => {
   it('opens the cards on their own screen when the row is pressed', async () => {
     mockNavigate.mockClear();
     await open(READY);
-    const row = tree.root.findAll(n => n.props.title === 'Report cards' && typeof n.props.onPress === 'function').at(0);
+    const row = tree.root.findAll(n => n.props.title === 'Class 5' && typeof n.props.onPress === 'function').at(0);
     await act(async () => row?.props.onPress());
     expect(mockNavigate).toHaveBeenCalledWith('ReportCards', { examId: 'e1', classId: 'c5', sectionId: null, label: 'Class 5' });
   });
 
-  it('shows what still waits, with no Publish, while marks are missing', async () => {
+  it('has no report cards and no Publish while marks are missing', async () => {
     await open(WAITING);
-    expect(words()).toContain('Marks still to come: Maths (2 left), English (1 left)');
+    expect(words()).toContain('English');
+    expect(words()).not.toContain('Report cards');
     expect(tree.root.findAll(n => n.props.title === 'Publish' && typeof n.props.onPress === 'function')).toHaveLength(0);
   });
 });
@@ -214,7 +213,7 @@ describe('the class teacher\u2019s remark on the cards screen', () => {
       const answer =
         String(config.method) === 'put'
           ? { remark: data.remark || null }
-          : { report, items: [card('a', 'Asha Verma', over.first ?? null), card('k', 'Kabir Rao')] };
+          : { report, canRemark: report.canPublish && !report.published, items: [card('a', 'Asha Verma', over.first ?? null), card('k', 'Kabir Rao')] };
       return { status: 200, statusText: '', headers: {}, config, data: { success: true, data: answer } };
     };
     useSession.setState({ user: { id: 'me', name: 'Meena', role: 'teacher', tenantId: 's1' } as AuthUser });
@@ -289,6 +288,7 @@ describe('the school\u2019s report cards on School results', () => {
     ...over,
   });
   const sent: { method: string; url: string; data: unknown }[] = [];
+  beforeAll(() => useSession.setState({ user: { id: 'adm', name: 'Anita', role: 'school_admin', tenantId: 's1' } as AuthUser }));
   async function sectionsOf(...classes: object[]) {
     sent.length = 0;
     authedApi.defaults.adapter = async config => {
@@ -305,10 +305,11 @@ describe('the school\u2019s report cards on School results', () => {
     expect(sections[1].rows.map(r => [r.title, r.tag])).toEqual([['Class 5', 'Ready'], ['Class 1', 'Waiting']]);
   });
 
-  it('opens the cards and offers Publish for a class whose marks are all in, the school needing no permission tick for it', async () => {
+  it('opens the cards and offers sending for a class whose marks are all in, with no Publish beside it: sending publishes the class too (2027-01-01)', async () => {
     const row = (await sectionsOf(summary(READY)))[1].rows[0];
     expect(row.reportCards).toEqual({ examId: 'e1', classId: 'c5', sectionId: null, label: 'Class 5' });
-    expect(row.under?.map(a => [a.label, a.own])).toEqual([['Publish', true]]);
+    expect(row.sendToParents).toEqual({ examId: 'e1', classId: 'c5', sectionId: null, label: 'Class 5' });
+    expect(row.under).toEqual([]);
   });
 
   it('says what still waits, and opens and offers nothing, while marks are missing', async () => {
@@ -332,13 +333,13 @@ describe('the school\u2019s report cards on School results', () => {
     expect(sections).toHaveLength(1);
   });
 
-  it('publishes the class with the exam after asking', async () => {
-    const row = (await sectionsOf(summary(READY)))[1].rows[0];
+  it('takes the class back after asking', async () => {
+    const row = (await sectionsOf(summary(PUBLISHED)))[1].rows[0];
     sent.length = 0;
     const spec = await row.under![0].ask!();
-    expect(spec.title).toBe('Publish the report cards of Class 5?');
+    expect(spec.title).toBe('Take back the report cards of Class 5?');
     expect(sent).toEqual([]);
     await spec.send({ text: {}, lines: [] } as never);
-    expect(sent).toEqual([{ method: 'post', url: '/exams/e1/publish', data: { classId: 'c5', sectionId: null } }]);
+    expect(sent).toEqual([{ method: 'post', url: '/exams/e1/unpublish', data: { classId: 'c5', sectionId: null } }]);
   });
 });

@@ -77,6 +77,12 @@ export function AdmitCardView({ card }: { card: AdmitCard }) {
                 <td>{p.day}</td>
                 <th scope="row" style={{ background: "transparent" }}>
                   {p.subject}
+                  {p.otherDays?.map((d) => (
+                    <div key={d.name} style={{ fontWeight: 400 }}>
+                      {d.name}: {formatDay(d.date)}
+                      {d.startTime && d.endTime ? `, ${clock(d.startTime)} to ${clock(d.endTime)}` : ""}
+                    </div>
+                  ))}
                 </th>
                 <td>
                   {clock(p.start)} to {clock(p.end)}

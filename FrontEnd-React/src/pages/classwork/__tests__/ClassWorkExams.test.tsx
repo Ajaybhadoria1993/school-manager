@@ -186,12 +186,30 @@ describe("what each paper offers", () => {
     expect(within(row).queryByRole("button", { name: /Enter marks|Change marks/ })).not.toBeInTheDocument();
   });
 
-  it("a held paper with no out-of says the school must set the marks first, and has no marks button", async () => {
-    openPage(undefined, "teacher", { "GET /exams/class": () => CLASS_EXAMS([exam({ papers: [paper("p1", { maxMarks: null })] })]) });
+  it("a held paper with no out-of can be marked: the window asks what it is out of (2026-12-31)", async () => {
+    const { calls, user } = openPage(undefined, "teacher", {
+      "GET /exams/class": () => CLASS_EXAMS([exam({ papers: [paper("p1", { maxMarks: null })] })]),
+      "GET /exams/papers/p1/marks": () => ({ ...SHEET, maxMarks: null }),
+      "PUT /exams/papers/p1/marks": () => ({ ...SHEET, maxMarks: 40 }),
+    });
     await screen.findByRole("region", { name: "Half-Yearly Exam" });
     const row = rowOf(/Mathematics, Tue, 15 Sep/);
-    expect(row).toHaveTextContent("Marks not set");
-    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Enter marks of Mathematics" }));
+    const dialog = await screen.findByRole("dialog", { name: "Marks of Mathematics" });
+    const outOf = await within(dialog).findByLabelText("Out of");
+    const [box] = within(dialog).getAllByLabelText(/^Marks of /);
+    await user.clear(box);
+    await user.type(box, "18");
+    await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
+    expect(within(dialog).getByText("Write what the paper is out of")).toBeInTheDocument();
+    await user.type(outOf, "15");
+    expect(within(dialog).getByText("Marks are out of 15")).toBeInTheDocument();
+    await user.clear(outOf);
+    await user.type(outOf, "40");
+    await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
+    await yesSave(user);
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ maxMarks: 40 });
   });
 
   it("a paper whose marks are in says Change marks and how many children have theirs", async () => {

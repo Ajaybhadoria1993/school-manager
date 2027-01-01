@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { createTemplate, getMarksheet, marksheetExists, removeMarksheetLogo, removeTemplate, saveLetterhead, saveMarksheetLogo, saveTemplate } from "../../controllers/marksheet.controller";
-import { marksheetLetterheadSchema, marksheetTemplateSchema } from "../../schemas/marksheet.schemas";
+import { getMarksheet, removeMarksheetLogo, saveLetterhead, saveMarksheetLogo } from "../../controllers/marksheet.controller";
+import { marksheetLetterheadSchema } from "../../schemas/marksheet.schemas";
 import { requireAuth } from "../../../../middleware/auth";
 import { requireSchoolPermission } from "../../../../middleware/permission";
 import { logoFile } from "../../../../middleware/uploadLogo";
@@ -47,22 +47,20 @@ router.get("/status/students", requireSchoolPermission("students.view"), validat
 router.get("/status/teachers", requireSchoolPermission("teachers.view"), validate(documentStatusQuerySchema, "query"), getTeachersDocumentStatus);
 router.get("/status/staff", requireSchoolPermission("staff.view"), validate(documentStatusQuerySchema, "query"), getStaffDocumentStatus);
 
-router.get("/settings", see, getSettings);
-router.put("/settings", manage, validate(settingsSchema), saveSettings);
-router.delete("/settings", manage, resetSettings);
+// The grading is set on the Exam timetable page (2027-01-01), so whoever runs the exams sets it too.
+router.get("/settings", requireSchoolPermission("documents.view", "exams.view"), getSettings);
+router.put("/settings", requireSchoolPermission("documents.manage", "exams.manage"), validate(settingsSchema), saveSettings);
+router.delete("/settings", requireSchoolPermission("documents.manage", "exams.manage"), resetSettings);
 
 router.get("/certificates", see, validate(certificatesQuerySchema, "query"), listCertificates);
 router.get("/certificates/:id", see, validate(idParamSchema, "params"), getCertificate);
 router.post("/students/:id/certificates", manage, validate(idParamSchema, "params"), validate(issueCertificateSchema), issueCertificate);
 router.post("/certificates/:id/cancel", manage, validate(idParamSchema, "params"), validate(cancelCertificateSchema), cancelCertificate);
 
-// Marksheet templates (2026-12-20): one header and footer for the school, a format for each group of classes. For whoever sets the grading.
+// The marksheet's design, one for the school (2026-12-20; only the design since 2027-01-01: the exams and subjects are the exam timetable's). For whoever sets the grading.
 router.get("/marksheet", manage, getMarksheet);
 router.put("/marksheet/letterhead", manage, validate(marksheetLetterheadSchema), saveLetterhead);
 router.put("/marksheet/logo", manage, logoFile, saveMarksheetLogo);
 router.delete("/marksheet/logo", manage, removeMarksheetLogo);
-router.post("/marksheet/templates", manage, validate(marksheetTemplateSchema), createTemplate);
-router.put("/marksheet/templates/:id", manage, validate(idParamSchema, "params"), marksheetExists, validate(marksheetTemplateSchema), saveTemplate);
-router.delete("/marksheet/templates/:id", manage, validate(idParamSchema, "params"), removeTemplate);
 
 export default router;

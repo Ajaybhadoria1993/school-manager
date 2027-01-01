@@ -11,6 +11,7 @@ import { Exam } from "../../exams/models/Exam";
 import { ExamMark, type IExamMark } from "../../exams/models/ExamMark";
 import { ExamPaper } from "../../exams/models/ExamPaper";
 import { ExamRoom } from "../../exams/models/ExamRoom";
+import { otherDaysOf, type OtherDayDto } from "../../exams/services/paperParts";
 import { roomFor } from "../../exams/services/seating.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
@@ -27,6 +28,7 @@ import { DocumentSettingsService } from "./settings.service";
 import { minutesToClock } from "../../timetable/time";
 import { MAX_REMARK } from "../models/ReportRemark";
 import { personOf } from "../../users/services/personOf";
+import { lineNotes } from "../../exams/services/marksRules";
 import { PhotoService } from "./photo.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
@@ -79,6 +81,10 @@ export interface ReportSubjectDto {
   passed: boolean | null;
   /** The grade the teacher gave instead of marks (2026-12-20), for a subject with one paper; screens show it in place of the number. */
   given?: string;
+  /** The lines of the paper the child was away for ("Oral"), the others being given; `absent` is the whole paper. */
+  absentIn?: string[];
+  /** The lines given as a grade beside others in marks ("Oral A"). */
+  gradesIn?: string[];
 }
 
 export interface ReportCardDto {
@@ -96,7 +102,8 @@ export interface ReportCardDto {
   passPercent: number;
   gradeBands: { min: number; grade: string }[];
   /** The child's place among the class's children who have a total in this exam; null when the school does not show it or the child has no total. */
-  rank: { position: number; of: number } | null;
+  /** No rank on a report card any more (2027-01-01, the owner); null is kept for the parent apps already installed. */
+  rank: null;
   /** What the class teacher wrote for this exam. */
   remark: string | null;
   principalName: string | null;
@@ -109,7 +116,7 @@ export interface AdmitCardDto {
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
   student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; /** The exam room they sit in; null while none is set for their roll number. */ room: string | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
   /** The class's papers in this exam, in the order they are written. */
-  papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null }[];
+  papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null; gradeOnly?: true; /** Its oral or practical on another day, or at its own time. */ otherDays?: OtherDayDto[] }[];
   principalName: string | null;
   instructions: string[];
 }
@@ -245,41 +252,6 @@ export class DocumentsService {
 
   // ---- the report card ----------------------------------------------------------------------------------------------------------------------
   /**
-   * The place of each child in their class for an exam: the children with a total, by their percentage (the sum of their marks over the sum of what
-   * those papers are out of), best first; children with the same percentage share a place and the next is skipped (1, 2, 2, 4). A child's class is the
-   * one they are in now; an absent paper is 0 of its full marks in their total, as everywhere.
-   */
-  static async standings(school: Types.ObjectId, examId: Types.ObjectId, classIds: string[], papers: { _id: Types.ObjectId; academicYearId: Types.ObjectId; subjectId: Types.ObjectId; maxMarks: number | null }[]): Promise<Map<string, { position: number; of: number }>> {
-    const out = new Map<string, { position: number; of: number }>();
-    if (classIds.length === 0) return out;
-    const max = new Map(papers.map((p) => [p._id.toString(), p.maxMarks]));
-    const subjectOfPaper = new Map(papers.map((p) => [p._id.toString(), p.subjectId.toString()]));
-    const enrolments = await Enrolment.find({ tenantId: school, status: "active", classId: { $in: classIds.map(asId) } }).select("studentId classId").lean();
-    const classOf = new Map(enrolments.map((e) => [e.studentId.toString(), e.classId.toString()]));
-    const marks = await ExamMark.find({ tenantId: school, examId, studentId: { $in: enrolments.map((e) => e.studentId) } }).lean();
-    // An absence in a subject the child does not take counts for nothing.
-    const takers = papers.length > 0 ? await takersOf(school, papers[0].academicYearId, enrolments.map((e) => e.studentId)) : null;
-    const sums = new Map<string, { got: number; of: number }>();
-    for (const m of marks) {
-      const subjectId = subjectOfPaper.get(m.paperId.toString());
-      if (takers && subjectId && !onPaper(takers, m.studentId.toString(), subjectId, m)) continue;
-      const outOf = m.outOf ?? max.get(m.paperId.toString());
-      if (!outOf || (!m.absent && m.marks === null)) continue;
-      const t = sums.get(m.studentId.toString()) ?? { got: 0, of: 0 };
-      sums.set(m.studentId.toString(), { got: t.got + (m.absent ? 0 : m.marks!), of: t.of + outOf });
-    }
-    const byClass = new Map<string, { id: string; ratio: number }[]>();
-    for (const [id, t] of sums) {
-      const cls = classOf.get(id);
-      if (cls && t.of > 0) byClass.set(cls, [...(byClass.get(cls) ?? []), { id, ratio: t.got / t.of }]);
-    }
-    for (const list of byClass.values()) {
-      for (const mine of list) out.set(mine.id, { position: 1 + list.filter((o) => o.ratio > mine.ratio + 1e-9).length, of: list.length });
-    }
-    return out;
-  }
-
-  /**
    * Each child's report card for one exam. A subject's marks are the sum of its papers in the exam that have a result (an absent paper counts as 0
    * of its full marks, the same rule as everywhere); a subject passes from PASS_PERCENT up; the exam's result is a pass when every subject with a mark passes.
    * A paper with no marks entered yet is not counted, so the card says what is in. Results are read by child, so a child who changed class keeps theirs.
@@ -304,7 +276,6 @@ export class DocumentsService {
     const remarkOf = new Map(remarks.map((r) => [r.studentId.toString(), r.remark]));
     // A holiday (or a day without classes) declared after attendance was taken counts for nobody.
     const closed = await closedDays(school.toString(), dayOf(year.startDate), dayOf(year.endDate));
-    const standing = settings.showRank ? await DocumentsService.standings(school, exam._id, [...new Set([...places.values()].map((p) => p.classId))], papers) : new Map<string, { position: number; of: number }>();
     const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
     const paperById = new Map(papers.map((p) => [p._id.toString(), p]));
@@ -339,13 +310,27 @@ export class DocumentsService {
           ((place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id))) &&
           onPaper(takers, sid, p.subjectId.toString(), written.find((m) => m.paperId.equals(p._id)))
       );
-      const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean; given: string | null }>();
+      const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean; given: string | null; gradePasses: boolean | null; absentIn: string[]; gradesIn: string[] }>();
       for (const p of classPapers) {
         const key = p.subjectId.toString();
-        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, sat: 0, counted: 0, absent: false, given: null };
+        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, sat: 0, counted: 0, absent: false, given: null, gradePasses: null, absentIn: [], gradesIn: [] };
         const result = mine.find((m) => m.paperId.equals(p._id));
         if (result?.absent) entry.absent = true;
+        else if (result) {
+          const notes = lineNotes(result);
+          entry.absentIn.push(...(notes.absentIn ?? []));
+          entry.gradesIn.push(...(notes.gradesIn ?? []));
+        }
         const outOf = result?.outOf ?? p.maxMarks;
+        // Given as a grade: shown, passed or not, and in no total.
+        if (p.gradeOnly) {
+          if (result && (result.absent || result.grade)) {
+            entry.given = result.absent ? null : (result.grade ?? null);
+            entry.gradePasses = !result.absent && ((result.marks ?? 0) / (outOf ?? 100)) * 100 >= settings.passPercent;
+          }
+          bySubject.set(key, entry);
+          continue;
+        }
         if (result && outOf && (result.absent || result.marks !== null)) {
           entry.marks += result.absent ? 0 : result.marks!;
           entry.outOf += outOf;
@@ -366,8 +351,10 @@ export class DocumentsService {
             absent: v.absent && v.sat === 0,
             percent,
             grade: percent === null ? null : gradeOf(percent, settings.gradeBands),
-            passed: percent === null ? null : percent >= settings.passPercent,
+            passed: percent === null ? v.gradePasses : percent >= settings.passPercent,
             ...(v.given ? { given: v.given } : {}),
+            ...(v.absentIn.length > 0 ? { absentIn: v.absentIn } : {}),
+            ...(v.gradesIn.length > 0 ? { gradesIn: v.gradesIn } : {}),
           };
         })
         .sort((a, b) => a.subject.localeCompare(b.subject));
@@ -377,7 +364,7 @@ export class DocumentsService {
       const percent = outOf > 0 ? Math.round((total / outOf) * 100) : 0;
 
       const awaited = classPapers.some((p) => !mine.some((m) => m.paperId.equals(p._id) && (m.absent || m.marks !== null)));
-      const result = !counted.every((r) => r.passed) ? "fail" : awaited ? "awaited" : "pass";
+      const result = rows.some((r) => r.passed === false) ? "fail" : awaited ? "awaited" : "pass";
 
       const tally = { present: 0, absent: 0, late: 0, half_day: 0, leave: 0 };
       for (const day of attendance) {
@@ -415,7 +402,7 @@ export class DocumentsService {
         passPercent: settings.passPercent,
         gradeBands: settings.gradeBands,
         // The place is worked out from every result: with some hidden from the parent it would say more than the card shows.
-        rank: counted.length === 0 || someHidden ? null : (standing.get(sid) ?? null),
+        rank: null,
         remark: remarkOf.get(sid) ?? null,
         principalName: settings.principalName,
         generatedOn: dayOf(new Date()),
@@ -487,6 +474,8 @@ export class DocumentsService {
             end: minutesToClock(p.start + p.duration),
             durationMinutes: p.duration,
             maxMarks: p.maxMarks ?? null,
+            ...(p.gradeOnly ? { gradeOnly: true as const } : {}),
+            ...otherDaysOf(p),
           })),
         principalName: settings.principalName,
         instructions: ADMIT_INSTRUCTIONS,

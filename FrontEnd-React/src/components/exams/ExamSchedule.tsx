@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { useState } from "react";
+import { Award, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useGetExamQuery, useGetExamsQuery } from "../../redux/api/examsApi";
 import type { Exam, ExamDetail } from "../../types";
@@ -13,7 +13,8 @@ import { Field } from "../ui/Field";
 import { SearchSelect } from "../ui/SearchSelect";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
-import { ClassExamTable, type ClassExamHandle } from "./ClassExamTable";
+import { ClassExamTable } from "./ClassExamTable";
+import { GradingDialog } from "./GradingDialog";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-primary/30 hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -22,13 +23,14 @@ const outlineLink =
  * Timetable > Exam timetable for whoever may run the exams (2026-12-09, the owner's "Exam Management" reference; the Exam page's Exam Time Table tab is
  * gone). Kept low on purpose ("page ki height bdh rahi h"): the tabs, then the exam and the class on one line at the left, then the class's date sheet:
  * a row for every day of the exam where a click puts a subject, its time and marks (and the day can be changed, from the exam's first day to its last).
- * **Add another subject** (at the right of the line) opens a row for the next day below the last paper. **Instructions** is what every date sheet says under its table.
+ * **Add another subject** (under the last row) opens a row for the next day below the last paper. **Instructions** is what every date sheet says under its table.
  * Only the chosen exam is read. **Schedule exam** at the top opens the Exam page with its window already open (2026-12-31, the owner; it was Go to
- * Exams). A year that is over is only looked at, so there the button stays Go to Exams.
+ * Exams); beside it **Grading system** (2027-01-01, the owner; it was in Documents) sets which grade is for how many per cent. A year that is over is only looked at, so there the button stays Go to Exams.
  */
 export function ExamSchedule() {
   const readOnly = useReadOnlyYear();
   const navigate = useNavigate();
+  const [grading, setGrading] = useState(false);
   const [params, setParams] = useSearchParams();
   const list = useGetExamsQuery();
   const items = list.data?.data.items;
@@ -59,10 +61,16 @@ export function ExamSchedule() {
               Go to Exams
             </Link>
           ) : (
-            <Button onClick={() => navigate("/school/exams?schedule=1")}>
-              <CalendarPlus className="size-4" aria-hidden />
-              Schedule exam
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setGrading(true)}>
+                <Award className="size-4" aria-hidden />
+                Grading system
+              </Button>
+              <Button onClick={() => navigate("/school/exams?schedule=1")}>
+                <CalendarPlus className="size-4" aria-hidden />
+                Schedule exam
+              </Button>
+            </>
           )
         }
       />
@@ -95,6 +103,7 @@ export function ExamSchedule() {
           )}
         </>
       )}
+      {grading && <GradingDialog onClose={() => setGrading(false)} />}
     </div>
   );
 }
@@ -125,18 +134,15 @@ function ExamPicker({ items, value, onChange }: { items: Exam[]; value: string; 
   );
 }
 
-/** The line with the exam and the class, and what the open tab shows. */
+/** The line with the exam and the class, and the class's date sheet. */
 function ExamBoard({ exam, picker, classId, onClass }: { exam: ExamDetail; picker: React.ReactNode; classId: string | null; onClass: (id: string) => void }) {
-  const readOnly = useReadOnlyYear();
-  const sheet = useRef<ClassExamHandle>(null);
-  const [full, setFull] = useState(false);
   const classes = classesOfExam(exam);
   const klass = classes.find((c) => c.id === classId) ?? classes[0];
   const made = new Set(exam.papers.flatMap((p) => p.classIds));
 
   return (
     <>
-      {/* One line (2026-12-24, owner): from 64rem of room the exam, the class with its arrows and Add subject never wrap; a narrower page wraps as before. */}
+      {/* One line (2026-12-24, owner): from 64rem of room the exam, the class with its arrows never wrap; a narrower page wraps as before. */}
       <div className="@container">
       <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2 @5xl:flex-nowrap">
         {picker}
@@ -149,19 +155,13 @@ function ExamBoard({ exam, picker, classId, onClass }: { exam: ExamDetail; picke
             <ClassArrow direction="next" disabled={classes.findIndex((c) => c.id === klass.id) >= classes.length - 1} onClick={() => onClass(classes[classes.findIndex((c) => c.id === klass.id) + 1].id)} />
           </div>
         )}
-        {klass && !readOnly && (
-          <Button className="mb-0.5 ml-auto shrink-0 whitespace-nowrap" disabled={full} onClick={() => sheet.current?.addSubject()}>
-            <Plus className="size-4" aria-hidden />
-            {made.has(klass.id) ? "Add another subject" : "Add subject"}
-          </Button>
-        )}
       </div>
       </div>
 
       {!klass ? (
         <Card className="px-5 py-14 text-center text-sm font-semibold text-foreground-muted">This exam has no class: change whom it is for</Card>
       ) : (
-        <ClassExamTable key={`${exam.id}:${klass.id}`} exam={exam} klass={klass} handle={sheet} onFull={setFull} />
+        <ClassExamTable key={`${exam.id}:${klass.id}`} exam={exam} klass={klass} />
       )}
     </>
   );

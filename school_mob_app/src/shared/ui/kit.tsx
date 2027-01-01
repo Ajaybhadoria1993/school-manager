@@ -74,9 +74,35 @@ export function Chevron() {
 }
 
 /** One card per line. */
+/** The class and the day a row or a page is about, standing out. */
+export function ClassAndDay({ of, day }: { of?: string; day?: string }) {
+  return of || day ? (
+    <View style={styles.rowChips}>
+      {of ? (
+        <View style={[styles.rowDay, styles.rowOf]}>
+          <Icon name="users" size={13} color={tones.violet[0]} stroke={2.2} />
+          <AppText size={12.5} weight={700} color={tones.violet[0]}>
+            {of}
+          </AppText>
+        </View>
+      ) : null}
+      {day ? (
+        <View style={styles.rowDay}>
+          <Icon name="cal" size={13} color={tones.blue[0]} stroke={2.2} />
+          <AppText size={12.5} weight={700} color={tones.blue[0]}>
+            {day}
+          </AppText>
+        </View>
+      ) : null}
+    </View>
+  ) : null;
+}
+
 export function ListRow({
   lead,
   title,
+  of,
+  day,
   sub,
   right,
   hot,
@@ -85,6 +111,10 @@ export function ListRow({
 }: {
   lead?: React.ReactNode;
   title: string;
+  /** The class it is of, highlighted under the title. */
+  of?: string;
+  /** The day it is about, highlighted under the title. */
+  day?: string;
   sub?: string | null;
   right?: React.ReactNode;
   hot?: boolean;
@@ -104,6 +134,7 @@ export function ListRow({
         <AppText size={14} weight={600} numberOfLines={2}>
           {title}
         </AppText>
+        <ClassAndDay of={of} day={day} />
         {sub ? (
           <AppText size={12} color={colors.muted} numberOfLines={2}>
             {sub}
@@ -407,6 +438,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 999,
     justifyContent: 'center',
+  },
+  rowChips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 },
+  rowOf: { backgroundColor: tones.violet[1] },
+  rowDay: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginVertical: 2,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: tones.blue[1],
   },
   row: {
     ...glass,

@@ -1,6 +1,6 @@
 /**
  * Requests (docs/requests.md): for the school admin (and the principal when the admin allows it). Who asks to change what, and why; the newest
- * on top. Accept lets the asker change it once; Decline keeps it as it is.
+ * on top. Accept lets the asker change it once, and writes the new marks a request for marks carries; Decline keeps it as it is.
  */
 import React, { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
@@ -42,13 +42,19 @@ function RequestCard({ request }: { request: ChangeRequest }) {
   const client = useQueryClient();
   const decide = useMutation({
     mutationFn: (approve: boolean) => requestsApi.decide(request.id, approve),
-    onSuccess: (_, approve) => {
+    onSuccess: (answered, approve) => {
       showToast(
-        approve
+        approve && request.newMarks
+          ? `Accepted. The marks are now ${answered.newMarks?.to ?? request.newMarks.to}.`
+          : approve
           ? `Accepted. ${request.requestedBy.name} can change it once.`
           : 'Declined.',
       );
       void client.invalidateQueries({ queryKey: ['requests'] });
+      if (approve && request.newMarks) {
+        void client.invalidateQueries({ queryKey: ['exams'] });
+        void client.invalidateQueries({ queryKey: ['classtests'] });
+      }
     },
     onError: e => {
       void client.invalidateQueries({ queryKey: ['requests'] });
@@ -79,6 +85,11 @@ function RequestCard({ request }: { request: ChangeRequest }) {
       {!!request.detail && (
         <AppText size={12} color={colors.muted}>
           {request.detail}
+        </AppText>
+      )}
+      {request.newMarks && (
+        <AppText size={16} weight={800} color={colors.link}>
+          {`${request.newMarks.from} → ${request.newMarks.to}`}
         </AppText>
       )}
       <AppText size={13}>{`Reason: ${request.reason}`}</AppText>
@@ -135,7 +146,7 @@ export function RequestsScreen({ onBack }: { onBack: () => void }) {
           Requests to change something already given
         </AppText>
         <AppText size={12.5} color={colors.muted}>
-          A teacher or staff member can change these for 15 minutes, then they are locked. To change one after that, they send a request with a reason. Accept lets them change it one time; Decline keeps it as it is.
+          A teacher or staff member can change these for 15 minutes, then they are locked. To change one after that, they send a request with a reason. Accept lets them change it one time (new marks are saved at once); Decline keeps it as it is.
         </AppText>
         <View style={styles.kinds}>
           {WHAT_COMES.map(k => (

@@ -20,6 +20,7 @@ import { Card } from "../ui/Card";
 import { ClassTeachersAway } from "./ClassTeachersAway";
 import { MyClasses } from "./MyClasses";
 import { MyExamDuties } from "./MyExamDuties";
+import { OralsToday } from "./OralsToday";
 import { ClassDay } from "./teacher/ClassDay";
 import { ComingUp, LeavesWaiting, SpecialDayToday } from "./teacher/ComingUp";
 import { DayPeriods } from "./teacher/DayPeriods";
@@ -195,6 +196,8 @@ export function TeacherDashboard() {
           href={seesDiary ? `/class-diary${isToday || future ? "" : `?date=${date}`}` : null}
         />
       </div>
+
+      {isToday && can("exams.view") && <OralsToday />}
 
       {seesPeriods && (
         <DayPeriods

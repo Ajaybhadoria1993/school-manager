@@ -24,6 +24,7 @@ export function DateSheet({
   notesEditor,
   footer,
   plain = false,
+  top,
   children,
 }: {
   /** The exam and its days. */
@@ -41,6 +42,8 @@ export function DateSheet({
   footer?: React.ReactNode;
   /** Without the printed heading (the school, the exam, "Examination Schedule"): the class and the time, then the table (the Exam timetable page, 2026-12-09). */
   plain?: boolean;
+  /** In the place of the class and the time (the Exam timetable page: the time with its button, and Preview). */
+  top?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const school = useAppSelector((state) => state.auth.tenant?.name);
@@ -55,8 +58,12 @@ export function DateSheet({
       </header>
       )}
       <div className={`flex flex-wrap items-center justify-between gap-2 px-4 text-sm font-bold text-foreground ${plain ? "pb-3 pt-4" : "py-3"}`}>
-        <p>{forText}</p>
-        {time && <p>{time}</p>}
+        {top ?? (
+          <>
+            <p>{forText}</p>
+            {time && <p>{time}</p>}
+          </>
+        )}
       </div>
       <div className="overflow-x-auto px-4 pb-4">{children}</div>
       {(notes.length > 0 || notesAction || notesEditor) && (

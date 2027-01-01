@@ -6,6 +6,7 @@ import { addDays, DAY_PASSED, dayPassed, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { decidesRequests } from "../../utils/changeRequests";
 import { hasMarks } from "../../utils/classTests";
+import { NO_LINES } from "../../utils/examMarks";
 import { useAppSelector } from "../../redux/hooks";
 import { useTestDaysOff } from "../../hooks/useDaysOff";
 import { onlyDigits } from "../../utils/teachers";
@@ -184,7 +185,7 @@ export function MarksDialog({ testId, onClose, onSaved, held = true }: { testId:
                     <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
                     <span className="flex flex-wrap items-center gap-2">
                       <MarkHistory name={s.name} history={s.history} />
-                      {writes && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} />}
+                      {writes && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} marks={{ student: s, lines: NO_LINES, grades: [], byGrade: false, outOf: test.maxMarks }} />}
                     </span>
                   </span>
                   {held && (

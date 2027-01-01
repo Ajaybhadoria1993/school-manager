@@ -1,5 +1,5 @@
 import { shortDay } from "../../utils/calendar";
-import { RESULT_TABLE } from "../../utils/exams";
+import { RESULT_TABLE, absentInText } from "../../utils/exams";
 import type { ClassResult } from "../../types";
 import { Card } from "../ui/Card";
 
@@ -26,6 +26,7 @@ export function ClassTable({ result }: { result: ClassResult }) {
               {result.papers.map((p) => (
                 <th key={p.id} scope="col" className="px-4 py-3">
                   <span className="block">{twice(p.subject.id) ? `${p.subject.name}, ${shortDay(p.date)}` : p.subject.name}</span>
+                  {p.gradeOnly && <span className="block font-medium normal-case">Grade</span>}
                   {p.maxMarks !== null && <span className="block font-medium normal-case">{`out of ${p.maxMarks}`}</span>}
                   {!p.held && <span className="block font-medium normal-case">{`on ${shortDay(p.date)}`}</span>}
                 </th>
@@ -46,7 +47,13 @@ export function ClassTable({ result }: { result: ClassResult }) {
                   <td key={result.papers[i].id} className="px-4 py-2.5 text-foreground">
                     {s.notTaking?.includes(result.papers[i].id) ? (
                       <span className="text-xs text-foreground-muted">Does not take</span>
-                    ) : !r ? <span className="text-foreground-muted">–</span> : r.absent ? <span className="font-semibold text-danger">Absent</span> : (r.grade ?? r.marks)}
+                    ) : !r ? <span className="text-foreground-muted">–</span> : r.absent ? <span className="font-semibold text-danger">Absent</span> : (
+                      <>
+                        {r.grade ?? r.marks}
+                        {r.gradesIn && <span className="block text-xs font-semibold text-foreground-muted">{r.gradesIn.join(", ")}</span>}
+                        {absentInText(r.absentIn) && <span className="block text-xs font-semibold text-danger">{absentInText(r.absentIn)}</span>}
+                      </>
+                    )}
                   </td>
                 ))}
                 <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-foreground">{s.total === null ? "–" : `${s.total} / ${s.outOf}`}</td>

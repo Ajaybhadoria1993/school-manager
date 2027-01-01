@@ -9,6 +9,7 @@ import { Card } from '@/shared/ui/kit';
 import { useAdmitCard, useIdCard, useReportCard } from '../child/api';
 import { ChildPage, Loaded } from '../child/ChildPage';
 import type { ChildSummary, SchoolHeader } from '../child/types';
+import { otherDaysText } from '../exams/lines';
 
 // Awaited: a paper of the class still has no marks.
 const RESULT_WORDS = { pass: 'Pass', fail: 'Fail', awaited: 'Awaited' };
@@ -121,10 +122,11 @@ function Admit({ child, examId }: { child: ChildSummary; examId: string }) {
                 {[
                   weekdayDay(p.date),
                   `${clock12(p.start)} – ${clock12(p.end)}`,
-                  p.maxMarks ? `${p.maxMarks} marks` : null,
+                  p.gradeOnly ? 'Grade' : p.maxMarks ? `${p.maxMarks} marks` : null,
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
+                  .join(' · ')
+                  .concat(p.otherDays ? `\n${otherDaysText(p.otherDays)}` : '')}
               </AppText>
             </View>
           ))}
@@ -146,6 +148,15 @@ function Report({ child, examId }: { child: ChildSummary; examId: string }) {
     <Loaded query={query}>
       {card => {
         const { student, totals } = card;
+        // An exam given only in grades has no total: the grades themselves say whether it is passed.
+        const byGrades = !card.subjects.some(s => s.given)
+          ? null
+          : card.subjects.some(s => s.passed === false)
+          ? 'fail'
+          : card.subjects.every(s => s.absent || s.given || s.marks !== null)
+          ? 'pass'
+          : 'awaited';
+        const result = totals?.result ?? byGrades;
         const klass = [
           student.className,
           student.sectionCount > 1 ? student.sectionName : null,
@@ -184,9 +195,9 @@ function Report({ child, examId }: { child: ChildSummary; examId: string }) {
                     ? `Grade ${s.given}`
                     : s.marks === null
                     ? '—'
-                    : `${s.marks} / ${s.outOf}${
-                        s.grade ? ` · ${s.grade}` : ''
-                      }`}
+                    : `${s.marks} / ${s.outOf}`}
+                  {s.gradesIn?.length ? ` · ${s.gradesIn.join(', ')}` : ''}
+                  {s.absentIn?.length ? ` · ${s.absentIn.join(', ')} absent` : ''}
                 </AppText>
               </View>
             ))}
@@ -195,14 +206,9 @@ function Report({ child, examId }: { child: ChildSummary; examId: string }) {
               items={[
                 ['Total', totals ? `${totals.marks} / ${totals.outOf}` : null],
                 ['Percentage', totals ? `${totals.percent}%` : null],
-                ['Grade', totals?.grade],
                 [
                   'Result',
-                  totals ? RESULT_WORDS[totals.result] : null,
-                ],
-                [
-                  'Rank',
-                  card.rank ? `${card.rank.position} of ${card.rank.of}` : null,
+                  result ? RESULT_WORDS[result] : null,
                 ],
                 [
                   'Attendance',

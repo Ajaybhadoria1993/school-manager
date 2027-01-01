@@ -125,6 +125,24 @@ export type RootRoutes = {
   AddClassTest: { id?: string } | undefined;
   /** The marks of one paper for one class (features/exams). */
   ExamMarks: { sheet: SheetRef; title: string };
+  /** One subject of the class teacher's class: each child's marks, only to read (features/exams, 2026-12-31). */
+  SubjectResult: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    paperId: string;
+    title: string;
+    label: string;
+  };
+  /** One child of the class teacher's class: their marks in every subject (features/exams, 2026-12-31). */
+  StudentResult: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    studentId: string;
+    title: string;
+    label: string;
+  };
   /** Every child's report card of a class the signed-in class teacher holds, to look at before publishing (features/exams). */
   ReportCards: {
     examId: string;
@@ -140,7 +158,13 @@ export type RootRoutes = {
     label: string;
   };
   /** A class's marks on the school's marksheet template, child by child (features/exams). */
-  Marksheet: { classId: string; sectionId: string | null; label: string };
+  Marksheet: {
+    classId: string;
+    sectionId: string | null;
+    label: string;
+    /** Opens on this child; the first of the class when left out. */
+    studentId?: string;
+  };
   /** Who changed what and when, for the page it was opened from (features/history). */
   History: HistoryScope;
   /** The school's attendance QR, scanned with the camera (2026-12-08). */

@@ -30,6 +30,8 @@ export interface TestSheet {
   date: string;
   maxMarks: number;
   label: string;
+  /** The teacher who set it. An older server leaves it out. */
+  by?: string;
   /** The person may enter this test's marks (its subject's teacher, the class teacher, the school). */
   canWrite: boolean;
   /** The person writes marks here: the subject's teacher, or the school admin once marks are in. An older server leaves it out: `canWrite`. */

@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, ChangeRequest, ChangeRequestList, ChangeTarget } from "../../types";
+import type { ApiResponse, ChangeRequest, ChangeRequestList, ChangeTarget, SentMarks } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -15,7 +15,7 @@ export const requestsApi = createApi({
   endpoints: (build) => ({
     getMyRequests: build.query<ApiResponse<{ items: ChangeRequest[] }>, void>({ query: () => "/requests/mine", providesTags: ["MyRequests"] }),
     getRequests: build.query<ApiResponse<ChangeRequestList>, "pending" | "all">({ query: (status) => ({ url: "/requests", params: { status } }), providesTags: ["Requests"] }),
-    createRequest: build.mutation<ApiResponse<ChangeRequest>, ChangeTarget & { reason: string }>({
+    createRequest: build.mutation<ApiResponse<ChangeRequest>, ChangeTarget & { reason: string; newMarks?: Omit<SentMarks, "studentId"> }>({
       query: (body) => ({ url: "/requests", method: "POST", body }),
       invalidatesTags: ["MyRequests", "Requests"],
     }),

@@ -11,6 +11,9 @@ export interface IGradeRange {
   to: number;
 }
 
+/** What a grade is kept out of in a paper that is only given as a grade: with the middle of its range, pass or not can be said. It is shown nowhere and added to nothing. */
+export const GRADE_OUT_OF = 100;
+
 export async function gradingOf(tenantId: string): Promise<{ grades: IGradeRange[]; entry: MarksEntry }> {
   const { gradeBands, marksEntry } = await DocumentSettingsService.get(tenantId);
   // Best first; a grade runs up to the one above it, the best up to 100.

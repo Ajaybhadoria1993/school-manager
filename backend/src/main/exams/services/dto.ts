@@ -14,6 +14,7 @@ import { chapterFileInfos, pickFiles, type ChapterFileInfo } from "./chapterFile
 import { ExamMark } from "../models/ExamMark";
 import { examStatus, type ExamStatus } from "./status";
 import { clock12 } from "./text";
+import { heldPapers, type ExamLocks } from "./held";
 
 /** The shapes that leave the API: ids are strings, days are "2026-09-15", times are "09:00". */
 
@@ -34,11 +35,17 @@ export interface ExamDto {
   note: string | null;
   /** Minutes before a paper to come, or null. */
   reportBefore: number | null;
+  /** The per cent of it that counts in the final result; 0: not on the marksheet. */
+  counts: number;
   status: ExamStatus;
   /** False: made inactive (kept, but read by nobody else until it is active again). */
   active: boolean;
   paperCount: number;
   classCount: number;
+  /** Nothing in it changes any more (held.ts); on the school's list and an exam's page. */
+  closed?: boolean;
+  /** Some of its papers are over: it cannot be made inactive. */
+  held?: boolean;
 }
 
 export interface PaperDto {
@@ -56,7 +63,9 @@ export interface PaperDto {
   durationMinutes: number;
   maxMarks: number | null;
   /** The lines the paper is split into ("Written" 80, "Oral" 20, "Rhymes" a grade: max null); empty: one box (2026-12-23). */
-  parts: { name: string; max: number | null }[];
+  parts: { name: string; max: number | null; /** Held on this day, not the paper's (2027-01-01). */ date?: string; /** Its own time, not the paper's. */ startTime?: string; endTime?: string }[];
+  /** Given as a grade, not in marks (2027-01-01). */
+  gradeOnly: boolean;
   topic: string | null;
   /** Who enters this paper's marks when it is set on the paper itself (an oral, a practical); null: the subject's teachers of the class. */
   teacher: { id: string; name: string } | null;
@@ -66,9 +75,21 @@ export interface PaperDto {
   marked: number;
   /** The name of the holiday that is on this paper's day now (declared after the paper was set), or null. */
   holiday: string | null;
+  /** It is over: nobody changes it, its syllabus included, or takes it off (held.ts). */
+  closed: boolean;
 }
 
+/** From when to when: "09:00" to "12:00". */
+export interface TimesDto {
+  startTime: string;
+  endTime: string;
+}
+export const timesOf = (t: { start: number; duration: number }): TimesDto => ({ startTime: minutesToClock(t.start), endTime: minutesToClock(t.start + t.duration) });
+
 export interface ExamDetailDto extends ExamDto {
+  /** When its classes write, or null while the school has not set it; and the classes that have a time of their own. */
+  timing: TimesDto | null;
+  classTimings: ({ classId: string } & TimesDto)[];
   papers: PaperDto[];
   /** The papers taken off (inactive): their marks stay, and the school brings one back. Only the school's Exam page reads them. */
   inactivePapers: PaperDto[];
@@ -104,7 +125,7 @@ export interface Counts {
 /** The time to come by for what starts at `start` (minutes after midnight), when the exam says how long before; never before midnight. */
 export const reportTimeOf = (start: number, before: number | null | undefined): string | null => (before ? minutesToClock(Math.max(0, start - before)) : null);
 
-export const toExamDto = (e: IExam, counts: Counts | undefined, today: string, audience?: AudienceDto): ExamDto => {
+export const toExamDto = (e: IExam, counts: Counts | undefined, today: string, audience?: AudienceDto, locks?: ExamLocks): ExamDto => {
   const startDate = toDay(e.startDate);
   const endDate = toDay(e.endDate);
   return {
@@ -120,10 +141,12 @@ export const toExamDto = (e: IExam, counts: Counts | undefined, today: string, a
     ...(audience ? { audience } : {}),
     note: e.note ?? null,
     reportBefore: e.reportBefore ?? null,
+    counts: e.counts ?? 100,
     status: examStatus(startDate, endDate, today),
     active: !e.inactiveAt,
     paperCount: counts?.papers ?? 0,
     classCount: counts?.classes.size ?? 0,
+    ...(locks ?? {}),
   };
 };
 
@@ -150,13 +173,14 @@ export async function markedCounts(school: Types.ObjectId, paperIds: Types.Objec
 export async function describePapers(tenantId: string | Types.ObjectId, papers: IExamPaper[]): Promise<PaperDto[]> {
   if (papers.length === 0) return [];
   const school = asId(tenantId);
-  const [classes, subjects, marked, exams, accepted, markers] = await Promise.all([
+  const [classes, subjects, marked, exams, accepted, markers, over] = await Promise.all([
     SchoolClass.find({ tenantId: school, _id: { $in: papers.flatMap((p) => p.classIds) } }).select("name order").lean(),
     Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
     markedCounts(school, papers.map((p) => p._id)),
     Exam.find({ tenantId: school, _id: { $in: papers.map((p) => p.examId) } }).select("reportBefore").lean(),
     ExamChapters.find({ tenantId: school, paperId: { $in: papers.map((p) => p._id) }, approved: { $ne: null } }).select("paperId classId approved.text approved.files").lean(),
     Teacher.find({ tenantId: school, _id: { $in: papers.flatMap((p) => (p.teacherId ? [p.teacherId] : [])) } }).select("name").lean(),
+    heldPapers(school, papers),
   ]);
   const markerName = new Map(markers.map((t) => [t._id.toString(), t.name]));
   const reportBefore = new Map(exams.map((e) => [e._id.toString(), e.reportBefore ?? null]));
@@ -180,12 +204,14 @@ export async function describePapers(tenantId: string | Types.ObjectId, papers: 
       reportTime: reportTimeOf(p.start, reportBefore.get(p.examId.toString())),
       durationMinutes: p.duration,
       maxMarks: p.maxMarks ?? null,
-      parts: (p.parts ?? []).map((x) => ({ name: x.name, max: x.max ?? null })),
+      parts: (p.parts ?? []).map((x) => ({ name: x.name, max: x.max ?? null, ...(x.date && toDay(x.date) !== toDay(p.date) ? { date: toDay(x.date) } : {}), ...(x.start != null && x.duration != null ? timesOf({ start: x.start, duration: x.duration }) : {}) })),
+      gradeOnly: !!p.gradeOnly,
       topic: p.topic ?? null,
       teacher: p.teacherId ? { id: p.teacherId.toString(), name: markerName.get(p.teacherId.toString()) ?? "A teacher" } : null,
       chapters: accepted.filter((c) => c.paperId.equals(p._id)).map((c) => ({ classId: c.classId.toString(), text: c.approved!.text, files: pickFiles(photos, c.approved!.files) })),
       marked: marked.get(p._id.toString()) ?? 0,
       holiday: null,
+      closed: over.has(p._id.toString()),
     }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.subject.name.localeCompare(b.subject.name));
 }

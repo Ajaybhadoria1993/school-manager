@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Clock, Lock } from "lucide-react";
 import type { ChangeTarget, LockState } from "../../types";
+import type { AskedMarks } from "./NewMarks";
 import { RequestChangeDialog } from "./RequestChangeDialog";
 
 /**
  * In place of Upload again / Remove on a thing that is locked (docs/requests.md): **Request** opens "Send request to admin"; a request that waits
- * says so. Nothing for a thing that may be changed now (`free`, `allowed`): the page shows its usual buttons then.
+ * says so. A child's `marks`: the request carries the new ones. Nothing for a thing that may be changed now (`free`, `allowed`): the page shows its usual buttons then.
  */
-export function LockedActions({ state, target, label }: { state: LockState; target: ChangeTarget; label: string }) {
+export function LockedActions({ state, target, label, marks }: { state: LockState; target: ChangeTarget; label: string; marks?: AskedMarks }) {
   const [asking, setAsking] = useState(false);
   if (state === "free" || state === "allowed") return null;
   if (state === "asked") {
@@ -31,7 +32,7 @@ export function LockedActions({ state, target, label }: { state: LockState; targ
         <Lock className="size-3.5" aria-hidden />
         Request
       </button>
-      {asking && <RequestChangeDialog target={target} label={label} onClose={() => setAsking(false)} />}
+      {asking && <RequestChangeDialog target={target} label={label} marks={marks} onClose={() => setAsking(false)} />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { clock12 } from "./clock";
 import type { Chip } from "../components/ui/ChipPicker";
-import type { ChildPaper, Exam, ExamClassRef, ExamDetail, ExamPaper, ExamType } from "../types";
+import type { ChildPaper, Exam, ExamClassRef, ExamDetail, ExamPaper, ExamTimes, ExamType, PaperPart } from "../types";
 import { addDays, shortDay } from "./calendar";
 
 /** The kinds of exam and test the school can schedule. `full` ones take over the school day (they can have school hours). */
@@ -139,6 +139,8 @@ const REPORT_MINUTES = [15, 30, 45, 60, 90];
 export const reportChoices = (kept?: number | null) =>
   [...new Set([...REPORT_MINUTES, ...(kept ? [kept] : [])])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${durationText(n)} before` }));
 
+/** "Oral absent": the lines of a split paper a child was away for, the others being given. */
+export const absentInText = (names: readonly string[] | undefined): string | null => (names && names.length > 0 ? `${names.join(", ")} absent` : null);
 /** "Come by 8:30 AM", or nothing when the exam does not say how long before to come. */
 export const comeBy = (reportTime: string | null | undefined) => (reportTime ? `Come by ${clock12(reportTime)}` : null);
 
@@ -171,6 +173,28 @@ export function classDayDefaults(exam: Pick<Exam, "full" | "schoolHours">, paper
   const startTime = exam.schoolHours?.start ?? "09:00";
   return { startTime, endTime: endClock(startTime, exam.full ? 180 : 40) };
 }
+
+/** The time a class has of its own in the exam, or null when it follows the common one. */
+export const ownTiming = (exam: Pick<ExamDetail, "classTimings">, classId: string): ExamTimes | null => {
+  const own = exam.classTimings?.find((t) => t.classId === classId);
+  return own ? { startTime: own.startTime, endTime: own.endTime } : null;
+};
+
+/**
+ * When a class writes (2027-01-01, the owner: one time for all, another for a class that needs it): its own time, else the exam's. While the school has set none: the time its
+ * papers have, else the papers of the other classes that follow the common time, else 9:00 for 3 hours (an exam) or 40 minutes (a test). `null` is no class: the common time.
+ */
+export function classTiming(exam: Pick<ExamDetail, "full" | "schoolHours" | "papers" | "timing" | "classTimings">, classId: string | null): ExamTimes {
+  const set = (classId ? ownTiming(exam, classId) : null) ?? exam.timing;
+  if (set) return { startTime: set.startTime, endTime: set.endTime };
+  const mine = classId ? exam.papers.filter((p) => p.classIds.includes(classId)) : [];
+  const like = mine.length > 0 ? mine : exam.papers.filter((p) => p.classIds.some((c) => !ownTiming(exam, c)));
+  return classDayDefaults(exam, like, "9999-12-31");
+}
+
+/** "Time: 9:00 AM to 12:00 PM · Come by 8:30 AM". */
+export const timeWords = (times: ExamTimes, reportBefore?: number | null): string =>
+  commonTime([{ ...times, reportTime: reportBefore ? clockOf(Math.max(0, minutesOf(times.startTime) - reportBefore)) : null }]) ?? "";
 
 /** Marks go in whole or half marks ("42", "42.5"; not "33.3"): the server keeps the same rule. */
 export const isHalfMark = (marks: number) => Number.isFinite(marks) && Number.isInteger(marks * 2);
@@ -218,10 +242,10 @@ export const sheetNotes = (exam: { reportBefore?: number | null; note: string | 
   [exam.reportBefore ? `Come ${exam.reportBefore} minutes before the exam` : null, exam.note].filter((n): n is string => !!n);
 
 /** The rows of a teacher's date sheet, earliest first: the same paper set class by class (day, time, subject, topic and marks alike) is one row. */
-export function sheetRows<P extends { date: string; startTime: string; endTime: string; subject: { id: string; name: string }; topic: string | null; maxMarks: number | null; classes: { order: number }[]; myClassIds: string[] }>(papers: readonly P[]): P[] {
+export function sheetRows<P extends { date: string; startTime: string; endTime: string; subject: { id: string; name: string }; topic: string | null; maxMarks: number | null; gradeOnly?: boolean; parts?: PaperPart[]; classes: { order: number }[]; myClassIds: string[] }>(papers: readonly P[]): P[] {
   const rows = new Map<string, P>();
   for (const p of papers) {
-    const key = [p.date, p.startTime, p.endTime, p.subject.id, p.topic ?? "", p.maxMarks ?? ""].join("|");
+    const key = [p.date, p.startTime, p.endTime, p.subject.id, p.topic ?? "", p.gradeOnly ? "grade" : (p.maxMarks ?? ""), JSON.stringify((p.parts ?? []).filter((x) => x.date || x.startTime))].join("|");
     const row = rows.get(key);
     rows.set(key, row ? { ...row, classes: [...row.classes, ...p.classes].sort((a, b) => a.order - b.order), myClassIds: [...row.myClassIds, ...p.myClassIds] } : p);
   }

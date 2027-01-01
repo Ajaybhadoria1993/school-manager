@@ -7,6 +7,7 @@ import { Tick, Window } from '@/features/home/ui/PresentWindows';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
+import { leaveWindow } from '@/shared/ui/discard';
 import { Note } from '@/shared/ui/kit';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import {
@@ -47,6 +48,13 @@ export function SyllabusWindow({
   const shown = rows.slice(0, Number(total));
   const removed = total === '' ? [] : removedBy(chapters, shown);
   const unsure = removed.length > 0 && !sure;
+  // As the window opened: the list may be read again under it.
+  const [before] = useState(() => JSON.stringify(inputOf(rows)));
+  const leave = leaveWindow(
+    JSON.stringify(inputOf(shown)) !== before,
+    busy,
+    onClose,
+  );
 
   const changeTotal = (text: string) => {
     const digits = text.replace(/\D/g, '');
@@ -65,11 +73,7 @@ export function SyllabusWindow({
   };
 
   return (
-    <SheetWindow
-      title="Syllabus"
-      sub={subject}
-      onClose={busy ? nothing : onClose}
-    >
+    <SheetWindow title="Syllabus" sub={subject} onClose={leave}>
       <AppTextInput
         label="Total chapters"
         value={total}
@@ -114,7 +118,7 @@ export function SyllabusWindow({
       {error ? <Note text={apiErrorMessage(error)} tone="red" /> : null}
       <View style={styles.buttons}>
         <View style={styles.flex}>
-          <AppButton title="Cancel" ghost disabled={busy} onPress={onClose} />
+          <AppButton title="Cancel" ghost disabled={busy} onPress={leave} />
         </View>
         <View style={styles.flex}>
           <AppButton title="Save" loading={busy} onPress={send} />

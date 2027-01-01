@@ -187,7 +187,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     // A teacher's marksheets (2026-12-04): the marks of the subjects they teach, written here.
-    label: "Result",
+    label: "Add marks",
     href: "/my-results",
     icon: Award,
     roles: [],

@@ -78,6 +78,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "progress.manage": "progress.view",
   "classwork.manage": "classwork.view",
   "exams.marks": "exams.view",
+  "exams.release": "exams.manage",
   "calendar.manage": "calendar.view",
   "students.settings": "students.view",
   "pickup.release": "pickup.view",

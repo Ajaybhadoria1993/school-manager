@@ -93,6 +93,7 @@ export function MainScreen({ route }: { route: RouteProp<RootRoutes, 'Main'> }) 
           <TeacherHome
             onProfile={profile}
             onTimeTable={() => open('timetable')}
+            onMore={() => open('more')}
           />
         ) : user.role === 'receptionist' &&
           canOnSchool(

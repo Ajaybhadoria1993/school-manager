@@ -31,6 +31,8 @@ export interface ChangeRequest extends ChangeTarget {
   title: string;
   detail: string;
   reason: string;
+  /** A request for a child's marks: what they were and what is asked for ("40 / 50", "45 / 50"). Accepting it writes them. */
+  newMarks?: { from: string; to: string };
   status: RequestStatus;
   requestedBy: { userId: string; name: string; role: string };
   decidedBy: { userId: string; name: string } | null;
@@ -149,6 +151,8 @@ export interface MarkLogLine {
   at: string;
   by: string;
   role: string;
+  /** Changed by a request this person accepted. */
+  acceptedBy?: string;
 }
 
 /** How many times a child's marks were changed after they were first entered. */

@@ -786,7 +786,7 @@ const EXPECT: Record<string, string> = {
   'Teacher Daily Report': 'Class 5 · Maths',
   Exam: 'Half Yearly',
   'My exams': 'Exam time table',
-  Result: 'Class 5 · English',
+  Result: 'English',
   'School results': 'Class 8',
   'Class tests': 'English: Poems',
   'School class tests': 'English: Poems',
@@ -1012,7 +1012,7 @@ it('opens a marksheet of the teacher Result to enter its marks', async () => {
   const row = tree.root
     .findAll(
       node =>
-        node.props.title === 'Class 5 · English' &&
+        node.props.title === 'English' &&
         typeof node.props.onPress === 'function',
     )
     .at(0);

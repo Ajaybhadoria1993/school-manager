@@ -23,12 +23,18 @@ import { AddClassTestScreen } from '@/features/classtests/ui/AddClassTestScreen'
 import { ClassTestMarksScreen } from '@/features/classtests/ui/ClassTestMarksScreen';
 import { newTestProblems, testMarksProblem } from '@/features/classtests/model';
 import {
-  classSheetSections,
+  byClass,
   classTestSections,
   classTestState,
 } from '@/features/pages/defs/exams';
 import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
 
+// The page is drawn outside a navigator here.
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+}));
 jest.mock('@/navigation/routes', () => ({
   useRootNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
 }));
@@ -411,58 +417,28 @@ describe('My exams > My papers', () => {
   });
 });
 
-describe('My class marksheet (Result)', () => {
-  it('is a row per child with a line per subject: marks, Absent, a dash, or the day of a paper not held yet', () => {
-    const [section] = classSheetSections([
-      {
-        label: 'Class 5',
-        papers: [
-          {
-            id: 'p1',
-            subject: { name: 'English' },
-            date: '2027-02-15',
-            held: true,
-          },
-          {
-            id: 'p2',
-            subject: { name: 'Hindi' },
-            date: '2027-02-20',
-            held: false,
-          },
-        ],
-        students: [
-          {
-            id: 'a',
-            name: 'Asha Verma',
-            rollNumber: 1,
-            results: [{ marks: 40, absent: false, outOf: 50 }, null],
-            total: 40,
-            outOf: 50,
-            percent: 80,
-          },
-          {
-            id: 'k',
-            name: 'Kabir Rao',
-            rollNumber: null,
-            results: [null, null],
-            total: null,
-            outOf: 0,
-            percent: null,
-          },
-        ],
-      },
+describe('Result', () => {
+  it('lists my classes in the school order, and the papers of one class by their day', () => {
+    const sheet = (label: string, date: string) =>
+      ({ label, date } as Parameters<typeof byClass>[0]);
+    const list = [
+      sheet('Class 10', '2027-02-01'),
+      sheet('Class 3', '2027-02-09'),
+      sheet('UKG', '2027-02-01'),
+      sheet('Class 3', '2027-02-02'),
+      sheet('Nursery', '2027-02-05'),
+      sheet('Class 5B', '2027-02-01'),
+      sheet('Class 5A', '2027-02-03'),
+    ].sort(byClass);
+    expect(list.map(s => `${s.label} ${s.date.slice(8)}`)).toEqual([
+      'Nursery 05',
+      'UKG 01',
+      'Class 3 02',
+      'Class 3 09',
+      'Class 5A 03',
+      'Class 5B 01',
+      'Class 10 01',
     ]);
-    expect(section.title).toBe('My class · Class 5');
-    const [asha, kabir] = section.rows;
-    expect(asha.tag).toBe('80%');
-    expect(asha.sub).toContain('Roll 1');
-    expect(asha.sub).toContain('40 / 50');
-    expect(asha.details?.[0]).toEqual(['English', '40 / 50']);
-    expect(asha.details?.[1][0]).toBe('Hindi');
-    expect(asha.details?.[1][1]).toMatch(/^on /);
-    expect(kabir.sub).toContain('No marks yet');
-    expect(kabir.tag).toBeUndefined();
-    expect(kabir.details?.[0]).toEqual(['English', '–']);
   });
 });
 
@@ -514,7 +490,8 @@ describe('Class tests', () => {
     ]);
     const [due, coming, marksIn] = sections.map(s => s.rows[0]);
     expect(due.title).toBe('English: Verbs');
-    expect(due.sub).toContain('Class 5');
+    // The class and the day stand out under the title.
+    expect([due.of, due.day]).toEqual(['Class 5', '5 Dec 2026']);
     expect(due.sub).toContain('0 of 2 marked');
     expect(due.sub).toContain('Dev Patel');
     expect(coming.sub).not.toContain('marked');

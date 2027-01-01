@@ -434,6 +434,20 @@ export const Notify = {
     });
   },
 
+  /** The time of an exam was set for some classes that have papers to come: one message each, not one a paper. */
+  examTime(tenantId: string, actorId: string, facts: { exam: { id: string; name: string }; yearId: Types.ObjectId; classes: NamedClass[]; time: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { exam, classes, time } = facts;
+      const { children, teachers } = await audienceOf(tenantId, facts.yearId, classes);
+      const words = { kind: "exam.timetable" as const, body: `The exam is now ${time}` };
+      return [
+        ...toParents(children, (id) => ({ ...words, title: `${exam.name}: ${children.find((c) => c.id === id)?.name ?? "Your child"}'s exam time` })),
+        ...teacherMessages(teachers, classes, (names) => ({ ...words, title: `${exam.name}: ${names} exam time` })),
+        { ...words, title: `${exam.name}: exam time changed`, body: joined(time, joinNames(classes.map((c) => c.name))), link: `/school/exams/${exam.id}`, to: "admins" },
+      ];
+    });
+  },
+
   /**
    * A paper was changed (its day, time, subject, topic, marks or classes): the parents and teachers of the classes it is still for hear
    * what it is now; the classes taken off it hear that it is taken off.
@@ -479,6 +493,37 @@ export const Notify = {
     });
   },
 
+  /**
+   * The class teacher published a class's results (2026-12-31): the school, and the staff it lets work on the exams, check them and send them to the parent app. It
+   * opens that class's Result.
+   */
+  examReadyToSend(tenantId: string, actorId: string, facts: { unit: Unit; exam: { id: string; name: string }; by: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { unit, exam } = facts;
+      const words = {
+        kind: "exam.marks" as const,
+        title: `Results of ${unit.label} are published: ${exam.name}`,
+        body: joined("Check them and send to the parent app", `by ${facts.by}`),
+        link: `/school/results?exam=${exam.id}&class=${unit.classId}${unit.sectionId ? `&section=${unit.sectionId}` : ""}`,
+      };
+      return [{ ...words, to: "admins" as const }, { ...words, to: await Audience.staffAllowed(tenantId, "exams.manage") }];
+    });
+  },
+
+  /** A teacher changed marks after the results were sent (2027-01-01), so those children's results were taken back from their parents: the school checks and sends them again. */
+  resultsTakenBack(tenantId: string, actorId: string, facts: { unit: Unit; exam: { id: string; name: string }; subjectName: string; children: string[]; by: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { unit, exam, children } = facts;
+      const words = {
+        kind: "exam.marks" as const,
+        title: `Check and send again: ${children.length === 1 ? children[0] : `${children.length} children`} of ${unit.label}`,
+        body: joined(`${facts.subjectName} marks changed`, exam.name, `by ${facts.by}`),
+        link: `/school/results?exam=${exam.id}&class=${unit.classId}${unit.sectionId ? `&section=${unit.sectionId}` : ""}`,
+      };
+      return [{ ...words, to: "admins" as const }, { ...words, to: await Audience.staffAllowed(tenantId, "exams.manage") }];
+    });
+  },
+
   /** Marks of a paper were entered: the parents of the children whose result is new or changed; the class teacher and the school get the average. */
   examMarksSaved(
     tenantId: string,
@@ -491,7 +536,7 @@ export const Notify = {
       maxMarks: number;
       average: number | null;
       by: string;
-      changed: { id: string; name: string; marks: number | null; absent: boolean; grade?: string | null }[];
+      changed: { id: string; name: string; marks: number | null; absent: boolean; grade?: string | null; /** Each line's grade, for a subject given as grades line by line. */ lines?: string | null }[];
       /** False until the class's report cards are published (2026-12-17): then the parents hear nothing of marks, the class teacher and the school still do. */
       toParents?: boolean;
       /** Set once the school sends results child by child (2026-12-22): only the parents of these children hear a mark. */
@@ -517,7 +562,7 @@ export const Notify = {
             return {
               kind: "exam.marks",
               // A grade is told as the grade the teacher gave, not the number it counts as.
-              title: c.absent ? `${c.name} was absent for the ${subjectName} paper` : c.grade ? `${c.name}: grade ${c.grade} in ${subjectName}` : `${c.name}: ${c.marks} / ${facts.maxMarks} in ${subjectName}`,
+              title: c.absent ? `${c.name} was absent for the ${subjectName} paper` : c.lines ? `${c.name}: ${c.lines} in ${subjectName}` : c.grade ? `${c.name}: grade ${c.grade} in ${subjectName}` : `${c.name}: ${c.marks} / ${facts.maxMarks} in ${subjectName}`,
               body: joined(examName, shortDay(facts.date)),
             };
           }

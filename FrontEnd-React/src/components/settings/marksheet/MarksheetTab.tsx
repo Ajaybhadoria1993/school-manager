@@ -1,81 +1,34 @@
 import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
-import { CalendarCheck, CalendarPlus, ChevronDown, Copy, Download, LayoutTemplate, Palette, Printer, RotateCcw, Save, Trash2, type LucideIcon } from "lucide-react";
-import { MARKSHEET_BLANK, MARKSHEET_COLORS, MARKSHEET_DEFAULT, MARKSHEET_LAYOUTS, MARKSHEET_TEXT_SIZES } from "../../../constants/marksheet";
-import {
-  useCreateMarksheetTemplateMutation,
-  useGetMarksheetQuery,
-  useRemoveMarksheetLogoMutation,
-  useRemoveMarksheetTemplateMutation,
-  useSaveMarksheetLogoMutation,
-  useSaveMarksheetLetterheadMutation,
-  useSaveMarksheetTemplateMutation,
-} from "../../../redux/api/documentsApi";
-import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplateBody } from "../../../types";
+import { ChevronDown, Download, LayoutTemplate, Palette, Printer, RotateCcw, Save, type LucideIcon } from "lucide-react";
+import { MARKSHEET_COLORS, MARKSHEET_LAYOUTS, MARKSHEET_TEXT_SIZES, SAMPLE_TABLE } from "../../../constants/marksheet";
+import { useGetMarksheetQuery, useRemoveMarksheetLogoMutation, useSaveMarksheetDesignMutation, useSaveMarksheetLogoMutation } from "../../../redux/api/documentsApi";
+import type { MarksheetDesign, MarksheetLetterhead, MarksheetPage } from "../../../types";
 import { getApiError } from "../../../utils/apiErrors";
 import { fieldErrorsOf } from "../../../utils/fees";
 import { pdfName } from "../../../utils/downloadPdf";
 import { cn } from "../../../utils/helpers";
-import { draftOf, letterheadOf, templateOf, type TemplateDraft } from "../../../utils/marksheet";
-import { examsToFill, fillFromTimetable, type Filled } from "../../../utils/marksheetFill";
-import { ConfirmModal } from "../../classes/ConfirmModal";
+import { designOf, formatOf, letterheadOf } from "../../../utils/marksheet";
 import { PdfPortal } from "../../documents/PdfPortal";
 import { PrintPortal } from "../../documents/PrintPortal";
 import { MarksheetSheet } from "../../marksheet/MarksheetSheet";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
-import { Field } from "../../ui/Field";
-import { Input } from "../../ui/Input";
-import { PageTabs } from "../../ui/PageTabs";
-import { MultiSelect, Select } from "../../ui/Select";
+import { LeaveGuard } from "../../ui/LeaveGuard";
+import { Select } from "../../ui/Select";
 import { Skeleton } from "../../ui/Skeleton";
 import { Switch } from "../../ui/Switch";
 import { useToast } from "../../ui/toast-context";
-import { FillFromTimetable } from "./FillFromTimetable";
 import { LayoutCards } from "./LayoutCards";
 import { MarksheetEditor } from "./MarksheetEditor";
 import { SheetStage } from "./SheetStage";
 import { useRestOfScreen } from "./useRestOfScreen";
-import { DiscardDialog, LeaveGuard } from "../../ui/LeaveGuard";
 
-/** The template on the screen: `baseline` is what it was when it was opened or last saved; `tab` is the tab it is under. */
-interface Editing {
-  tab: string;
-  id: string | null;
-  draft: TemplateDraft;
-  baseline: TemplateDraft;
-}
-
-const editing = (tab: string, id: string | null, body: MarksheetTemplateBody): Editing => ({ tab, id, draft: draftOf(body), baseline: draftOf(body) });
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const NEW = "new";
-const FIRST = "first";
-/**
- * What a school that has saved no template begins with: the sample (MARKSHEET_DEFAULT) to look at and learn from, until the exam timetable has a paper; from then on the
- * sample is gone and the template is what the timetable says (2026-12-22, the owner: "jab exam timetable bane to default hat jaye aur vahi aaye jo timetable me set hua").
- * The server draws a class's marksheet the same way, per class. Nothing is saved until the school presses Save.
- */
-function first(page: MarksheetPage): Editing {
-  const classes = page.classes.map((c) => c.id);
-  const timetable = page.timetable ?? [];
-  const exams = examsToFill(timetable, classes);
-  if (exams.length === 0) return editing(FIRST, null, MARKSHEET_DEFAULT);
-  const built = fillFromTimetable(draftOf({ ...MARKSHEET_DEFAULT, columns: [], subjects: [] }), timetable, exams.map((e) => e.name), classes).draft;
-  return { tab: FIRST, id: null, draft: built, baseline: built };
-}
-
-/** The school's own templates (the one it begins with, until it has saved any), then an empty one. */
-function tabsOf(page: MarksheetPage) {
-  const saved = page.templates.map((t) => ({ id: t.id, label: t.name, open: () => editing(t.id, t.id, t) }));
-  const taken = new Set(page.templates.map((t) => t.name.toLowerCase()));
-  let name = MARKSHEET_BLANK.name;
-  for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${MARKSHEET_BLANK.name} ${n}`;
-  return [...(saved.length ? saved : [{ id: FIRST, label: MARKSHEET_DEFAULT.name, open: () => first(page) }]), { id: NEW, label: "+ New", open: () => editing(NEW, null, { ...MARKSHEET_BLANK, name }) }];
+interface Kept {
+  head: MarksheetLetterhead;
+  design: MarksheetDesign;
 }
 
 /** A part of the controls that opens and closes under its heading. */
-/** A column with no exam chosen takes the marks of the exam named as it is. */
-const SAME_NAME = "same-name";
-
 function Part({ icon: Icon, title, note, open, onToggle, children }: { icon: LucideIcon; title: string; note?: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <div className="rounded-xl border border-border">
@@ -95,26 +48,19 @@ function Part({ icon: Icon, title, note, open, onToggle, children }: { icon: Luc
 }
 
 function Designer({ page }: { page: MarksheetPage }) {
-  const tabs = tabsOf(page);
-  const [current, setCurrent] = useState<Editing>(() => tabs[0].open());
   const [head, setHead] = useState<MarksheetLetterhead>(page.letterhead);
-  const [headBaseline, setHeadBaseline] = useState<MarksheetLetterhead>(page.letterhead);
+  const [design, setDesign] = useState<MarksheetDesign>(page.design);
+  /** As it was opened or last saved. */
+  const [kept, setKept] = useState<Kept>({ head: page.letterhead, design: page.design });
+  const [classId, setClassId] = useState("");
   const [view, setView] = useState<"edit" | "preview">("preview");
   const [layouts, setLayouts] = useState(true);
-  const [design, setDesign] = useState(false);
-  const [examsOpen, setExamsOpen] = useState(false);
+  const [look, setLook] = useState(false);
   const [screenRef, height] = useRestOfScreen();
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [leaving, setLeaving] = useState<string | null>(null);
-  const [removing, setRemoving] = useState(false);
-  const [filling, setFilling] = useState(false);
-  const [filled, setFilled] = useState<Filled | null>(null);
   const [printing, setPrinting] = useState(false);
   const printed = useCallback(() => setPrinting(false), []);
-  const [create, creating] = useCreateMarksheetTemplateMutation();
-  const [save, saving] = useSaveMarksheetTemplateMutation();
-  const [saveHead, savingHead] = useSaveMarksheetLetterheadMutation();
-  const [remove] = useRemoveMarksheetTemplateMutation();
+  const [save, saving] = useSaveMarksheetDesignMutation();
   const [saveLogo] = useSaveMarksheetLogoMutation();
   const [removeLogo] = useRemoveMarksheetLogoMutation();
   const { push } = useToast();
@@ -122,42 +68,19 @@ function Designer({ page }: { page: MarksheetPage }) {
   const downloaded = useCallback(() => setDownloading(false), []);
   const notDownloaded = useCallback(() => push("error", "Could not download the file. Please try again."), [push]);
 
-  const changed = !same(current.draft, current.baseline);
-  const headDirty = !same(letterheadOf(head, page.school), letterheadOf(headBaseline, page.school));
-  const busy = creating.isLoading || saving.isLoading || savingHead.isLoading;
-  /** A format that was never saved can be saved as it is. */
-  const canSave = current.id === null || changed || headDirty;
-
-  const open = (tabId: string) => {
-    const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
-    setCurrent(tab.open());
-    setErrors({});
-    setFilled(null);
-    // An empty one is there to be filled.
-    if (tabId === NEW) setView("edit");
-  };
-  /** Moving to another template throws away its changes: asked first. The header and footer are every template's, so they stay. */
-  const pick = (tabId: string) => (changed ? setLeaving(tabId) : open(tabId));
+  const sent = (k: Kept) => ({ ...letterheadOf(k.head, page.school), design: designOf(k.design).design });
+  const now = sent({ head, design });
+  const dirty = JSON.stringify(now) !== JSON.stringify(sent(kept));
+  // The sheet is seen on a class's own exams and subjects; on made-up ones until a class has an exam timetable.
+  const shown = page.classes.find((c) => c.id === classId) ?? page.classes.at(0);
+  const table = shown ?? SAMPLE_TABLE;
+  const format = formatOf(now.design, table);
   const changeHead = (patch: Partial<MarksheetLetterhead>) => setHead((h) => ({ ...h, ...patch }));
-  const change = (patch: Partial<TemplateDraft>) => setCurrent((c) => ({ ...c, draft: { ...c.draft, ...patch } }));
 
   function reset() {
-    setFilled(null);
     setErrors({});
-    setHead(headBaseline);
-    setCurrent((c) => ({ ...c, draft: c.baseline }));
-  }
-
-  /** The same format under another name, for other classes: only what differs is left to change. */
-  function copy() {
-    const taken = new Set(page.templates.map((t) => t.name.toLowerCase()));
-    const base = `${current.draft.name.slice(0, 50)} copy`;
-    let name = base;
-    for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${base} ${n}`;
-    const draft = { ...current.draft, name, classIds: [] };
-    setCurrent({ tab: NEW, id: null, draft, baseline: draft });
-    setErrors({});
-    setView("edit");
+    setHead(kept.head);
+    setDesign(kept.design);
   }
 
   async function boardLogo(file: File | null) {
@@ -170,25 +93,18 @@ function Designer({ page }: { page: MarksheetPage }) {
   }
 
   async function submit() {
-    const { template, errors: missing } = templateOf(current.draft);
+    const { errors: missing } = designOf(design);
     setErrors(missing);
     if (Object.keys(missing).length > 0) {
       setView("edit");
       return;
     }
     try {
-      if (headDirty) {
-        const sent = letterheadOf(head, page.school);
-        await saveHead(sent).unwrap();
-        setHead(sent);
-        setHeadBaseline(sent);
-      }
-      if (current.id === null || changed) {
-        const res = current.id === null ? await create(template).unwrap() : await save({ ...template, id: current.id }).unwrap();
-        const { id, ...body } = res.data;
-        setCurrent(editing(id, id, body));
-      }
-      setFilled(null);
+      await save(now).unwrap();
+      const { design: savedDesign, ...savedHead } = now;
+      setHead(savedHead);
+      setDesign(savedDesign);
+      setKept({ head: savedHead, design: savedDesign });
       push("success", "Saved");
     } catch (err) {
       setErrors(fieldErrorsOf(err, getApiError));
@@ -196,22 +112,9 @@ function Designer({ page }: { page: MarksheetPage }) {
     }
   }
 
-  /** What is printed and downloaded: the saved format, empty, to be filled by hand. */
-  const blankSheet = () => <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={templateOf(current.draft).template} boardLogo={page.boardLogo} blank />;
-
+  /** What is printed and downloaded: the saved sheet, empty, to be filled by hand. */
+  const blankSheet = () => <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={format} boardLogo={page.boardLogo} blank />;
   const problems = [...new Set(Object.values(errors))];
-  const taken = page.templates.filter((t) => t.id !== current.id).flatMap((t) => t.classIds);
-  // The classes this template is for: those chosen; with none, every class that no other template has.
-  const forClasses = current.draft.classIds.length ? current.draft.classIds : page.classes.map((c) => c.id).filter((id) => !taken.includes(id));
-
-  function fill(exams: string[]) {
-    const result = fillFromTimetable(current.draft, page.timetable ?? [], exams, forClasses);
-    setCurrent((c) => ({ ...c, draft: result.draft }));
-    setFilled(result);
-    setFilling(false);
-    setErrors({});
-    setView("edit");
-  }
 
   return (
     // Beside each other they fill the screen: the controls and the sheet scroll by themselves, the page does not.
@@ -220,23 +123,23 @@ function Designer({ page }: { page: MarksheetPage }) {
         <Card className="shrink-0 space-y-2 p-3">
           <div className="flex min-h-8 items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              {(changed || headDirty) && (
+              {dirty && (
                 <>
                   <span className="size-2 rounded-full bg-warning" aria-hidden />
                   Unsaved changes
                 </>
               )}
             </p>
-            <Button variant="ghost" size="sm" disabled={!(changed || headDirty) || busy} onClick={reset}>
+            <Button variant="ghost" size="sm" disabled={!dirty || saving.isLoading} onClick={reset}>
               <RotateCcw className="size-4" aria-hidden />
               Reset
             </Button>
           </div>
-          <Button size="sm" className="w-full" loading={busy} disabled={!canSave} onClick={() => void submit()}>
+          <Button size="sm" className="w-full" loading={saving.isLoading} disabled={!dirty} onClick={() => void submit()}>
             <Save className="size-4" aria-hidden />
             Save
           </Button>
-          {current.id !== null && !changed && !headDirty && (
+          {!dirty && (
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" size="sm" aria-label="Download PDF" loading={downloading} disabled={downloading} onClick={() => setDownloading(true)}>
                 <Download className="size-4" aria-hidden />
@@ -251,42 +154,12 @@ function Designer({ page }: { page: MarksheetPage }) {
         </Card>
 
         <Card className="ms-scroll space-y-3 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <Field id="ms-name" label="Template name">
-            <Input id="ms-name" value={current.draft.name} maxLength={60} aria-invalid={!!errors.name} onChange={(e) => change({ name: e.target.value })} />
-          </Field>
-          <Field id="ms-classes" label="Classes" optional>
-            <MultiSelect
-              id="ms-classes"
-              value={current.draft.classIds}
-              onChange={(classIds) => change({ classIds })}
-              options={page.classes.map((c) => ({ value: c.id, label: c.name }))}
-              disabledValues={taken}
-              placeholder="Choose classes"
-            />
-          </Field>
-          <Button variant="secondary" size="sm" className="w-full" onClick={() => setFilling(true)}>
-            <CalendarPlus className="size-4" aria-hidden />
-            Fill from exam timetable
-          </Button>
-          <Part icon={CalendarCheck} title="Exams" open={examsOpen} onToggle={() => setExamsOpen((v) => !v)}>
-            {current.draft.columns.map((c, i) => (
-              <Field key={i} id={`ms-exam-${i}`} label={c.label || `Column ${i + 1}`}>
-                <Select
-                  id={`ms-exam-${i}`}
-                  value={c.exam ?? SAME_NAME}
-                  // An exam chosen in an earlier year stays in the list until this year has it too.
-                  options={[{ value: SAME_NAME, label: "Same name" }, ...[...new Set([...(page.exams ?? []), ...(c.exam ? [c.exam] : [])])].map((name) => ({ value: name, label: name }))]}
-                  onChange={(exam) => change({ columns: current.draft.columns.map((x, k) => (k !== i ? x : { label: x.label, counts: x.counts, ...(exam === SAME_NAME ? {} : { exam }) })) })}
-                />
-              </Field>
-            ))}
-          </Part>
-          <Part icon={LayoutTemplate} title="Layout" note={MARKSHEET_LAYOUTS.find((l) => l.value === head.layout)?.label} open={layouts} onToggle={() => setLayouts((v) => !v)}>
+          <Part icon={LayoutTemplate} title="Template" note={MARKSHEET_LAYOUTS.find((l) => l.value === head.layout)?.label} open={layouts} onToggle={() => setLayouts((v) => !v)}>
             <LayoutCards
               value={head.layout}
               color={head.color}
               onPick={(layout, color) => changeHead({ layout, color, titleColor: null })}
-              paper={(layout, color) => <MarksheetSheet school={page.school} letterhead={{ ...letterheadOf(head, page.school), layout, color }} template={templateOf(current.draft).template} boardLogo={page.boardLogo} />}
+              paper={(layout, color) => <MarksheetSheet school={page.school} letterhead={{ ...letterheadOf(head, page.school), layout, color }} template={format} boardLogo={page.boardLogo} />}
             />
             <div role="group" aria-label="Colour" className="flex flex-wrap items-center gap-2">
               {MARKSHEET_COLORS.map((color) => (
@@ -303,7 +176,7 @@ function Designer({ page }: { page: MarksheetPage }) {
               <input type="color" aria-label="Own colour" value={head.color} onChange={(e) => changeHead({ color: e.target.value })} className="size-8 cursor-pointer rounded border border-border bg-transparent" />
             </div>
           </Part>
-          <Part icon={Palette} title="Design" open={design} onToggle={() => setDesign((v) => !v)}>
+          <Part icon={Palette} title="Design" open={look} onToggle={() => setLook((v) => !v)}>
             <label className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
               Heading colour
               <input type="color" aria-label="Heading colour" value={head.titleColor ?? head.color} onChange={(e) => changeHead({ titleColor: e.target.value })} className="size-8 cursor-pointer rounded border border-border bg-transparent" />
@@ -319,18 +192,6 @@ function Designer({ page }: { page: MarksheetPage }) {
             </Switch>
             <Select aria-label="Text size" value={head.textSize} options={MARKSHEET_TEXT_SIZES} onChange={(v) => changeHead({ textSize: v as MarksheetLetterhead["textSize"] })} />
           </Part>
-          <div className="space-y-2 border-t border-border pt-3">
-            <Button variant="outline" size="sm" className="w-full" onClick={copy}>
-              <Copy className="size-4" aria-hidden />
-              Copy template
-            </Button>
-            {current.id !== null && (
-              <Button variant="ghost" size="sm" className="w-full" onClick={() => setRemoving(true)}>
-                <Trash2 className="size-4" aria-hidden />
-                Remove
-              </Button>
-            )}
-          </div>
         </Card>
       </div>
 
@@ -338,74 +199,30 @@ function Designer({ page }: { page: MarksheetPage }) {
         view={view}
         onView={setView}
         tabs={
-          <PageTabs
-            label="Marksheet template"
-            variant="card"
-            className="w-fit max-w-full shadow-none"
-            value={tabs.some((t) => t.id === current.tab) ? current.tab : tabs[0].id}
-            onChange={pick}
-            tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-          />
+          shown ? (
+            <Select className="w-48 max-w-full" aria-label="See it for" value={shown.id} options={page.classes.map((c) => ({ value: c.id, label: c.name }))} onChange={setClassId} />
+          ) : (
+            <p className="text-sm font-medium text-foreground-muted">Sample marks: no exam timetable yet</p>
+          )
         }
         notice={
-          <>
-            {problems.length > 0 && (
-              <div role="alert" className="border-b border-danger/40 px-4 py-2 text-sm font-medium text-danger">
-                {problems.map((text) => (
-                  <p key={text}>{text}</p>
-                ))}
-              </div>
-            )}
-            {filled && (
-              <div role="status" className="max-h-40 overflow-y-auto border-b border-border px-4 py-2 text-sm text-foreground">
-                <p className="font-semibold">
-                  {filled.columns.length || filled.subjects.length
-                    ? `Added ${filled.columns.length} ${filled.columns.length === 1 ? "column" : "columns"} and ${filled.subjects.length} ${filled.subjects.length === 1 ? "subject" : "subjects"}. Check the sheet, then press Save.`
-                    : "The template already has these exams and subjects."}
-                </p>
-                {filled.notes.map((note) => (
-                  <p key={note} className="text-foreground-muted">
-                    {note}
-                  </p>
-                ))}
-              </div>
-            )}
-          </>
+          problems.length > 0 && (
+            <div role="alert" className="border-b border-danger/40 px-4 py-2 text-sm font-medium text-danger">
+              {problems.map((text) => (
+                <p key={text}>{text}</p>
+              ))}
+            </div>
+          )
         }
       >
         {view === "edit" ? (
-          <MarksheetEditor draft={current.draft} change={change} head={head} changeHead={changeHead} page={page} errors={errors} onBoardLogo={(file) => void boardLogo(file)} />
+          <MarksheetEditor design={design} change={(patch) => setDesign((d) => ({ ...d, ...patch }))} table={table} head={head} changeHead={changeHead} page={page} errors={errors} onBoardLogo={(file) => void boardLogo(file)} />
         ) : (
-          <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={templateOf(current.draft).template} boardLogo={page.boardLogo} />
+          <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={format} boardLogo={page.boardLogo} />
         )}
       </SheetStage>
 
-      <LeaveGuard when={changed || headDirty} params={["tab"]} />
-      {filling && <FillFromTimetable exams={examsToFill(page.timetable ?? [], forClasses)} onFill={fill} onClose={() => setFilling(false)} />}
-      {leaving && (
-        <DiscardDialog
-          onStay={() => setLeaving(null)}
-          onDiscard={() => {
-            setLeaving(null);
-            open(leaving);
-          }}
-        />
-      )}
-      {removing && current.id !== null && (
-        <ConfirmModal
-          title="Remove this template?"
-          confirmLabel="Remove"
-          onClose={() => setRemoving(false)}
-          onConfirm={async () => {
-            await remove(current.id!).unwrap();
-            const next = page.templates.find((t) => t.id !== current.id);
-            setCurrent(next ? editing(next.id, next.id, next) : first(page));
-            setErrors({});
-          }}
-        >
-          <p>{current.baseline.name}</p>
-        </ConfirmModal>
-      )}
+      <LeaveGuard when={dirty} params={["tab"]} />
       {printing && (
         <PrintPortal onDone={printed}>
           {/* The paper is the whole page: no margin of the printer's around it. */}
@@ -414,7 +231,7 @@ function Designer({ page }: { page: MarksheetPage }) {
         </PrintPortal>
       )}
       {downloading && (
-        <PdfPortal fileName={pdfName(`${current.draft.name} marksheet`)} onDone={downloaded} onError={notDownloaded}>
+        <PdfPortal fileName={pdfName(`${shown?.name ?? "Blank"} marksheet`)} onDone={downloaded} onError={notDownloaded}>
           {blankSheet()}
         </PdfPortal>
       )}
@@ -422,7 +239,7 @@ function Designer({ page }: { page: MarksheetPage }) {
   );
 }
 
-/** Settings > Marksheet template: the school's header and footer, and a format for each group of classes, changed on the sheet itself. */
+/** Settings > Marksheet template: the school picks the design. Each class's exams and subjects come on it from its exam timetable (2027-01-01, the owner). */
 export function MarksheetTab() {
   const { data, error } = useGetMarksheetQuery();
   if (data) return <Designer page={data.data} />;

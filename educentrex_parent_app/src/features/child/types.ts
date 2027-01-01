@@ -1,5 +1,7 @@
 /** What `/parent/...` answers (mirrors the backend's ParentService and the services behind it). */
 
+import type { OtherDay } from '@/features/exams/lines';
+
 export interface ChildSummary {
   id: string;
   name: string;
@@ -180,6 +182,8 @@ export interface ExamPaper {
   topic: string | null;
   chapters: string | null;
   maxMarks: number | null;
+  /** Its oral or practical that is held apart; an older server leaves it out. */
+  otherDays?: OtherDay[];
   result: {
     marks: number | null;
     absent: boolean;
@@ -187,7 +191,7 @@ export interface ExamPaper {
     /** The grade the teacher gave instead of marks: shown in place of the number. */
     grade?: string;
     /** The lines the paper was split into, as the teacher gave them (2026-12-23); left out for a paper with one box. */
-    parts?: { name: string; max: number | null; marks: number | null; grade: string | null }[];
+    parts?: { name: string; max: number | null; marks: number | null; grade: string | null; absent?: boolean }[];
   } | null;
 }
 export interface ChildExam {
@@ -342,6 +346,8 @@ export interface AdmitCard {
     start: string;
     end: string;
     maxMarks: number | null;
+    gradeOnly?: boolean;
+    otherDays?: OtherDay[];
   }[];
   instructions: string[];
 }
@@ -366,6 +372,10 @@ export interface ReportCard {
     passed: boolean | null;
     /** The grade the teacher gave instead of marks. */
     given?: string;
+    /** The lines of the paper the child was away for ("Oral"), the others being given. */
+    absentIn?: string[];
+    /** Lines given as a grade beside others in marks ("Oral A"). */
+    gradesIn?: string[];
   }[];
   totals: {
     marks: number;

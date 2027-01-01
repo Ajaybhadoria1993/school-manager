@@ -26,6 +26,9 @@ export function DateIconPicker({
   max,
   invalid,
   unavailable,
+  note,
+  text,
+  disabled,
 }: {
   /** Names the icon and the calendar ("Change the day"). */
   label: string;
@@ -36,6 +39,11 @@ export function DateIconPicker({
   invalid?: boolean;
   /** Days that cannot be picked (holidays), shown struck out in the calendar. */
   unavailable?: (day: string) => boolean;
+  /** Said under the calendar: why its struck days cannot be picked. */
+  note?: string;
+  /** Words beside the icon ("20 Jan"), part of the same button. */
+  text?: string;
+  disabled?: boolean;
 }) {
   return (
     <I18nProvider locale="en-IN">
@@ -45,6 +53,7 @@ export function DateIconPicker({
         minValue={toCalendarDate(min) ?? undefined}
         maxValue={toCalendarDate(max) ?? undefined}
         isInvalid={invalid}
+        isDisabled={disabled}
         isDateUnavailable={unavailable ? (date) => unavailable(date.toString()) : undefined}
         granularity="day"
         shouldForceLeadingZeros
@@ -58,10 +67,12 @@ export function DateIconPicker({
             aria-label={label}
             className={cn(
               "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0! bg-transparent! text-foreground-muted shadow-none! transition-colors hover:bg-primary-soft! hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
+              text && "w-auto gap-1.5 px-2 text-xs font-semibold",
               invalid && "text-danger"
             )}
           >
-            <CalendarDays className="size-4" aria-hidden />
+            <CalendarDays className="size-4 shrink-0" aria-hidden />
+            {text}
           </DatePicker.Trigger>
         </DateField.Group>
         <DatePicker.Popover className="rounded-xl border border-border bg-surface p-3 shadow-float">
@@ -82,6 +93,7 @@ export function DateIconPicker({
               <Calendar.YearPickerGridBody />
             </Calendar.YearPickerGrid>
           </Calendar>
+          {note && <p className="mt-2 max-w-64 text-xs font-medium text-foreground-muted">{note}</p>}
         </DatePicker.Popover>
       </DatePicker>
     </I18nProvider>

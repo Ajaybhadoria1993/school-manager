@@ -19,6 +19,7 @@ export const PAGE_FEATURES: Record<string, string[]> = {
   'Syllabus & Target': ['classwork'],
   'My exams': ['exams'],
   Result: ['exams'],
+  'Class result': ['exams'],
   Exam: ['exams'],
   'School results': ['exams'],
   'Exam timetable': ['exams'],

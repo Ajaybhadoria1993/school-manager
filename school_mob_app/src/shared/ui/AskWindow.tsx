@@ -95,6 +95,8 @@ export interface AskNext {
 
 export interface AskSpec {
   title: string;
+  /** What may be wrong, said first and in colour (a subject with no paper). */
+  warn?: string;
   note?: string;
   /** What to know before answering that is read when the window opens (a teacher's periods on the days of a leave). */
   view?: React.ReactNode;
@@ -347,6 +349,7 @@ export function AskWindow({
 
   return (
     <SheetWindow title={spec.title} onClose={busy ? () => {} : onClose}>
+      {spec.warn ? <Note text={spec.warn} /> : null}
       {spec.note ? <AppText size={13}>{spec.note}</AppText> : null}
       {spec.view}
       {spec.list && spec.list.rows.length === 0 ? (

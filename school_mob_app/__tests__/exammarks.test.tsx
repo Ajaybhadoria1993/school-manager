@@ -17,6 +17,13 @@ import {
 } from '@/features/exams/model';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 
+// The page is drawn outside a navigator here.
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+}));
+
 const ref = { paperId: 'p1', classId: 'c5', sectionId: null };
 
 const sheetOf = (over: Partial<MarksSheet> = {}): MarksSheet => ({

@@ -1,20 +1,23 @@
 import { useState } from "react";
-import { Smartphone } from "lucide-react";
+import { Smartphone, TriangleAlert } from "lucide-react";
 import { useGetReleaseQuery, useSendToParentsMutation, useTakeBackFromParentsMutation } from "../../redux/api/examsApi";
-import type { ReleaseSheet } from "../../types";
+import type { ReleaseChild, ReleaseSheet } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { RESULT_TABLE } from "../../utils/exams";
 import { rupees } from "../../utils/fees";
-import { clearOf, owingIn, sentWords, unsentOf } from "../../utils/release";
+import { clearOf, noPaperLine, owingOf, sentWords } from "../../utils/release";
+import { ConfirmModal } from "../classes/ConfirmModal";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button, quietButtonClass } from "../ui/Button";
+import { Notice } from "../ui/Notice";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
 /**
  * Sending a class's results to the parents' app (2026-12-22, the owner: "by default parent nahi dekh sakta; school dekhe ki fees submit hai, ya kisi bhi condition mein
- * bhej de"). Every child with what is due on their fees; the school picks whom to send. A child with fees due is sent only when the school ticks that it decided so.
+ * bhej de"). Every child with what is due on their fees; the children with no due are ticked. Send asks first (2026-12-31, the owner): the children with fees due are
+ * named there with a blank box each, and only the ones ticked go too.
  */
 export function SendToParentsDialog({ examId, classId, sectionId, label, onClose }: { examId: string; classId: string; sectionId: string | null; label: string; onClose: () => void }) {
   const res = useGetReleaseQuery({ examId, classId, sectionId }, { refetchOnMountOrArgChange: true });
@@ -28,54 +31,34 @@ export function SendToParentsDialog({ examId, classId, sectionId, label, onClose
 }
 
 function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { examId: string; classId: string; sectionId: string | null }; label: string; onClose: () => void }) {
-  const [send, sending] = useSendToParentsMutation();
   const [takeBack, taking] = useTakeBackFromParentsMutation();
   const toast = useToast();
   // The children with no due are ticked to begin with: the usual case is one click.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(clearOf(data.children)));
-  const [anyway, setAnyway] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const busy = sending.isLoading || taking.isLoading;
-  const owing = owingIn(data.children, picked);
-  const open = !data.ready || data.everyoneSees;
+  const busy = taking.isLoading;
+  const clear = clearOf(data.children);
+  const owing = owingOf(data.children);
+  const shut = !data.ready || data.everyoneSees;
   const sentCount = data.children.filter((c) => c.sent).length;
-  const toSend = data.children.filter((c) => picked.has(c.id) && !c.sent);
+  // Read from the list as it is now: a child whose fee fell due meanwhile is asked about, not sent.
+  const chosen = clear.filter((id) => picked.has(id));
 
-  const choose = (ids: string[]) => {
-    setPicked(new Set(ids));
-    setAnyway(false);
-    setFailed(null);
-  };
   const flip = (id: string) => {
     const next = new Set(picked);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setPicked(next);
-    setAnyway(false);
-    setFailed(null);
-  };
-  const problem = (err: unknown, fallback: string) => {
-    const e = getApiError(err);
-    setFailed(e?.message ?? fallback);
   };
 
-  async function sendNow() {
-    setFailed(null);
-    try {
-      await send({ ...place, studentIds: toSend.map((c) => c.id), allowDues: owing.length > 0 && anyway }).unwrap();
-      toast.push("success", `${toSend.length === 1 ? "1 child is" : `${toSend.length} children are`} sent to the parent app.`);
-      onClose();
-    } catch (err) {
-      problem(err, "Could not send. Please try again.");
-    }
-  }
   async function takeBackOne(id: string, name: string) {
     setFailed(null);
     try {
       await takeBack({ ...place, studentIds: [id] }).unwrap();
       toast.push("success", `${name} is taken back from the parent app.`);
     } catch (err) {
-      problem(err, "Could not take back. Please try again.");
+      setFailed(getApiError(err)?.message ?? "Could not take back. Please try again.");
     }
   }
 
@@ -94,17 +77,11 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
               {failed}
             </p>
           )}
-          {!failed && owing.length > 0 && (
-            <label className="mr-auto flex items-center gap-2 text-sm font-semibold text-foreground">
-              <input type="checkbox" className="size-4 accent-primary" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />
-              {`Fees are due for ${owing.length} of the children ticked. I decide to send them anyway.`}
-            </label>
-          )}
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Close
           </Button>
-          <Button onClick={sendNow} loading={sending.isLoading} disabled={open || toSend.length === 0 || (owing.length > 0 && !anyway)}>
-            {toSend.length === 0 ? "Send" : `Send ${toSend.length} to parent app`}
+          <Button onClick={() => setAsking(true)} disabled={shut || busy || (chosen.length === 0 && owing.length === 0)}>
+            Send to parent app
           </Button>
         </>
       }
@@ -126,16 +103,10 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
         <p className="py-8 text-center text-sm font-semibold text-foreground-muted">No student is in this class yet.</p>
       ) : (
         <>
-          {!open && (
+          {!shut && clear.length > 1 && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => choose(clearOf(data.children))}>
-                Select children with no due
-              </Button>
-              <Button variant="outline" onClick={() => choose(unsentOf(data.children))}>
-                Select everyone not sent
-              </Button>
-              <Button variant="outline" onClick={() => choose([])}>
-                Clear
+              <Button variant="outline" onClick={() => setPicked(new Set(chosen.length === clear.length ? [] : clear))}>
+                {chosen.length === clear.length ? "Clear all" : "Select all"}
               </Button>
             </div>
           )}
@@ -154,8 +125,8 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
                 {data.children.map((c) => (
                   <tr key={c.id}>
                     <td className="px-4 py-2">
-                      {!c.sent && (
-                        <input type="checkbox" className="size-4 accent-primary" aria-label={`Send ${c.name}`} checked={picked.has(c.id)} disabled={open || busy} onChange={() => flip(c.id)} />
+                      {!c.sent && c.fees.dueNow <= 0 && (
+                        <input type="checkbox" className="size-4 accent-primary" aria-label={`Send ${c.name}`} checked={picked.has(c.id)} disabled={shut || busy} onChange={() => flip(c.id)} />
                       )}
                     </td>
                     <td className="hidden px-4 py-2 font-semibold text-foreground sm:table-cell">{c.rollNumber ?? "–"}</td>
@@ -177,7 +148,10 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
                           )}
                         </span>
                       ) : (
-                        <span className="text-sm text-foreground-muted">{data.everyoneSees ? "Seen by the parents" : "Not sent"}</span>
+                        <span className="flex flex-wrap items-center gap-2 text-sm text-foreground-muted">
+                          {c.marksChanged && <Badge tone="warning">Marks changed</Badge>}
+                          {data.everyoneSees ? "Seen by the parents" : c.fees.dueNow > 0 ? "Not sent · asked when you send" : "Not sent"}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -187,6 +161,88 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
           </div>
         </>
       )}
+      {asking && <AskSend place={place} label={label} clear={chosen} owing={owing} noPaper={data.noPaper} onClose={() => setAsking(false)} onSent={onClose} />}
     </AppModal>
+  );
+}
+
+/** The word before the results go: how many children, and those with fees due by name, each with a box that starts blank. */
+function AskSend({
+  place,
+  label,
+  clear,
+  owing,
+  noPaper,
+  onClose,
+  onSent,
+}: {
+  place: { examId: string; classId: string; sectionId: string | null };
+  label: string;
+  /** The children with no due who were ticked in the list. */
+  clear: string[];
+  owing: ReleaseChild[];
+  /** A subject whose paper was never made is not waited for: said here, before it is too late. */
+  noPaper?: string[];
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const [send] = useSendToParentsMutation();
+  const toast = useToast();
+  const [also, setAlso] = useState<ReadonlySet<string>>(new Set());
+  const dues = owing.filter((c) => also.has(c.id)).map((c) => c.id);
+  const ids = [...clear, ...dues];
+  const every = dues.length === owing.length;
+
+  const flip = (id: string) => {
+    const next = new Set(also);
+    if (!next.delete(id)) next.add(id);
+    setAlso(next);
+  };
+  const sendNow = async () => {
+    await send({ ...place, studentIds: ids, allowDues: dues.length > 0 }).unwrap();
+    toast.push("success", `${ids.length === 1 ? "1 child is" : `${ids.length} children are`} sent to the parent app.`);
+    onSent();
+  };
+
+  return (
+    <ConfirmModal
+      title={`Send results of ${label}?`}
+      confirmLabel={ids.length === 0 ? "Send" : `Send ${ids.length}`}
+      icon={Smartphone}
+      tone="primary"
+      problem={ids.length === 0 ? "Tick at least one child to send." : null}
+      onClose={onClose}
+      onConfirm={sendNow}
+    >
+      {noPaper && <Notice icon={TriangleAlert}>{noPaperLine(noPaper)}</Notice>}
+      <p>
+        {ids.length === 0
+          ? "No child is chosen yet."
+          : `The marks and report card of ${ids.length === 1 ? "1 child" : `${ids.length} children`} will go to their parents' app.`}
+      </p>
+      {owing.length > 0 && (
+        <div role="group" aria-label="Fees due" className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-foreground">{`Fees due: ${owing.length === 1 ? "1 child" : `${owing.length} children`}. Tick to send them too.`}</p>
+            {owing.length > 1 && (
+              <button type="button" className={quietButtonClass} onClick={() => setAlso(new Set(every ? [] : owing.map((c) => c.id)))}>
+                {every ? "Clear all" : "Select all"}
+              </button>
+            )}
+          </div>
+          <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+            {owing.map((c) => (
+              <li key={c.id}>
+                <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5">
+                  <input type="checkbox" data-not-typed className="size-4 shrink-0 accent-primary" aria-label={`Send ${c.name}`} checked={also.has(c.id)} onChange={() => flip(c.id)} />
+                  <span className="min-w-0 flex-1 font-semibold text-foreground">{c.name}</span>
+                  <Badge tone="warning">{`${rupees(c.fees.dueNow)} due`}</Badge>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </ConfirmModal>
   );
 }

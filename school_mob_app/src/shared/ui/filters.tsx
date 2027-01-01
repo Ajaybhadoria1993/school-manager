@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { colors, font, glass } from '@/core/theme/theme';
+import { colors, font, glass, tones } from '@/core/theme/theme';
 import { AppText } from './AppText';
 import { Gradient } from './Gradient';
 import { Icon } from './Icon';
@@ -73,7 +73,8 @@ export function ClassChips({
   allLabel = 'All classes',
   count,
 }: {
-  classes: { id: string; name: string }[];
+  /** `done`: over, said by a green tick (an exam that has been held). */
+  classes: { id: string; name: string; done?: boolean }[];
   value: string | null;
   onChange: (id: string | null) => void;
   /** The first chip, for every class; `null` leaves it out. */
@@ -88,7 +89,9 @@ export function ClassChips({
       contentContainerStyle={styles.chips}
     >
       {[
-        ...(allLabel === null ? [] : [{ id: null, name: allLabel }]),
+        ...(allLabel === null
+          ? []
+          : [{ id: null, name: allLabel, done: false }]),
         ...classes,
       ].map(item => {
         const on = item.id === value;
@@ -97,10 +100,25 @@ export function ClassChips({
             key={item.id ?? ''}
             onPress={() => onChange(item.id)}
             accessibilityRole="button"
-            accessibilityLabel={counted(item.name, count?.(item.id))}
+            accessibilityLabel={counted(
+              item.done ? `${item.name}, over` : item.name,
+              count?.(item.id),
+            )}
             accessibilityState={{ selected: on }}
-            style={[styles.chip, on && styles.chipOn]}
+            style={[
+              styles.chip,
+              item.done && styles.chipDone,
+              on && styles.chipOn,
+            ]}
           >
+            {item.done && (
+              <Icon
+                name="check"
+                size={14}
+                color={on ? colors.navy : tones.green[0]}
+                stroke={2.8}
+              />
+            )}
             <AppText size={12.5} weight={700}>
               {item.name}
             </AppText>
@@ -206,5 +224,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.danger,
   },
   countOn: { backgroundColor: colors.white },
+  chipDone: { backgroundColor: tones.green[1], borderColor: tones.green[0] },
   chipOn: { backgroundColor: colors.orange, borderColor: colors.orange },
 });

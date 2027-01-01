@@ -12,6 +12,7 @@ import { ExamPaper } from "../models/ExamPaper";
 import type { ExamChaptersInput } from "../schemas/exams.schemas";
 import { chapterFileInfos, dropFiles, pickFiles, TOO_MANY_CHAPTER_FILES, type ChapterFileInfo } from "./chapterFiles";
 import { asId } from "./dto";
+import { PAPER_OVER, heldPapers } from "./held";
 import { LIVE, refuseClosedYear } from "./live";
 import { deleteFileRecords, fileBytes, withKeptFiles } from "../../storage/storedFiles";
 import { changeableUntil } from "../../requests/constants";
@@ -106,6 +107,8 @@ export class ExamChaptersService {
       const teaches = teacher && (await chapterSubjects(tenantId, paper.academicYearId, teacher._id)).has(`${classId}:${paper.subjectId.toString()}`);
       if (!teaches) throw NOT_THEIR_PAPER();
     }
+    // Nobody writes the syllabus of a paper that is over: not the admin, not with an accepted request (2026-12-31, the owner).
+    if ((await heldPapers(school, [paper])).size > 0) throw PAPER_OVER();
 
     const filter = { tenantId: school, paperId: paper._id, classId: asId(classId) };
     const doc = await ExamChapters.findOne(filter).lean();

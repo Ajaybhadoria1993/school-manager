@@ -6,6 +6,7 @@ import { RUNNER_ROLES } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
   ExamChaptersInput,
+  ExamTimingInput,
   AddPapersInput,
   ClassExamsQuery,
   CreateExamInput,
@@ -34,11 +35,15 @@ import { gradingOf } from "../services/grading";
 import { MarksheetsService } from "../services/marksheets.service";
 import { PaperService } from "../services/paper.service";
 import { PublishService } from "../services/publish.service";
+import { sendsResults } from "../services/published";
 import { ReleaseService } from "../services/release.service";
 import { ResultsService } from "../services/results.service";
+import { EXAM_OVER } from "../services/held";
 import { EXAM_INACTIVE, refuseClosedYear } from "../services/live";
 import { SeatingService } from "../services/seating.service";
+import { sittingsToday } from "../services/sittingsToday";
 import { TeacherExamsService } from "../services/teacher.service";
+import { TimingService } from "../services/timing.service";
 import { ClassExamsService } from "../services/view.service";
 
 function tenantOf(req: Request): string {
@@ -82,6 +87,16 @@ export const examIsActive = asyncHandler(async (req: Request, _res: Response, ne
   next();
 });
 
+/** After `examIsActive`: an exam that is over is not changed any more, by anybody (services/held.ts); only its marks and report cards go on. */
+export const examIsNotOver = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  // How much it counts in the final result is not of what was written: it is set when the year's result is made, long after the exam.
+  const sent = Object.keys((req.body as object | undefined) ?? {});
+  if (req.method === "PATCH" && !req.params.paperId && !req.params.roomId && sent.length === 1 && sent[0] === "counts") return next();
+  if ((await ExamService.locks(await ExamService.find(tenantOf(req), idOf(req)))).closed) throw EXAM_OVER();
+  next();
+});
+
+export const setTiming = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TimingService.set(tenantOf(req), idOf(req), body<ExamTimingInput>(req), actorOf(req)), "Exam time saved"));
 export const addPapers = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await PaperService.add(tenantOf(req), idOf(req), body<AddPapersInput>(req), actorOf(req)), "Timetable added"));
 export const updatePaper = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PaperService.update(tenantOf(req), idOf(req), paperIdOf(req), body<UpdatePaperInput>(req), actorOf(req)), "Saved"));
 // A paper is never deleted (2026-12-17): it is made inactive, with its marks, and brought back.
@@ -110,7 +125,9 @@ export const getTeacherExams = asyncHandler(async (req: Request, res: Response) 
 
 // ---- Result (2026-12-04): a teacher's marksheets, and how each class did ---------------------------------------------------------------
 export const getTeacherResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacher(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
-export const getTeacherClassResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacherClasses(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
+/** The orals and practicals the signed-in teacher takes today (their home). */
+export const getSittingsToday = asyncHandler(async (req: Request, res: Response) => sendOk(res, await sittingsToday(tenantOf(req), req.user!.userId)));
+export const getTeacherClassResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacherClasses(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId, sendsResults(callerOf(req)))));
 // ---- The report cards of a class: preview, publish, take back (2026-12-17) ----------------------------------------------------------------
 const unitOfQuery = (req: Request) => {
   const q = req.validatedQuery as MarksSheetQuery;

@@ -35,6 +35,7 @@ export const PAGES: Record<string, PageDef> = {
   'Exam timetable': exams.examTimetable,
   'My exams': exams.myExams,
   Result: exams.myResults,
+  'Class result': exams.classResult,
   'School results': exams.schoolResults,
   'Class tests': exams.classTests,
   'School class tests': exams.schoolClassTests,

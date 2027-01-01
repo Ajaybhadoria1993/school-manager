@@ -36,6 +36,7 @@ const INACTIVE: { value: Show; label: string } = { value: "inactive", label: "In
 /**
  * One exam's card (2026-12-09, the user: no page inside the card, the same things are on the Exam timetable): what it is, whom it is for, the days,
  * and at the bottom the pencil (change the exam) and Make inactive (an exam is never deleted: its papers and marks stay; Make active brings it back).
+ * Once a paper is over the exam cannot be made inactive, and an exam that is over is only read.
  */
 function ExamCard({ exam: e, editable, onChange, onSwitch }: { exam: Exam; editable: boolean; onChange: (exam: Exam) => void; onSwitch: (exam: Exam) => void }) {
   const inactive = e.active === false;
@@ -79,13 +80,17 @@ function ExamCard({ exam: e, editable, onChange, onSwitch }: { exam: Exam; edita
               </Button>
             ) : (
               <>
-                <Button variant="secondary" size="sm" aria-label={`Change ${e.name}`} onClick={() => onChange(e)}>
-                  <Pencil className="size-4" aria-hidden />
-                </Button>
-                <Button variant="secondary" size="sm" aria-label={`Make ${e.name} inactive`} onClick={() => onSwitch(e)}>
-                  <Archive className="size-4" aria-hidden />
-                  Make inactive
-                </Button>
+                {!e.closed && (
+                  <Button variant="secondary" size="sm" aria-label={`Change ${e.name}`} onClick={() => onChange(e)}>
+                    <Pencil className="size-4" aria-hidden />
+                  </Button>
+                )}
+                {!e.held && !e.closed && (
+                  <Button variant="secondary" size="sm" aria-label={`Make ${e.name} inactive`} onClick={() => onSwitch(e)}>
+                    <Archive className="size-4" aria-hidden />
+                    Make inactive
+                  </Button>
+                )}
               </>
             )}
           </div>

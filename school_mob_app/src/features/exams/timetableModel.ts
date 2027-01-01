@@ -1,5 +1,5 @@
 /** An exam's time table as the school reads it: the days it has papers, and on each day the papers with their time, subject and classes. */
-import { clock12 } from '@/core/utils/dates';
+import { clock12, minutesInIndia, shortDay, todayInIndia } from '@/core/utils/dates';
 import type { ChapterFile } from './chaptersModel';
 import { dot, plural } from '@/features/pages/format';
 
@@ -13,16 +13,45 @@ export interface ExamPaper {
   holiday?: string | null;
   topic?: string | null;
   maxMarks?: number | null;
+  /** Given as a grade, not in marks. */
+  gradeOnly?: boolean;
   /** The lines the admin split the paper into (Written / Oral / Rhymes); `max` null takes a grade only. An older server leaves it out. */
-  parts?: { name: string; max: number | null }[];
+  parts?: {
+    name: string;
+    max: number | null;
+    /** Held on this day, not the paper's. */
+    date?: string;
+    /** Its own time, when it is not the paper's. */
+    startTime?: string;
+    endTime?: string;
+  }[];
   /** Who enters the marks when the school named a teacher on the paper itself (an oral, a practical; 2026-12-24). Null or left out: the subject's teachers. */
   teacher?: { id: string; name: string } | null;
   /** The chapters accepted for each class (written by the subject teacher, docs/exams.md > Chapters of a paper). */
   chapters?: { classId: string; text: string; files?: ChapterFile[] }[];
 }
 
+/**
+ * Whether a paper has been held (2026-12-31, the owner: "jo exam ho jaye wo highlight rahe"): its time has ended. One whose day became a holiday
+ * was not held.
+ */
+export function paperOver(
+  p: { date: string; endTime: string; holiday?: string | null },
+  now = new Date(),
+): boolean {
+  const day = p.date.slice(0, 10);
+  const today = todayInIndia(now);
+  const [h, m] = p.endTime.split(':').map(Number);
+  return (
+    !p.holiday &&
+    (day < today || (day === today && h * 60 + m <= minutesInIndia(now)))
+  );
+}
+
 export interface PaperLine {
   key: string;
+  /** It has been held. */
+  over: boolean;
   subject: string;
   time: string;
   classes: string;
@@ -59,7 +88,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       p.startTime,
       p.endTime,
       p.subject.name,
-      p.maxMarks ?? '',
+      p.gradeOnly ? 'grade' : p.maxMarks ?? '',
       JSON.stringify(p.parts ?? []),
       p.teacher?.id ?? '',
       p.topic ?? '',
@@ -99,6 +128,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
     const day = days.get(date) ?? { date, papers: [] };
     day.papers.push({
       key: `${p.id}`,
+      over: paperOver(p),
       subject: p.subject.name,
       time: `${clock12(p.startTime)} – ${clock12(p.endTime)}`,
       classes: classes
@@ -109,9 +139,13 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       topic: p.topic ?? '',
       photos,
       more: dot(
-        p.maxMarks ? `${p.maxMarks} marks` : '',
+        p.gradeOnly ? 'Grade' : p.maxMarks ? `${p.maxMarks} marks` : '',
         (p.parts ?? [])
-          .map(x => (x.max === null ? `${x.name} (grade)` : `${x.name} ${x.max}`))
+          .map(
+            x =>
+              (x.max === null ? `${x.name} (grade)` : `${x.name} ${x.max}`) +
+              apart(x),
+          )
           .join(', '),
         p.teacher ? `marks by ${p.teacher.name}` : '',
         p.holiday ? `holiday: ${p.holiday}` : '',
@@ -131,6 +165,21 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
     days.set(date, day);
   }
   return [...days.values()];
+}
+
+/** " (20 Jan, 12:00 PM – 1:00 PM)": when a part is held on another day than the paper, or at its own time. */
+function apart(x: {
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+}): string {
+  const when = [
+    x.date ? shortDay(x.date) : '',
+    x.startTime && x.endTime
+      ? `${clock12(x.startTime)} – ${clock12(x.endTime)}`
+      : '',
+  ].filter(Boolean);
+  return when.length > 0 ? ` (${when.join(', ')})` : '';
 }
 
 /** "6 papers on 4 days". */

@@ -30,6 +30,7 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Exam timetable added for some classes | The children's parents of those classes: "Half-Yearly Exam: Class 5 timetable" | The class teacher and the subject teachers of those classes | Yes |
 | Exam paper changed / taken away | Parents of the classes it is (still) for; a class taken off it is told it is taken off | Teachers of those classes | Yes |
 | Exam marks entered | The parent of a child whose mark is new or changed ("Asha Verma: 42 / 50 in Mathematics", or "was absent") | The class teacher (when the school entered them) | Yes, with the class average |
+| A class's results published by its class teacher (2026-12-31, kind `exam.marks`): "Results of Class 5 are published: Half-Yearly Exam" | No (they hear when the school sends the child) | No | Yes, and the staff with `exams.manage`; opens that class's Result |
 | Exam duty (2026-11-27, `exam.duty`): a teacher put on duty in a room, taken off, or the room renamed | No | The teacher: "Exam duty: Room 101" (exam, days, "with Dev Patel"), "Exam duty taken off: Room 101", "Exam duty moved to Hall A"; opens their home | No (the school did it) |
 | Holiday / event added, changed, taken off | Everyone of the school | Everyone | Everyone (but the admin who did it) |
 | A joining letter made for a person with a login (`letter.sent`; docs/letters.md) | | The teacher (or the staff member): "Your joining letter is ready"; opens My letters | |

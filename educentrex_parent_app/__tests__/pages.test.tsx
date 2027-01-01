@@ -118,7 +118,7 @@ it.each<[keyof RootStackParamList, object | undefined, string[]]>([
   ['Profile', undefined, ['Meena Sharma', 'A-1', 'ID card', 'Sign out']],
   ['IdCard', undefined, ['Sunrise Public School', 'B+']],
   ['AdmitCard', { examId: 'e1' }, ['Bring this card.', 'English']],
-  ['ReportCard', { examId: 'e1' }, ['75%', 'B1', 'Pass']],
+  ['ReportCard', { examId: 'e1' }, ['75%', '60 / 80', 'Pass']],
 ])('page %s', async (page, params, lines) => {
   await open();
   await go(page, params);

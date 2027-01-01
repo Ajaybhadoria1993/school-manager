@@ -28,8 +28,10 @@ import { BarChart } from '@/shared/ui/BarChart';
 import { DateFilter } from '@/shared/ui/DateFilter';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { ClassChips, SearchBox, Segments } from '@/shared/ui/filters';
+import { FilterCards } from '@/shared/ui/FilterCards';
 import {
   Card,
+  Chevron,
   ListRow,
   Note,
   Pill,
@@ -51,9 +53,6 @@ const matches = (row: PRow, words: string) =>
     .toLowerCase()
     .includes(words);
 
-/** Who may send a class's results to the parent app (backend exams routes: `schoolOnly`). */
-const SENDS_TO_PARENTS: readonly string[] = ['school_admin', 'principal'];
-
 /** A row that opens another screen (a marks sheet, a letter, a day's class work): the only kind that needs the navigator. */
 function MarksRow({ row }: { row: PRow }) {
   const navigation = useRootNavigation();
@@ -65,19 +64,27 @@ function MarksRow({ row }: { row: PRow }) {
       (a.own || canOnSchool(user, ...a.needs)) &&
       !(a.notHeads && FULL_ACCESS_ROLES.includes(user.role)),
   );
-  // Sending results to the parent app is the school admin's and the principal's alone (the server's rule too).
+  // Sending results to the parent app is for the school, and whoever it gave the permission (the server's rule too).
   const sending =
-    row.sendToParents && user && SENDS_TO_PARENTS.includes(user.role)
+    row.sendToParents && user && canOnSchool(user, 'exams.release')
       ? row.sendToParents
       : null;
   return (
     <View style={styles.rowBox}>
       <ListRow
         title={row.title}
+        of={row.of}
+        day={row.day}
         sub={row.sub}
         right={
           row.tag ? (
-            <Pill text={row.tag} tone={row.tone ?? 'blue'} />
+            <>
+              <Pill text={row.tag} tone={row.tone ?? 'blue'} />
+              {(row.marks ||
+                row.classTest ||
+                row.subjectResult ||
+                row.studentResult) && <Chevron />}
+            </>
           ) : undefined
         }
         onPress={() =>
@@ -85,6 +92,10 @@ function MarksRow({ row }: { row: PRow }) {
             ? navigation.navigate('ClassTestMarks', row.classTest)
             : row.marks
             ? navigation.navigate('ExamMarks', row.marks)
+            : row.subjectResult
+            ? navigation.navigate('SubjectResult', row.subjectResult)
+            : row.studentResult
+            ? navigation.navigate('StudentResult', row.studentResult)
             : row.reportCards
             ? navigation.navigate('ReportCards', row.reportCards)
             : row.marksheet
@@ -269,6 +280,8 @@ function Row({ row }: { row: PRow }) {
   if (
     row.classTest ||
     row.marks ||
+    row.subjectResult ||
+    row.studentResult ||
     row.reportCards ||
     row.marksheet ||
     row.letter ||
@@ -677,13 +690,22 @@ function Body({
     : sections;
   return (
     <>
-      {view.note ? <Note text={view.note} tone="sky" icon="file" /> : null}
+      {view.note ? (
+        <Note
+          text={view.note}
+          tone={view.noteDone ? 'green' : 'sky'}
+          icon={view.noteDone ? 'check' : 'file'}
+        />
+      ) : null}
       {view.stats ? <Stats items={view.stats} /> : null}
       {view.charts?.map(c => (
         <BarChart key={c.title} {...c} />
       ))}
       {shown.length === 0 ? (
-        <EmptyCard icon="file" text={view.none ?? 'Nothing matches.'} />
+        <EmptyCard
+          icon="file"
+          text={(!words && view.none) || 'Nothing matches.'}
+        />
       ) : null}
       {shown.map((section, i) => {
         const { rows } = section;
@@ -835,13 +857,31 @@ export function PageViewScreen({
   // Something above the first list that keeps its title clear of the header.
   const showChoices = !!def.choices && (choices.data?.length ?? 0) > 0;
   const filters = view?.filters ?? [];
+  /** The rows a card stands for, under what the other filters have on (the class). */
+  const countUnder = (key: string, id: string) =>
+    (view?.sections ?? [])
+      .flatMap(s => s.rows)
+      .filter(r =>
+        Object.entries({ ...filtered, [key]: id }).every(
+          ([k, v]) => v === null || r.only?.[k] === v,
+        ),
+      ).length;
+  const searchWords = def.searchOn?.(tab) === false ? undefined : def.search;
+  // What is on in each filter: one that is not among the choices any more (another exam) falls back.
+  const filtered = Object.fromEntries(
+    filters.map(f => [
+      f.key,
+      f.choices.find(c => c.id === only[f.key])?.id ??
+        (f.all === undefined && !f.cards ? f.choices[0]?.id ?? null : null),
+    ]),
+  );
   const hasTabs = (def.tabs?.length ?? 0) > 1;
   const hasTop =
     hasTabs ||
     filters.length > 0 ||
     dayed ||
     ranged ||
-    !!def.search ||
+    !!searchWords ||
     showChoices ||
     !!view?.note ||
     !!view?.stats;
@@ -882,15 +922,31 @@ export function PageViewScreen({
           allLabel={null}
         />
       )}
-      {filters.map(f => (
-        <ClassChips
-          key={f.key}
-          classes={f.choices}
-          value={only[f.key] ?? null}
-          allLabel={f.all}
-          onChange={id => setOnly(now => ({ ...now, [f.key]: id }))}
-        />
-      ))}
+      {filters.map(f => {
+        const choose = (id: string | null) =>
+          setOnly(now => ({ ...now, [f.key]: id }));
+        return f.cards ? (
+          <FilterCards
+            key={f.key}
+            items={f.choices.map(c => ({
+              id: c.id,
+              name: c.name,
+              tone: c.tone ?? 'blue',
+              count: countUnder(f.key, c.id),
+            }))}
+            value={filtered[f.key]}
+            onChange={choose}
+          />
+        ) : (
+          <ClassChips
+            key={f.key}
+            classes={f.choices}
+            value={filtered[f.key]}
+            allLabel={f.all ?? null}
+            onChange={choose}
+          />
+        );
+      })}
       {def.day && dayed && (
         <DayStepper
           date={date}
@@ -918,8 +974,8 @@ export function PageViewScreen({
           onChange={id => setChosen(now => ({ ...now, [p.key]: id }))}
         />
       ))}
-      {def.search && (
-        <SearchBox value={find} onChange={setFind} placeholder={def.search} />
+      {searchWords && (
+        <SearchBox value={find} onChange={setFind} placeholder={searchWords} />
       )}
       {below.length === 1 && <ActionButton action={below[0]} />}
       {below.length > 1 && (
@@ -943,8 +999,10 @@ export function PageViewScreen({
         <Decide.Provider value={setDeciding}>
           <Body
             view={view}
-            words={def.serverSearch ? '' : find.trim().toLowerCase()}
-            only={only}
+            words={
+              def.serverSearch || !searchWords ? '' : find.trim().toLowerCase()
+            }
+            only={filtered}
           />
         </Decide.Provider>
       ) : null}

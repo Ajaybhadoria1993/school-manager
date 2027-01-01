@@ -19,9 +19,10 @@ export const classCardsQuerySchema = z.object({ sectionId: objectId.optional() }
 export const reportQuerySchema = z.object({ examId: objectId });
 export const classReportQuerySchema = z.object({ examId: objectId, sectionId: objectId.optional() });
 
+/** What is left out stays as it is: the grading (on the Exam timetable page) and the principal's name (on Documents) are saved apart. */
 export const settingsSchema = z
   .object({
-    passPercent: z.number({ required_error: "Enter the pass mark", invalid_type_error: "Enter the pass mark" }).int("The pass mark is a whole number").min(1, "The pass mark is 1 to 100").max(100, "The pass mark is 1 to 100"),
+    passPercent: z.number({ required_error: "Enter the pass mark", invalid_type_error: "Enter the pass mark" }).int("The pass mark is a whole number").min(1, "The pass mark is 1 to 100").max(100, "The pass mark is 1 to 100").optional(),
     gradeBands: z
       .array(
         z.object({
@@ -30,24 +31,27 @@ export const settingsSchema = z
             .string({ required_error: "Enter the grade", invalid_type_error: "Enter the grade" })
             .trim()
             .min(1, "Enter the grade")
-            .max(12, "A grade is up to 12 letters")
-            .regex(/^[^<>]*$/, "A grade cannot contain < or >"),
+            .max(3, "A grade is up to 3 letters, like A++")
+            .transform((v) => v.toUpperCase())
+            .refine((v) => /^[A-Z][A-Z0-9+-]*$/.test(v), "A grade is like A, B+ or A1"),
         }),
         { required_error: "Add the grades" }
       )
       .min(2, "A scale has at least 2 grades")
-      .max(12, "A scale has up to 12 grades"),
+      .max(12, "A scale has up to 12 grades")
+      .optional(),
     marksEntry: z.enum(MARKS_ENTRY, { errorMap: () => ({ message: "Choose what teachers fill: marks, grades or either" }) }).optional(),
-    showRank: z.boolean({ invalid_type_error: "Choose whether to show the rank" }).default(true),
     principalName: z
       .string({ invalid_type_error: "The name must be text" })
       .trim()
       .max(80, "Keep the name under 80 characters")
       .regex(/^[^<>]*$/, "The name cannot contain < or >")
-      .nullish()
-      .transform((v) => v || null),
+      .nullable()
+      .transform((v) => v || null)
+      .optional(),
   })
   .superRefine((v, ctx) => {
+    if (!v.gradeBands) return;
     const mins = v.gradeBands.map((b) => b.min);
     if (!mins.includes(0)) ctx.addIssue({ code: "custom", path: ["gradeBands"], message: "The lowest grade must start at 0, so every percentage has a grade" });
     if (new Set(mins).size !== mins.length) ctx.addIssue({ code: "custom", path: ["gradeBands"], message: "Two grades start at the same percentage" });

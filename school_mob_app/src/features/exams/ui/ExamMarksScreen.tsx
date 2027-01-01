@@ -7,7 +7,7 @@ import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors, font, tones } from '@/core/theme/theme';
-import { clock12, stamp, weekdayDay } from '@/core/utils/dates';
+import { clock12, shortDay, stamp, weekdayDay } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { SearchBox, Segments } from '@/shared/ui/filters';
@@ -15,6 +15,7 @@ import { Icon } from '@/shared/ui/Icon';
 import { Card, Note } from '@/shared/ui/kit';
 import { ToWrong, WrongSpot, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
+import { useDiscardGuard } from '@/shared/ui/discard';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import {
@@ -27,8 +28,11 @@ import { LockedActions } from '@/features/requests/ui/LockedActions';
 import { useChangeLock } from '@/features/requests/useChangeLock';
 import { examsApi } from '../api';
 import {
+  allAbsent,
   confirmWords,
   isFilled,
+  lineAbsent,
+  lineOpen,
   linesProblem,
   nothingChanged,
   outOfLocked,
@@ -42,7 +46,7 @@ import {
   type MarksStudent,
   type SheetRef,
 } from '../model';
-import { GradePicker } from './GradeWindows';
+import { GradeKey, GradePicker } from './GradeWindows';
 
 export function ExamMarksScreen({
   sheetRef,
@@ -135,7 +139,7 @@ export function ExamMarksScreen({
       showToast(
         `${saved.subject.name} marks of ${saved.label} are saved.${average}`,
       );
-      onBack();
+      leaveSaved();
     },
     onError: e => {
       // The server may have locked it meanwhile: read the sheet again.
@@ -143,6 +147,10 @@ export function ExamMarksScreen({
       showToast(apiErrorMessage(e), true);
     },
   });
+
+  const changed =
+    editable && !nothingChanged(students, rows, out, savedOut, lines);
+  const leaveSaved = useDiscardGuard(changed, save.isPending, onBack);
 
   const submit = () => {
     setTried(true);
@@ -184,6 +192,7 @@ export function ExamMarksScreen({
     const e = entryOf(s);
     const box: Box = line === null ? { marks: e.marks, grade: e.grade ?? null } : e.parts?.[line] ?? { marks: '', grade: null };
     const max = line === null ? Number(out) : lines[line].max;
+    const away = line === null ? e.absent : !!box.absent;
     const gradeOnly = line !== null && lines[line].max === null;
     const name = line === null ? s.name : `${s.name}, ${lines[line].name}`;
     const asGrade = gradeOnly || way === 'grade';
@@ -191,35 +200,52 @@ export function ExamMarksScreen({
       return (
         <Pressable
           onPress={() => setPicking({ id: s.id, line })}
-          disabled={!open || e.absent}
+          disabled={!open || away}
           accessibilityRole="button"
           accessibilityLabel={`Grade of ${name}`}
-          style={[styles.markBox, styles.gradeBox, (!open || e.absent) && styles.off]}
+          style={[styles.markBox, styles.gradeBox, (!open || away) && styles.off]}
         >
           <AppText size={14} weight={700} color={box.grade ? colors.ink : colors.chevron}>
-            {e.absent ? 'Absent' : box.grade ?? (box.marks || 'Grade')}
+            {away ? 'Absent' : box.grade ?? (box.marks || 'Grade')}
           </AppText>
         </Pressable>
       );
     }
     return (
       <TextInput
-        value={e.absent ? '' : box.marks}
-        editable={open && !e.absent}
+        value={away ? '' : box.marks}
+        editable={open && !away}
         onChangeText={v => write(s, line, { marks: markText(v), grade: null })}
-        placeholder={e.absent ? 'Absent' : box.grade ?? '-'}
+        placeholder={away ? 'Absent' : box.grade ?? '-'}
         placeholderTextColor={box.grade ? colors.ink : colors.chevron}
         keyboardType="decimal-pad"
         accessibilityLabel={`Marks of ${name}`}
         maxFontSizeMultiplier={1.3}
         style={[
           styles.markBox,
-          (!open || e.absent) && styles.off,
-          !e.absent && box.marks !== '' && !!max && Number(box.marks) > max && styles.wrong,
+          (!open || away) && styles.off,
+          !away && box.marks !== '' && !!max && Number(box.marks) > max && styles.wrong,
         ]}
       />
     );
   };
+  /** An Absent button: the child's, or the one of a line (away in the oral, there in the written). */
+  const absentButton = (on: boolean, open: boolean, label: string, words: string, press: () => void) => (
+    <Pressable
+      onPress={press}
+      disabled={!open}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on, disabled: !open }}
+      accessibilityLabel={label}
+      hitSlop={4}
+      style={[styles.absent, on && styles.absentOn, !open && styles.off]}
+    >
+      {on && <Icon name="check" size={12} color={tones.red[0]} stroke={2.6} />}
+      <AppText size={11.5} weight={700} color={on ? tones.red[0] : colors.muted}>
+        {words}
+      </AppText>
+    </Pressable>
+  );
   const picked = picking ? students.find(s => s.id === picking.id) : undefined;
   const pickedEntry = picked ? entryOf(picked) : undefined;
   const pickedLine = picking?.line ?? null;
@@ -251,22 +277,24 @@ export function ExamMarksScreen({
                 .filter(Boolean)
                 .join(' · ')}
             </AppText>
-            <View style={styles.outRow}>
-              <WrongSpot on={editable && outWrong} />
-              <AppText size={13} weight={700}>
-                Marks out of
-              </AppText>
-              <TextInput
-                value={out}
-                editable={outEditable && lines.length === 0}
-                onChangeText={v => setOutText(v.replace(/\D/g, '').slice(0, 4))}
-                keyboardType="number-pad"
-                accessibilityLabel="Marks out of"
-                maxLength={4}
-                maxFontSizeMultiplier={1.3}
-                style={[styles.outBox, (!outEditable || lines.length > 0) && styles.off]}
-              />
-            </View>
+            {!sheet.gradeOnly && (
+              <View style={styles.outRow}>
+                <WrongSpot on={editable && outWrong} />
+                <AppText size={13} weight={700}>
+                  Marks out of
+                </AppText>
+                <TextInput
+                  value={out}
+                  editable={outEditable && lines.length === 0}
+                  onChangeText={v => setOutText(v.replace(/\D/g, '').slice(0, 4))}
+                  keyboardType="number-pad"
+                  accessibilityLabel="Marks out of"
+                  maxLength={4}
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.outBox, (!outEditable || lines.length > 0) && styles.off]}
+                />
+              </View>
+            )}
             {editable && give === 'either' && (
               <Segments
                 items={[
@@ -295,6 +323,7 @@ export function ExamMarksScreen({
               </View>
             )}
           </Card>
+          {(way === 'grade' || lines.some(l => l.max === null)) && scale.length > 0 && <GradeKey scale={scale} />}
           {!sheet.held ? (
             <Note
               text="Marks are entered once the paper has been held."
@@ -307,7 +336,11 @@ export function ExamMarksScreen({
             />
           ) : sheet.limited && students.some(isLocked) ? (
             <Note
-              text="Marks are locked 15 minutes after they are saved. To change a child's marks, send a request to the school admin."
+              text={`${
+                sheet.published
+                  ? 'This class is published, so its marks are locked.'
+                  : 'Marks are locked 15 minutes after they are saved.'
+              } To change a child's marks, send a request to the school admin.`}
               tone="amber"
               icon="lock"
             />
@@ -354,47 +387,43 @@ export function ExamMarksScreen({
                       <MarkHistory name={s.name} history={s.history} />
                     </View>
                     {lines.length === 0 && boxOf(s, null, open)}
-                    <Pressable
-                      onPress={() =>
+                    {absentButton(
+                      allAbsent(e, lines),
+                      open,
+                      `${s.name} was absent`,
+                      lines.length > 0 ? 'Absent in all' : 'Absent',
+                      () =>
                         setRows(r => ({
                           ...r,
-                          [s.id]: withAbsent(e, !e.absent),
-                        }))
-                      }
-                      disabled={!open}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{
-                        checked: e.absent,
-                        disabled: !open,
-                      }}
-                      accessibilityLabel={`${s.name} was absent`}
-                      style={[styles.absent, e.absent && styles.absentOn]}
-                    >
-                      {e.absent && (
-                        <Icon
-                          name="check"
-                          size={12}
-                          color={tones.red[0]}
-                          stroke={2.6}
-                        />
-                      )}
-                      <AppText
-                        size={11.5}
-                        weight={700}
-                        color={e.absent ? tones.red[0] : colors.muted}
-                      >
-                        Absent
-                      </AppText>
-                    </Pressable>
+                          [s.id]: withAbsent(e, !allAbsent(e, lines), lines),
+                        })),
+                    )}
                   </View>
                   {lines.length > 0 && (
                     <View style={styles.lines}>
                       {lines.map((line, i) => (
                         <View key={line.name} style={styles.line}>
                           <AppText size={11.5} weight={700} color={colors.muted}>
-                            {line.max === null ? line.name : `${line.name} (${line.max})`}
+                            {`${line.max === null ? line.name : `${line.name} (${line.max})`}${
+                              line.opens
+                                ? ` · from ${shortDay(line.opens)}`
+                                : line.date
+                                ? ` · ${shortDay(line.date)}`
+                                : ''
+                            }`}
                           </AppText>
-                          {boxOf(s, i, open)}
+                          {boxOf(s, i, editable && lineOpen(s, line, open))}
+                          {!line.opens &&
+                            absentButton(
+                              !!e.parts?.[i]?.absent,
+                              editable && lineOpen(s, line, open),
+                              `${s.name} was absent in ${line.name}`,
+                              'Absent',
+                              () => {
+                                const box = e.parts?.[i] ?? { marks: '', grade: null };
+                                write(s, i, lineAbsent(box, !box.absent));
+                              },
+                            )}
                         </View>
                       ))}
                     </View>
@@ -404,6 +433,13 @@ export function ExamMarksScreen({
                       state={state}
                       target={targetOf(s)}
                       label={`the marks of ${s.name}`}
+                      marks={{
+                        student: s,
+                        lines,
+                        outOf: sheet.gradeOnly ? null : sheet.maxMarks,
+                        scale,
+                        byGrade: way === 'grade',
+                      }}
                     />
                   )}
                 </View>
@@ -413,7 +449,7 @@ export function ExamMarksScreen({
           {editable && (
             <>
               <AppText size={12} color={colors.muted}>
-                {`${filled} of ${students.length} children have marks or are absent.`}
+                {`${filled} of ${students.length} children have ${sheet.gradeOnly ? 'a grade' : 'marks'} or are absent.`}
               </AppText>
               {tried && problem && (
                 <AppText size={12.5} weight={600} color={colors.danger}>

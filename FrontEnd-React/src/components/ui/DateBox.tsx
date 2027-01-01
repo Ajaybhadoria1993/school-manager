@@ -38,6 +38,7 @@ export function DateBox({
   min,
   max,
   unavailable,
+  note,
   invalid,
   shortcuts,
   compact = false,
@@ -57,6 +58,8 @@ export function DateBox({
   max?: string;
   /** Days that cannot be picked, shown struck out in the calendar. */
   unavailable?: (day: string) => boolean;
+  /** Said under the calendar: why its struck days cannot be picked. */
+  note?: string;
   invalid?: boolean;
   shortcuts?: readonly DateShortcut[];
 }) {
@@ -156,6 +159,7 @@ export function DateBox({
                 <Calendar.YearPickerGridBody />
               </Calendar.YearPickerGrid>
             </Calendar>
+            {note && <p className="mt-2 max-w-64 text-xs font-medium text-foreground-muted">{note}</p>}
           </DatePicker.Popover>
         </DatePicker>
 

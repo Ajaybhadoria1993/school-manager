@@ -16,6 +16,13 @@ import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 import { MarksheetScreen } from '@/features/exams/ui/MarksheetScreen';
 import { marksheetSection } from '@/features/pages/defs/exams';
 
+// The page is drawn outside a navigator here.
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+}));
+
 const ref = { paperId: 'p1', classId: 'c5', sectionId: null };
 const LINES = [
   { name: 'Written', max: 80 },
@@ -64,7 +71,7 @@ const MARKSHEETS: ClassMarksheets = {
   letterhead: { layout: 'classic', color: '#1e2a6e', textSize: 'medium', title: 'PROGRESS REPORT', titleColor: null, showSession: true, fieldStyle: 'lines', signaturesInTable: false, watermarkLogo: false, watermarkName: false, name: null, topLine: null, address: null, email: null, phone: null, showLogo: true, signatures: ['Principal Signature'], footerNote: null },
   boardLogo: null,
   template: { tableTitle: null, totalColumn: null, totalRow: 'Total', percentageRow: null, summaryPairs: false, summary: [{ key: 'total', label: 'Total marks' }, { key: 'percentage', label: 'Percentage' }] },
-  missing: ['Science'],
+  unplaced: ['Science'],
   students: ['Asha Verma', 'Kabir Rao'].map((name, i) => ({
     id: `s${i}`,
     name,
@@ -153,8 +160,8 @@ describe('the rules of grades and lines', () => {
       marks: null,
       absent: false,
       parts: [
-        { name: 'Written', marks: 60, grade: null },
-        { name: 'Oral', marks: null, grade: 'B' },
+        { name: 'Written', marks: 60, grade: null, absent: false },
+        { name: 'Oral', marks: null, grade: 'B', absent: false },
       ],
     });
     // A saved grade reads as the grade, not as the number it counts as.
@@ -218,8 +225,8 @@ describe('entering marks or grades', () => {
           marks: null,
           absent: false,
           parts: [
-            { name: 'Written', marks: 60, grade: null },
-            { name: 'Oral', marks: null, grade: 'B' },
+            { name: 'Written', marks: 60, grade: null, absent: false },
+            { name: 'Oral', marks: null, grade: 'B', absent: false },
           ],
         },
       ],
@@ -244,7 +251,7 @@ describe('the marksheet preview', () => {
     expect(asked[0]).toMatchObject({ url: '/exams/marksheets', params: { classId: 'c5', sectionId: 'none' } });
     expect(words()).toContain('Asha Verma');
     expect(words()).toContain('1 of 2');
-    expect(words()).toContain('Not on the template: Science');
+    expect(words()).toContain('Not on the marksheet: Science');
     await press('Next student');
     expect(words()).toContain('Kabir Rao');
   });

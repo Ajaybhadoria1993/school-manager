@@ -3,16 +3,22 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
-import { colors } from '@/core/theme/theme';
+import { colors, tones } from '@/core/theme/theme';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
+import { SearchBox } from '@/shared/ui/filters';
 import { Card } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
-import { ErrorCard, Skeleton } from '@/shared/ui/states';
+import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { examsApi } from '../api';
-import type { ClassReportCards, ReportCardData } from '../model';
+import {
+  absentInText,
+  type ClassReportCards,
+  type ReportCardData,
+} from '../model';
+import { isFound } from '../subjectResult';
 
 const RESULT_WORDS = { pass: 'Pass', fail: 'Fail', awaited: 'Awaited' };
 
@@ -39,7 +45,7 @@ function Lines({
   );
 }
 
-/** One child's card: the school, the child, each subject's marks, the total and the result. */
+/** One child's card: the school, the child, each subject's marks, the total and the result. No grade beside a subject and no rank (2027-01-01, the owner). */
 export function ReportCardView({ card }: { card: ReportCardData }) {
   const { student, totals } = card;
   const klass = [
@@ -84,18 +90,28 @@ export function ReportCardView({ card }: { card: ReportCardData }) {
               ? s.given
               : s.marks === null
               ? '—'
-              : `${s.marks} / ${s.outOf}${s.grade ? ` · ${s.grade}` : ''}`}
+              : `${s.marks} / ${s.outOf}`}
+            {s.gradesIn ? ` · ${s.gradesIn.join(', ')}` : ''}
+            {s.absentIn ? ` · ${absentInText(s.absentIn)}` : ''}
           </AppText>
         </View>
       ))}
-      <View style={styles.rule} />
+      {!totals && <View style={styles.rule} />}
+      {totals && (
+        <View style={styles.total}>
+          <AppText size={14} weight={700} color={colors.navy}>
+            Total marks
+          </AppText>
+          <AppText size={18} weight={800} color={colors.navy}>
+            {`${totals.marks} / ${totals.outOf}`}
+          </AppText>
+        </View>
+      )}
       <Lines
         items={[
-          ['Total', totals ? `${totals.marks} / ${totals.outOf}` : null],
           ['Percentage', totals ? `${totals.percent}%` : null],
           ['Grade', totals?.grade],
           ['Result', totals ? RESULT_WORDS[totals.result] : null],
-          ['Rank', card.rank ? `${card.rank.position} of ${card.rank.of}` : null],
           [
             'Attendance',
             card.attendance.percent === null
@@ -111,6 +127,14 @@ export function ReportCardView({ card }: { card: ReportCardData }) {
 }
 
 type Place = { examId: string; classId: string; sectionId: string | null };
+
+const cardsKey = (p: Place) => [
+  'page',
+  'report-cards',
+  p.examId,
+  p.classId,
+  p.sectionId,
+];
 
 /**
  * The class teacher's remark under one child's card (2026-12-17, the owner: "class teacher apne login se remark likh sake"): the school's own remark line,
@@ -172,6 +196,48 @@ function RemarkBox({
   );
 }
 
+/**
+ * One child: the card and the remark under it. Drawn again only when something of this child changes, so typing in the search stays quick with a whole
+ * class on the page. A card that is not searched for is hidden, not taken away: a remark being written in it stays.
+ */
+const Child = React.memo(function ChildCard({
+  card,
+  writes,
+  hidden,
+  examId,
+  classId,
+  sectionId,
+}: Place & { card: ReportCardData; writes: boolean; hidden: boolean }) {
+  const client = useQueryClient();
+  const studentId = card.student.id;
+  const remarked = (remark: string | null) =>
+    client.setQueryData<ClassReportCards>(
+      cardsKey({ examId, classId, sectionId }),
+      now =>
+        now
+          ? {
+              ...now,
+              items: now.items.map(c =>
+                c.student.id === studentId ? { ...c, remark } : c,
+              ),
+            }
+          : now,
+    );
+  return (
+    <View style={[styles.child, hidden && styles.off]}>
+      <ReportCardView card={card} />
+      {writes && (
+        <RemarkBox
+          place={{ examId, classId, sectionId }}
+          studentId={studentId}
+          saved={card.remark}
+          onSaved={remarked}
+        />
+      )}
+    </View>
+  );
+});
+
 export function ReportCardsScreen({
   examId,
   classId,
@@ -185,27 +251,15 @@ export function ReportCardsScreen({
   label: string;
   onBack: () => void;
 }) {
-  const place = { examId, classId, sectionId };
-  const key = ['page', 'report-cards', examId, classId, sectionId];
-  const client = useQueryClient();
   const query = useQuery({
-    queryKey: key,
+    queryKey: cardsKey({ examId, classId, sectionId }),
     queryFn: () => examsApi.reportCards(examId, { classId, sectionId }),
   });
   const cards = query.data?.items;
-  // Only the class teacher (or the school) writes the remark; a helper teacher reads.
-  const writes = query.data?.report.canPublish ?? false;
-  const remarked = (studentId: string, remark: string | null) =>
-    client.setQueryData<ClassReportCards>(key, now =>
-      now
-        ? {
-            ...now,
-            items: now.items.map(c =>
-              c.student.id === studentId ? { ...c, remark } : c,
-            ),
-          }
-        : now,
-    );
+  const [typed, setTyped] = useState('');
+  // Only the class teacher (until the class is published) or the school writes the remark; a helper teacher reads.
+  const writes = query.data?.canRemark ?? false;
+  const locked = !writes && (query.data?.report.canPublish ?? false);
   return (
     <PageScreen title="Report cards" sub={label} onBack={onBack}>
       {query.isPending ? (
@@ -213,19 +267,34 @@ export function ReportCardsScreen({
       ) : !cards ? (
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
       ) : (
-        cards.map(card => (
-          <React.Fragment key={card.student.id}>
-            <ReportCardView card={card} />
-            {writes && (
-              <RemarkBox
-                place={place}
-                studentId={card.student.id}
-                saved={card.remark}
-                onSaved={remark => remarked(card.student.id, remark)}
-              />
-            )}
-          </React.Fragment>
-        ))
+        <>
+          <SearchBox
+            value={typed}
+            onChange={setTyped}
+            placeholder="Search student"
+          />
+          {locked && (
+            <AppText size={13} weight={600} color={colors.muted}>
+              {query.data?.report.canTakeBack === false
+                ? 'Sent to the parents, so the remarks are locked. Ask the school admin to change one.'
+                : 'Published, so the remarks are locked. Take back to change one.'}
+            </AppText>
+          )}
+          {!cards.some(c => isFound(c.student, typed)) && (
+            <EmptyCard icon="users" text="No student here." />
+          )}
+          {cards.map(card => (
+            <Child
+              key={card.student.id}
+              card={card}
+              writes={writes}
+              hidden={!isFound(card.student, typed)}
+              examId={examId}
+              classId={classId}
+              sectionId={sectionId}
+            />
+          ))}
+        </>
       )}
     </PageScreen>
   );
@@ -238,6 +307,19 @@ const styles = StyleSheet.create({
   middle: { textAlign: 'center' },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 },
   value: { flexShrink: 1, textAlign: 'right' },
+  total: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 14,
+    marginVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: tones.blue[1],
+  },
+  child: { gap: 12 },
+  off: { display: 'none' },
   rule: { height: 1, backgroundColor: colors.border, marginVertical: 4 },
   remark: { gap: 8, marginBottom: 12 },
 });

@@ -188,6 +188,24 @@ export function periodLines(
     });
 }
 
+/** An oral or a practical I take today, one for each class (`GET /exams/teacher/today`). */
+export interface ExamPartToday {
+  paperId: string;
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  exam: { id: string; name: string };
+  subject: { id: string; name: string };
+  /** "Oral", "Practical". */
+  part: string;
+  startTime: string;
+  endTime: string;
+}
+
+/** "Oral today", or "Oral and Practical today". */
+export const partsTodayTitle = (items: readonly ExamPartToday[]): string =>
+  `${[...new Set(items.map(i => i.part))].join(' and ')} today`;
+
 export interface CalendarItem {
   id?: string;
   title: string;

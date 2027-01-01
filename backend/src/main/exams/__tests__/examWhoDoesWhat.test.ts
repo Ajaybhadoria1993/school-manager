@@ -10,7 +10,7 @@ import { addSubject, auth, saveAllotments } from "../../../test/timetable";
 /**
  * The owner's picture (2026-12-22): the school admin decides, in Permissions, who makes the exam timetable (a receptionist, a staff member, a
  * teacher: for any class); when the paper is held the subject's teacher enters its marks, only for the children who take the subject; the
- * class teacher and whoever the school allowed see the class's marksheet (on the school's own template, or the one it begins with). Each line here is one sentence of that picture.
+ * class teacher and whoever the school allowed see the class's marksheet (made from its exam timetable). Each line here is one sentence of that picture.
  */
 
 const api = "/api/v1/exams";
@@ -29,7 +29,6 @@ async function setUp() {
   const exam = (await makeExam(s.token)).body.data as { id: string };
   const science = await addSubject(s.token, "Science");
   const hindi = await addSubject(s.token, "Hindi");
-  // No marksheet template is saved: the school is on the one it begins with.
   const addPaper = (token: string, classIds: string[], subjectId: string, date = HELD, hour = 9) =>
     request(app).post(`${api}/${exam.id}/papers`).set(auth(token)).send({ classIds, papers: [{ subjectId, date, startTime: `${String(hour).padStart(2, "0")}:00`, durationMinutes: 45, maxMarks: 50 }] });
   const maths = (await addPaper(s.token, [s.class5.id], s.maths, HELD, 9)).body.data.items[0].id as string;
@@ -195,7 +194,7 @@ describe("one person, not a whole kind", () => {
   });
 });
 
-describe("a school that has saved no marksheet template", () => {
+describe("the marksheet made from the exam timetable", () => {
   it("draws the class's marksheet with the school's own subjects as its lines, whatever it calls them", async () => {
     const { s, exam, marksheets } = await setUp();
     // "Maths", not the default's "Math": the lines come from the class's papers, so the spelling cannot miss.
@@ -214,10 +213,9 @@ describe("a school that has saved no marksheet template", () => {
 
     const res = await marksheets(s.tokens.meena);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data.template).toMatchObject({ id: "default", name: "Term wise" });
     expect(res.body.data.template.subjects.map((x: { name: string }) => x.name).sort()).toEqual(["English", "Mathematics", "Maths"]);
     // The columns are the school's own exams too: this school's exam is "TERM - I", whatever it was called.
-    expect(res.body.data.template.columns).toEqual([{ label: "TERM - I", counts: 100, exam: null }]);
+    expect(res.body.data.template.columns).toEqual([{ label: "TERM - I", counts: 100 }]);
     // Nothing is left out: every paper's subject has its own line.
     expect(res.body.data.missing).toEqual([]);
     const asha = res.body.data.students.find((c: { id: string }) => c.id === s.asha.id);
@@ -251,19 +249,6 @@ describe("a school that has saved no marksheet template", () => {
     const line = res.body.data.template.subjects.find((x: { name: string }) => x.name === "Science");
     expect(line.parts[0].cells).toEqual([80, null]);
     void makeExam; void addPaper;
-  });
-
-  it("is on no template when it has saved some, but none for this class (not on the default, which would print its subjects as missing)", async () => {
-    const { s, marksheets } = await setUp();
-    // A template for Class 1 only: Class 5 is covered by none.
-    const made = await request(app)
-      .post("/api/v1/documents/marksheet/templates")
-      .set(auth(s.token))
-      .send({ name: "Class 1 only", classIds: [s.class1.id], studentFields: [{ key: "name", label: "Student Name", size: "full" }], columns: [{ label: "TERM - I", counts: 100, exam: EXAM.name }], subjects: [{ name: "English", parts: [{ name: "", cells: [100] }] }], summary: [{ key: "total", label: "Total marks" }], tableTitle: null, totalColumn: null, totalRow: "Total", percentageRow: null, summaryPairs: false });
-    expect(made.status, JSON.stringify(made.body)).toBe(201);
-    const res = await marksheets(s.tokens.meena);
-    expect(res.status, JSON.stringify(res.body)).toBe(409);
-    expect(res.body.code).toBe("NO_TEMPLATE");
   });
 
 });

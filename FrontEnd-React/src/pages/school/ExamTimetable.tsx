@@ -5,10 +5,12 @@ import { useGetClassExamsQuery } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { sectionedName } from "../../utils/academics";
 import { clock12, comeBy, commonTime, examDays, sheetDate, sheetDay, sheetNotes } from "../../utils/exams";
+import { outOfText } from "../../utils/paperParts";
 import type { ClassExam } from "../../types";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { DateSheet, sheetTable } from "../../components/exams/DateSheet";
 import { ExamSchedule } from "../../components/exams/ExamSchedule";
+import { OtherDays } from "../../components/exams/OtherDays";
 import { TopicButton } from "../../components/exams/Syllabus";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
@@ -33,7 +35,7 @@ function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
   }
   const papers = [...exam.papers].sort(byTime);
   const time = commonTime(papers);
-  const marks = papers.some((p) => p.maxMarks !== null);
+  const marks = papers.some((p) => p.maxMarks !== null || p.gradeOnly);
   return (
     <section aria-label={exam.name}>
       <DateSheet title={`${exam.name} · ${examDays(exam.startDate, exam.endDate)}`} forText={forText} time={time} notes={sheetNotes(exam)}>
@@ -57,6 +59,7 @@ function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
                 <td>
                   <span className="font-semibold">{p.subject.name}</span>
                   <TopicButton name={p.subject.name} topic={p.topic} parts={p.chapters || (p.chapterFiles?.length ?? 0) > 0 ? [{ key: p.id, text: p.chapters ?? "", files: p.chapterFiles }] : []} />
+                  <OtherDays days={p.otherDays} />
                   {p.holiday && (
                     <span className="mt-1 block">
                       <Badge tone="warning">Holiday: {p.holiday}</Badge>
@@ -69,7 +72,7 @@ function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
                     {p.reportTime && <span className="block text-xs font-semibold text-primary-deep">{comeBy(p.reportTime)}</span>}
                   </td>
                 )}
-                {marks && <td>{p.maxMarks ?? "–"}</td>}
+                {marks && <td>{outOfText(p)}</td>}
               </tr>
             ))}
           </tbody>

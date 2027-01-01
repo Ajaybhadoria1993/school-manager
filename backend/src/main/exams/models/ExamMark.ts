@@ -5,7 +5,8 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
  * One child's result in one paper of an exam (2026-11-06): the marks they got, or that they were absent. A paper is written by whole
  * classes, but marks are entered class by class (section by section), so the row also keeps the class and section the child was in when
  * it was entered: a class that is deleted takes its rows with it, and a child who moves to another class keeps their results. A child with
- * no row has no result yet. Exactly one of `marks` and `absent` says something: an absent child has no marks.
+ * no row has no result yet. Exactly one of `marks` and `absent` says something: an absent child has no marks (one away for one line only is not `absent`: that line is). Only while a line of the paper still waits for its
+ * own day (2027-01-01) neither does: the filled lines are in `parts`, and `marks` comes with the last of them, so an unfinished result counts nowhere.
  */
 export interface IMarkPart {
   name: string;
@@ -13,6 +14,10 @@ export interface IMarkPart {
   max: number | null;
   marks: number | null;
   grade: string | null;
+  /** Away for this line only ("Oral"), the others were given (2027-01-01): 0 of its marks. Away for every line is the whole row's `absent`. */
+  absent?: boolean;
+  /** When it was filled on a result that was there already (an oral held days after the written): its own 15 minutes start then. Left out: with the result. */
+  at?: Date | null;
 }
 
 export interface IExamMark {
@@ -28,7 +33,7 @@ export interface IExamMark {
   absent: boolean;
   /** The grade the teacher gave instead of a number (2026-12-20); `marks` then holds the number it counts as. Null or missing: a number was given. */
   grade?: string | null;
-  /** The subject's lines from the school's marksheet template ("Written", "Oral"), when marks were given line by line; `marks` is their sum. */
+  /** The lines the paper is split into ("Written", "Oral"), when marks were given line by line; `marks` is their sum. */
   parts?: IMarkPart[];
   /** What this class's sheet is out of, when its teacher wrote something other than the paper's own (2026-12-04); null follows the paper. */
   outOf: number | null;
@@ -39,7 +44,7 @@ export interface IExamMark {
 }
 
 const markPart = new Schema(
-  { name: { type: String, default: "" }, max: { type: Number, default: null }, marks: { type: Number, default: null, min: 0 }, grade: { type: String, default: null } },
+  { name: { type: String, default: "" }, max: { type: Number, default: null }, marks: { type: Number, default: null, min: 0 }, grade: { type: String, default: null }, absent: { type: Boolean }, at: { type: Date } },
   { _id: false }
 );
 

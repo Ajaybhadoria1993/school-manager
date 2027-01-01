@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ReleaseChild } from "../../types";
-import { clearOf, owingIn, sentWords, unsentOf } from "../release";
+import { clearOf, owingOf, sentWords } from "../release";
 
 const child = (id: string, dueNow: number, sent: ReleaseChild["sent"] = null): ReleaseChild => ({ id, name: id, admissionNumber: id, rollNumber: null, fees: { dueNow, due: dueNow, hasAccount: true }, sent });
 const SENT = { at: "2026-12-22T08:00:00.000Z", by: "Anita Rao", withDues: 0 };
@@ -10,12 +10,8 @@ describe("choosing whom to send", () => {
   it("offers first the children not sent whose fees are clear", () => {
     expect(clearOf(kids)).toEqual(["kabir"]);
   });
-  it("counts everyone not sent yet, whatever they owe", () => {
-    expect(unsentOf(kids)).toEqual(["asha", "kabir"]);
-  });
-  it("names the chosen children who owe, and leaves out those already sent", () => {
-    expect(owingIn(kids, new Set(["asha", "kabir", "neel"])).map((c) => c.id)).toEqual(["asha"]);
-    expect(owingIn(kids, new Set())).toEqual([]);
+  it("names the children who owe, and leaves out those already sent", () => {
+    expect(owingOf(kids).map((c) => c.id)).toEqual(["asha"]);
   });
   it("says when, by whom, and what was due when it was sent anyway", () => {
     const rupees = (n: number) => `₹${n}`;

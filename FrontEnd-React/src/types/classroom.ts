@@ -433,6 +433,8 @@ export interface TestUnit {
 
 export interface ClassTestDetail extends ClassTestItem {
   label: string;
+  /** The teacher who set it. Missing from an older server. */
+  by?: string;
   /** The caller writes marks here: the subject's teacher, or the school admin once marks are in. Missing from an older server: `canWrite`. */
   canMark?: boolean;
   /** `locked`: marks given more than 15 minutes ago, or by someone else (docs/requests.md). */

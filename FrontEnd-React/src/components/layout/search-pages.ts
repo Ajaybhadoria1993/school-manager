@@ -23,7 +23,7 @@ const OTHER_WORDS: Record<string, string> = {
   "/class-timetable": "timetable periods",
   "/class-diary": "classwork homework diary cw hw grihkarya",
   "/my-exams": "exam pariksha date sheet duty",
-  "/my-results": "marks marksheet number",
+  "/my-results": "result marks marksheet number",
   "/class-tests": "marks unit test",
   "/my-syllabus": "chapters topics path",
   "/calendar": "holidays events chutti",

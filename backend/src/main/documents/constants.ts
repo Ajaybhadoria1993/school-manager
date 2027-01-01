@@ -13,18 +13,18 @@ export const MAX_CLASS_DOCUMENTS = 200;
 export const PASS_PERCENT = 33;
 
 /**
- * The grades of a percentage, best first (a common school scale: A1 from 91, A2 from 81, ... D from 33, E below the pass mark). A school that grades by
+ * The grades of a percentage, best first (2027-01-01, the owner's: A+ from 90, A from 80, B+ from 70, B from 60 ... F below the pass mark). A school that grades by
  * its own bands changes this one list; every percentage from 0 to 100 falls in exactly one band.
  */
 export const GRADE_BANDS: readonly { min: number; grade: string }[] = [
-  { min: 91, grade: "A1" },
-  { min: 81, grade: "A2" },
-  { min: 71, grade: "B1" },
-  { min: 61, grade: "B2" },
-  { min: 51, grade: "C1" },
-  { min: 41, grade: "C2" },
+  { min: 90, grade: "A+" },
+  { min: 80, grade: "A" },
+  { min: 70, grade: "B+" },
+  { min: 60, grade: "B" },
+  { min: 50, grade: "C+" },
+  { min: 40, grade: "C" },
   { min: 33, grade: "D" },
-  { min: 0, grade: "E" },
+  { min: 0, grade: "F" },
 ];
 
 /** What teachers fill in exam marks, as the school admin chose: numbers, grades of the school's scale, or whichever the teacher picks. */

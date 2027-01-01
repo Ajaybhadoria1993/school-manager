@@ -2,6 +2,7 @@ export const queryKeys = {
   notifications: ['notifications'] as const,
   myDay: ['attendance', 'mine'] as const,
   periods: (date: string) => ['timetable', 'my-day', date] as const,
+  examPartsToday: (date: string) => ['exams', 'today', date] as const,
   calendar: (from: string, to: string) => ['calendar', from, to] as const,
   dashboard: (date: string) => ['dashboard', date] as const,
   myTeacher: ['staff', 'me'] as const,

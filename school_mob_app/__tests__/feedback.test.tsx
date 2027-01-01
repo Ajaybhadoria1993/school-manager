@@ -220,9 +220,9 @@ describe('one child’s feedback', () => {
 });
 
 describe('where a teacher finds it', () => {
-  it('is a card on the home beside CW & HW, Marks and Leave, and opens the page', async () => {
-    await show(<TeacherHome onProfile={jest.fn()} onTimeTable={jest.fn()} />);
-    const labels = ['CW & HW', 'Marks', 'Leave', 'Feedback'];
+  it('is a card on the home beside CW & HW, Add marks and My leave, and opens the page', async () => {
+    await show(<TeacherHome onProfile={jest.fn()} onTimeTable={jest.fn()} onMore={jest.fn()} />);
+    const labels = ['CW & HW', 'Add marks', 'My leave', 'Feedback'];
     const at = labels.map(l => words().indexOf(l));
     expect(at.every(i => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
