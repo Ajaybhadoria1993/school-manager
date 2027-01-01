@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSession } from '@/core/session/sessionStore';
-import { colors, font, glass } from '@/core/theme/theme';
+import { colors, font, glass, layout } from '@/core/theme/theme';
 import { useAppInFront } from '@/core/utils/appInFront';
 import { chatDay, chatTime } from '@/core/utils/dates';
 import { useRootNavigation, useRootRoute } from '@/navigation/routes';
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   },
   time: { alignSelf: 'flex-end' },
   day: { alignSelf: 'center', paddingVertical: 4 },
-  top: { height: 30 },
+  top: { height: layout.pageHeader - layout.contentTop },
   closed: {
     paddingHorizontal: 20,
     paddingVertical: 14,
