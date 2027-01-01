@@ -35,7 +35,7 @@ export default function MyResultPage() {
 
   return (
     <div className="space-y-6">
-      <StudentFormHeader title="Result" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+      <StudentFormHeader title="Add marks" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
       {res.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : !items ? (

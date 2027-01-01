@@ -138,7 +138,7 @@ describe("a teacher's Result page", () => {
   it("is called Result, with the exam on the same line as the marksheet", async () => {
     openPage();
     await table();
-    expect(screen.getByRole("heading", { name: "Result" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add marks" })).toBeInTheDocument();
     const line = document.querySelector("[data-filters]") as HTMLElement;
     expect(line).toHaveTextContent("Half-Yearly Exam");
     expect(line).toHaveTextContent("Marksheet");
@@ -354,7 +354,8 @@ describe("a subject with lines on the school's marksheet (Written, Oral)", () =>
       maxMarks: 100,
       marks: [
         { studentId: "a", marks: null, absent: false, parts: [{ name: "Written", marks: 60, grade: null }, { name: "Oral", marks: 15, grade: null }] },
-        { studentId: "k", marks: null, absent: true },
+        // Absent in all: each line says it (the server keeps it as absent in the paper).
+        { studentId: "k", marks: null, parts: [{ name: "Written", marks: null, absent: true }, { name: "Oral", marks: null, absent: true }] },
       ],
     });
   });
@@ -363,6 +364,7 @@ describe("a subject with lines on the school's marksheet (Written, Oral)", () =>
     const child = {
       id: "a",
       name: "Asha Verma",
+      admissionNumber: "ADM-2026-0001",
       rollNumber: 1,
       fields: [{ label: "Student Name", value: "Asha Verma", size: "full" }],
       sheet: { columns: [{ label: "TERM - I", max: 100 }], rowMax: 100, lines: [{ label: "English Written", cells: ["63"], total: "63" }], graded: [], totalRow: ["63"], percentages: ["79%"], grandTotal: "63", grandPercentage: "79%", groups: [], total: "63", outOf: 80, percent: "79%" },
@@ -373,8 +375,7 @@ describe("a subject with lines on the school's marksheet (Written, Oral)", () =>
       school: { name: "Demo Public School", address: null, email: null, phone: null, topLine: null, logoUrl: "", session: "2026-2027" },
       letterhead: { layout: "classic", color: "#1e2a6e", textSize: "medium", title: "REPORT", titleColor: null, showSession: false, fieldStyle: "lines", signaturesInTable: false, watermarkLogo: false, watermarkName: false, name: null, topLine: null, address: null, email: null, phone: null, showLogo: false, signatures: [], footerNote: null },
       boardLogo: null,
-      template: { id: "t", name: "Term wise", classIds: [], studentFields: [], columns: [{ label: "TERM - I", counts: 100 }], subjects: [], summary: [{ key: "total", label: "Total marks" }], tableTitle: null, totalColumn: null, totalRow: "Total", percentageRow: null, summaryPairs: false },
-      missing: ["Computer"],
+      template: { studentFields: [], columns: [{ label: "TERM - I", counts: 100 }], subjects: [], summary: [{ key: "total", label: "Total marks" }], tableTitle: null, totalColumn: null, totalRow: "Total", percentageRow: null, summaryPairs: false },
       unplaced: ["Unit Test 1"],
       students: [child],
     };
@@ -391,7 +392,7 @@ describe("a subject with lines on the school's marksheet (Written, Oral)", () =>
     const paper = await screen.findByRole("article", { name: "Marksheet of Asha Verma" });
     expect(within(paper).getByRole("row", { name: /English Written/ })).toHaveTextContent("63");
     expect(paper).toHaveTextContent("Demo Public School");
-    expect(screen.getByRole("alert")).toHaveTextContent("No line on the template for Computer. No column on the template for Unit Test 1.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Not on these sheets, which hold 12 exams: Unit Test 1.");
     expect(calls.some((c) => c.path === "/exams/marksheets")).toBe(true);
   });
 });

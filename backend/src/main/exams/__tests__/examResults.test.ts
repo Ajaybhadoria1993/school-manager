@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { graceOver } from "../../../test/grace";
 import { publishAllClasses } from "../../../test/publish";
 import { addTiming, auth } from "../../../test/timetable";
 
@@ -138,7 +139,8 @@ describe("what a marksheet is out of", () => {
     const { s, addPaper, sheet, save, got } = await setUp();
     const paper = await addPaper([s.class5.id], s.english, PAST);
     await save(paper.id, s.tokens.dev, [got(s.asha.id, 40)]);
-    // A teacher does not change what a sheet with marks is out of (docs/requests.md); the school admin does, never below a mark on it.
+    await graceOver();
+    // After the 15 minutes a teacher does not change what a sheet with marks is out of (docs/requests.md); the school admin does, never below a mark on it.
     expect((await save(paper.id, s.tokens.dev, [got(s.kabir.id, 10)], { maxMarks: 60 })).body.code).toBe("MARKS_LOCKED");
     const low = await save(paper.id, s.token, [got(s.kabir.id, 10)], { maxMarks: 30 });
     expect(low.status).toBe(400);
@@ -202,8 +204,8 @@ describe("the school's Result", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // Asha: 130 of 150 = 87%. Kabir: 20 of 50 = 40%. Class 1 has nothing in yet. In the school's class order.
     expect(res.body.data.classes).toEqual([
-      { classId: s.class1.id, sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null, report: { ready: false, waiting: [{ subject: "English", left: 1 }], canPublish: true, published: null, sent: null } },
-      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87, report: { ready: false, waiting: [{ subject: "Mathematics", left: 1 }], canPublish: true, published: null, sent: null } },
+      { classId: s.class1.id, sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null, report: { ready: false, waiting: [{ subject: "English", left: 1 }], canPublish: true, canTakeBack: false, published: null, sent: null } },
+      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87, report: { ready: false, waiting: [{ subject: "Mathematics", left: 1 }], canPublish: true, canTakeBack: false, published: null, sent: null } },
     ]);
   });
 
@@ -217,8 +219,8 @@ describe("the school's Result", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.label).toBe("Class 5");
     expect(res.body.data.papers).toEqual([
-      { id: english.id, subject: { id: s.english, name: "English" }, date: PAST, held: true, maxMarks: 20, marked: 2, takers: 2 },
-      { id: maths.id, subject: { id: s.maths, name: "Mathematics" }, date: LATER, held: false, maxMarks: 100, marked: 0, takers: 2 },
+      { id: english.id, subject: { id: s.english, name: "English" }, date: PAST, held: true, maxMarks: 20, gradeOnly: false, marked: 2, takers: 2 },
+      { id: maths.id, subject: { id: s.maths, name: "Mathematics" }, date: LATER, held: false, maxMarks: 100, gradeOnly: false, marked: 0, takers: 2 },
     ]);
     const byName = Object.fromEntries(res.body.data.students.map((c: { name: string }) => [c.name, c]));
     expect(byName["Asha Verma"]).toMatchObject({ results: [{ marks: 18, absent: false, outOf: 20 }, null], total: 18, outOf: 20, percent: 90 });
@@ -226,7 +228,7 @@ describe("the school's Result", () => {
     expect(byName["Kabir Rao"]).toMatchObject({ results: [{ marks: null, absent: true, outOf: 20 }, null], total: 0, outOf: 20, percent: 0 });
   });
 
-  it("counts an absent paper as 0 out of its full marks, in the child's percent and the class's figures", async () => {
+  it("counts an absent paper as 0 out of its full marks, in the child's percent; the class average leaves it out (2027-01-01)", async () => {
     const { s, addPaper, save, overview, classResult, got } = await setUp();
     const english = await addPaper([s.class5.id], s.english, PAST);
     const maths = await addPaper([s.class5.id], s.maths, PAST, { startTime: "11:00", maxMarks: 100 });
@@ -237,7 +239,8 @@ describe("the school's Result", () => {
     // Kabir: 40 of 50 + 100, not 40 of 50.
     expect(byName["Kabir Rao"]).toMatchObject({ total: 40, outOf: 150, percent: 27 });
     expect(byName["Asha Verma"]).toMatchObject({ total: 130, outOf: 150, percent: 87 });
-    expect((await overview()).body.data.classes[0]).toMatchObject({ average: 57, highest: 87 });
+    // The average of what each child sat: 87 and 80.
+    expect((await overview()).body.data.classes[0]).toMatchObject({ average: 84, highest: 87 });
   });
 
   it("finds a student by name or admission number in any class, with their class's columns", async () => {

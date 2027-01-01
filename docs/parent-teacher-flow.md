@@ -79,11 +79,11 @@ Progress is written at the end of this file.
   of mine: Diwali and the other festivals the school may take off; to lock one, change its `source` in the data file.
 * **Phase 2 done**: `LeaveRequest` (child's class kept at sending; `appliedBy` "Ravi Verma (Father)"). Parent:
   `GET|POST /parent/children/:id/leaves`, `POST /parent/children/:id/leaves/:leaveId/cancel` (pending only). School:
-  `GET /classroom/leaves?status=pending|all` (a teacher sees the classes they are class teacher of; school admin / principal all),
+  `GET /classroom/leaves?status=new|late|pending|all` (a teacher sees the classes they are class teacher of; school admin / principal all),
   `POST /classroom/leaves/:id/decide { status, note? }` (class teacher of that class or the school; once: `LEAVE_DECIDED`;
   `NOT_CLASS_TEACHER`). `ParentService.childOf` is now public (every parent read and write starts there). Frontend: menu *Leave
-  requests* (`/leaves`, teacher / admin / principal: Waiting | All, Approve one click, Decline asks a note), parent child page
-  `components/parent/ChildLeaves.tsx` (Apply for leave window, list with Waiting / Approved / Declined / Taken back, Take back).
+  requests* (`/leaves`; since 2026-12-30 the Students tab of the one *Leave* page, *Student leave* for a class teacher: New | Pending | All, both answers take a reason that may stay empty; docs/attendance.md), parent child page
+  `components/parent/ChildLeaves.tsx` (Apply for leave window, list with Pending / Approved / Declined / Taken back, Take back).
 * **Phase 3 done**: `AttendanceDay` (one per class/section/day, unique). `GET /classroom/attendance?classId&sectionId|none&date` (a day
   not saved: all Present, approved leave = Leave; `holiday`), `PUT /classroom/attendance` (class teacher or the school; not a holiday:
   `HOLIDAY`; not ahead; `NOT_IN_CLASS`; missing children = present), `GET /classroom/my-classes` (teacher: class teacher of + teaching

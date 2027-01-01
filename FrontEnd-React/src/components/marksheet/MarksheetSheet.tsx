@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
-import type { ChildSheet, MarksheetChild, MarksheetLetterhead, MarksheetSchool, MarksheetTemplateBody, StudentFieldKey } from "../../types";
+import type { ChildSheet, MarksheetChild, MarksheetLetterhead, MarksheetSchool, MarksheetFormat, StudentFieldKey } from "../../types";
 import { divisionOf, sampleSheet } from "../../utils/marksheet";
 import "./marksheet.css";
 
@@ -37,7 +37,7 @@ export function Watermarks({ head, school }: { head: MarksheetLetterhead; school
 }
 
 /** The made-up child of the preview, in the shape the server sends a real one. Nothing is worked out on the blank sheet. */
-function sampleChild(t: MarksheetTemplateBody, blank: boolean): Omit<MarksheetChild, "id" | "name" | "rollNumber"> {
+function sampleChild(t: MarksheetFormat, blank: boolean): Omit<MarksheetChild, "id" | "name" | "admissionNumber" | "rollNumber"> {
   const sample = sampleSheet(t, blank);
   const got = <T extends string | number>(worked: T) => (blank ? "" : worked);
   const value = {
@@ -73,10 +73,10 @@ function sampleChild(t: MarksheetTemplateBody, blank: boolean): Omit<MarksheetCh
 }
 
 /**
- * One marksheet on an A4 page: the header and footer of the school, and the template's own middle. Filled with a `child`'s marks; without one,
+ * One marksheet on an A4 page: the header and footer of the school, and the class's own marks. Filled with a `child`'s marks; without one,
  * with a sample child, or `blank` to be printed and filled by hand.
  */
-export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, blank = false, child }: { school: MarksheetSchool; letterhead: MarksheetLetterhead; template: MarksheetTemplateBody; boardLogo?: string | null; blank?: boolean; child?: MarksheetChild }) {
+export function MarksheetSheet({ school, letterhead: h, template: t, boardLogo, blank = false, child }: { school: MarksheetSchool; letterhead: MarksheetLetterhead; template: MarksheetFormat; boardLogo?: string | null; blank?: boolean; child?: MarksheetChild }) {
   const { fields, sheet, summary: rows } = child ?? sampleChild(t, blank);
   const marks = sheet.lines.length > 0;
   const contact = [h.email ?? school.email, h.phone ?? school.phone].filter(Boolean).join("  |  ");

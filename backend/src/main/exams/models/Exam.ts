@@ -26,14 +26,22 @@ export interface IExam {
   scope?: ExamScope;
   departmentIds?: Types.ObjectId[];
   classIds?: Types.ObjectId[];
+  /** When its classes write (2027-01-01), minutes after midnight and how long: one time for all; null or missing: not set. */
+  timing?: { start: number; duration: number } | null;
+  /** The classes that have a time of their own. */
+  classTimings?: { classId: Types.ObjectId; start: number; duration: number }[];
   note: string | null;
   /** Minutes before a paper the children (and the teacher on duty) come; null or missing: the exam says none. */
   reportBefore?: number | null;
+  /** The per cent of it that counts in the final result of the year, on the marksheet; 0: it is not on the marksheet. Missing: 100. */
+  counts?: number;
   /** When the school made it inactive (an exam is never deleted); null or missing: it is active. */
   inactiveAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const time = { start: { type: Number, required: true, min: 0, max: 1439 }, duration: { type: Number, required: true, min: 1, max: 1440 } };
 
 const examSchema = new Schema<IExam>(
   {
@@ -48,8 +56,11 @@ const examSchema = new Schema<IExam>(
     scope: { type: String, enum: EXAM_SCOPES, default: "school" },
     departmentIds: { type: [{ type: Schema.Types.ObjectId, ref: "Department" }], default: [] },
     classIds: { type: [{ type: Schema.Types.ObjectId, ref: "SchoolClass" }], default: [] },
+    timing: { type: new Schema(time, { _id: false }), default: null },
+    classTimings: { type: [new Schema({ classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", required: true }, ...time }, { _id: false })], default: [] },
     note: { type: String, default: null, trim: true, maxlength: MAX_NOTE },
     reportBefore: { type: Number, default: null, min: MIN_REPORT_BEFORE, max: MAX_REPORT_BEFORE },
+    counts: { type: Number, default: 100, min: 0, max: 100 },
     inactiveAt: { type: Date, default: null },
   },
   { timestamps: true }

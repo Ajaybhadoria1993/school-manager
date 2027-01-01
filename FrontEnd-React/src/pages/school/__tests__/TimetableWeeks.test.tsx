@@ -46,10 +46,10 @@ function openPage(extra: Parameters<typeof fakeApi>[0] = {}, address = "/school/
   return { calls, user: userEvent.setup() };
 }
 
-// A day whose date is over is shut (2026-12-10), so the pages are read on Tuesday 1 December 2026: every day of Week 1 (7 to 13) is to come.
+// A day whose date is over is shut (2026-12-10), so the pages are read on Monday 7 December 2026: the week going on, which the page opens on, is Week 1.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-01T09:00:00+05:30"));
+  vi.setSystemTime(new Date("2026-12-07T09:00:00+05:30"));
 });
 
 afterEach(() => {
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe("A class's timetable by week", () => {
-  it("opens on Week 1 with the four weeks above the grid, and asks the server for no week", async () => {
+  it("opens on the week going on (Week 1 here) with the four weeks above the grid, and asks the server for no week", async () => {
     const { calls } = openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
     const tabs = await screen.findByRole("tablist", { name: "Week of the month" });
     expect(tabs).toHaveTextContent("Week 1");
@@ -87,7 +87,7 @@ describe("A class's timetable by week", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /Week 1/ })).toHaveAttribute("aria-selected", "true"));
   });
 
-  it("another class picked after that starts on Week 1", async () => {
+  it("another class picked after that starts on the week going on (Week 1 here)", async () => {
     // Each section is answered as itself, so the week on screen really changes with the class.
     const ofAsked = (_b: unknown, q: URLSearchParams): GridView => ({ ...viewOf(q.get("week") === "2" ? 2 : 1, [1, 2]), unit: { ...GRID.unit, sectionId: q.get("sectionId"), label: q.get("sectionId") === "c5-B" ? "Class 5 - B" : "Class 5 - A" } });
     const { calls, user } = openPage({ "GET /timetable/grid": ofAsked }, "/school/timetable?class=c5&section=c5-A&week=2");
@@ -147,6 +147,8 @@ describe("A class's timetable by week", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /Save the timetable/ }));
+    // Week 2 is the same as Week 1 until now, so Save asks which weeks it is for (2026-12-31).
+    await user.click(await screen.findByRole("button", { name: "Only Week 2" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     const put = calls.find((c) => c.method === "PUT")!;
     expect((put.body as { week?: number }).week).toBe(2);

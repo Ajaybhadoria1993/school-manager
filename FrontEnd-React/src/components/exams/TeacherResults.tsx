@@ -12,8 +12,9 @@ import { useAppDispatch } from "../../redux/hooks";
 import type { MarksSheet, TeacherMarksheet } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
-import { NO_LINES, isFilled, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, withAbsent, type Entry } from "../../utils/examMarks";
+import { NO_LINES, allAbsent, isFilled, lineOpen, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, withAbsent, type Entry } from "../../utils/examMarks";
 import { RESULT_TABLE, isHalfMark, matchesStudent, weekdayDay } from "../../utils/exams";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
@@ -21,6 +22,7 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { GradeKey } from "./GradeKey";
 import { LineBox } from "./LineBox";
 import { NotListedNote } from "./NotListedNote";
 import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
@@ -76,7 +78,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
   // Narrows the rows on screen only: Save marks still sends the whole sheet.
   const [search, setSearch] = useState("");
-  // A child's marks are their giver's to change for 15 minutes (docs/requests.md), then only with a request the school admin accepted; the out-of is not then.
+  // A child's marks are their giver's to change for 15 minutes, or until the class is published (docs/requests.md), then only with a request the school admin accepted; the out-of is not then.
   const lock = useChangeLock(!!sheet?.students.some(isLocked));
   const confirm = useConfirmUpload();
 
@@ -99,7 +101,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
 
   const stands = (s: TeacherMarksheet) => (!s.held ? "not held yet" : drafts[keyOf(s)] ? "not saved" : `${s.marked} of ${s.children} entered`);
 
-  // The boxes of each child, from the school's marksheet template; none: one box. A sheet with lines is out of what they add up to.
+  // The boxes of each child, from the exam timetable; none: one box. A sheet with lines is out of what they add up to.
   const lines = sheet?.lines ?? NO_LINES;
   const lined = lines.length > 0;
   // Marks or grades: the school's rule, or the teacher's pick for this sheet.
@@ -138,7 +140,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
 
   function send() {
     if (!sheet || wrong) return;
-    confirm.ask("these marks", () => void saveNow(), true);
+    confirm.ask("these marks", () => void saveNow(), true, sheet.published);
   }
 
   async function saveNow() {
@@ -179,9 +181,11 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
         <Field id="result-sheet" label="Marksheet" quiet className="w-full sm:w-80">
           <Select id="result-sheet" value={key} onChange={choose} options={sheets.map((s) => ({ value: keyOf(s), label: `${s.label} · ${s.subject.name} · ${shortDay(s.date)} · ${stands(s)}` }))} />
         </Field>
-        <Field id="result-out-of" label="Out of" quiet className="w-24">
-          <Input id="result-out-of" inputMode="numeric" disabled={!editable || outLocked || lined} value={outText} onChange={(e) => keep({ rows: draft?.rows ?? {}, outOf: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
-        </Field>
+        {!sheet?.gradeOnly && (
+          <Field id="result-out-of" label="Out of" quiet className="w-24">
+            <Input id="result-out-of" inputMode="numeric" disabled={!editable || outLocked || lined} value={outText} onChange={(e) => keep({ rows: draft?.rows ?? {}, outOf: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+          </Field>
+        )}
         {picks && editable && (
           <Field id="result-way" label="Fill in" quiet className="w-32">
             <Select id="result-way" value={way} onChange={(v) => setPicked((all) => ({ ...all, [key]: v as Way }))} options={WAYS} />
@@ -192,7 +196,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
         {editable && (
           // What is wrong is said just under the button, out of the flow, so the table never moves while marks are typed.
           <div className="relative ml-auto flex items-center gap-3">
-            <ChangeTill of={students} />
+            {sheet?.published ? <Badge tone="success">Published</Badge> : <ChangeTill of={students} />}
             <Button onClick={send} disabled={!dirty || !something || !!wrong || saving.isLoading}>
               <Save className="size-4" aria-hidden />
               Save marks
@@ -206,6 +210,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
         )}
       </div>
 
+      {(byGrade || sheet?.lines?.some((l) => l.max === null)) && <GradeKey scale={sheet?.scale} />}
       {sheet && <NotListedNote sheet={sheet} />}
 
       {!sheet ? (
@@ -228,14 +233,15 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                   <th scope="col" className="px-4 py-3">Student</th>
                   {lined ? (
                     lines.map((line) => (
-                      <th key={line.name} scope="col" className="w-36 px-4 py-3">
+                      <th key={line.name} scope="col" className="w-52 px-4 py-3">
                         {line.max === null ? `${line.name} (grade)` : `${line.name} / ${line.max}`}
+                        {(line.date ?? line.opens) && <span className="block normal-case text-primary-deep">{`${line.opens ? "From " : ""}${shortDay((line.opens ?? line.date)!)}`}</span>}
                       </th>
                     ))
                   ) : (
                     <th scope="col" className="w-56 px-4 py-3">{byGrade ? "Grade" : "Marks obtained"}</th>
                   )}
-                  <th scope="col" className="w-28 px-4 py-3">Absent</th>
+                  <th scope="col" className="w-28 px-4 py-3">{lined ? "Absent in all" : "Absent"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -252,7 +258,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                         <span className="block font-semibold text-foreground">{s.name}</span>
                         <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
                         <MarkHistory name={s.name} history={s.history} />
-                        {editable && !open && <LockedActions state={state} target={childTarget(s.id)} label={`Marks of ${s.name}`} />}
+                        {editable && !open && <LockedActions state={state} target={childTarget(s.id)} label={`Marks of ${s.name}`} marks={{ student: s, lines, grades, byGrade, outOf: sheet.gradeOnly ? null : sheet.maxMarks }} />}
                         {savedAsOneNumber(s, lines) && <span className="block text-xs font-semibold text-foreground-muted">{`Saved as one number: ${s.marks}`}</span>}
                       </td>
                       {lined &&
@@ -263,7 +269,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                               grades={grades}
                               asGrade={byGrade}
                               label={`${line.name} of ${s.name}`}
-                              disabled={!editable || !open || entry.absent}
+                              absentLabel={`${s.name} was absent in ${line.name}`}
+                              disabled={!editable || !lineOpen(s, line, open)}
                               value={entry.parts?.[i] ?? { marks: "", grade: null }}
                               onChange={(box) => set({ ...entry, parts: lines.map((_, k) => (k === i ? box : (entry.parts?.[k] ?? { marks: "", grade: null }))) })}
                             />
@@ -305,9 +312,9 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                           aria-label={`${s.name} was absent`}
                           className="size-4 accent-primary"
                           disabled={!editable || !open}
-                          checked={entry.absent}
+                          checked={allAbsent(entry, lines)}
                           // What was typed stays while the child is ticked absent, and is there again when it is unticked.
-                          onChange={(e) => set(withAbsent(entry, e.target.checked))}
+                          onChange={(e) => set(withAbsent(entry, e.target.checked, lines))}
                         />
                       </td>
                     </tr>

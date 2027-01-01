@@ -51,6 +51,7 @@ import {
   teachingFile,
   getReminder,
   saveReminder,
+  remindTeacher,
   setStandardHoliday,
   teachingLog,
   teachingProgress,
@@ -67,6 +68,7 @@ import {
   progressQuerySchema,
   syllabusSourcesQuerySchema,
   reminderSchema,
+  remindTeacherSchema,
   unitDayQuerySchema,
   unitRangeQuerySchema,
   dayDiaryQuerySchema,
@@ -183,6 +185,8 @@ const SETS_REMINDER = requireSchoolPermission("progress.manage");
 router.get("/day-diary", SEE_PROGRESS, validate(dayDiaryQuerySchema, "query"), dayDiary);
 router.get("/reminder", SETS_REMINDER, getReminder);
 router.put("/reminder", SETS_REMINDER, validate(reminderSchema), saveReminder);
+// One teacher asked now, by hand.
+router.post("/reminder/send", SETS_REMINDER, validate(remindTeacherSchema), remindTeacher);
 
 // A photo of the diary (the class's teachers and the school; the service decides). SEE_PROGRESS: Teacher Daily Report shows them too.
 router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), openDiaryFile);

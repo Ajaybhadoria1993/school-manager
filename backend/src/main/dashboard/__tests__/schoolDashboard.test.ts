@@ -195,7 +195,7 @@ describe("what needs the head's attention", () => {
       { kind: "leave_pending", count: 1 },
     ]);
 
-    // Staff who may see the home page but not the teachers' leave are not told of it (as on Leave & arrangements).
+    // Staff who may see the home page but not the teachers' leave are not told of it (as on the Leave page).
     const reception = await addColleague(s.tenantId, "receptionist");
     const allow = (permissions: string[]) => request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions });
     expect((await allow(["dashboard.view"])).status).toBe(200);

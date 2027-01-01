@@ -1,8 +1,24 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { DEFAULT_LETTERHEAD, MARKSHEET_FIELD_STYLES, MARKSHEET_LAYOUTS, MARKSHEET_TEXT_SIZES } from "../marksheet.constants";
+import { DEFAULT_LETTERHEAD, MARKSHEET_FIELD_KEYS, MARKSHEET_FIELD_SIZES, MARKSHEET_FIELD_STYLES, MARKSHEET_LAYOUTS, MARKSHEET_SUMMARY_KEYS, MARKSHEET_TEXT_SIZES } from "../marksheet.constants";
 
-/** The header and footer every marksheet of a school shares. A box left null shows the school's own (its profile). One per school. */
+/** What a marksheet says between the header and the footer besides the marks table, which comes from the exam timetable (services/marksheetTable.ts). */
+export interface IMarksheetDesign {
+  studentFields: { key: (typeof MARKSHEET_FIELD_KEYS)[number]; label: string; size: (typeof MARKSHEET_FIELD_SIZES)[number] }[];
+  /** The lines under the marks, in order. "custom" is a line of the school's own, left to be written. */
+  summary: { key: (typeof MARKSHEET_SUMMARY_KEYS)[number]; label: string }[];
+  /** A line over the marks table ("Statement Of Marks"). This and the three below: null when the sheet does not have it. */
+  tableTitle: string | null;
+  /** The column at the right of each line that adds its exams up ("Grand Total"). */
+  totalColumn: string | null;
+  /** The rows under the subjects that add each exam up, and say its per cent. */
+  totalRow: string | null;
+  percentageRow: string | null;
+  /** The bottom lines two to a row. */
+  summaryPairs: boolean;
+}
+
+/** The header and footer every marksheet of a school shares, and its design. A box left null shows the school's own (its profile). One per school. */
 export interface IMarksheetLetterhead {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
@@ -29,11 +45,29 @@ export interface IMarksheetLetterhead {
   showLogo: boolean;
   signatures: string[];
   footerNote: string | null;
+  /** null: never saved (MarksheetService.design says what it is then). */
+  design: IMarksheetDesign | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const text = (max: number) => ({ type: String, default: null, trim: true, maxlength: max });
+
+const once = { _id: false };
+const studentField = new Schema({ key: { type: String, enum: MARKSHEET_FIELD_KEYS, required: true }, label: { type: String, required: true, trim: true, maxlength: 40 }, size: { type: String, enum: MARKSHEET_FIELD_SIZES, default: "half" } }, once);
+const summaryLine = new Schema({ key: { type: String, enum: MARKSHEET_SUMMARY_KEYS, required: true }, label: { type: String, required: true, trim: true, maxlength: 40 } }, once);
+const designSchema = new Schema<IMarksheetDesign>(
+  {
+    studentFields: { type: [studentField], default: [] },
+    summary: { type: [summaryLine], default: [] },
+    tableTitle: text(40),
+    totalColumn: text(40),
+    totalRow: text(40),
+    percentageRow: text(40),
+    summaryPairs: { type: Boolean, default: false },
+  },
+  once
+);
 
 const marksheetLetterheadSchema = new Schema<IMarksheetLetterhead>(
   {
@@ -55,6 +89,7 @@ const marksheetLetterheadSchema = new Schema<IMarksheetLetterhead>(
     showLogo: { type: Boolean, default: true },
     signatures: { type: [String], default: [] },
     footerNote: text(200),
+    design: { type: designSchema, default: null },
   },
   { timestamps: true }
 );

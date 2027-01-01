@@ -28,6 +28,7 @@ import type { PRow } from '@/features/pages/types';
 import { showToast } from '@/shared/ui/toast';
 import { examsApi } from '../api';
 import type { ChapterFile, ChaptersState } from '../chaptersModel';
+import { leaveWindow } from '@/shared/ui/discard';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { SyllabusPart } from './Syllabus';
 
@@ -201,8 +202,46 @@ function SyllabusWindow({
     lock.askSure('the syllabus and its photos', () => save.mutate(draft), true);
   };
 
+  const changed =
+    draft.text.trim() !== (c.approved ?? '').trim() ||
+    draft.added.length > 0 ||
+    draft.kept.length !== savedFiles.length;
+  /** The cross, Cancel, a tap outside or the phone's Back: something written is asked about first, as on the web (2026-12-31, the owner). */
+  const leave = leaveWindow(changed, save.isPending, onClose);
+
   return (
-    <SheetWindow title="Syllabus" sub={chapters.name} onClose={onClose}>
+    <SheetWindow
+      title="Syllabus"
+      sub={chapters.name}
+      onClose={leave}
+      footer={
+        <View style={styles.foot}>
+          {!!error && (
+            <AppText size={12} color={colors.danger}>
+              {error}
+            </AppText>
+          )}
+          <View style={styles.buttons}>
+            <View style={styles.half}>
+              <AppButton
+                title="Save"
+                icon="check"
+                loading={save.isPending}
+                onPress={submit}
+              />
+            </View>
+            <View style={styles.half}>
+              <AppButton
+                title="Cancel"
+                ghost
+                disabled={save.isPending}
+                onPress={leave}
+              />
+            </View>
+          </View>
+        </View>
+      }
+    >
       <View style={styles.box}>
         <AppTextInput
           label={`Exam syllabus of ${chapters.name}`}
@@ -211,6 +250,7 @@ function SyllabusWindow({
           placeholder="Ch 1 to Ch 4, Poem: The Brook"
           multiline
           maxLength={500}
+          style={styles.words}
         />
         <PhotoBox
           part="syllabus"
@@ -235,29 +275,6 @@ function SyllabusWindow({
             })
           }
         />
-        {!!error && (
-          <AppText size={12} color={colors.danger}>
-            {error}
-          </AppText>
-        )}
-        <View style={styles.buttons}>
-          <View style={styles.half}>
-            <AppButton
-              title="Save"
-              icon="check"
-              loading={save.isPending}
-              onPress={submit}
-            />
-          </View>
-          <View style={styles.half}>
-            <AppButton
-              title="Cancel"
-              ghost
-              disabled={save.isPending}
-              onPress={onClose}
-            />
-          </View>
-        </View>
       </View>
     </SheetWindow>
   );
@@ -269,6 +286,9 @@ const styles = StyleSheet.create({
   headText: { flex: 1, gap: 2 },
   stamp: { gap: 1 },
   box: { gap: 12 },
+  // About six lines, then the words scroll inside the box: the line being written stays in sight over the keyboard.
+  words: { maxHeight: 136 },
+  foot: { gap: 8 },
   buttons: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
 });

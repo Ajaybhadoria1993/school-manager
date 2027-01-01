@@ -1,9 +1,11 @@
 import {
   createNavigationContainerRef,
+  StackActions,
   useNavigation,
+  type NavigationAction,
   type NavigationProp,
 } from '@react-navigation/native';
-import type { DiaryItem } from '@/features/classwork/model';
+import type { DiaryItem, DiaryView } from '@/features/classwork/model';
 import type { TakeMoney } from '@/features/events/ui/EventScreen';
 import type { SheetRef } from '@/features/exams/model';
 import { FEATURE_OFF_WORDS, isPageOff } from '@/core/features/features';
@@ -11,11 +13,13 @@ import { showToast } from '@/shared/ui/toast';
 import { PAGES } from '@/features/pages/registry';
 import type { DiaryReading } from '@/features/pages/types';
 import type { HistoryScope } from '@/features/history/scope';
+import type { TabKey } from './tabs';
 
 export type RootRoutes = {
   Login: undefined;
   ForgotPassword: { email?: string } | undefined;
-  Main: undefined;
+  /** The bottom bar's pages; `tab` opens one of them. */
+  Main: { tab: TabKey } | undefined;
   Notifications: undefined;
   Calendar: undefined;
   Students: undefined;
@@ -36,7 +40,16 @@ export type RootRoutes = {
   Requests: undefined;
   /** The joining documents of a teacher or staff member, opened by the school. */
   PersonDocuments: { base: string; name: string; files?: string };
-  MyClass: { view?: 'students' | 'attendance' } | undefined;
+  /** `classId`: which of my classes, when one is meant (a notification about it). */
+  MyClass:
+    | {
+        view?: 'students' | 'attendance' | 'teachers' | 'timetable';
+        classId?: string;
+        sectionId?: string | null;
+      }
+    | undefined;
+  /** A teacher's own periods, on today or on the day a notification is about. */
+  MyPeriods: { date?: string } | undefined;
   Student: { id: string };
   /** A student's, teacher's or staff member's attendance for the whole session (features/attendance). */
   AttendanceSummary: {
@@ -83,8 +96,10 @@ export type RootRoutes = {
   EventForm: { id?: string } | undefined;
   EventPay: TakeMoney;
   /** A page that shows the school's data (features/pages). */
-  Page: { title: string };
-  Classwork: undefined;
+  /** `tab`, `date`: what it opens on, for a page that has tabs or days. */
+  Page: { title: string } & PageStart;
+  /** CW & Homework, on today or on the day a notification is about, and on My class when it is about the class. */
+  Classwork: { date?: string; view?: DiaryView } | undefined;
   SyllabusTarget: undefined;
   /** One class's week of periods with their times, subjects and teachers (Class timetables). */
   ClassTimetable: { classId: string; sectionId: string | null; label: string };
@@ -93,7 +108,10 @@ export type RootRoutes = {
   /** The class work and homework of one subject, read in full (Teacher Daily Report). */
   DiaryRead: DiaryReading;
   DiaryWrite: { item: DiaryItem; date: string };
-  AttendanceDay: undefined;
+  /** The children's attendance: on a day, with one class open. */
+  AttendanceDay:
+    | { date?: string; classId?: string; sectionId?: string | null }
+    | undefined;
   /** Feedback about a child: the children of my class, and one child's notes (features/feedback). */
   Feedback: undefined;
   StudentFeedback: { studentId: string; name: string };
@@ -107,6 +125,24 @@ export type RootRoutes = {
   AddClassTest: { id?: string } | undefined;
   /** The marks of one paper for one class (features/exams). */
   ExamMarks: { sheet: SheetRef; title: string };
+  /** One subject of the class teacher's class: each child's marks, only to read (features/exams, 2026-12-31). */
+  SubjectResult: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    paperId: string;
+    title: string;
+    label: string;
+  };
+  /** One child of the class teacher's class: their marks in every subject (features/exams, 2026-12-31). */
+  StudentResult: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    studentId: string;
+    title: string;
+    label: string;
+  };
   /** Every child's report card of a class the signed-in class teacher holds, to look at before publishing (features/exams). */
   ReportCards: {
     examId: string;
@@ -122,7 +158,13 @@ export type RootRoutes = {
     label: string;
   };
   /** A class's marks on the school's marksheet template, child by child (features/exams). */
-  Marksheet: { classId: string; sectionId: string | null; label: string };
+  Marksheet: {
+    classId: string;
+    sectionId: string | null;
+    label: string;
+    /** Opens on this child; the first of the class when left out. */
+    studentId?: string;
+  };
   /** Who changed what and when, for the page it was opened from (features/history). */
   History: HistoryScope;
   /** The school's attendance QR, scanned with the camera (2026-12-08). */
@@ -135,48 +177,76 @@ export type RootRoutes = {
   ComingSoon: { title: string };
 };
 
+/** What a data page opens on, where it has tabs or days. */
+export interface PageStart {
+  tab?: string;
+  date?: string;
+}
+
+/** A page of the app with what it opens on. */
+export type PageRoute = {
+  [Name in keyof RootRoutes]: { name: Name; params?: RootRoutes[Name] };
+}[keyof RootRoutes];
+
+/** The pages of the website's menu that have a screen of their own in the app. */
+const OWN: Record<string, PageRoute> = {
+  Students: { name: 'Students' },
+  'My leave': { name: 'MyLeave' },
+  Requests: { name: 'Requests' },
+  'My bus': { name: 'MyBus' },
+  'My documents': { name: 'MyDocuments' },
+  'My class': { name: 'MyClass' },
+  Feedback: { name: 'Feedback' },
+  'Feedback Inbox': { name: 'FeedbackInbox' },
+  'Class attendance': { name: 'MyClass', params: { view: 'attendance' } },
+  'CW & Homework': { name: 'Classwork' },
+  'Syllabus & Target': { name: 'SyllabusTarget' },
+  'Events & functions': { name: 'Events' },
+  'Student attendance': { name: 'AttendanceDay' },
+  'Paid leave': { name: 'PaidLeave' },
+};
+
+/** Where the app shows a page of the website's menu: its own screen, a data page, or a word that it is on the website. */
+export const routeOf = (title: string, start?: PageStart): PageRoute =>
+  OWN[title] ??
+  (PAGES[title]
+    ? { name: 'Page', params: { title, ...start } }
+    : { name: 'ComingSoon', params: { title } });
+
 /** Opens a page of the website's menu: the app's own where it has one. */
 export function openPage(
   navigation: Pick<NavigationProp<RootRoutes>, 'navigate'>,
   title: string,
+  start?: PageStart,
 ) {
   if (isPageOff(title)) {
     showToast(FEATURE_OFF_WORDS, true);
     return;
   }
-  if (title === 'Students') {
-    navigation.navigate('Students');
-  } else if (title === 'My leave') {
-    navigation.navigate('MyLeave');
-  } else if (title === 'Requests') {
-    navigation.navigate('Requests');
-  } else if (title === 'My bus') {
-    navigation.navigate('MyBus');
-  } else if (title === 'My documents') {
-    navigation.navigate('MyDocuments');
-  } else if (title === 'My class') {
-    navigation.navigate('MyClass');
-  } else if (title === 'Feedback') {
-    navigation.navigate('Feedback');
-  } else if (title === 'Feedback Inbox') {
-    navigation.navigate('FeedbackInbox');
-  } else if (title === 'Class attendance') {
-    navigation.navigate('MyClass', { view: 'attendance' });
-  } else if (title === 'CW & Homework') {
-    navigation.navigate('Classwork');
-  } else if (title === 'Syllabus & Target') {
-    navigation.navigate('SyllabusTarget');
-  } else if (title === 'Events & functions') {
-    navigation.navigate('Events');
-  } else if (title === 'Student attendance') {
-    navigation.navigate('AttendanceDay');
-  } else if (title === 'Paid leave') {
-    navigation.navigate('PaidLeave');
-  } else if (PAGES[title]) {
-    navigation.navigate('Page', { title });
+  const { name, params } = routeOf(title, start);
+  const to = navigation as {
+    navigate: (page: string, on?: object) => void;
+  };
+  if (params) {
+    to.navigate(name, params);
   } else {
-    navigation.navigate('ComingSoon', { title });
+    to.navigate(name);
   }
+}
+
+/**
+ * Opens a page on top of the open ones, on what it is about, also when the same page is open on another day or class (a pressed notification).
+ * The bottom bar's pages are gone back to.
+ */
+export function openRoute(
+  navigation: { dispatch: (action: NavigationAction) => void },
+  { name, params }: PageRoute,
+) {
+  navigation.dispatch(
+    name === 'Main'
+      ? StackActions.popTo(name, params)
+      : StackActions.push(name, params),
+  );
 }
 
 /** The navigator, for what happens outside a page (a tap on a push notification). */

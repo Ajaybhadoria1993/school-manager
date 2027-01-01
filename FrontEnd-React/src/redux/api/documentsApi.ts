@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, MarksEntry, IdCard, ParentPhotos, ReportCard } from "../../types";
+import type { MarksheetDesign, MarksheetLetterhead, MarksheetPage, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, IdCard, ParentPhotos, ReportCard } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
 
@@ -41,7 +41,8 @@ export const documentsApi = createApi({
       providesTags: ["Documents"],
     }),
     getMarksheet: build.query<ApiResponse<MarksheetPage>, void>({ query: () => "/documents/marksheet", providesTags: ["Marksheet"], keepUnusedDataFor: 0 }),
-    saveMarksheetLetterhead: build.mutation<ApiResponse<MarksheetLetterhead>, MarksheetLetterhead>({
+    /** The design: the look, the header and footer, and the lines around the marks. */
+    saveMarksheetDesign: build.mutation<ApiResponse<MarksheetLetterhead>, MarksheetLetterhead & { design: MarksheetDesign }>({
       query: (body) => ({ url: "/documents/marksheet/letterhead", method: "PUT", body }),
       invalidatesTags: ["Marksheet"],
     }),
@@ -57,28 +58,16 @@ export const documentsApi = createApi({
       query: () => ({ url: "/documents/marksheet/logo", method: "DELETE" }),
       invalidatesTags: ["Marksheet"],
     }),
-    createMarksheetTemplate: build.mutation<ApiResponse<MarksheetTemplate>, MarksheetTemplateBody>({
-      query: (body) => ({ url: "/documents/marksheet/templates", method: "POST", body }),
-      invalidatesTags: ["Marksheet"],
-    }),
-    saveMarksheetTemplate: build.mutation<ApiResponse<MarksheetTemplate>, MarksheetTemplate>({
-      query: ({ id, ...body }) => ({ url: `/documents/marksheet/templates/${id}`, method: "PUT", body }),
-      invalidatesTags: ["Marksheet"],
-    }),
-    removeMarksheetTemplate: build.mutation<ApiResponse<{ id: string }>, string>({
-      query: (id) => ({ url: `/documents/marksheet/templates/${id}`, method: "DELETE" }),
-      invalidatesTags: ["Marksheet"],
-    }),
     saveRemark: build.mutation<ApiResponse<{ remark: string | null }>, { studentId: string; examId: string; remark: string }>({
       query: (body) => ({ url: "/documents/remarks", method: "PUT", body }),
       invalidatesTags: ["Documents"],
     }),
     getDocumentSettings: build.query<ApiResponse<DocumentSettings>, void>({ query: () => "/documents/settings", providesTags: ["Documents"] }),
-    saveDocumentSettings: build.mutation<ApiResponse<DocumentSettings>, { passPercent: number; gradeBands: GradeBand[]; marksEntry?: MarksEntry; showRank: boolean; principalName: string }>({
+    /** What is left out stays as it is: the grades (Exam timetable) and the principal's name (Documents) are saved apart. */
+    saveDocumentSettings: build.mutation<ApiResponse<DocumentSettings>, { passPercent?: number; gradeBands?: GradeBand[]; principalName?: string }>({
       query: (body) => ({ url: "/documents/settings", method: "PUT", body }),
       invalidatesTags: ["Documents"],
     }),
-    resetDocumentSettings: build.mutation<ApiResponse<DocumentSettings>, void>({ query: () => ({ url: "/documents/settings", method: "DELETE" }), invalidatesTags: ["Documents"] }),
     getCertificates: build.query<ApiResponse<{ items: Certificate[]; limit: number }>, { type?: CertificateType; studentId?: string }>({
       query: (params) => ({ url: "/documents/certificates", params }),
       providesTags: ["Documents"],
@@ -117,12 +106,9 @@ export const documentsApi = createApi({
 export const {
   useGetDocumentOptionsQuery,
   useGetMarksheetQuery,
-  useSaveMarksheetLetterheadMutation,
-  useCreateMarksheetTemplateMutation,
+  useSaveMarksheetDesignMutation,
   useSaveMarksheetLogoMutation,
   useRemoveMarksheetLogoMutation,
-  useSaveMarksheetTemplateMutation,
-  useRemoveMarksheetTemplateMutation,
   useGetIdCardQuery,
   useGetReportCardQuery,
   useGetClassIdCardsQuery,
@@ -132,7 +118,6 @@ export const {
   useSaveRemarkMutation,
   useGetDocumentSettingsQuery,
   useSaveDocumentSettingsMutation,
-  useResetDocumentSettingsMutation,
   useGetCertificatesQuery,
   useGetCertificateQuery,
   useIssueCertificateMutation,

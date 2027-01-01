@@ -283,6 +283,28 @@ export interface GridView {
   helper?: { id: string; name: string } | null;
   /** The periods given to another teacher for one date, from today (2026-12-10); missing from an older server. */
   oneDay?: OneDayChange[];
+  /** The dates a teacher of the class is on leave (2026-12-31): the periods of this week's dates, and each leave from its first day to its last; missing from an older server. */
+  leaves?: { periods: ClassLeavePeriod[]; spans: ClassLeaveSpan[] };
+}
+
+/** A period of the class on one date whose teacher is on leave. */
+export interface ClassLeavePeriod {
+  date: string;
+  period: number;
+  subjectId: string;
+  /** The teacher the timetable has there. */
+  teacherId: string;
+  /** Who is on leave: that teacher, or the one the period was given to for that date. */
+  name: string;
+  /** Who the school put in for them, or nobody yet. */
+  substitute: string | null;
+}
+
+export interface ClassLeaveSpan {
+  teacherId: string;
+  name: string;
+  from: string;
+  to: string;
 }
 
 /** One period of one date given to another teacher; the week stays as it is. */
@@ -593,6 +615,9 @@ export interface MyClassTimetable {
   subjects: { subjectId: string; name: string; teacherName: string | null; periods: number; days: number[] }[];
   today: MyClassToday | null;
   examDays: ExamDay[];
+  /** The Monday of the week, and its periods whose teacher is on leave (2026-12-31); missing from an older server. */
+  weekFrom?: string;
+  leaves?: ClassLeavePeriod[];
 }
 
 // ---- A teacher's own periods (2026-12-03) ---------------------------------------------------------------------------------------

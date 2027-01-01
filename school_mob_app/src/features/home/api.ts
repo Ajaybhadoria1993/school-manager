@@ -3,6 +3,7 @@ import { authedApi, errorCode, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import type {
   CalendarItem,
+  ExamPartToday,
   MyDay,
   PeriodsDay,
   ReceptionDashboard,
@@ -89,6 +90,11 @@ export const homeApi = {
       params: { date },
     });
     return unwrap<PeriodsDay>(res.data);
+  },
+  /** The orals and practicals I take today; an older server has none. */
+  async examPartsToday(): Promise<ExamPartToday[]> {
+    const res = await authedApi.get(ApiEndpoints.examPartsToday);
+    return unwrap<{ items: ExamPartToday[] }>(res.data).items;
   },
   async calendar(from: string, to: string): Promise<CalendarItem[]> {
     const res = await authedApi.get(ApiEndpoints.calendar, {

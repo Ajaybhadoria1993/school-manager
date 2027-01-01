@@ -23,7 +23,14 @@ export interface IExamPaper {
    * The lines the paper is split into (2026-12-23, the owner: "written, oral, rhymes ... kuch bhi, sab dynamic"): "Written" out of 80, "Oral" out of 20, "Rhymes"
    * with a grade only (`max` null). Empty (or one line never is): the paper is one box. Marks are entered on these lines and the marksheet takes them as its lines.
    */
-  parts?: { name: string; max: number | null }[];
+  /** `date` (2027-01-01, the owner: "written aaj hai, practical kisi aur din"): the day the line is held on, when it is not the paper's own; null follows the paper. `start` / `duration`:
+   * its own time (minutes after midnight, both or neither), else the paper's hours ("usi time mein ya alag se koi time"). */
+  parts?: { name: string; max: number | null; date?: Date | null; start?: number | null; duration?: number | null }[];
+  /**
+   * How the subject is given (2027-01-01, the owner: "kisi subject ko marks par, kisi ko grade par"): true, a grade of the school's scale and nothing else (no marks; its lines, if any, each take a grade; in no
+   * total); false, marks. Null: a paper from before, which takes what the school had chosen for every paper (`DocumentSettings.marksEntry`).
+   */
+  gradeOnly?: boolean | null;
   topic: string | null;
   /**
    * The teacher who enters this paper's marks (2026-12-24, the owner: a "Maths Oral" is no subject of the class, so no subject list names a teacher for it):
@@ -50,9 +57,10 @@ const examPaperSchema = new Schema<IExamPaper>(
     duration: { type: Number, required: true, min: 1, max: 1440 },
     maxMarks: { type: Number, default: null, min: 1, max: 1000 },
     parts: {
-      type: [new Schema({ name: { type: String, required: true, trim: true, maxlength: MAX_PART_NAME }, max: { type: Number, default: null, min: 1, max: 1000 } }, { _id: false })],
+      type: [new Schema({ name: { type: String, required: true, trim: true, maxlength: MAX_PART_NAME }, max: { type: Number, default: null, min: 1, max: 1000 }, date: { type: Date, default: null }, start: { type: Number, default: null, min: 0, max: 1439 }, duration: { type: Number, default: null, min: 1, max: 1440 } }, { _id: false })],
       default: [],
     },
+    gradeOnly: { type: Boolean, default: null },
     topic: { type: String, default: null, trim: true, maxlength: MAX_TOPIC },
     teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
     inactiveAt: { type: Date, default: null },

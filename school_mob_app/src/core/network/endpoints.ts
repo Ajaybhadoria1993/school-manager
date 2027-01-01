@@ -63,6 +63,11 @@ export const ApiEndpoints = {
   teacherDocuments: (id: string) => `/staff/teachers/${id}/documents`,
   staffDocuments: (id: string) => `/staff/members/${id}/documents`,
   decideLeave: (id: string) => `/classroom/leaves/${id}/decide`,
+  /** A teacher's or a staff member's (a child's is `decideLeave`). */
+  decideStaffLeave: (id: string) => `/attendance/leaves/${id}/decide`,
+  /** The teacher's periods on the days of a leave. */
+  leavePeriods: (id: string) => `/attendance/leaves/${id}/periods`,
+  examPartsToday: '/exams/teacher/today',
   examMarks: (paperId: string) => `/exams/papers/${paperId}/marks`,
   /** A class's marks on the school's marksheet template: `?classId&sectionId`. */
   classMarksheets: '/exams/marksheets',

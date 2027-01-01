@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpenText } from "lucide-react";
+import { BookOpenText, Image as ImageIcon } from "lucide-react";
 import type { ChapterFile } from "../../types";
 import { DiaryFileView } from "../classwork/DiaryFiles";
 import { AppModal } from "../ui/AppModal";
@@ -45,5 +45,36 @@ export function TopicButton({ name, topic, parts = [] }: { name: string; topic?:
         </AppModal>
       )}
     </span>
+  );
+}
+
+/**
+ * The same, read in the table itself (2026-12-31, the owner, for the school's Exam timetable: "button ki jagah syllabus direct show karo, jitna bhi
+ * content hai"): every word of it, wrapped. Only its photos stay behind a button, since each is a page of its own.
+ */
+export function SyllabusWords({ name, topic, text, files = [] }: { name: string; topic?: string | null; text?: string; files?: ChapterFile[] }) {
+  const [open, setOpen] = useState(false);
+  const words = [...new Set([topic?.trim(), text?.trim()])].filter((w): w is string => !!w);
+  const kind = files.some((f) => f.contentType === "application/pdf") ? "file" : "photo";
+  if (words.length === 0 && files.length === 0) return <span className="text-foreground-muted">–</span>;
+  return (
+    <div className="space-y-1.5">
+      {words.map((w) => (
+        <p key={w} className="whitespace-pre-line text-sm text-foreground [overflow-wrap:anywhere]">
+          {w}
+        </p>
+      ))}
+      {files.length > 0 && (
+        <Button size="sm" variant="outline" aria-label={`Syllabus photos of ${name}`} onClick={() => setOpen(true)}>
+          <ImageIcon className="size-4" aria-hidden />
+          {files.length === 1 ? `1 ${kind}` : `${files.length} ${kind}s`}
+        </Button>
+      )}
+      {open && (
+        <AppModal title={`Syllabus: ${name}`} icon={BookOpenText} onClose={() => setOpen(false)}>
+          <SyllabusPart text="" files={files} />
+        </AppModal>
+      )}
+    </div>
   );
 }

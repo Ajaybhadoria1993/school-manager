@@ -112,13 +112,13 @@ it.each<[keyof RootStackParamList, object | undefined, string[]]>([
     ],
   ],
   ['Fees', undefined, ['Tuition fee', '₹1,25,000', 'RC-1']],
-  ['Leave', undefined, ['Family function', 'Waiting', 'Apply leave']],
+  ['Leave', undefined, ['Family function', 'Pending', 'Apply leave']],
   ['Calendar', undefined, ['Founders Day', 'Holiday']],
   ['Notifications', undefined, ['Fees are due']],
   ['Profile', undefined, ['Meena Sharma', 'A-1', 'ID card', 'Sign out']],
   ['IdCard', undefined, ['Sunrise Public School', 'B+']],
   ['AdmitCard', { examId: 'e1' }, ['Bring this card.', 'English']],
-  ['ReportCard', { examId: 'e1' }, ['75%', 'B1', 'Pass']],
+  ['ReportCard', { examId: 'e1' }, ['75%', '60 / 80', 'Pass']],
 ])('page %s', async (page, params, lines) => {
   await open();
   await go(page, params);

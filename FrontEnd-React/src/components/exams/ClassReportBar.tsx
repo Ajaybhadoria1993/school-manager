@@ -1,20 +1,24 @@
 import { useState } from "react";
-import { Eye, Send, Smartphone, Table2, Undo2 } from "lucide-react";
+import { Eye, Send, Smartphone, Table2, TriangleAlert, Undo2 } from "lucide-react";
 import { useGetClassReportCardsQuery, useSetReportsPublishedMutation } from "../../redux/api/examsApi";
 import { useAppSelector } from "../../redux/hooks";
 import type { ReportState } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { FULL_ACCESS_ROLES } from "../../utils/permissions";
+import { canOnSchool } from "../../utils/permissions";
+import { matchesStudent } from "../../utils/exams";
+import { noPaperLine } from "../../utils/release";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { DocumentDialog } from "../documents/DocumentDialog";
 import { ReportCardView } from "../documents/ReportCardView";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Notice } from "../ui/Notice";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { ClassMarksheetsDialog } from "./ClassMarksheetsDialog";
 import { ClassRemarkBox } from "./ClassRemarkBox";
 import { SendToParentsDialog } from "./SendToParentsDialog";
+import { StudentSearch } from "./StudentSearch";
 
 /** "17 Dec" from the server's timestamp. */
 const dayOf = (at: string) => new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -36,10 +40,12 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
   const [previewing, setPreviewing] = useState(false);
   const [sheets, setSheets] = useState(false);
   const [sending, setSending] = useState(false);
-  // Only the school sends results to the parents' app (2026-12-22): a class teacher publishes, the school decides who gets it, fees in view.
-  const role = useAppSelector((state) => state.auth.user?.role);
-  const isSchool = !!role && FULL_ACCESS_ROLES.includes(role);
+  // Only the school, and whoever it gave the permission (2026-12-31), sends results to the parents' app: a class teacher publishes, the school checks and decides who gets it.
+  const maySend = canOnSchool(useAppSelector((state) => state.auth.user), "exams.release");
   const [asking, setAsking] = useState<"publish" | "withdraw" | null>(null);
+  // Whoever sends results has one button for it: sending publishes the class too (2027-01-01, the owner), so a Publish beside it only confused.
+  const mayPublish = report.canPublish && !maySend && !report.published;
+  const mayTakeBack = !!report.published && (report.canTakeBack ?? report.canPublish);
   const place = { examId, classId: unit.classId, sectionId: unit.sectionId };
 
   // Nothing to publish for a class with no children.
@@ -47,7 +53,7 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
 
   const change = async (published: boolean) => {
     await set({ ...place, published }).unwrap();
-    toast.push("success", published ? `Report cards of ${unit.label} are published. The parents see a child's only after the school sends it to the parent app.` : `Report cards of ${unit.label} are taken back.`);
+    toast.push("success", published ? `Report cards of ${unit.label} are published. The school will check them and send them to the parent app.` : `Report cards of ${unit.label} are taken back.`);
   };
 
   return (
@@ -67,7 +73,7 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
               {report.sent
                 ? `Sent to the parent app: ${report.sent.count} of ${report.sent.of}`
                 : "Every parent of this class sees the report cards."}
-              {report.sent && !isSchool && " The school sends each child."}
+              {report.sent && !maySend && (report.canPublish && !mayTakeBack ? " · Only the school can take it back" : " · The school sends each child")}
             </p>
           </>
         ) : report.ready ? (
@@ -87,19 +93,19 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
             <Eye className="size-4" aria-hidden />
             Preview report cards
           </Button>
-          {isSchool && (
-            <Button variant={report.published ? "primary" : "outline"} onClick={() => setSending(true)}>
+          {maySend && (
+            <Button onClick={() => setSending(true)}>
               <Smartphone className="size-4" aria-hidden />
               Send to parent app
             </Button>
           )}
-          {report.canPublish && !report.published && (
+          {mayPublish && (
             <Button onClick={() => setAsking("publish")}>
               <Send className="size-4" aria-hidden />
               Publish
             </Button>
           )}
-          {report.canPublish && report.published && (
+          {mayTakeBack && (
             <Button variant="outline" onClick={() => setAsking("withdraw")}>
               <Undo2 className="size-4" aria-hidden />
               Take back
@@ -112,12 +118,14 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
 
       {sending && <SendToParentsDialog examId={examId} classId={unit.classId} sectionId={unit.sectionId} label={unit.label} onClose={() => setSending(false)} />}
 
-      {previewing && <Preview place={place} title={`Report cards · ${unit.label}`} canWrite={report.canPublish} onClose={() => setPreviewing(false)} />}
+      {previewing && <Preview place={place} title={`Report cards · ${unit.label}`} canPublish={report.canPublish} sent={!mayTakeBack} onClose={() => setPreviewing(false)} />}
 
       {asking === "publish" && (
         <ConfirmModal title={`Publish the report cards of ${unit.label}?`} confirmLabel="Publish" icon={Send} tone="primary" onClose={() => setAsking(null)} onConfirm={() => change(true)}>
+          {/* A subject whose paper was never made is not waited for: said here, before it is too late. */}
+          {report.noPaper && <Notice icon={TriangleAlert}>{noPaperLine(report.noPaper)}</Notice>}
           <p>
-            The class is published, but a parent sees their child&apos;s marks and report card only after the school sends that child to the parent app (fees can be checked there). You can take it back later.
+            The results go to the school. The school checks them and then sends them to the parent app. Teachers cannot change the marks after this without the school admin&apos;s permission, and the remarks are locked. You can take it back until the school sends it.
           </p>
         </ConfirmModal>
       )}
@@ -131,16 +139,36 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
 }
 
 /** Every child's report card, read only when the window is opened. */
-function Preview({ place, title, canWrite, onClose }: { place: { examId: string; classId: string; sectionId: string | null }; title: string; canWrite: boolean; onClose: () => void }) {
+function Preview({ place, title, canPublish, sent, onClose }: { place: { examId: string; classId: string; sectionId: string | null }; title: string; canPublish: boolean; /** The parents see it, so the class teacher cannot take it back. */ sent: boolean; onClose: () => void }) {
   const res = useGetClassReportCardsQuery(place, { refetchOnMountOrArgChange: true });
   const items = res.currentData?.data.items;
+  // The server says who may write the remark now: a published class is shut for its class teacher, never for the school.
+  const canRemark = res.currentData?.data.canRemark ?? false;
+  const [search, setSearch] = useState("");
+  const found = items?.filter((c) => matchesStudent(c.student, search)).length ?? 0;
   return (
-    <DocumentDialog title={title} onClose={onClose} ready={!!items && items.length > 0}>
+    <DocumentDialog
+      title={title}
+      onClose={onClose}
+      ready={found > 0}
+      extra={
+        items && items.length > 0 ? (
+          <div className="mb-4">
+            <StudentSearch id="report-card-student" value={search} onChange={setSearch} className="w-full sm:w-72" />
+            {canPublish && !canRemark && (
+              <p className="mt-2 text-sm font-semibold text-foreground-muted">{sent ? "Sent to the parents, so the remarks are locked. Ask the school admin to change one." : "Published, so the remarks are locked. Take back to change one."}</p>
+            )}
+            {found === 0 && <p className="mt-4 text-sm text-foreground-muted">No student here.</p>}
+          </div>
+        ) : undefined
+      }
+    >
       {items ? (
         items.map((c) => (
-          <div key={c.student.id} className="print-page">
+          // A card that is not searched for is hidden, not taken away: a remark being written in it stays. Print prints the ones shown.
+          <div key={c.student.id} className="print-page" hidden={!matchesStudent(c.student, search)}>
             <ReportCardView card={c} />
-            {canWrite && <ClassRemarkBox place={place} studentId={c.student.id} saved={c.remark} />}
+            {canRemark && <ClassRemarkBox place={place} studentId={c.student.id} saved={c.remark} />}
           </div>
         ))
       ) : res.error && !res.isFetching ? (

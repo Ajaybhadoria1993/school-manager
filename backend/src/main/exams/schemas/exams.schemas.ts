@@ -56,6 +56,10 @@ const namesWhom = (v: { scope?: string; departmentIds?: string[]; classIds?: str
 const REPORT = `Come before the exam is ${MIN_REPORT_BEFORE} minutes to ${MAX_REPORT_BEFORE / 60} hours`;
 const reportBefore = z.number({ invalid_type_error: REPORT }).int(REPORT).min(MIN_REPORT_BEFORE, REPORT).max(MAX_REPORT_BEFORE, REPORT).nullable().optional();
 
+/** How much of the exam counts in the year's final result (the marksheet); 0 leaves it off. */
+const COUNTS = "0 to 100 per cent";
+const counts = z.number({ invalid_type_error: COUNTS }).int(COUNTS).min(0, COUNTS).max(100, COUNTS).optional();
+
 export const createExamSchema = z
   .object({
     name,
@@ -69,6 +73,7 @@ export const createExamSchema = z
     classIds: examClassIds.optional().default([]),
     note: optionalText(MAX_NOTE, `The note is up to ${MAX_NOTE} letters`),
     reportBefore,
+    counts,
   })
   .superRefine(lastDayAfterFirst)
   .superRefine(namesWhom);
@@ -88,10 +93,29 @@ export const updateExamSchema = z
     classIds: examClassIds.optional(),
     note: optionalText(MAX_NOTE, `The note is up to ${MAX_NOTE} letters`),
     reportBefore,
+    counts,
   })
   .superRefine(lastDayAfterFirst)
   .superRefine(namesWhom);
 export type UpdateExamInput = z.infer<typeof updateExamSchema>;
+
+/** When the classes of an exam write: for all of them, or the own time of one class. */
+export const examTimingSchema = z
+  .object({
+    for: z.enum(["all", "class"], { errorMap: () => ({ message: "Choose all classes or one class" }) }),
+    /** The class whose own time it is; for all: the class that goes back to the common time. */
+    classId: z.string({ invalid_type_error: "Choose a class" }).regex(OBJECT_ID, "Choose a class").optional(),
+    startTime: clock("Enter the start time"),
+    endTime: clock("Enter the end time"),
+  })
+  .superRefine((v, ctx) => {
+    const say = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if (v.for === "class" && !v.classId) say("classId", "Choose a class");
+    const minutes = (clockToMinutes(v.endTime) ?? 0) - (clockToMinutes(v.startTime) ?? 0);
+    if (minutes <= 0) say("endTime", "The exam must end after it starts");
+    else if (minutes < MIN_DURATION || minutes > MAX_DURATION) say("endTime", `The time is ${MIN_DURATION} minutes to ${MAX_DURATION / 60} hours`);
+  });
+export type ExamTimingInput = z.infer<typeof examTimingSchema>;
 
 /** Without a status: the active exams. "inactive": the ones made inactive. */
 export const listExamsQuerySchema = z.object({ status: z.enum(["upcoming", "running", "over", "inactive"]).optional() });
@@ -104,9 +128,12 @@ const DURATION = `The time is ${MIN_DURATION} minutes to ${MAX_DURATION / 60} ho
 const duration = z.number({ required_error: DURATION, invalid_type_error: DURATION }).int(DURATION).min(MIN_DURATION, DURATION).max(MAX_DURATION, DURATION);
 const MARKS = "The marks are 1 to 1000";
 const maxMarks = z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable().optional();
-const topic = optionalText(MAX_TOPIC, `The topic is up to ${MAX_TOPIC} letters`);
+const topic = optionalText(MAX_TOPIC, `The syllabus is up to ${MAX_TOPIC} letters`);
 /** Who enters the marks of one paper (a paper that is no subject of the class: an oral, a practical); null: the subject's own teachers. */
 const markTeacher = z.string({ invalid_type_error: "Choose a teacher of this school" }).regex(OBJECT_ID, "Choose a teacher of this school").nullable().optional();
+
+/** True: the subject is given as a grade; false: in marks. Left out on a change, it stays as it was. */
+const gradeOnly = z.boolean({ invalid_type_error: "Choose marks or grade" }).optional();
 
 /**
  * The lines of a paper (2026-12-23): two or more, each with a name of the school's own and the marks it is out of, or null for a line that takes a grade only.
@@ -118,6 +145,11 @@ const partsOfPaper = z
     z.object({
       name: z.string({ required_error: NAME_PART, invalid_type_error: NAME_PART }).trim().min(1, NAME_PART).max(MAX_PART_NAME, `A line's name is up to ${MAX_PART_NAME} letters`),
       max: z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).nullable(),
+      // Another day than the paper's (an oral, a practical); null: with the paper. Left out on a change, the line keeps the day it has.
+      date: day("Choose the day").nullable().optional(),
+      // Its own time, both or neither; null: the paper's. Left out on a change, it keeps the time it has.
+      startTime: clock("Enter the start time").nullable().optional(),
+      endTime: clock("Enter the end time").nullable().optional(),
     })
   )
   .max(MAX_PAPER_PARTS, `A paper has up to ${MAX_PAPER_PARTS} lines`)
@@ -126,6 +158,14 @@ const partsOfPaper = z
     const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
     const twice = lines.findIndex((l, i) => lines.findIndex((x) => key(x.name) === key(l.name)) !== i);
     if (twice >= 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [twice, "name"], message: `${lines[twice].name} is in this paper twice` });
+    lines.forEach((l, i) => {
+      const say = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "endTime"], message: `${l.name}: ${message}` });
+      if (!l.startTime !== !l.endTime) return say("give the time it starts and the time it ends");
+      if (!l.startTime || !l.endTime) return;
+      const minutes = (clockToMinutes(l.endTime) ?? 0) - (clockToMinutes(l.startTime) ?? 0);
+      if (minutes <= 0) say("it must end after it starts");
+      else if (minutes < MIN_DURATION || minutes > MAX_DURATION) say(`the time is ${MIN_DURATION} minutes to ${MAX_DURATION / 60} hours`);
+    });
     const total = lines.reduce((sum, l) => sum + (l.max ?? 0), 0);
     if (total > 1000) ctx.addIssue({ code: z.ZodIssueCode.custom, message: MARKS });
   })
@@ -138,6 +178,7 @@ const paperRow = z.object({
   durationMinutes: duration,
   maxMarks,
   parts: partsOfPaper,
+  gradeOnly,
   topic,
   teacherId: markTeacher,
 });
@@ -157,6 +198,7 @@ export const updatePaperSchema = z.object({
   durationMinutes: duration.optional(),
   maxMarks,
   parts: partsOfPaper,
+  gradeOnly,
   topic,
   teacherId: markTeacher,
 });
@@ -274,23 +316,23 @@ const MARK_STEP = "Marks are whole or half marks";
 const GRADE = "Choose one of the school's grades";
 const gradeName = z.string({ invalid_type_error: GRADE }).trim().min(1, GRADE).max(12, GRADE);
 const lineMarks = z.number({ invalid_type_error: "Enter the marks" }).min(0, "Marks cannot be below 0").multipleOf(0.5, MARK_STEP).nullable();
+/** What one child is given: a number, a grade, the lines of a split paper, or Absent. A change request carries the same (docs/requests.md). */
+export const givenMarksSchema = z.object({
+  marks: lineMarks,
+  absent: z.boolean().optional().default(false),
+  /** A grade instead of the marks. Left out by a screen that knows numbers only (it then keeps a grade whose number is unchanged). */
+  grade: gradeName.nullable().optional(),
+  /** Line by line, when the paper is split into lines. */
+  parts: z.array(z.object({ name: z.string().max(20), marks: lineMarks, grade: gradeName.nullable().default(null), /** Away for this line only; left out by an app from before. */ absent: z.boolean().optional() })).max(6).optional(),
+});
+export type GivenMarks = z.infer<typeof givenMarksSchema>;
 export const saveExamMarksSchema = z.object({
   classId,
   sectionId: z.string().regex(OBJECT_ID, "Choose a section").nullable().optional(),
   /** What this class's sheet is out of (2026-12-04); left out, it stays what it was. */
   maxMarks: z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).optional(),
   marks: z
-    .array(
-      z.object({
-        studentId: z.string().regex(OBJECT_ID, "Invalid child"),
-        marks: lineMarks,
-        absent: z.boolean().optional().default(false),
-        /** A grade instead of the marks. Left out by a screen that knows numbers only (it then keeps a grade whose number is unchanged). */
-        grade: gradeName.nullable().optional(),
-        /** Line by line, when the school's marksheet template has lines for the subject. */
-        parts: z.array(z.object({ name: z.string().max(20), marks: lineMarks, grade: gradeName.nullable().default(null) })).max(6).optional(),
-      })
-    )
+    .array(givenMarksSchema.extend({ studentId: z.string().regex(OBJECT_ID, "Invalid child") }))
     .max(500, "Too many children")
     .superRefine(listedOnce),
 });

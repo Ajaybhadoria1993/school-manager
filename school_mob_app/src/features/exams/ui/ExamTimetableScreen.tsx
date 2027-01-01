@@ -1,11 +1,12 @@
 /**
  * One exam's time table on its own screen: each day with its papers, their time and subject. With more than one class writing it, a button for
- * each class on top shows that class's own time table (the first open), and All classes the whole school's (2026-12-10).
+ * each class on top shows that class's own time table (the first open), and for the office All classes the whole school's (2026-12-10). A teacher's
+ * classes are never mixed (2026-12-31, the owner).
  */
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { colors } from '@/core/theme/theme';
+import { colors, tones } from '@/core/theme/theme';
 import { dot, fullDay } from '@/features/pages/format';
 import { read } from '@/features/pages/http';
 import { AppText } from '@/shared/ui/AppText';
@@ -136,7 +137,11 @@ export function ExamTimetableScreen({
             <>
               <View style={styles.aboveChips} />
               <ClassChips
-                classes={[...classes, { id: ALL, name: 'All classes' }]}
+                classes={
+                  teacher
+                    ? classes
+                    : [...classes, { id: ALL, name: 'All classes' }]
+                }
                 value={shown}
                 onChange={setPicked}
                 allLabel={null}
@@ -160,7 +165,10 @@ export function ExamTimetableScreen({
             <View key={d.date}>
               <SectionTitle title={fullDay(d.date)} />
               {d.papers.map(p => (
-                <Card key={p.key} style={styles.paper}>
+                <Card
+                  key={p.key}
+                  style={p.over ? styles.paperOver : styles.paper}
+                >
                   <View style={styles.words}>
                     <AppText size={14.5} weight={700} numberOfLines={2}>
                       {p.subject}
@@ -177,7 +185,8 @@ export function ExamTimetableScreen({
                     )}
                   </View>
                   <View style={styles.side}>
-                    <Pill text={p.time} tone="blue" />
+                    {p.over && <Pill text="Over" tone="green" />}
+                    <Pill text={p.time} tone={p.over ? 'grey' : 'blue'} />
                     {!!(p.topic || p.chapters || p.photos.length) && (
                       <Pressable
                         onPress={() => setReading(p)}
@@ -212,6 +221,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginBottom: 8,
+  },
+  paperOver: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+    backgroundColor: tones.green[1],
+    borderColor: tones.green[0],
   },
   words: { flex: 1, gap: 2 },
   top: { height: 34 },

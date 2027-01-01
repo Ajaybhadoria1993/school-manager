@@ -29,9 +29,9 @@ describe("the lines of a marks sheet", () => {
     const entry = savedEntry(saved, LINES);
     entry.parts![0] = { marks: "61", grade: null };
     expect(sendOf(saved, entry, LINES)?.parts).toEqual([
-      { name: "Written", marks: 61, grade: null },
-      { name: "Oral", marks: null, grade: "B" },
-      { name: "Conduct", marks: null, grade: "A" },
+      { name: "Written", marks: 61, grade: null, absent: false },
+      { name: "Oral", marks: null, grade: "B", absent: false },
+      { name: "Conduct", marks: null, grade: "A", absent: false },
     ]);
   });
 

@@ -6,6 +6,7 @@ import type { Tone } from '@/core/theme/theme';
 import { clock12 } from '@/core/utils/dates';
 import { dot, fullDay } from '@/features/pages/format';
 import type { PRow, PSection } from '@/features/pages/types';
+import { paperOver } from './timetableModel';
 
 /** A saved photo (or PDF) of a syllabus. */
 export interface ChapterFile {
@@ -69,14 +70,17 @@ export function paperRow(p: MyExamPaper): PRow {
   const name = `${p.subject.name} · ${p.className}`;
   return {
     id: `${p.paperId}-${p.classId}`,
+    // One class at a time: the chip of its class shows it.
+    only: { class: p.classId },
     title: name,
     sub: dot(
       fullDay(p.date),
       `${clock12(p.startTime)} – ${clock12(p.endTime)}`,
       p.rooms.join(', '),
     ),
-    tag: CHAPTERS_STATUS[status].label,
-    tone: CHAPTERS_STATUS[status].tone,
+    // Held already: that is what matters then, not whether its syllabus is still to write.
+    tag: paperOver(p) ? 'Over' : CHAPTERS_STATUS[status].label,
+    tone: paperOver(p) ? 'green' : CHAPTERS_STATUS[status].tone,
     details: [
       ['Date', fullDay(p.date)],
       ['Time', `${clock12(p.startTime)} – ${clock12(p.endTime)}`],
@@ -95,16 +99,27 @@ export function paperRow(p: MyExamPaper): PRow {
   };
 }
 
-/** My papers in two groups (Not written, Written), each in the order the papers are sat; an empty group is left out. */
+/**
+ * My papers in groups: Not written, Written, and last the ones already held (Over, 2026-12-31), each in the order the papers are sat; an empty
+ * group is left out.
+ */
 export function paperSections(papers: MyExamPaper[]): PSection[] {
   const order: ChaptersStatus[] = ['none', 'written'];
+  const toCome = papers.filter(p => !paperOver(p));
   return order
     .map(status => ({
       title: CHAPTERS_STATUS[status].label,
-      rows: papers
+      rows: toCome
         .filter(p => chaptersStatus(p.chapters) === status)
         .sort(byTime)
         .map(paperRow),
     }))
+    .concat({
+      title: 'Over',
+      rows: papers
+        .filter(p => paperOver(p))
+        .sort(byTime)
+        .map(paperRow),
+    })
     .filter(s => s.rows.length > 0);
 }

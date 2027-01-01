@@ -1,27 +1,38 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
-import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
+import { KeyboardRoom, useKeyboardHeight } from '@/shared/ui/KeyboardRoom';
 
-/** A window from the bottom that scrolls however long its words are. */
+/**
+ * A window from the bottom that scrolls however long its words are. `footer` (its Save and Cancel) stays in sight under what scrolls. While the
+ * keyboard is up the window may take all the room above it, below the phone's top bar (2026-12-31, the owner: writing must not be hard).
+ */
 export function SheetWindow({
   title,
   sub,
   onClose,
+  footer,
   children,
 }: {
   title: string;
   sub?: string;
   onClose: () => void;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const insets = useSafeAreaInsets();
+  const typing = useKeyboardHeight() > 0;
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardRoom>
-        <Pressable style={styles.scrim} onPress={onClose} />
-        <View style={styles.sheet}>
+        <Pressable
+          style={[styles.scrim, { minHeight: insets.top + 8 }]}
+          onPress={onClose}
+        />
+        <View style={[styles.sheet, typing && styles.typing]}>
           <View style={styles.head}>
             <View style={styles.words}>
               <AppText size={16} weight={700}>
@@ -49,6 +60,7 @@ export function SheetWindow({
           >
             {children}
           </ScrollView>
+          {footer}
         </View>
       </KeyboardRoom>
     </Modal>
@@ -65,6 +77,7 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 12,
   },
+  typing: { maxHeight: '100%', flexShrink: 1 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   words: { flex: 1 },
   close: {

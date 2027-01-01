@@ -81,9 +81,9 @@ describe("Teacher Daily Report", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Class 8");
     expect(rows[0]).toHaveTextContent("9:10 AM – 9:50 AM");
-    // What was given is read at once, nothing to press (2026-12-30).
-    expect(within(rows[0]).getByRole("group", { name: "Class work of Class 8 Hindi" })).toHaveTextContent("Kabir ke dohe");
-    expect(within(rows[0]).getByRole("group", { name: "Homework of Class 8 Hindi" })).toHaveTextContent("Learn two dohe");
+    // Closed until pressed: only whether each was given is said.
+    expect(within(rows[0]).getAllByText("Given")).toHaveLength(2);
+    expect(rows[0]).not.toHaveTextContent("Kabir ke dohe");
     expect(within(rows[1]).getAllByText("Not given")).toHaveLength(2);
     expect(within(rows[1]).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Teacher Dev Patel" })).toHaveTextContent("Absent");
@@ -117,14 +117,20 @@ describe("Teacher Daily Report", () => {
     expect(figures).toHaveTextContent("Away1");
   });
 
-  it("class work without homework says which half is missing; no name or date is on it", async () => {
-    openPage({ date: today, holiday: null, items: [item("8", "Hindi", AMIT, { entry: entry("Kabir ke dohe") })] });
+  it("a subject with something given opens on a press to the class work and the homework apart, with no name or date; a press again closes it", async () => {
+    const { user } = openPage({ date: today, holiday: null, items: [item("8", "Hindi", AMIT, { entry: entry("Kabir ke dohe") })] });
     const amit = await screen.findByRole("region", { name: "Teacher Amit Pandey" });
-    expect(within(amit).getByRole("group", { name: "Class work of Class 8 Hindi" })).toHaveTextContent("Kabir ke dohe");
-    expect(within(amit).getByRole("group", { name: "Homework of Class 8 Hindi" })).toHaveTextContent("Not given");
     expect(amit).toHaveTextContent("CW 1 of 1");
     expect(amit).toHaveTextContent("HW 0 of 1");
+    const toggle = within(amit).getByRole("button", { name: "Class 8 Hindi" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(amit).getByRole("group", { name: "Class work of Class 8 Hindi" })).toHaveTextContent("Kabir ke dohe");
+    expect(within(amit).getByRole("group", { name: "Homework of Class 8 Hindi" })).toHaveTextContent("Not given");
     expect(amit).not.toHaveTextContent(/Written \d|Last changed|change left/);
+    await user.click(toggle);
+    expect(within(amit).queryByRole("group", { name: "Class work of Class 8 Hindi" })).not.toBeInTheDocument();
   });
 
   it("a subject written outside the timetable shows the time it was written where the time stands", async () => {

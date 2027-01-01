@@ -25,7 +25,7 @@ export interface ExamDayDto {
   /** The time to come by that day: the earliest of its papers' (null: none of its exams gives one). */
   reportTime: string | null;
   exams: { id: string; name: string; typeLabel: string; full: boolean }[];
-  papers: { id: string; subject: { id: string; name: string }; startTime: string; endTime: string; durationMinutes: number; topic: string | null; maxMarks: number | null }[];
+  papers: { id: string; subject: { id: string; name: string }; startTime: string; endTime: string; durationMinutes: number; topic: string | null; maxMarks: number | null; gradeOnly?: true }[];
 }
 
 export interface ExamWeekDto {
@@ -98,6 +98,7 @@ export async function examWeekOf(
       durationMinutes: p.duration,
       topic: p.topic ?? null,
       maxMarks: p.maxMarks ?? null,
+      ...(p.gradeOnly ? { gradeOnly: true as const } : {}),
     });
     days.set(date, entry);
   }

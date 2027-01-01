@@ -1,5 +1,7 @@
 import { Save } from "lucide-react";
+import type { ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
+import { ClassTag } from "../../components/classwork/ClassTag";
 import { markText, useTestMarks } from "../../components/classwork/useTestMarks";
 import { ChangeTill } from "../../components/requests/ChangeTill";
 import { LockedActions } from "../../components/requests/LockedActions";
@@ -12,9 +14,10 @@ import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { useResultModal } from "../../components/ui/ResultModal";
 import { Skeleton } from "../../components/ui/Skeleton";
+import type { ClassTestDetail } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { shortDay } from "../../utils/calendar";
-import { TEST_STATUS_LABEL, testStatus } from "../../utils/classTests";
+import { TEST_STATUS_LABEL, testStatus, type TestStatus } from "../../utils/classTests";
+import { NO_LINES } from "../../utils/examMarks";
 import { RESULT_TABLE, weekdayDay } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 import { LeaveGuard } from "../../components/ui/LeaveGuard";
@@ -36,7 +39,6 @@ export default function ClassTestPage() {
   const held = !!test && test.date <= today;
   const writable = held && canMark;
   const title = test ? `${test.subjectName}: ${test.topic}` : "Class test";
-  const state = test ? testStatus(test, today) : null;
 
   const saved = (average: number | null) => result.done("Marks saved", average === null ? "Parents see their child's marks." : `The class average is ${average}%. Parents see their child's marks.`);
 
@@ -67,13 +69,14 @@ export default function ClassTestPage() {
         )
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground-muted">
-            <p className="font-semibold">{`${test.label} · ${shortDay(test.date)} · out of ${test.maxMarks} · ${test.students.length} ${test.students.length === 1 ? "child" : "children"}`}</p>
-            {state && <Badge tone={TONE[state]}>{state === "in" && test.average !== null ? `Average ${test.average}%` : TEST_STATUS_LABEL[state]}</Badge>}
-            {test.holiday && <Badge tone="warning">Holiday: {test.holiday}</Badge>}
-            {!held && <p>{`Marks are entered from ${weekdayDay(test.date)}`}</p>}
-            {writable && <ChangeTill of={test.students} />}
-          </div>
+          <TestFacts test={test} state={testStatus(test, today)} />
+          {(test.holiday || !held || writable) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground-muted empty:hidden">
+              {test.holiday && <Badge tone="warning">Holiday: {test.holiday}</Badge>}
+              {!held && <p>{`Marks are entered from ${weekdayDay(test.date)}`}</p>}
+              {writable && <ChangeTill of={test.students} />}
+            </div>
+          )}
           {over && (
             <p role="alert" className="text-sm font-semibold text-danger">
               Marks are out of {test.maxMarks}
@@ -111,7 +114,7 @@ export default function ClassTestPage() {
                             <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
                             <span className="flex flex-wrap items-center gap-2">
                               <MarkHistory name={s.name} history={s.history} />
-                              {writable && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} />}
+                              {writable && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} marks={{ student: s, lines: NO_LINES, grades: [], byGrade: false, outOf: test.maxMarks }} />}
                             </span>
                           </td>
                           {held && (
@@ -159,5 +162,31 @@ export default function ClassTestPage() {
       {confirm.dialog}
       {result.modal}
     </div>
+  );
+}
+
+/** What the test is, above its children (2027-01-01, the owner: which class, when, whose test): and once marks are in, how the class did. */
+function TestFacts({ test, state }: { test: ClassTestDetail; state: TestStatus }) {
+  const count = test.students.length;
+  const absent = test.students.filter((s) => s.absent).length;
+  const facts: [string, ReactNode][] = [
+    ["Class", <ClassTag key="class">{test.label}</ClassTag>],
+    ["Date", weekdayDay(test.date)],
+    ...(test.by ? [["Teacher", test.by] as [string, ReactNode]] : []),
+    ["Out of", test.maxMarks],
+    state === "coming" ? ["Students", count] : ["Marks given", `${test.marked} of ${count}${absent > 0 ? ` (${absent} absent)` : ""}`],
+    state === "in" && test.average !== null ? ["Class average", `${test.average}%`] : ["Status", <Badge key="status" tone={TONE[state]}>{TEST_STATUS_LABEL[state]}</Badge>],
+  ];
+  return (
+    <Card className="px-5 py-4">
+      <dl aria-label="About this test" className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-6">
+        {facts.map(([name, value]) => (
+          <div key={name} className="min-w-0">
+            <dt className="text-xs font-semibold text-foreground-muted">{name}</dt>
+            <dd className="mt-1 flex min-h-7 items-center font-bold text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }

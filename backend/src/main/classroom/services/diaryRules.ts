@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
@@ -77,11 +78,25 @@ export const halfGiven = (e: Halves | null | undefined, half: DiaryHalf): boolea
 export const halfUntil = (e: Halves, half: DiaryHalf, userId: string | undefined): Date | null =>
   halfGiven(e, half) ? changeableUntil(half === "taught" ? { createdAt: e.taughtAt, uploadedBy: e.taughtBy } : { createdAt: e.homeworkAt, uploadedBy: e.homeworkBy }, userId) : null;
 
+/**
+ * When this half was first given, and by whose login: its words (or chapter), or a photo that came before them; null while it is empty. An
+ * entry from before 2026-12-29 did not keep these of each half: then it is the time the entry was first written, and no login.
+ */
+export function firstGiven(e: IDiaryEntry, half: DiaryHalf, files: { id: string; part: string; by?: string | null }[]): { at: Date; by: string | null } | null {
+  const all = files.filter((f) => f.part === half).map((f) => ({ at: new Types.ObjectId(f.id).getTimestamp(), by: f.by ?? null }));
+  if (halfGiven(e, half)) {
+    const [at, by] = half === "taught" ? [e.taughtAt, e.taughtBy] : [e.homeworkAt, e.homeworkBy];
+    all.push({ at: at ?? e.createdAt, by: by?.toString() ?? null });
+  }
+  return all.length === 0 ? null : all.reduce((first, g) => (g.at < first.at ? g : first));
+}
+
 /** The diary of a subject as the reads show it: the words, who wrote them, and when (first written, last changed), how many times, and what of it is open to the person looking. */
-export function entryDto(e: IDiaryEntry, files: unknown[], viewerId?: string) {
+export function entryDto<F extends { id: string; part: string }>(e: IDiaryEntry, files: F[], viewerId?: string) {
   const half = (h: DiaryHalf) => {
     const until = halfUntil(e, h, viewerId);
-    return { given: halfGiven(e, h), ...(until ? { changeableUntil: until.toISOString() } : {}) };
+    const at = firstGiven(e, h, files)?.at;
+    return { given: halfGiven(e, h), ...(at ? { givenAt: at.toISOString() } : {}), ...(until ? { changeableUntil: until.toISOString() } : {}) };
   };
   return {
     id: e._id.toString(),

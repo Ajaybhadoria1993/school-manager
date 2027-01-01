@@ -890,7 +890,7 @@ describe("School timings: a change that would put a teacher in two places lists 
     expect(monday).toHaveTextContent("Period 1 · Music · 9:50 AM – 10:30 AM");
     expect(monday).toHaveTextContent("No teacher is free then");
     const link = within(monday).getByRole("link", { name: "Open Class 1's timetable" });
-    expect(link).toHaveAttribute("href", "/school/timetable?class=c1");
+    expect(link).toHaveAttribute("href", "/school/timetable?class=c1&week=1");
     expect(link).toHaveAttribute("target", "_blank");
     expect(within(list).getByRole("group", { name: "Tuesday: Deepak Verma" })).toBeInTheDocument();
   });

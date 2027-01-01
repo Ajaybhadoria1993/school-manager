@@ -103,9 +103,9 @@ describe("the menu: Timetable under Academics with its two pages nested under it
     openMenu("/school/classes");
     expect(timetableRow()).toHaveAttribute("aria-expanded", "false");
     // The two pages are only inside the Timetable row's panel.
-    // Leave & arrangements (2026-11-24) is a row of its own at the side, not a page of Timetable.
+    // Arrangements (2026-11-24) is a row of its own at the side, not a page of Timetable.
     expect(nested().getAllByRole("link").map((a) => a.textContent)).toEqual(["School timings", "Class timetables", "Teacher timetable", "Exam timetable"]);
-    expect(screen.getByRole("link", { name: "Leave & arrangements" })).toHaveAttribute("href", "/school/arrangements");
+    expect(screen.getByRole("link", { name: "Arrangements" })).toHaveAttribute("href", "/school/arrangements");
     expect(screen.getAllByRole("link", { name: "School timings" })).toHaveLength(1);
     expect(screen.queryByRole("link", { name: "Timetable" })).not.toBeInTheDocument();
   });

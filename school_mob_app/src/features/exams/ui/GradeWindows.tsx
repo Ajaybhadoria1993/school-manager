@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { colors } from '@/core/theme/theme';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { Card } from '@/shared/ui/kit';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
 import type { GradeRange } from '../model';
 
@@ -55,7 +56,41 @@ export function GradePicker({
   );
 }
 
+/** Which grade is for how many per cent: on top of the sheet where grades are given (2027-01-01, the owner). */
+export function GradeKey({ scale }: { scale: GradeRange[] }) {
+  return (
+    <Card style={styles.key}>
+      <AppText size={13} weight={700}>
+        Grades
+      </AppText>
+      <View style={styles.keyRow}>
+        {scale.map(g => (
+          <View key={g.name} style={styles.keyChip} accessible accessibilityLabel={`${g.name}: ${g.from} to ${g.to}%`}>
+            <AppText size={13} weight={800} color={colors.navy}>
+              {g.name}
+            </AppText>
+            <AppText size={11.5} color={colors.muted}>
+              {`${g.from}–${g.to}%`}
+            </AppText>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  key: { gap: 8 },
+  keyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  keyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    backgroundColor: '#eef3ff',
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chip: {
     minWidth: 70,

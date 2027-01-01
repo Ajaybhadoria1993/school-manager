@@ -109,7 +109,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
-    // Leave & arrangements > Leave requests (2026-11-26): what the teachers and the staff ask from their own login.
+    // Leave > Teachers and Staff (2026-11-26; one Leave page since 2026-12-30): what the teachers and the staff ask from their own login.
     key: "staffleaves",
     label: "Teachers' and staff leave",
     items: [
@@ -136,6 +136,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "exams.view", label: "See their classes' exams and exam days", for: ["teacher"] },
       { key: "exams.marks", label: "Enter exam marks", for: ["teacher"] },
       { key: "exams.manage", label: "Make and change the school's exams, their papers, marks and results", for: ["staff"] },
+      { key: "exams.release", label: "Check results and send them to the parent app (sees the fees due)", for: ["staff"] },
     ],
   },
   {
@@ -268,6 +269,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "progress.manage": "progress.view",
   "classwork.manage": "classwork.view",
   "exams.marks": "exams.view",
+  "exams.release": "exams.manage",
   "calendar.manage": "calendar.view",
   "students.settings": "students.view",
   "pickup.release": "pickup.view",

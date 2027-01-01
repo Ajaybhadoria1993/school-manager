@@ -28,6 +28,12 @@ const SOCKET_ID =/^[\w-]{10,40}$/;
 /** Modules the platform team's screens show: its list of schools, their requests to change a role, what they pay. */
 const PLATFORM_AREAS = new Set(["tenants", "onboarding", "role-change", "subscription", "plans"]);
 
+/**
+ * A leave asked for, taken back or answered, a child's or a grown-up's: told as `leaves` beside its module, so the count beside Leave in
+ * the menu is read again for these alone, not for every register and diary the school saves.
+ */
+const LEAVE_PATHS = [/^\/(attendance|classroom)\/leaves\//, /^\/parent\/children\/[^/]+\/leaves(\/|$)/];
+
 /** The school named in the address of a save the super admin makes on one: /tenants/:id/…, /plans/schools/:id/…. */
 function namedSchool(path: string): string | null {
   const [, area, first, second] = path.split("/");
@@ -53,6 +59,8 @@ export function announceChanges(req: Request, res: Response, next: NextFunction)
       // The administrator's own name and mobile are on the platform's pages too.
       platform: PLATFORM_AREAS.has(area) || (area === "profile" && req.user.role === "school_admin"),
       area,
+      // Or what the controller says it changed beside its own module (an accepted request writes the marks it asks for).
+      also: LEAVE_PATHS.some((leave) => leave.test(path)) ? "leaves" : (res.locals.alsoChanged as string | undefined),
       by: SOCKET_ID.test(from) ? from : null,
     });
   });

@@ -25,7 +25,7 @@ export const EXAM_WRITERS = ["school_admin", "principal"] as const;
 export const EXAM_READERS = EXAM_WRITERS;
 
 export const MAX_EXAM_NAME = 80;
-export const MAX_TOPIC = 200;
+export const MAX_TOPIC = 500;
 export const MAX_NOTE = 300;
 /** The lines a paper is split into ("Written", "Oral", "Rhymes", 2026-12-23, the owner: whatever the school wants, nothing fixed): how many, and how long a name. */
 export const MAX_PAPER_PARTS = 6;

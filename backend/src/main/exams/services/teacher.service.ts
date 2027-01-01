@@ -127,7 +127,8 @@ export class TeacherExamsService {
           holiday: p.holiday,
           rooms: roomsOf(c.id),
           chapters: chaptersDto(chapters.get(ExamChaptersService.keyOf(p.id, c.id)), photos, userId),
-          canWriteChapters: writes.has(`${c.id}:${p.subject.id}`),
+          // Over: only read, so the page and the app offer no Change and no request.
+          canWriteChapters: !p.closed && writes.has(`${c.id}:${p.subject.id}`),
         }))
     );
     const myClasses = layout.classes.filter((c) => held.has(c._id.toString())).map((c) => ({ id: c._id.toString(), name: c.name, papers: ofClass(c._id.toString()) }));

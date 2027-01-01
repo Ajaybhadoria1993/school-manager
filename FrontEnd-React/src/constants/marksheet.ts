@@ -1,4 +1,4 @@
-import type { FieldSize, MarkBox, MarksheetLayout, MarksheetTemplateBody, MarksheetTextSize, StudentFieldKey, SummaryKey } from "../types";
+import type { FieldSize, MarksheetDesign, MarksheetLayout, MarksheetTable, MarksheetTextSize, StudentFieldKey, SummaryKey } from "../types";
 
 /** The designs of the same paper; choosing one brings its theme colour, which can then be changed. */
 export const MARKSHEET_LAYOUTS: { value: MarksheetLayout; label: string; color: string }[] = [
@@ -47,22 +47,13 @@ export const SUMMARY_LABELS: Record<SummaryKey, string> = {
   custom: "Own line",
 };
 
-export const MARKSHEET_LIMITS = { studentFields: 20, columns: 12, subjects: 40, parts: 6, summary: 16, signatures: 6 };
+export const MARKSHEET_LIMITS = { studentFields: 20, summary: 16, signatures: 6 };
 
 const field = (key: StudentFieldKey, size: FieldSize = "half", label = STUDENT_FIELD_LABELS[key]) => ({ key, label, size });
-const column = (label: string, counts = 100) => ({ label, counts });
-/** A subject whose lines all have the same boxes; with no parts, it is one line with no name. */
-const subject = (name: string, cells: MarkBox[], ...parts: string[]) => ({ name, parts: (parts.length ? parts : [""]).map((part) => ({ name: part, cells: [...cells] })) });
 const lines = (...keys: SummaryKey[]) => keys.map((key) => ({ key, label: SUMMARY_LABELS[key] }));
-const base = { classIds: [] as string[], tableTitle: null, totalColumn: null, totalRow: null, percentageRow: null, summaryPairs: false };
 
-const TERMS: MarkBox[] = [50, 100, 50, 100];
-const TERM_GRADES: MarkBox[] = ["grade", "grade", "grade", "grade"];
-
-/** The format a school begins with; everything in it can be changed. */
-export const MARKSHEET_DEFAULT: MarksheetTemplateBody = {
-  ...base,
-  name: "Term wise",
+/** The design a school begins with; the same as the server's DEFAULT_DESIGN (backend documents/marksheet.constants.ts, whose test compares the two). */
+export const MARKSHEET_DESIGN: MarksheetDesign = {
   studentFields: [
     field("name", "full"),
     field("fatherName"),
@@ -73,26 +64,19 @@ export const MARKSHEET_DEFAULT: MarksheetTemplateBody = {
     field("rollNumber", "small"),
     field("custom", "small", "Reg. No."),
   ],
-  columns: [column("TERM - I", 20), column("MID - TERM", 20), column("TERM - II", 20), column("ANNUAL EXAM", 80)],
-  subjects: [
-    subject("English", TERMS, "Written", "Oral", "Rhymes"),
-    subject("Hindi", TERMS, "Written", "Oral", "Rhymes"),
-    subject("Math", TERMS, "Written", "Oral"),
-    subject("EVS", TERMS, "Oral"),
-    subject("PD", TERM_GRADES),
-    subject("Drawing & SUPW", TERM_GRADES),
-  ],
+  summary: lines("total", "attendance", "percentage", "division", "result"),
+  tableTitle: null,
+  totalColumn: null,
   totalRow: "Total",
+  percentageRow: null,
   summaryPairs: true,
-  summary: lines("total", "attendance", "percentage", "division", "rank", "result"),
 };
 
-/** To make one from nothing. */
-export const MARKSHEET_BLANK: MarksheetTemplateBody = {
-  ...base,
-  name: "New template",
-  studentFields: [field("name"), field("className"), field("rollNumber")],
-  columns: [column("EXAM 1")],
-  subjects: [subject("English", [100])],
-  summary: lines("total", "percentage"),
+/** Made-up marks to see the design on, until a class has an exam timetable. */
+export const SAMPLE_TABLE: MarksheetTable = {
+  columns: [
+    { label: "Half Yearly", counts: 100 },
+    { label: "Annual", counts: 100 },
+  ],
+  subjects: ["English", "Hindi", "Mathematics", "Science", "Social Science"].map((name) => ({ name, parts: [{ name: "", cells: [100, 100] }] })),
 };

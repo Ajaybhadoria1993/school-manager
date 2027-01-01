@@ -11,6 +11,8 @@ import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
 import { isArrival } from "../../utils/timings";
 import { cn } from "../../utils/helpers";
+import { todayInIndia } from "../../utils/students";
+import { openingWeek } from "../../utils/timetable";
 import type { ClassWeekStatus, GridView, OverviewUnit, UnitRef } from "../../types";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { StudentsNotice } from "../students/StudentsNotice";
@@ -209,7 +211,9 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
       : (firstUnit ?? (overview.units[0] ? { classId: overview.units[0].classId, sectionId: overview.units[0].sectionId } : null));
   // The week of the class picked. While another class's is read, the one shown stays (a little faded) and is swapped when the new one is
   // there (2026-11-23, user: "class change karte hi page load jaisa lagta hai, smooth karo").
-  const gridRes = useGetGridQuery(picked ?? skipToken);
+  // The same week the editor below opens on (one request for both); a year that is over has only its Week 1.
+  const opening = readOnly ? 1 : openingWeek(params.get("week"), todayInIndia()).week;
+  const gridRes = useGetGridQuery(picked ? { ...picked, ...(opening > 1 ? { week: opening } : {}) } : skipToken);
   // What the week on screen has now (ClassWeek says it), for the first card.
   const [live, setLive] = useState<ClassWeekStatus | null>(null);
   // Where the week puts the class's buttons: in the line of the class's box.
@@ -299,7 +303,7 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
       const next = new URLSearchParams(prev);
       next.set("class", unit.classId);
       next.set("section", unit.sectionId ?? "none");
-      // A week named in the address was for the class it came with: another class starts on Week 1.
+      // A week named in the address was for the class it came with: another class starts on the week going on.
       next.delete("week");
       return next;
     });

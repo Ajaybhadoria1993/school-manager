@@ -13,6 +13,7 @@ import { ChoiceField, DateField } from '@/shared/ui/forms';
 import { Card, Note } from '@/shared/ui/kit';
 import { ToWrong, useRefusals } from '@/shared/ui/scrollTop';
 import { PageScreen } from '@/shared/ui/Screen';
+import { useDiscardGuard } from '@/shared/ui/discard';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { classTestsApi } from '../api';
@@ -95,7 +96,7 @@ export function AddClassTestScreen({
       );
       void client.invalidateQueries({ queryKey: ['classtests'] });
       void client.invalidateQueries({ queryKey: ['page'] });
-      onBack();
+      leaveSaved();
     },
     onError: e => {
       const said = refusalOf(e);
@@ -111,6 +112,14 @@ export function AddClassTestScreen({
       setRefused(Object.keys(fields).length ? null : said.message);
     },
   });
+
+  const changed =
+    unit !== '' ||
+    subject !== '' ||
+    date !== (saved.data?.date ?? start) ||
+    topic.trim() !== (saved.data?.topic ?? '').trim() ||
+    out !== (saved.data ? String(saved.data.maxMarks) : '');
+  const leaveSaved = useDiscardGuard(changed, save.isPending, onBack);
 
   const submit = () => {
     const found = newTestProblems({

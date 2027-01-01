@@ -1,23 +1,54 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
+import { Teacher } from "../../staff/models/Teacher";
 import { Allotment } from "../../subjects/models/Allotment";
-import { readDay } from "../../timetable/services/arrangement.service";
+import { readDay, takersOf } from "../../timetable/services/arrangement.service";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { minutesToClock } from "../../timetable/time";
 import { sectionedName, shownUnits } from "../../timetable/services/unit";
 import { unitKey } from "../../timetable/services/world";
-import { DiaryEntry, Syllabus } from "../models/ClassWork";
+import { User } from "../../users/models/User";
+import { DiaryEntry, Syllabus, type IDiaryEntry } from "../models/ClassWork";
+import { DiaryFile } from "../models/DiaryFile";
 import type { DayDiaryQuery } from "../schemas/classroom.schemas";
 import { diaryFilesOf, diaryKey } from "./diaryFiles";
 import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, teachesIn, timetableTeaching, worksOnAllClasses } from "./access";
 import { fromDay } from "./calendar.service";
 import { chapterDto } from "./chapters";
-import { diaryOpenOn, entryDto, homeworkState } from "./diaryRules";
+import { diaryOpenOn, entryDto, firstGiven, homeworkState, type DiaryHalf } from "./diaryRules";
 import type { Caller } from "./leave.service";
 
 const SUNDAY = 7;
+const HALVES: readonly DiaryHalf[] = ["taught", "homework"];
 const keyOf = (r: { classId: unknown; sectionId?: unknown }) => unitKey(String(r.classId), r.sectionId ? String(r.sectionId) : null);
+
+/**
+ * Who wrote each half of a day's diaries, when it is not the teacher it is asked of: two teachers of one subject share its one diary, so the
+ * school sees under each of them whose words they are (2026-12-30). A half from before its giver was kept goes by the entry's own name.
+ */
+async function writersOf(tenantId: Types.ObjectId, ofDay: Record<string, unknown>, entries: IDiaryEntry[]) {
+  if (entries.length === 0) return () => null;
+  const photos = await DiaryFile.find({ ...ofDay, tenantId }).select("classId sectionId subjectId part uploadedBy").lean();
+  const photosOf = new Map<string, { id: string; part: string; by: string | null }[]>();
+  for (const p of photos) photosOf.set(diaryKey(p), [...(photosOf.get(diaryKey(p)) ?? []), { id: p._id.toString(), part: p.part, by: p.uploadedBy?.toString() ?? null }]);
+  const giver = new Map(entries.map((e) => [e._id.toString(), Object.fromEntries(HALVES.map((h) => [h, firstGiven(e, h, photosOf.get(diaryKey(e)) ?? [])])) as Record<DiaryHalf, ReturnType<typeof firstGiven>>]));
+  const logins = [...new Set([...giver.values()].flatMap((g) => HALVES.flatMap((h) => g[h]?.by ?? [])))].map((id) => new Types.ObjectId(id));
+  const [teachers, users] = await Promise.all([
+    Teacher.find({ tenantId, userId: { $in: logins } }).select("name userId").lean(),
+    User.find({ _id: { $in: logins } }).select("name").lean(),
+  ]);
+  const teacherOf = new Map(teachers.map((t) => [t.userId!.toString(), { id: t._id.toString(), name: t.name }]));
+  const nameOf = new Map(users.map((u) => [u._id.toString(), u.name]));
+  return (e: IDiaryEntry, half: DiaryHalf, asked: { id: string | null; name: string | null }): string | null => {
+    const given = giver.get(e._id.toString())?.[half];
+    if (!given) return null;
+    const teacher = given.by ? teacherOf.get(given.by) : undefined;
+    if (teacher) return teacher.id === asked.id ? null : teacher.name;
+    const name = (given.by && nameOf.get(given.by)) || e.writtenBy.name;
+    return name === asked.name ? null : name;
+  };
+}
 
 /**
  * One day's class work and homework (docs/teaching-progress.md), three ways: `mine` (what the teacher teaches, to write), `class` (every
@@ -26,6 +57,9 @@ const keyOf = (r: { classId: unknown; sectionId?: unknown }) => unitKey(String(r
  *
  * A subject is `due` on a day when the class's published timetable has it then; a class with no published timetable has every subject with a
  * teacher on a weekday. Nothing is due on a holiday, or of a class writing a full exam that day. A subject that is not due is kept (its diary may still be written).
+ *
+ * A subject two teachers take that day (2026-12-30, the owner) is one diary, for both and for the parents. `school` has it once under each of
+ * them, with that teacher's own periods, and who wrote it when it was the other; `mine` has the teacher's own periods.
  */
 export class DayDiaryService {
   static async get(tenantId: string, caller: Caller, { view, date }: DayDiaryQuery) {
@@ -76,6 +110,7 @@ export class DayDiaryService {
     /** The subjects given to someone for this one date from the class timetable: "unit:subject" to the teacher. */
     const forTheDay = new Map(day.subs.filter((s) => s.planned).map((s) => [`${keyOf(s)}:${s.subjectId.toString()}`, s.substituteTeacherId.toString()]));
 
+    const takerOf = takersOf(day);
     const teachesIt = (a: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null; subjectId: Types.ObjectId }) => teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId);
     const found = allotments.flatMap((a) => {
       const unit = keyOf(a);
@@ -99,7 +134,13 @@ export class DayDiaryService {
       const timetabled = day.world.timetables.get(unit)?.status === "published";
       // A class writing a full exam that day has no lesson, so nothing is expected of it.
       const due = !day.holiday && !closed(at.classId) && !day.exams.has(at.classId) && (timetabled ? lessons.length > 0 : day.weekday !== SUNDAY && !!allotted);
-      return [{ at, unit, subjectId, teacherId, due, canWrite, lessons }];
+      const row = { at, unit, subjectId, teacherId, due, canWrite, lessons };
+      if (view === "mine") {
+        const own = lessons.filter((l) => takerOf(l) === me);
+        return [own.length > 0 ? { ...row, lessons: own } : row];
+      }
+      if (view === "class" || lessons.length === 0) return [row];
+      return [...new Set(lessons.map(takerOf))].map((taker) => ({ ...row, teacherId: taker, lessons: lessons.filter((l) => takerOf(l) === taker) }));
     });
 
     const classIds = [...new Set(found.map((f) => f.at.classId))].map((id) => new Types.ObjectId(id));
@@ -111,6 +152,7 @@ export class DayDiaryService {
       // Open until the next school day (services/diaryRules.ts).
       diaryOpenOn(tenantId, date),
     ]);
+    const writer = view === "school" ? await writersOf(school, ofDay, entries) : () => null;
     const entryOf = new Map(entries.map((e) => [`${keyOf(e)}:${e.subjectId.toString()}`, e]));
     const chaptersOf = new Map(plans.map((p) => [`${keyOf(p)}:${p.subjectId.toString()}`, p.chapters]));
     const subjectName = (id: string) => day.world.subjects.get(id)?.name ?? "A subject";
@@ -120,6 +162,12 @@ export class DayDiaryService {
       .map((f) => {
         const key = `${f.unit}:${f.subjectId}`;
         const e = entryOf.get(key);
+        const teacherName = f.teacherId ? (day.world.teachers.get(f.teacherId)?.name ?? null) : null;
+        const entry = e ? entryDto(e, files.get(diaryKey(e)) ?? [], caller.userId) : null;
+        const by = (half: DiaryHalf) => {
+          const name = e ? writer(e, half, { id: f.teacherId, name: teacherName }) : null;
+          return name ? { by: name } : {};
+        };
         const times = f.lessons.map((l) => ({ start: minutesToClock(l.start), end: minutesToClock(l.end) })).sort((a, b) => a.start.localeCompare(b.start));
         return {
           order: f.at.order,
@@ -129,15 +177,15 @@ export class DayDiaryService {
           subjectId: f.subjectId,
           subjectName: subjectName(f.subjectId),
           teacherId: f.teacherId,
-          teacherName: f.teacherId ? (day.world.teachers.get(f.teacherId)?.name ?? null) : null,
+          teacherName,
           teacherAway: away(f.teacherId),
           times,
           due: f.due,
-          // Not written yet is a mistake only once the subject's last period of the day has ended (QA 2026-12-12): before that it is just not yet.
+          // Not written yet is a mistake only once their last period of the subject that day has ended (QA 2026-12-12): before that it is just not yet.
           over: date < now.date || (date === now.date && f.lessons.length > 0 && f.lessons.every((l) => l.end <= now.minutes)),
           canWrite: f.canWrite,
           chapters: (chaptersOf.get(key) ?? []).map(chapterDto),
-          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? [], caller.userId) : null,
+          entry: entry && { ...entry, halves: { taught: { ...entry.halves.taught, ...by("taught") }, homework: { ...entry.halves.homework, ...by("homework") } } },
           ...homeworkState(openFor(f.at.classId)),
         };
       })

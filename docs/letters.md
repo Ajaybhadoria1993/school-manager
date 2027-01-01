@@ -13,7 +13,7 @@ login, and where a person who leaves gets an **experience letter**; it shows who
   **cancelled with a reason**, stays on record marked cancelled, and a new one takes the next number. A person who joins again gets a new letter the same way (cancel the old one).
 * Numbers run per kind and session: `JL/2026-2027/0001`, `EL/2026-2027/0001`. The school needs a running academic year (409 `NO_ACADEMIC_YEAR`).
 * What the letter said is **kept as it was** (the text, the post, the days, salary, probation, timing, the person's name). The school's header and the principal's name
-  (Documents > Grading) are read when it is opened, as for a certificate.
+  (Documents > Principal's name) are read when it is opened, as for a certificate.
 * A **staff member who also teaches** is one person on the list (their staff record); a letter asked for their teacher record is theirs.
 * While a **year that is over** is open nothing is changed (409 `YEAR_READ_ONLY`).
 

@@ -28,7 +28,7 @@ const lesson = (subjectId: string) => ({ subjectId, teacherId: null, room: null 
 const WEEKS = [1, 2, 3, 4].map((week) => ({ week, own: week === 1 }));
 const VIEW: GridView = { ...GRID, exists: true, week: 1, weeks: WEEKS, cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }, { day: 4, period: 1, lessons: [lesson("maths")] }] };
 
-function openPage(today: string) {
+function openPage(today: string, week = "") {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${today}T09:00:00+05:30`));
   fakeApi({
@@ -39,7 +39,7 @@ function openPage(today: string) {
     "GET /staff/teachers": () => ({ items: [MEENA] }),
     "GET /subjects/allotments": () => ALLOTMENT,
   });
-  const router = createMemoryRouter([{ path: "/school/timetable", element: <ClassTimetablesPage /> }], { initialEntries: ["/school/timetable?class=c5&section=c5-A"] });
+  const router = createMemoryRouter([{ path: "/school/timetable", element: <ClassTimetablesPage /> }], { initialEntries: [`/school/timetable?class=c5&section=c5-A${week}`] });
   render(
     <Provider store={store}>
       <ToastProvider>
@@ -85,8 +85,8 @@ describe("a week that is going on, and one that is over", () => {
     for (const day of ["Monday", "Thursday", "Friday"]) expect(slot(day)).toBeDisabled();
   });
 
-  it("a week that is over altogether opens on its next dates, all open to change", async () => {
-    openPage("2026-12-15");
+  it("a week that is over altogether, named by the address, opens on its next dates, all open to change", async () => {
+    openPage("2026-12-15", "&week=1");
     await table();
     expect(screen.getByTestId("week-month")).toHaveTextContent("January 2027");
     for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) expect(slot(day)).toBeEnabled();

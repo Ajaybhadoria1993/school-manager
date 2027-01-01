@@ -1,4 +1,10 @@
-import { clock12, longDay, shortDay } from '@/core/utils/dates';
+import {
+  addDays,
+  clock12,
+  longDay,
+  shortDay,
+  todayInIndia,
+} from '@/core/utils/dates';
 
 /** "5 Dec" from a day or a full time. */
 export const day = (iso: string) => shortDay(iso.slice(0, 10));
@@ -6,6 +12,17 @@ export const day = (iso: string) => shortDay(iso.slice(0, 10));
 /** "5 Dec 2026" from a day or a full time. */
 export const fullDay = (iso: string | null | undefined) =>
   iso ? longDay(iso.slice(0, 10)) : '';
+
+/** An exam's day: "Today", "Tomorrow", else "5 Dec 2026". */
+export function nearDay(iso: string, now = new Date()): string {
+  const on = iso.slice(0, 10);
+  const today = todayInIndia(now);
+  return on === today
+    ? 'Today'
+    : on === addDays(today, 1)
+    ? 'Tomorrow'
+    : longDay(on);
+}
 
 /** ₹12,500 or ₹12,500.50 (Indian grouping; paise only when there are some, as the website writes it). */
 export const rupees = (n: number | null | undefined) => {

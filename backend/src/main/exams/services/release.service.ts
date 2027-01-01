@@ -1,6 +1,5 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { RUNNER_ROLES } from "../../classroom/services/access";
 import { childrenOf } from "../../classroom/services/children";
 import type { Caller } from "../../classroom/services/leave.service";
 import { rupees } from "../../fees/services/accountCalc";
@@ -12,7 +11,7 @@ import { ExamPublish } from "../models/ExamPublish";
 import { ExamRelease } from "../models/ExamRelease";
 import { asId } from "./dto";
 import { ExamService } from "./exam.service";
-import { PUBLISHED, publishedOf, waitingOf, waitingWords, type PublishedDto } from "./published";
+import { PUBLISHED, publishedOf, sendsResults, waitingOf, waitingWords, type PublishedDto } from "./published";
 import { PublishService } from "./publish.service";
 import { ResultsService } from "./results.service";
 
@@ -22,6 +21,8 @@ export interface ReleaseDto {
   /** Every child has a result in every paper: a class that is not ready cannot be sent. */
   ready: boolean;
   waiting: { subject: string; left: number }[];
+  /** The class's subjects with no paper in the exam, said before sending (nothing is refused for them); left out when there is none. */
+  noPaper?: string[];
   published: PublishedDto | null;
   /** The class was published before children were sent one by one: every parent already sees it, until the school takes it back. */
   everyoneSees: boolean;
@@ -33,6 +34,8 @@ export interface ReleaseDto {
     fees: FeeStanding;
     /** Sent to the parents: when, by whom, and what the child still owed that day (0: nothing). */
     sent: { at: string; by: string; withDues: number } | null;
+    /** A teacher changed a mark after the child was sent, so the result was taken back from the parents: to be checked and sent again. */
+    marksChanged?: true;
   }[];
 }
 
@@ -40,7 +43,7 @@ const NOT_SCHOOL = () => ApiError.forbidden("Only the school sends the report ca
 
 /**
  * Sending a child's result to the parents' app (2026-12-22, the owner: "by default parent nahi dekh sakta; school dekhe ki fees submit hai, ya kisi bhi condition
- * mein bhej de"). The school (admin, principal) sees every child of a class with what is due on their fees and sends the ones it chooses; the parents of a
+ * mein bhej de"). The school (admin, principal, whoever it gave exams.release) sees every child of a class with what is due on their fees and sends the ones it chooses; the parents of a
  * child not sent see nothing of the exam. A child with a fee due is sent only when the school says so (`allowDues`), and the amount is kept with the record.
  */
 export class ReleaseService {
@@ -48,7 +51,7 @@ export class ReleaseService {
     // 404 first: an exam or a class that is not this school's is said so before who may.
     const exam = await ExamService.find(tenantId, examId);
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
-    if (!RUNNER_ROLES.includes(caller.role)) throw NOT_SCHOOL();
+    if (!sendsResults(caller)) throw NOT_SCHOOL();
     return { exam, unit };
   }
 
@@ -69,20 +72,22 @@ export class ReleaseService {
     const ids = children.map((c) => asId(c.id));
     const [standing, sent] = await Promise.all([
       feeStandingOf(school, unit.yearId, ids),
-      ExamRelease.find({ tenantId: school, examId: exam._id, studentId: { $in: ids }, withdrawnAt: null }).lean(),
+      ExamRelease.find({ tenantId: school, examId: exam._id, studentId: { $in: ids } }).lean(),
     ]);
-    const sentOf = new Map(sent.map((r) => [r.studentId.toString(), r]));
+    const sentOf = new Map(sent.filter((r) => !r.withdrawnAt).map((r) => [r.studentId.toString(), r]));
+    const changed = new Set(sent.filter((r) => r.withdrawnAt && r.marksChangedAt).map((r) => r.studentId.toString()));
     const waiting = waitingOf(result);
     return {
       exam: { id: exam._id.toString(), name: exam.name },
       label,
       ready: result.papers.length > 0 && result.students.length > 0 && waiting.length === 0,
       waiting,
+      ...(result.noPaper ? { noPaper: result.noPaper } : {}),
       published: publishedOf(record),
       everyoneSees: !!record && !record.byChild,
       children: children.map((c) => {
         const r = sentOf.get(c.id);
-        return { ...c, fees: standing.get(c.id)!, sent: r ? { at: r.releasedAt.toISOString(), by: r.releasedBy.name, withDues: r.withDues } : null };
+        return { ...c, fees: standing.get(c.id)!, sent: r ? { at: r.releasedAt.toISOString(), by: r.releasedBy.name, withDues: r.withDues } : null, ...(changed.has(c.id) ? { marksChanged: true as const } : {}) };
       }),
     };
   }
@@ -112,7 +117,7 @@ export class ReleaseService {
     const by = { ...(await personOf(caller.userId)), role: caller.role };
     const now = new Date();
     const fresh = chosen.map((id) => inClass.get(id)!).filter((c) => !c.sent);
-    // A child who was told once and was taken back is not told again when sent again (a mark mended and the class sent a second time rings nobody).
+    // A child who was told once and was taken back is not told again when sent again (the class sent a second time rings nobody), unless a teacher changed a mark in between.
     const told = new Set((await ExamRelease.find({ tenantId: school, examId: exam._id, studentId: { $in: fresh.map((c) => asId(c.id)) }, notifiedAt: { $ne: null } }).select("studentId").lean()).map((r) => r.studentId.toString()));
     const toTell = fresh.filter((c) => !told.has(c.id));
     const tellNow = new Set(toTell.map((c) => c.id));
@@ -124,7 +129,7 @@ export class ReleaseService {
           fresh.map((c) => ({
             updateOne: {
               filter: { tenantId: school, examId: exam._id, studentId: asId(c.id) },
-              update: { $set: { ...where, releasedAt: now, releasedBy: by, withDues: c.fees.dueNow, withdrawnAt: null, ...(tellNow.has(c.id) ? { notifiedAt: now } : {}) } },
+              update: { $set: { ...where, releasedAt: now, releasedBy: by, withDues: c.fees.dueNow, withdrawnAt: null, marksChangedAt: null, ...(tellNow.has(c.id) ? { notifiedAt: now } : {}) } },
               upsert: true,
             },
           })),

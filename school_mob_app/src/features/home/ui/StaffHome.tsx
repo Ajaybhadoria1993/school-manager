@@ -1,12 +1,15 @@
 import React from 'react';
 import { useUser } from '@/core/session/sessionStore';
 import { can } from '@/core/utils/permissions';
+import { useLeavesWaiting } from '@/features/leave/school';
+import { MyLeaveCards } from '@/features/leave/ui/MyLeaveHome';
 import { allowedForYou } from '@/features/more/menu';
 import { MyTripCard } from '@/features/trip/ui/MyTripCard';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import {
   IconTile,
   ListRow,
+  Pill,
   SectionTitle,
   Tiles,
   type Shortcut,
@@ -26,6 +29,7 @@ export function StaffHome({
   const navigation = useRootNavigation();
   const open = (title: string) => () => openPage(navigation, title);
   const allowed = allowedForYou(user);
+  const leaves = useLeavesWaiting();
 
   const tiles: Shortcut[] = [
     { label: 'My leave', icon: 'file', tone: 'sky', page: 'My leave', onPress: onLeave },
@@ -57,6 +61,7 @@ export function StaffHome({
       <MyTripCard />
       <MyDayCard who="staff" />
       <Tiles items={tiles} />
+      <MyLeaveCards />
       {allowed.length > 0 && (
         <>
           <SectionTitle title="Allowed for you" />
@@ -65,6 +70,11 @@ export function StaffHome({
               key={entry.title}
               lead={<IconTile icon={entry.icon} tone={entry.tone} />}
               title={entry.title}
+              right={
+                entry.countsLeaves && leaves > 0 ? (
+                  <Pill text={String(leaves)} tone="red" />
+                ) : undefined
+              }
               onPress={open(entry.title)}
             />
           ))}

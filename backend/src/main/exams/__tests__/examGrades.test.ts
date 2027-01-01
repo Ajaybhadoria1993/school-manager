@@ -7,8 +7,7 @@ import { auth } from "../../../test/timetable";
 import { graceOver } from "../../../test/grace";
 
 /**
- * A grade where marks would be, the lines of a subject (Written, Oral) from the school's marksheet template, and the class's marksheets drawn on
- * that template (2026-12-20). A grade is one of the school's own (the school admin's scale, 2026-12-22)
+ * A grade where marks would be, the lines a paper is split into (Written, Oral), and the class's marksheets drawn from the exam timetable (2026-12-20). A grade is one of the school's own (the school admin's scale, 2026-12-22)
  * and is kept with the number it counts as: the middle of its range.
  */
 
@@ -42,26 +41,18 @@ async function setUp() {
   };
   const sheet = async (paperId: string, token: string) => (await request(app).get(`${api}/papers/${paperId}/marks?classId=${s.a.classId}&sectionId=${s.a.sectionId ?? "none"}`).set(auth(token))).body.data;
   const save = (paperId: string, token: string, marks: object[]) => request(app).put(`${api}/papers/${paperId}/marks`).set(auth(token)).send({ classId: s.a.classId, sectionId: s.a.sectionId, marks });
-  const settings = (over: object = {}, token = s.token) => request(app).put("/api/v1/documents/settings").set(auth(token)).send({ passPercent: 33, gradeBands: BANDS, showRank: true, principalName: "", ...over });
+  const settings = (over: object = {}, token = s.token) => request(app).put("/api/v1/documents/settings").set(auth(token)).send({ passPercent: 33, gradeBands: BANDS, principalName: "", ...over });
   const setScale = async (over: object = {}) => {
     const res = await settings(over);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   };
-  const template = async (subjects: object[], columns: object[] = [{ label: "TERM - I", counts: 100, exam: EXAM.name }]) => {
-    const res = await request(app)
-      .post("/api/v1/documents/marksheet/templates")
-      .set(auth(s.token))
-      .send({ name: "Term wise", classIds: [], studentFields: [{ key: "name", label: "Student Name", size: "full" }], columns, subjects, summary: [{ key: "total", label: "Total marks" }, { key: "percentage", label: "Percentage" }], tableTitle: null, totalColumn: null, totalRow: "Total", percentageRow: null, summaryPairs: false });
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
-  };
   const marksheets = (token: string) => request(app).get(`${api}/marksheets?classId=${s.a.classId}&sectionId=${s.a.sectionId ?? "none"}`).set(auth(token));
-  return { s, exam, addPaper, sheet, save, settings, setScale, template, marksheets };
+  return { s, exam, addPaper, sheet, save, settings, setScale, marksheets };
 }
 
-const LINES = [
-  { name: "English", parts: [{ name: "Written", cells: [80] }, { name: "Oral", cells: [20] }] },
-  { name: "Mathematics", parts: [{ name: "", cells: [50] }] },
-];
+/** English split into lines in the exam timetable. */
+const LINES = [{ name: "Written", max: 80 }, { name: "Oral", max: 20 }];
+const split = { maxMarks: undefined, parts: LINES };
 
 beforeEach(async () => {
   await seedSuperAdmin();
@@ -72,7 +63,7 @@ describe("the school's grades", () => {
 
   it("are the usual scale until the admin writes their own, and every teacher sees the same", async () => {
     const { s, addPaper, sheet, setScale } = await setUp();
-    expect((await read(s.tokens.dev)).map((g: { name: string }) => g.name)).toEqual(["A1", "A2", "B1", "B2", "C1", "C2", "D", "E"]);
+    expect((await read(s.tokens.dev)).map((g: { name: string }) => g.name)).toEqual(["A+", "A", "B+", "B", "C+", "C", "D", "F"]);
     const paper = await addPaper(s.english);
     expect((await sheet(paper.id, s.tokens.dev)).give).toBe("either");
     await setScale();
@@ -89,15 +80,15 @@ describe("the school's grades", () => {
     expect((await settings({ marksEntry: "letters" })).status).toBe(400);
   });
 
-  it("can have any names the school likes", async () => {
+  it("can have any names the school likes, in capital letters", async () => {
     const { s, addPaper, save, setScale } = await setUp();
-    await setScale({ gradeBands: [{ min: 75, grade: "Outstanding" }, { min: 0, grade: "Good" }] });
+    await setScale({ gradeBands: [{ min: 75, grade: "o" }, { min: 0, grade: "gd" }] });
     const paper = await addPaper(s.english);
     expect((await save(paper.id, s.tokens.dev, [{ studentId: s.asha.id, marks: null, grade: "A" }])).body.code).toBe("GRADE_NOT_SET");
-    const res = await save(paper.id, s.tokens.dev, [{ studentId: s.asha.id, marks: null, grade: "Outstanding" }]);
+    const res = await save(paper.id, s.tokens.dev, [{ studentId: s.asha.id, marks: null, grade: "O" }]);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // 75 to 100 per cent: 87.5 of 100 is 44 of 50, to the nearest half.
-    expect(res.body.data.students.find((c: { id: string }) => c.id === s.asha.id)).toMatchObject({ grade: "Outstanding", marks: 44 });
+    expect(res.body.data.students.find((c: { id: string }) => c.id === s.asha.id)).toMatchObject({ grade: "O", marks: 44 });
   });
 });
 
@@ -142,22 +133,9 @@ describe("what the school says teachers fill", () => {
     expect(after.body.data.students.find((c: { id: string }) => c.id === s.asha.id)).toMatchObject({ grade: "A" });
   });
 
-  it('a subject the template marks "G" takes a grade, whatever the school chose, and the sheet prints it', async () => {
-    const { s, addPaper, sheet, save, setScale, template, marksheets } = await setUp();
-    await setScale({ marksEntry: "marks" });
-    await template([...LINES.slice(0, 1), { name: "Mathematics", parts: [{ name: "", cells: ["grade"] }] }]);
-    const paper = await addPaper(s.maths);
-    expect((await sheet(paper.id, s.tokens.meena)).give).toBe("grades");
-    expect((await save(paper.id, s.tokens.meena, [marksOf(s.asha.id, 40)])).body.code).toBe("MARKS_NOT_ALLOWED");
-    expect((await save(paper.id, s.tokens.meena, [gradeFor(s.asha.id, "B")])).status).toBe(200);
-    const asha = (await marksheets(s.token)).body.data.students.find((c: { id: string }) => c.id === s.asha.id);
-    expect(asha.sheet.graded.map((l: { label: string; cells: string[] }) => [l.label, l.cells])).toEqual([["Mathematics", ["B"]]]);
-  });
-
   it("line by line too: a number line follows the school, a grade line always takes a grade", async () => {
-    const { s, addPaper, save, setScale, template } = await setUp();
-    await template([{ name: "English", parts: [{ name: "Written", cells: [80] }, { name: "Oral", cells: ["grade"] }] }]);
-    const paper = await addPaper(s.english);
+    const { s, addPaper, save, setScale } = await setUp();
+    const paper = await addPaper(s.english, { ...split, parts: [LINES[0], { name: "Oral", max: null }] });
     const lines = (studentId: string, written: number | null, grade: string | null) => ({ studentId, marks: null, parts: [{ name: "Written", marks: written, grade }, { name: "Oral", marks: null, grade: "A" }] });
     await setScale({ marksEntry: "grades" });
     expect((await save(paper.id, s.tokens.dev, [lines(s.asha.id, 60, null)])).body.code).toBe("MARKS_NOT_ALLOWED");
@@ -172,7 +150,7 @@ describe("a grade where marks would be", () => {
     const { s, addPaper, sheet, save, setScale } = await setUp();
     const paper = await addPaper(s.english);
     const give = [{ studentId: s.asha.id, marks: null, grade: "A" }];
-    expect((await save(paper.id, s.tokens.dev, give)).body.code).toBe("GRADE_NOT_SET");
+    expect((await save(paper.id, s.tokens.dev, [{ ...give[0], grade: "A1" }])).body.code).toBe("GRADE_NOT_SET");
     await setScale();
     expect((await save(paper.id, s.tokens.dev, give)).status).toBe(200);
     const asha = (await sheet(paper.id, s.tokens.dev)).students.find((c: { id: string }) => c.id === s.asha.id);
@@ -242,11 +220,10 @@ describe("what a parent sees of a grade", () => {
   });
 });
 
-describe("the lines of a subject, from the school's marksheet template", () => {
+describe("the lines of a paper, from the exam timetable", () => {
   it("are asked for line by line, and add up to the paper's marks out of the lines' own total", async () => {
-    const { s, addPaper, sheet, save, setScale, template } = await setUp();
-    await template(LINES);
-    const paper = await addPaper(s.english);
+    const { s, addPaper, sheet, save, setScale } = await setUp();
+    const paper = await addPaper(s.english, split);
     const blank = await sheet(paper.id, s.tokens.dev);
     expect(blank.lines).toEqual([
       { name: "Written", max: 80 },
@@ -271,20 +248,12 @@ describe("the lines of a subject, from the school's marksheet template", () => {
     });
   });
 
-  it("are not asked for where marks of the whole subject are already in", async () => {
-    const { s, addPaper, sheet, save, template } = await setUp();
-    const paper = await addPaper(s.english);
-    await save(paper.id, s.tokens.dev, [{ studentId: s.asha.id, marks: 30 }]);
-    await template(LINES);
-    expect((await sheet(paper.id, s.tokens.dev)).lines).toEqual([]);
-  });
 });
 
-describe("the class's marksheets on the school's template", () => {
+describe("the class's marksheets", () => {
   it("show each child's marks and grades in the exam's column, for the class teacher and the school", async () => {
-    const { s, addPaper, save, setScale, template, marksheets } = await setUp();
-    await template(LINES);
-    const english = await addPaper(s.english);
+    const { s, addPaper, save, setScale, marksheets } = await setUp();
+    const english = await addPaper(s.english, split);
     const maths = await addPaper(s.maths, { startTime: "11:00" });
     await setScale();
     await save(english.id, s.tokens.dev, [{ studentId: s.asha.id, marks: null, parts: [{ name: "Written", marks: 60, grade: null }, { name: "Oral", marks: null, grade: "B" }] }]);
@@ -296,8 +265,8 @@ describe("the class's marksheets on the school's template", () => {
     expect((await marksheets(s.tokens.kiran)).status).toBe(403);
     const asha = res.body.data.students.find((c: { id: string }) => c.id === s.asha.id);
     expect(asha.name).toBe("Asha Verma");
-    expect(asha.fields).toEqual([{ label: "Student Name", value: "Asha Verma", size: "full" }]);
-    expect(asha.sheet.columns).toEqual([{ label: "TERM - I", max: null }]);
+    expect(asha.fields[0]).toEqual({ label: "Student Name", value: "Asha Verma", size: "full" });
+    expect(asha.sheet.columns).toEqual([{ label: EXAM.name, max: null }]);
     expect(asha.sheet.lines.map((l: { label: string; cells: string[] }) => [l.label, l.cells])).toEqual([
       ["English Written", ["60/80"]],
       ["English Oral", ["B"]],
@@ -310,9 +279,4 @@ describe("the class's marksheets on the school's template", () => {
     expect(kabir.sheet).toMatchObject({ total: "", percent: "" });
   });
 
-  it("say what is missing while no column is an exam of this year", async () => {
-    const { template, marksheets, s } = await setUp();
-    await template(LINES, [{ label: "TERM - I", counts: 100 }]);
-    expect((await marksheets(s.token)).body.code).toBe("NO_EXAM_COLUMN");
-  });
 });

@@ -116,7 +116,8 @@ export const decideLeaveSchema = z.object({
 });
 export type DecideLeaveInput = z.infer<typeof decideLeaveSchema>;
 
-export const leaveQuerySchema = z.object({ status: z.enum(["pending", "all"]).optional() });
+/** `new`: not answered, and its last day has not passed; `late`: not answered, and it has (2026-12-30); `pending`: both of them. */
+export const leaveQuerySchema = z.object({ status: z.enum(["pending", "new", "late", "all"]).optional() });
 export type LeaveQuery = z.infer<typeof leaveQuerySchema>;
 
 export const childLeaveParamsSchema = z.object({ id: objectId, leaveId: objectId });
@@ -271,6 +272,9 @@ export const reminderSchema = z.object({
     .refine((t) => t >= REMINDER_HOURS.from && t <= REMINDER_HOURS.to, "Choose a time from 12 PM to 9 PM"),
 });
 export type ReminderInput = z.infer<typeof reminderSchema>;
+/** One teacher asked by hand for the diary of one day (Teacher Daily Report > Remind). */
+export const remindTeacherSchema = z.object({ teacherId: objectId, date: dayText("day") });
+export type RemindTeacherInput = z.infer<typeof remindTeacherSchema>;
 
 // ---- Teaching progress ---------------------------------------------------------------------------------------------------------------
 /** Up to a year of days at a time. */

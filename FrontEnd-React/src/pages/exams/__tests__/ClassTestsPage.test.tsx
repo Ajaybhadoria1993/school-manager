@@ -77,22 +77,22 @@ afterEach(() => {
   for (const slice of allApiSlices) store.dispatch(slice.util.resetApiState());
 });
 
-const card = (name: RegExp) => screen.findByRole("article", { name });
+/** A test's row of the table (cards until 2027-01-01). */
+const card = (name: RegExp) => screen.findByRole("row", { name });
+const rows = () => within(screen.getByRole("table", { name: "Class tests" })).getAllByRole("row").slice(1);
 
 describe("the Class tests page", () => {
   it("lists every test of the teacher's classes with its class, who set it and where its marks stand", async () => {
     openTests();
     const coming = await card(/English: Poems, Class 5/);
-    expect(coming).toHaveTextContent("Set by Dev Patel");
+    expect(coming).toHaveTextContent(/^Class 5English: Poems.*Dev Patel20–Coming$/);
     expect(within(coming).getByText("Coming")).toBeInTheDocument();
     expect(within(await card(/Mathematics: Fractions/)).getByText("Marks due")).toBeInTheDocument();
     expect(within(await card(/English: Letters, Class 8/)).getByText("Average 80%")).toBeInTheDocument();
     // Marks due: its teacher enters them; marks in and not theirs: only read.
     expect(within(await card(/Mathematics: Fractions/)).getByRole("button", { name: "Enter marks" })).toBeInTheDocument();
-    expect(within(await card(/English: Letters/)).getByRole("button", { name: "View marks" })).toBeInTheDocument();
+    expect(within(await card(/English: Letters/)).queryByRole("button")).not.toBeInTheDocument();
     expect(within(coming).queryByRole("button", { name: "Enter marks" })).not.toBeInTheDocument();
-    // The list of the class's children is there before the test day.
-    expect(within(coming).getByRole("button", { name: "View list" })).toBeInTheDocument();
   });
 
   it.each([
@@ -109,14 +109,14 @@ describe("the Class tests page", () => {
     const { user } = openTests();
     await card(/English: Poems/);
     await user.click(screen.getByRole("radio", { name: "Marks due" }));
-    expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(screen.getByRole("article")).toHaveTextContent("Fractions");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent("Fractions");
     await user.click(screen.getByRole("radio", { name: "Coming" }));
-    expect(screen.getByRole("article")).toHaveTextContent("Poems");
+    expect(rows()[0]).toHaveTextContent("Poems");
     await user.click(screen.getByRole("radio", { name: "Marks in" }));
-    expect(screen.getByRole("article")).toHaveTextContent("Letters");
+    expect(rows()[0]).toHaveTextContent("Letters");
     await user.click(screen.getByRole("radio", { name: "All" }));
-    expect(screen.getAllByRole("article")).toHaveLength(3);
+    expect(rows()).toHaveLength(3);
   });
 
   it("Add a test: the class and subject of the teacher, the day, the topic and what it is out of", async () => {
@@ -145,8 +145,11 @@ describe("the Class tests page", () => {
     expect(screen.queryByRole("button", { name: "Add a test" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enter marks" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Take away/ })).not.toBeInTheDocument();
-    await user.click(within(await card(/English: Letters/)).getByRole("button", { name: "View marks" }));
+    // Any cell of the row opens it.
+    await user.click(within(await card(/English: Letters/)).getByText("Dev Patel"));
     expect(router.state.location.pathname).toBe("/school/class-tests/t3");
+    const facts = (await screen.findByText("Teacher")).closest("dl")!;
+    expect(facts).toHaveTextContent(/^ClassClass 8Date.*TeacherDev PatelOut of20Marks given2 of 2 \(1 absent\)Class average80%$/);
     const table = await screen.findByRole("table", { name: "Children for English: Letters" });
     expect(within(table).getByRole("row", { name: /Asha Verma/ })).toHaveTextContent("18 / 20");
     expect(within(table).getByRole("row", { name: /Kabir Rao/ })).toHaveTextContent("Absent");
@@ -225,7 +228,7 @@ describe("the Class tests page", () => {
 
   it("a test still to come opens with the children's names only", async () => {
     const { user, router } = openTests({ extra: { "GET /classroom/tests/t1": () => sheetOf(COMING, [null, null]) } });
-    await user.click(within(await card(/English: Poems/)).getByRole("button", { name: "View list" }));
+    await user.click(await card(/English: Poems/));
     expect(router.state.location.pathname).toBe("/class-tests/t1");
     const table = await screen.findByRole("table", { name: "Children for English: Poems" });
     expect(within(table).getByText("Asha Verma")).toBeInTheDocument();
@@ -296,7 +299,7 @@ describe("the Class tests page", () => {
     expect(within(await card(/English: Poems/)).getByText("Holiday: Heavy rain")).toBeInTheDocument();
     const held = await card(/Mathematics: Fractions/);
     expect(within(held).getByText("Average 60%")).toBeInTheDocument();
-    expect(within(held).getByText("0 of 1 marked")).toBeInTheDocument();
+    expect(within(held).getByText("0 of 1")).toBeInTheDocument();
     expect(within(held).queryByRole("button", { name: /Take away/ })).not.toBeInTheDocument();
   });
 

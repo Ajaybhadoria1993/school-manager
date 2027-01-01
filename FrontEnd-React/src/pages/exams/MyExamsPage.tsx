@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { useSearchParams } from "react-router";
 import { DateSheet, sheetTable } from "../../components/exams/DateSheet";
 import { MyPapers } from "../../components/exams/MyPapers";
+import { OtherDays } from "../../components/exams/OtherDays";
 import { PaperChaptersList } from "../../components/exams/PaperChaptersList";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
@@ -15,6 +16,8 @@ import { useGetTeacherExamsQuery } from "../../redux/api/examsApi";
 import type { TeacherExam, TeacherExamPaper } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { clock12, comeBy, commonTime, examDays, sheetDate, sheetDay, sheetNotes, sheetRows } from "../../utils/exams";
+import { outOfText } from "../../utils/paperParts";
+import { sittingsOf } from "../../utils/sittings";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 
@@ -145,7 +148,7 @@ function ExamSheet({ exam, forText, classId, papers, withClass = false, empty }:
   if (papers.length === 0) return <Card className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">{empty}</Card>;
   const rows = sheetRows(papers);
   const time = commonTime(rows);
-  const marks = rows.some((p) => p.maxMarks !== null);
+  const marks = rows.some((p) => p.maxMarks !== null || p.gradeOnly);
   const today = todayInIndia();
 
   return (
@@ -185,6 +188,7 @@ function ExamSheet({ exam, forText, classId, papers, withClass = false, empty }:
                       <Badge tone="warning">You teach</Badge>
                     </span>
                   )}
+                  <OtherDays days={sittingsOf(p)} />
                   <PaperChaptersList paper={p} classIds={classId ? [classId] : undefined} />
                   {p.holiday && (
                     <span className="mt-1 block">
@@ -203,7 +207,7 @@ function ExamSheet({ exam, forText, classId, papers, withClass = false, empty }:
                     {p.reportTime && <span className="block text-xs font-semibold text-primary-deep">{comeBy(p.reportTime)}</span>}
                   </td>
                 )}
-                {marks && <td>{p.maxMarks ?? "–"}</td>}
+                {marks && <td>{outOfText(p)}</td>}
               </tr>
             );
           })}

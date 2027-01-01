@@ -25,6 +25,7 @@ import {
   itemKey,
   mayWrite,
   PART_WORD,
+  writtenLines,
   type DiaryItem,
   type DiaryPart,
   type DiaryView,
@@ -121,11 +122,11 @@ function SubjectCard({
       )}
       {item.entry && (
         <View style={styles.stamp}>
-          <AppText size={11.5} color={colors.muted}>
-            {`Written ${stamp(item.entry.writtenAt)} by ${
-              item.entry.writtenBy.name
-            }`}
-          </AppText>
+          {writtenLines(item.entry).map(line => (
+            <AppText key={line} size={11.5} color={colors.muted}>
+              {line}
+            </AppText>
+          ))}
           {item.entry.changes ? (
             <AppText size={11.5} color={colors.muted}>
               {`${changedText(item.entry.changes)}, last ${stamp(
@@ -166,13 +167,25 @@ function SubjectCard({
   );
 }
 
-export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
+export function ClassworkScreen({
+  day,
+  start,
+  onBack,
+}: {
+  /** The day it opens on (a pressed notification); today when none is given. */
+  day?: string;
+  /** What it opens on: My class for a notification about the class. */
+  start?: DiaryView;
+  onBack?: () => void;
+}) {
   const user = useUser();
   const navigation = useRootNavigation();
   const holds = !!user.holdsClass;
   const today = todayInIndia();
-  const [date, setDate] = useState(today);
-  const [picked, setPicked] = useState<DiaryView | null>(null);
+  const [date, setDate] = useState(day ?? today);
+  const [picked, setPicked] = useState<DiaryView | null>(
+    holds && start ? start : null,
+  );
 
   const mine = useQuery({
     queryKey: ['classwork', 'mine', date],

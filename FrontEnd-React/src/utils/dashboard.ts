@@ -21,7 +21,7 @@ const LAST_DAYS = 7;
 /**
  * One line of "Needs your attention". Only the people who run the school (`manages`) can open the attendance and class pages; the leaves
  * are open to the accountant too (the API decides what they may do there). The teachers' and staff's leave is counted by the API only for
- * whoever may see it, so its line always leads to its tab.
+ * whoever may see it, so its line always leads to its tab of the Leave page.
  */
 export function attentionItem(kind: AttentionKind, count: number, manages: boolean, amount = 0): Attention {
   const one = count === 1;
@@ -43,7 +43,7 @@ export function attentionItem(kind: AttentionKind, count: number, manages: boole
     case "attendance_pending":
       return { text: `${count} ${one ? "class has" : "classes have"} not taken today's attendance`, to: manages ? "/attendance/students" : null, tone: "warning" };
     case "staff_leave_pending":
-      return { text: `${count} teacher or staff leave ${one ? "request is" : "requests are"} waiting for an answer`, to: "/school/arrangements?view=leave", tone: "warning" };
+      return { text: `${count} teacher or staff leave ${one ? "request is" : "requests are"} waiting for an answer`, to: "/leaves?tab=teachers", tone: "warning" };
     case "leave_pending":
       return { text: `${count} student leave ${one ? "request is" : "requests are"} waiting for an answer`, to: "/leaves", tone: "info" };
     case "no_class_teacher":

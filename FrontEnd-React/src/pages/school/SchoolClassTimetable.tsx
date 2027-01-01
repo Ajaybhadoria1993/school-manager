@@ -4,6 +4,8 @@ import { BookOpen, CalendarClock, Clock3, FolderTree, ListOrdered, Pencil, UserR
 import { useGetClassExamsQuery } from "../../redux/api/examsApi";
 import { useGetClassOverviewQuery } from "../../redux/api/studentsApi";
 import { useGetGridQuery } from "../../redux/api/timetableApi";
+import { addDays } from "../../utils/calendar";
+import { todayInIndia } from "../../utils/students";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { timingGroups, unitPath } from "../../utils/timetable";
@@ -42,7 +44,11 @@ export default function SchoolClassTimetablePage() {
   const hasSections = (overview?.sections.length ?? 0) > 0;
   const section = hasSections ? (overview!.sections.find((s) => s.id === params.get("section")) ?? overview!.sections[0]) : undefined;
   const unit = { classId, sectionId: section?.id ?? null };
-  const gridRes = useGetGridQuery(unit, { skip: !overview });
+  // The week the school is in (its exam days are this week's too); a year that is over has only its Week 1.
+  const today = todayInIndia();
+  const weekFrom = addDays(today, 1 - (new Date(`${today}T00:00:00Z`).getUTCDay() || 7));
+  const weekNo = readOnly ? 1 : Math.min(4, Math.ceil(Number(weekFrom.slice(8)) / 7));
+  const gridRes = useGetGridQuery({ ...unit, ...(weekNo > 1 ? { week: weekNo } : {}) }, { skip: !overview });
   const grid = gridRes.data?.data;
   // This week's exam days of the class, so the week gives way on them (a failed read leaves the week as it is placed).
   const examsRes = useGetClassExamsQuery(unit, { skip: !overview });
@@ -173,7 +179,7 @@ export default function SchoolClassTimetablePage() {
                 </Link>
               )}
             </div>
-            <ClassWeekView view={grid} label={label} examDays={examsRes.data?.data.week.days} />
+            <ClassWeekView view={grid} label={label} examDays={examsRes.data?.data.week.days} weekFrom={weekFrom} leaves={grid.leaves?.periods} />
           </section>
 
           <Card role="region" aria-label="Timing" className="space-y-2 p-4 sm:p-5">

@@ -1,6 +1,6 @@
 /** My leave: apply for days off, see the school's answer, take a leave back. */
 import React, { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { queryKeys } from '@/core/query/keys';
@@ -13,12 +13,13 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { FeatureGate } from '@/shared/ui/FeatureGate';
 import { DayStepper } from '@/shared/ui/DayStepper';
-import { Card, Pill, SectionTitle } from '@/shared/ui/kit';
+import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { leaveApi } from '../api';
-import { leaveDays, STATUS_TONE, STATUS_WORD, type StaffLeave } from '../model';
+import { saysSomething, type StaffLeave } from '../model';
+import { LeaveCard } from './LeaveCard';
 
 const NEEDS_REASON = 'Write why you need the leave';
 
@@ -102,7 +103,7 @@ function Apply() {
         title="Apply for leave"
         loading={apply.isPending}
         onPress={() => {
-          if (!reason.trim()) {
+          if (!saysSomething(reason)) {
             setError(NEEDS_REASON);
             return;
           }
@@ -171,23 +172,7 @@ function Application({ leave }: { leave: StaffLeave }) {
     onError: e => showToast(apiErrorMessage(e), true),
   });
   return (
-    <Card style={styles.item}>
-      <View style={styles.itemHead}>
-        <AppText size={14} weight={700} style={styles.flex}>
-          {leaveDays(leave)}
-        </AppText>
-        <Pill
-          text={STATUS_WORD[leave.status]}
-          tone={STATUS_TONE[leave.status]}
-        />
-      </View>
-      <AppText size={13}>{leave.reason}</AppText>
-      {leave.note ? (
-        <AppText size={12} color={colors.muted}>
-          {leave.decidedBy ? `${leave.decidedBy.name}: ` : ''}
-          {leave.note}
-        </AppText>
-      ) : null}
+    <LeaveCard leave={leave}>
       {leave.canCancel && (
         <AppButton
           title="Take it back"
@@ -196,7 +181,7 @@ function Application({ leave }: { leave: StaffLeave }) {
           onPress={() => cancel.mutate()}
         />
       )}
-    </Card>
+    </LeaveCard>
   );
 }
 
@@ -239,7 +224,6 @@ export function MyLeaveScreen({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   apply: { gap: 10 },
   reason: {
     ...font(400),
@@ -253,6 +237,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
-  item: { gap: 8 },
-  itemHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

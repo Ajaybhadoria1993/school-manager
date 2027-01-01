@@ -215,7 +215,7 @@ describe("results, publishing and report cards", () => {
     expect(mine.totals).toMatchObject({ marks: 140, outOf: 200, percent: 70, result: "pass" });
   });
 
-  it("count an absence of a subject the child does not take for nothing: not in the total, the rank or the pass list", async () => {
+  it("count an absence of a subject the child does not take for nothing: not in the total or the pass list", async () => {
     const { s, exam, usual, paper, give, result, card, french, names } = await setUp();
     const m = await paper(s.maths);
     const f = await paper(french);
@@ -225,7 +225,6 @@ describe("results, publishing and report cards", () => {
     expect((await card(s.kabir.id)).totals).toMatchObject({ percent: 35 });
     await usual();
     expect((await card(s.kabir.id)).totals).toMatchObject({ marks: 70, outOf: 100, percent: 70, result: "pass" });
-    expect((await card(s.kabir.id)).rank).toEqual({ position: 2, of: 2 });
     expect(names((await card(s.kabir.id)).subjects)).not.toContain("French");
     expect((await result()).students.find((x: { id: string }) => x.id === s.kabir.id)).toMatchObject({ total: 70, outOf: 100 });
 
@@ -248,24 +247,6 @@ describe("results, publishing and report cards", () => {
 
   it("leave the lines of other children's subjects off a child's marksheet", async () => {
     const { s, usual, paper, give, french, sanskrit, computer } = await setUp();
-    const line = (name: string) => ({ name, parts: [{ name: "", cells: [100] }] });
-    const made = await request(app)
-      .post("/api/v1/documents/marksheet/templates")
-      .set(auth(s.token))
-      .send({
-        name: "Term wise",
-        classIds: [],
-        studentFields: [],
-        columns: [{ label: "TERM - I", counts: 100, exam: "Half-Yearly Exam" }],
-        subjects: [line("Mathematics"), line("Sanskrit"), line("French"), line("Computer"), line("Discipline")],
-        summary: [{ key: "percentage", label: "Percentage" }],
-        tableTitle: null,
-        totalColumn: null,
-        totalRow: "Total",
-        percentageRow: null,
-        summaryPairs: false,
-      });
-    expect(made.status, JSON.stringify(made.body)).toBe(201);
     const [m, f, k, c] = [await paper(s.maths), await paper(french), await paper(sanskrit), await paper(computer)];
     await usual();
     await give(m.id, [[s.asha.id, 90], [s.kabir.id, 80]]);
@@ -274,8 +255,8 @@ describe("results, publishing and report cards", () => {
     await give(c.id, [[s.asha.id, 50]]);
     const data = (await request(app).get(`${api}/marksheets?classId=${s.a.classId}&sectionId=${s.a.sectionId}`).set(auth(s.token))).body.data;
     const of = (id: string) => data.students.find((x: { id: string }) => x.id === id);
-    expect(of(s.asha.id).sheet.lines.map((l: { label: string }) => l.label)).toEqual(["Mathematics", "French", "Computer", "Discipline"]);
-    expect(of(s.kabir.id).sheet.lines.map((l: { label: string }) => l.label)).toEqual(["Mathematics", "Sanskrit", "Discipline"]);
+    expect(of(s.asha.id).sheet.lines.map((l: { label: string }) => l.label)).toEqual(["Mathematics", "French", "Computer"]);
+    expect(of(s.kabir.id).sheet.lines.map((l: { label: string }) => l.label)).toEqual(["Mathematics", "Sanskrit"]);
     expect(of(s.kabir.id).sheet).toMatchObject({ total: "140", outOf: 200, percent: "70%" });
     expect(of(s.asha.id).sheet).toMatchObject({ total: "210", outOf: 300, percent: "70%" });
   });

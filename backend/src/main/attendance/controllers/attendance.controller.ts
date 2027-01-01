@@ -8,7 +8,9 @@ import { Teacher } from "../../staff/models/Teacher";
 import { StaffMember } from "../../staff/models/StaffMember";
 import type { AttendanceRuleInput, PaidLeaveRuleInput, HalfDayInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, UndoDayInput, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
+import { LeaveService } from "../../classroom/services/leave.service";
 import { StaffLeaveService } from "../services/staffLeave.service";
+import { LeavePeriodsService } from "../services/leavePeriods.service";
 import { AttendanceQrService } from "../services/qr.service";
 import { StaffAttendanceService } from "../services/staff.service";
 import { PaidLeaveService } from "../services/paidLeave.service";
@@ -181,11 +183,26 @@ export const cancelMyLeave = asyncHandler(async (req: Request, res: Response) =>
   return sendOk(res, await StaffLeaveService.cancelMine(c.tenantId, c, (req.validatedParams as { id: string }).id), "Leave taken back");
 });
 export const listStaffLeaves = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StaffLeaveService.list(who(req).tenantId, req.validatedQuery as StaffLeaveQuery)));
+/**
+ * The numbers on the Leave row of the menu and on the page's tabs (2026-12-30): the children's, the teachers' and the staff's requests nobody has
+ * answered. Only of the ones the caller may see (null: not theirs to see), and a class teacher's are their own classes' children.
+ */
+export const getWaitingLeaves = asyncHandler(async (req: Request, res: Response) => {
+  const c = caller(req);
+  const sees = (key: string, granted?: string[]) => FULL_ACCESS_ROLES.includes(c.role) || !!granted?.includes(key);
+  const [students, people] = await Promise.all([
+    sees("leaves.view", req.user!.permissions) ? LeaveService.waiting(c.tenantId, { ...c, schoolPermissions: req.user!.schoolPermissions }) : null,
+    sees("staffleaves.view", req.user!.schoolPermissions) ? StaffLeaveService.waiting(c.tenantId) : null,
+  ]);
+  return sendOk(res, { students, teachers: people?.teachers ?? null, staff: people?.staff ?? null });
+});
 /** 404 before 400: the leave must be this school's before its answer is looked at. */
 export const leaveExists = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   if (!(await StaffLeaveService.exists(who(req).tenantId, (req.validatedParams as { id: string }).id))) throw ApiError.notFound("Leave not found", "LEAVE_NOT_FOUND");
   next();
 });
+/** The teacher's periods on the days of a leave, for the window that answers it (2026-12-31). */
+export const getLeavePeriods = asyncHandler(async (req: Request, res: Response) => sendOk(res, await LeavePeriodsService.get(who(req).tenantId, (req.validatedParams as { id: string }).id)));
 export const decideStaffLeave = asyncHandler(async (req: Request, res: Response) => {
   const c = caller(req);
   const done = await StaffLeaveService.decide(c.tenantId, c, (req.validatedParams as { id: string }).id, req.validatedBody as DecideStaffLeaveInput);

@@ -46,6 +46,12 @@ export interface Exam {
   active?: boolean;
   /** How many minutes before a paper the children come (2026-12-03); null (or left out): the school gave none. */
   reportBefore?: number | null;
+  /** The per cent of it that goes into the final result of the marksheet (100 when an older server leaves it out); 0: not on the marksheet. */
+  counts?: number;
+  /** It is over: nothing in it changes any more but `counts`; its marks and report cards go on. */
+  closed?: boolean;
+  /** Some of its papers are over: it cannot be made inactive. */
+  held?: boolean;
 }
 
 export interface ExamClassRef {
@@ -67,6 +73,8 @@ export interface ExamPaper {
   endTime: string;
   durationMinutes: number;
   maxMarks: number | null;
+  /** Given as a grade (A, B+) and not in marks: out of nothing, in no total. */
+  gradeOnly?: boolean;
   /** The lines the paper is split into (Written, Oral, Rhymes: the school's own); none: one box. */
   parts?: PaperPart[];
   topic: string | null;
@@ -80,9 +88,21 @@ export interface ExamPaper {
   holiday: string | null;
   /** The time to come by for this paper, or null. */
   reportTime?: string | null;
+  /** It is over: nobody changes it or takes it off. */
+  closed?: boolean;
+}
+
+/** From when to when a class writes: "09:00" to "12:00". */
+export interface ExamTimes {
+  startTime: string;
+  endTime: string;
 }
 
 export interface ExamDetail extends Exam {
+  /** The one time of all its classes (2027-01-01); null: the school has not set it. */
+  timing?: ExamTimes | null;
+  /** The classes that have a time of their own. */
+  classTimings?: ({ classId: string } & ExamTimes)[];
   papers: ExamPaper[];
   /** The papers taken off (a paper is never deleted: its marks stay), to be brought back. Only the school's Exam page gets them. */
   inactivePapers?: ExamPaper[];
@@ -107,6 +127,8 @@ export interface ExamInput {
   note?: string | null;
   /** Minutes before a paper to come: 5 to 180, null for none. */
   reportBefore?: number | null;
+  /** 0 to 100. */
+  counts?: number;
 }
 
 /** A class test on a day an exam paper was just put: its teacher is asked to move it. */
@@ -120,6 +142,11 @@ export interface TestOnDay {
 export interface PaperPart {
   name: string;
   max: number | null;
+  /** The day it is held on, when that is not the paper's own; null puts it back with the paper. */
+  date?: string | null;
+  /** Its own time, when it is not the paper's (2027-01-01); both or neither, null puts it back. */
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 export interface PaperInput {
@@ -128,6 +155,8 @@ export interface PaperInput {
   startTime: string;
   durationMinutes: number;
   maxMarks?: number | null;
+  /** Given as a grade: no marks and no parts are sent with it. */
+  gradeOnly?: boolean;
   /** Two lines or more, or none (an empty list takes the lines off a paper); the paper is then out of what they add up to. */
   parts?: PaperPart[];
   topic?: string | null;
@@ -147,8 +176,20 @@ interface PaperOfClass {
   durationMinutes: number;
   topic: string | null;
   maxMarks: number | null;
+  /** Given as a grade, not in marks. */
+  gradeOnly?: boolean;
   /** The time to come by, or null. */
   reportTime?: string | null;
+  /** Its oral or practical that is held apart; left out when there is none. */
+  otherDays?: OtherDay[];
+}
+
+/** A part of a paper held apart from it: on another day, or at a time of its own. */
+export interface OtherDay {
+  name: string;
+  date: string;
+  startTime?: string;
+  endTime?: string;
 }
 
 export interface ClassPaper extends PaperOfClass {
@@ -204,6 +245,8 @@ export interface MarksSheet {
   startTime: string;
   endTime: string;
   maxMarks: number | null;
+  /** The exam timetable says this subject is given as a grade: there is no "out of". */
+  gradeOnly?: boolean;
   topic: string | null;
   held: boolean;
   canWrite: boolean;
@@ -211,23 +254,29 @@ export interface MarksSheet {
   average: number | null;
   /** Held to the rule (docs/requests.md): a child's marks are `locked` 15 minutes after they were entered, then changed only with a request the school admin accepts. */
   limited?: boolean;
+  /** The class is published in this exam: what is entered is locked at once, with no 15 minutes. */
+  published?: boolean;
   /** What the sheet is out of may still be changed (every mark is inside the caller's own 15 minutes, or the caller is the admin). */
   outOfOpen?: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; changeableUntil?: string; history?: MarkLogLine[]; grade?: string | null; parts?: MarkPart[]; choose?: boolean }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; /** The lines of a locked child still to be filled (the oral comes later). */ open?: string[]; changeableUntil?: string; history?: MarkLogLine[]; grade?: string | null; parts?: MarkPart[]; choose?: boolean }[];
   /** Children of the class who do not take this subject, so are not listed. */
   skipped?: number;
-  /** The boxes of each child, from the school's marksheet template ("Written", "Oral"); none: one box. */
+  /** The boxes of each child, from the exam timetable ("Written", "Oral"); none: one box. */
   lines?: MarkLine[];
-  /** What the boxes take, as the school admin chose ("grades" also where the template says "G"). An older server leaves it out: numbers. */
+  /** What the boxes take, as the school admin chose ("grades" also where a line of the paper has no marks). An older server leaves it out: numbers. */
   give?: "marks" | "grades" | "either";
   /** The school's grades, best first. */
   scale?: { name: string; from: number; to: number }[];
 }
 
-/** One box of the school's marksheet template ("Written" out of 80); `max` null takes a grade only. */
+/** One line of a paper ("Written" out of 80); `max` null takes a grade only. */
 export interface MarkLine {
   name: string;
   max: number | null;
+  /** Held on this day, not the paper's: filled apart from the others. */
+  date?: string;
+  /** Its day, while it has not come: it cannot be filled yet. */
+  opens?: string;
 }
 
 /** What a child has in one of those boxes. */
@@ -235,6 +284,8 @@ export interface MarkPart {
   name: string;
   marks: number | null;
   grade: string | null;
+  /** Away for this line only ("Oral"): the others are given. */
+  absent?: boolean;
 }
 
 /** One child as the server takes them: a number (or a grade), or the subject's lines. */
@@ -355,6 +406,19 @@ export interface ExamRooms {
 }
 
 /** A room the signed-in teacher watches (their home, 2026-11-27): the exam, who else is there, who sits in it, and the days it has papers. */
+/** An oral or a practical the signed-in teacher takes today, one for each class. */
+export interface SittingToday {
+  paperId: string;
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  exam: { id: string; name: string };
+  subject: { id: string; name: string };
+  part: string;
+  startTime: string;
+  endTime: string;
+}
+
 export interface MyExamDuty {
   exam: { id: string; name: string; startDate: string; endDate: string };
   room: string;
@@ -377,6 +441,7 @@ export interface TeacherExamRoom {
 }
 
 export interface TeacherExamPaper extends PaperOfClass {
+  parts?: PaperPart[];
   classIds: string[];
   classes: ExamClassRef[];
   /** The classes of the paper in which the reader teaches its subject: highlighted. */
@@ -498,8 +563,12 @@ export interface ReportState {
   /** Every child has a result in every paper: the report cards are complete and can be published. */
   ready: boolean;
   waiting: { subject: string; left: number }[];
-  /** The class teacher (or the school) may publish and take back; a helper teacher only reads. */
+  /** The class's subjects with no paper in the exam: said before publishing, in case one was forgotten. Left out when there is none. */
+  noPaper?: string[];
+  /** The class teacher (or the school) may publish; a helper teacher only reads. */
   canPublish: boolean;
+  /** May take the class back now: once the parents see a result only the school (or whoever sends results) may. An older server leaves it out. */
+  canTakeBack?: boolean;
   published: { at: string; by: string } | null;
   /**
    * Since 2026-12-22 the parents see a published class child by child, as the school sends each one: how many are sent, of how many. null: not published, or
@@ -516,6 +585,8 @@ export interface ReleaseChild {
   rollNumber: number | null;
   fees: { dueNow: number; due: number; hasAccount: boolean };
   sent: { at: string; by: string; withDues: number } | null;
+  /** A teacher changed a mark after the child was sent, so the result was taken back from the parents: to be checked and sent again. */
+  marksChanged?: boolean;
 }
 
 /** A class's children with their fees and whether each is sent to the parents' app (the school only). */
@@ -524,6 +595,8 @@ export interface ReleaseSheet {
   label: string;
   ready: boolean;
   waiting: { subject: string; left: number }[];
+  /** The class's subjects with no paper in the exam: said before sending, in case one was forgotten. Left out when there is none. */
+  noPaper?: string[];
   published: { at: string; by: string } | null;
   /** Published before children were sent one by one: every parent already sees it, until the school takes it back. */
   everyoneSees: boolean;
@@ -542,6 +615,8 @@ export interface SendToParentsInput {
 /** Every child's report card of a class for the class teacher's Preview, with where the publishing stands. */
 export interface ClassReportCards {
   report: ReportState;
+  /** The caller may write the remarks now: a published class is shut for its class teacher, never for the school. */
+  canRemark: boolean;
   items: ReportCard[];
 }
 
@@ -565,13 +640,13 @@ export interface ClassResult {
   classId: string;
   sectionId: string | null;
   label: string;
-  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; marked: number; takers?: number }[];
+  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; gradeOnly?: boolean; marked: number; takers?: number }[];
   students: {
     id: string;
     name: string;
     admissionNumber: string;
     rollNumber: number | null;
-    results: ({ marks: number | null; absent: boolean; outOf: number | null; grade?: string } | null)[];
+    results: ({ marks: number | null; absent: boolean; outOf: number | null; grade?: string; /** Away for these lines only ("Oral"). */ absentIn?: string[]; /** Lines given as a grade beside others in marks ("Oral A"). */ gradesIn?: string[] } | null)[];
     total: number | null;
     outOf: number;
     percent: number | null;

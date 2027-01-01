@@ -4,6 +4,9 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
 import { MARKSHEET_FIELD_KEYS, MARKSHEET_FIELD_SIZES, MARKSHEET_SUMMARY_KEYS } from "../marksheet.constants";
 
 /**
+ * **Not written any more (2027-01-01).** The marks table comes from the exam timetable and the design is on the school's letterhead; what is kept here is only
+ * read for a school that made its design before that and has not saved it since (MarksheetService.design). Nothing of it is deleted.
+ *
  * One marksheet format of a school ("Nursery to UKG", "Class 1 to 5"): what is between the school's header and footer, for the classes chosen. A class
  * is on one template at most (MarksheetService). A format, not a record of a session: the same every year until the school changes it.
  */

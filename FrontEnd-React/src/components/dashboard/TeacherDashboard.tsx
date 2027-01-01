@@ -15,10 +15,12 @@ import { cn } from "../../utils/helpers";
 import { givenThisYear } from "../../utils/teacherLoad";
 import { todayInIndia } from "../../utils/students";
 import { useHeaderSlot } from "../layout/HeaderSlot";
+import { MyLeaveCard, MyLeaveChip } from "../leaves/MyLeaveHome";
 import { Card } from "../ui/Card";
 import { ClassTeachersAway } from "./ClassTeachersAway";
 import { MyClasses } from "./MyClasses";
 import { MyExamDuties } from "./MyExamDuties";
+import { OralsToday } from "./OralsToday";
 import { ClassDay } from "./teacher/ClassDay";
 import { ComingUp, LeavesWaiting, SpecialDayToday } from "./teacher/ComingUp";
 import { DayPeriods } from "./teacher/DayPeriods";
@@ -59,7 +61,7 @@ const outOf = (part: number, whole: number) => (
 
 /**
  * The home of a signed-in teacher (2026-12-03, user: "details faili hui hain, important data dikhao, date filter arrows ke saath, search"):
- * a greeting with their post as small chips, the day with arrows, a search over their students and classes (in the top bar on a wide
+ * a greeting with their post and how their own leave stands as small chips, the day with arrows, a search over their students and classes (in the top bar on a wide
  * screen), the day's four figures, then the day's periods across the page, and under them their class (who is absent, leave waiting) and their
  * classes, with the teachers away and what is coming at the side (the look of 2026-12-05). The day is kept in the address. It does not show
  * the school's setup, numbers or shortcuts: those are for the people who run the school.
@@ -117,15 +119,18 @@ export function TeacherDashboard() {
           <h1 className="text-page-heading">
             {greeting}, {user.name.split(" ")[0]}
           </h1>
-          {about && (
-            <ul aria-label="About me" className="mt-2 flex flex-wrap gap-2">
-              {about.split(" · ").map((part, i) => (
-                <li key={part} className={cn("rounded-full border px-3 py-1 text-xs font-semibold", i === 0 && t?.designation ? "border-primary/20! bg-primary-soft text-primary-deep" : "border-border bg-surface text-foreground-secondary")}>
-                  {part}
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+            {about && (
+              <ul aria-label="About me" className="flex flex-wrap gap-2">
+                {about.split(" · ").map((part, i) => (
+                  <li key={part} className={cn("rounded-full border px-3 py-1 text-xs font-semibold", i === 0 && t?.designation ? "border-primary/20! bg-primary-soft text-primary-deep" : "border-border bg-surface text-foreground-secondary")}>
+                    {part}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <MyLeaveChip />
+          </div>
         </div>
         <DayPicker date={date} today={today} onChange={(d) => setParams(d === today ? {} : { date: d }, { replace: true })} />
       </header>
@@ -192,6 +197,8 @@ export function TeacherDashboard() {
         />
       </div>
 
+      {isToday && can("exams.view") && <OralsToday />}
+
       {seesPeriods && (
         <DayPeriods
           date={date}
@@ -216,6 +223,7 @@ export function TeacherDashboard() {
           <MyExamDuties />
         </div>
         <div className="min-w-0 space-y-4 empty:hidden">
+          <MyLeaveCard />
           {/* A class teacher, Mother teacher or helper: who of their class's teachers is away (2026-12-03). It is about today and ahead. */}
           {user.holdsClass && isToday && <ClassTeachersAway />}
           {can("calendar.view") && <ComingUp date={date} />}

@@ -18,7 +18,7 @@ import { ChildPage, Loaded } from '../child/ChildPage';
 import type { ChildSummary, Leave, LeaveStatus } from '../child/types';
 
 const STATE: Record<LeaveStatus, { label: string; tone: Tone }> = {
-  pending: { label: 'Waiting', tone: 'amber' },
+  pending: { label: 'Pending', tone: 'amber' },
   approved: { label: 'Approved', tone: 'green' },
   declined: { label: 'Declined', tone: 'red' },
   cancelled: { label: 'Taken back', tone: 'grey' },

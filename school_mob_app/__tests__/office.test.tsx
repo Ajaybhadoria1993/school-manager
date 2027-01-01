@@ -128,6 +128,12 @@ function serve() {
       data = { documents };
     } else if (url === '/classroom/leaves') {
       data = { items: leaves };
+    } else if (url === '/attendance/leaves/waiting') {
+      data = {
+        students: { new: leaves.length, late: 0 },
+        teachers: null,
+        staff: null,
+      };
     } else if (url.endsWith('/decide')) {
       leaves = [];
       data = { id: 'sl1' };
@@ -375,21 +381,31 @@ describe('Student leave', () => {
     await mount(<PageViewScreen title="Student leave" />);
     expect(words()).toContain('Riya Sharma');
     await pressText('Approve');
+    expect(words()).toContain('Approve the leave of Riya Sharma?');
+    expect(asked.find(a => a.url.endsWith('/decide'))).toBeUndefined();
+    await pressText('Approve');
     const call = asked.find(a => a.url.endsWith('/decide'));
     expect(call?.url).toBe('/classroom/leaves/sl1/decide');
-    expect(call?.body).toEqual({ status: 'approved' });
-    expect(words()).toContain('No leave is waiting.');
+    expect(call?.body).toEqual({ status: 'approved', note: null });
+    expect(words()).toContain('No new request.');
   });
 
-  it('Decline sends declined, and Cancel in the question sends nothing', async () => {
-    answer = 'Cancel';
+  it('Decline sends declined with the reason, and Cancel in the window sends nothing', async () => {
     await mount(<PageViewScreen title="Student leave" />);
     await pressText('Decline');
+    await pressText('Cancel');
     expect(asked.find(a => a.url.endsWith('/decide'))).toBeUndefined();
-    answer = 'Decline';
+    await pressText('Decline');
+    const reason = tree.root.find(
+      n =>
+        n.props.accessibilityLabel === 'Your reason (optional)' &&
+        !!n.props.onChangeText,
+    );
+    await act(async () => reason.props.onChangeText('Exams that day'));
     await pressText('Decline');
     expect(asked.find(a => a.url.endsWith('/decide'))?.body).toEqual({
       status: 'declined',
+      note: 'Exams that day',
     });
   });
 

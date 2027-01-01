@@ -258,9 +258,12 @@ export function PhotoBox<T extends SavedPhoto>({
               From gallery
             </AppText>
           </Pressable>
-          <AppText size={11} color={colors.muted}>
-            {left > 0 ? `${left} more` : 'Up to 3'}
-          </AppText>
+          {/* Only when full: why the two buttons are off. */}
+          {left <= 0 && (
+            <AppText size={11} color={colors.muted}>
+              Up to {MAX_FILES_PER_PART}
+            </AppText>
+          )}
         </View>
         </FeatureGate>
       )}

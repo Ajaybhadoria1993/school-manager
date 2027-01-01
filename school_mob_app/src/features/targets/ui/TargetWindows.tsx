@@ -8,6 +8,7 @@ import { MAX_CHAPTER_NAME } from '@/features/syllabus/model';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
+import { leaveWindow } from '@/shared/ui/discard';
 import { ChipsField, DateField } from '@/shared/ui/forms';
 import { Note, Pill } from '@/shared/ui/kit';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
@@ -59,6 +60,9 @@ export function TargetWindow({
   const [naming, setNaming] = useState(!!line?.names);
   const set = (patch: Partial<TargetForm>) =>
     setForm(now => ({ ...now, ...patch }));
+  // As the window opened: the list may be read again under it.
+  const [before] = useState(() => JSON.stringify(form));
+  const leave = leaveWindow(JSON.stringify(form) !== before, busy, onClose);
   const problems = formProblems(form);
   const wrong = tried ? problems : {};
   const { known, unnamed } = bySyllabus(chaptersOf(form), syllabus);
@@ -84,7 +88,7 @@ export function TargetWindow({
     <SheetWindow
       title={line ? 'Edit target' : 'Add target'}
       sub={subject}
-      onClose={busy ? nothing : onClose}
+      onClose={leave}
     >
       {total > 0 && (
         <View style={styles.total}>
@@ -145,7 +149,7 @@ export function TargetWindow({
       {error ? <Note text={apiErrorMessage(error)} tone="red" /> : null}
       <View style={styles.pair}>
         <View style={styles.flex}>
-          <AppButton title="Cancel" ghost disabled={busy} onPress={onClose} />
+          <AppButton title="Cancel" ghost disabled={busy} onPress={leave} />
         </View>
         <View style={styles.flex}>
           <AppButton title="Save target" loading={busy} onPress={send} />

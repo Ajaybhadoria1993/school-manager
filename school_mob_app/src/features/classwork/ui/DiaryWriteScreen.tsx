@@ -8,6 +8,7 @@ import { weekdayDay } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
+import { useDiscardGuard } from '@/shared/ui/discard';
 import { Icon } from '@/shared/ui/Icon';
 import { Card } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
@@ -104,6 +105,14 @@ export function DiaryWriteScreen({
     added.homework.length;
   const empty = nothingToSave(taught, homework, chapterId, photoCount);
 
+  const changed =
+    taught.trim() !== (item.entry?.taught ?? '').trim() ||
+    homework.trim() !== (item.entry?.homework ?? '').trim() ||
+    chapterId !== (item.entry?.chapterId ?? '') ||
+    (!!chapter && finished !== chapter.done) ||
+    removed.length > 0 ||
+    added.taught.length + added.homework.length > 0;
+
   const save = useMutation({
     mutationFn: () =>
       classworkApi.save(
@@ -128,7 +137,7 @@ export function DiaryWriteScreen({
       lock.refresh();
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${item.subjectName} of ${item.classLabel} is saved.`);
-      onBack();
+      leaveSaved();
     },
     onError: e => {
       // The server may have locked it meanwhile: read the day again.
@@ -136,6 +145,8 @@ export function DiaryWriteScreen({
       showToast(apiErrorMessage(e), true);
     },
   });
+
+  const leaveSaved = useDiscardGuard(changed, save.isPending, onBack);
 
   // Before saving, one more look: until when it can still be changed after. The admin is never locked, so not asked.
   const submit = () => {

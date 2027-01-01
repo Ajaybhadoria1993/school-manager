@@ -40,7 +40,7 @@ export function MarkHistory({ name, history }: { name: string; history?: MarkLog
             {history!.map((h, i) => (
               <li key={i} className="px-3 py-2">
                 <p className="text-sm font-semibold text-foreground">{historyWords(h)}</p>
-                <p className="text-xs text-foreground-muted">{`${diaryStamp(h.at)} by ${h.by}`}</p>
+                <p className="text-xs text-foreground-muted">{`${diaryStamp(h.at)} by ${h.by}${h.acceptedBy ? `, accepted by ${h.acceptedBy}` : ""}`}</p>
               </li>
             ))}
           </ol>

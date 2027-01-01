@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ClipboardCheck, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, ClipboardCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetAllTestsQuery, useRemoveTestMutation } from "../../redux/api/classroomApi";
 import type { ClassTestRow } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
 import { classesOfTests, filterTests, hasMarks, TEST_FILTER_OPTIONS, TEST_STATUS_LABEL, testStatus, type TestStatus } from "../../utils/classTests";
+import { RESULT_TABLE, weekdayDay } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -17,6 +18,7 @@ import { Field } from "../ui/Field";
 import { useResultModal } from "../ui/ResultModal";
 import { SearchSelect } from "../ui/SearchSelect";
 import { Skeleton } from "../ui/Skeleton";
+import { ClassTag } from "./ClassTag";
 import { TestDialog } from "./TestsPanel";
 
 const TONE: Record<TestStatus, "info" | "warning" | "success"> = { coming: "info", due: "warning", in: "success" };
@@ -30,8 +32,8 @@ const ALL = "all";
  * its class, who set it, its day and where its marks stand. Only the teacher of the subject sets a test, enters its marks and takes it away (2026-12-09,
  * the owner: "test to subject teacher hi banati hai"); the class teacher and the school read it. The teacher can change a test's day, topic and marks
  * (2026-12-13), and take it away only while it has no marks. The list of the class's children is there from the day the test
- * is set (View list); the marks boxes come once the test is held. A filter by class and by status (Coming / Marks due / Marks in).
- * A click on a test opens its own page (2026-12-11, `ClassTestPage`).
+ * is set; the marks boxes come once the test is held. A filter by class and by status (Coming / Marks due / Marks in).
+ * A table since 2027-01-01 (the owner: class, teacher and day at a glance); a click on a row opens the test's own page (2026-12-11, `ClassTestPage`).
  */
 export function ClassTestsBoard() {
   const res = useGetAllTestsQuery(undefined, { refetchOnMountOrArgChange: true });
@@ -94,60 +96,77 @@ export function ClassTestsBoard() {
       ) : shown.length === 0 ? (
         <Card className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">No test here</Card>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {shown.map((t) => {
-            const state = testStatus(t, today);
-            return (
-              <article key={t.id} aria-label={`${t.subjectName}: ${t.topic}, ${t.label}`} className="relative space-y-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-bold text-foreground">
-                      {/* The whole card opens the test: the link covers it, and the buttons stand above the cover. */}
-                      <Link to={t.id} className="after:absolute after:inset-0 after:content-['']">
-                        {t.subjectName}: {t.topic}
-                      </Link>
-                    </p>
-                    <p className="text-sm text-foreground-muted">
-                      {t.label} · {shortDay(t.date)} · out of {t.maxMarks}
-                    </p>
-                    <p className="text-xs text-foreground-muted">{`Set by ${t.by}`}</p>
-                    {t.holiday && <Badge tone="warning">Holiday: {t.holiday}</Badge>}
-                  </div>
-                  <Badge tone={TONE[state]}>{state === "in" && t.average !== null ? `Average ${t.average}%` : TEST_STATUS_LABEL[state]}</Badge>
-                </div>
-                {state !== "coming" && <p className="text-sm text-foreground-muted">{`${t.marked} of ${t.children} marked`}</p>}
-                <div className="relative z-10 flex w-fit flex-wrap gap-2">
-                  {state === "coming" ? (
-                    <Button size="sm" variant="outline" onClick={() => void navigate(t.id)}>
-                      <Eye className="size-4" aria-hidden />
-                      View list
-                    </Button>
-                  ) : t.canWrite ? (
-                    <Button size="sm" variant={state === "in" ? "outline" : "primary"} onClick={() => void navigate(t.id)}>
-                      <ClipboardCheck className="size-4" aria-hidden />
-                      {state === "in" ? "Change marks" : "Enter marks"}
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => void navigate(t.id)}>
-                      <Eye className="size-4" aria-hidden />
-                      View marks
-                    </Button>
-                  )}
-                  {t.canWrite && t.detailsOpen !== false && (
-                    <Button size="sm" variant="ghost" aria-label={`Change ${t.subjectName}: ${t.topic}, ${t.label}`} onClick={() => setChanging(t)}>
-                      <Pencil className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                  {t.canWrite && !hasMarks(t) && (
-                    <Button size="sm" variant="ghost" aria-label={`Take away ${t.subjectName}: ${t.topic}, ${t.label}`} className="hover:text-danger" onClick={() => setAsking(t)}>
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table aria-label="Class tests" className={`${RESULT_TABLE} min-w-[56rem]`}>
+              <thead className="bg-surface-muted/50">
+                <tr className="text-xs font-bold uppercase tracking-wide text-foreground-muted">
+                  <th scope="col" className="px-5 py-3">Class</th>
+                  <th scope="col" className="px-4 py-3">Test</th>
+                  <th scope="col" className="px-4 py-3">Date</th>
+                  <th scope="col" className="px-4 py-3">Teacher</th>
+                  <th scope="col" className="px-4 py-3">Out of</th>
+                  <th scope="col" className="px-4 py-3">Marks given</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((t) => {
+                  const state = testStatus(t, today);
+                  return (
+                    // The whole row opens the test (2027-01-01, the owner); the test's name is the link for the keyboard.
+                    <tr key={t.id} aria-label={`${t.subjectName}: ${t.topic}, ${t.label}`} onClick={() => void navigate(t.id)} className="group cursor-pointer transition-colors hover:bg-surface-muted/40">
+                      <td className="whitespace-nowrap px-5 py-3">
+                        <ClassTag>{t.label}</ClassTag>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Link to={t.id} onClick={(e) => e.stopPropagation()} className="font-bold text-foreground group-hover:underline">
+                          {t.subjectName}: {t.topic}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-foreground">
+                        <span className="block font-semibold">{t.date === today ? "Today" : weekdayDay(t.date)}</span>
+                        {t.holiday && <Badge tone="warning">Holiday: {t.holiday}</Badge>}
+                      </td>
+                      <td className="px-4 py-3 text-foreground">{t.by}</td>
+                      <td className="px-4 py-3 text-foreground">{t.maxMarks}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-foreground">{state === "coming" ? "–" : `${t.marked} of ${t.children}`}</td>
+                      <td className="px-4 py-2">
+                        <span className="flex items-center justify-between gap-3">
+                          <Badge tone={TONE[state]}>{state === "in" && t.average !== null ? `Average ${t.average}%` : TEST_STATUS_LABEL[state]}</Badge>
+                          <span className="flex items-center gap-1">
+                            {t.canWrite && (
+                              // The row's own click is not theirs.
+                              <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                {state !== "coming" && (
+                                  <Button size="sm" variant={state === "in" ? "outline" : "primary"} onClick={() => void navigate(t.id)}>
+                                    <ClipboardCheck className="size-4" aria-hidden />
+                                    {state === "in" ? "Change marks" : "Enter marks"}
+                                  </Button>
+                                )}
+                                {t.detailsOpen !== false && (
+                                  <Button size="sm" variant="ghost" aria-label={`Change ${t.subjectName}: ${t.topic}, ${t.label}`} onClick={() => setChanging(t)}>
+                                    <Pencil className="size-4" aria-hidden />
+                                  </Button>
+                                )}
+                                {!hasMarks(t) && (
+                                  <Button size="sm" variant="ghost" aria-label={`Take away ${t.subjectName}: ${t.topic}, ${t.label}`} className="hover:text-danger" onClick={() => setAsking(t)}>
+                                    <Trash2 className="size-4" aria-hidden />
+                                  </Button>
+                                )}
+                              </span>
+                            )}
+                            <ChevronRight className="size-4 shrink-0 text-foreground-muted group-hover:text-primary-deep" aria-hidden />
+                          </span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
       {adding && (

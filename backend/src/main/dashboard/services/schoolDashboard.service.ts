@@ -183,9 +183,9 @@ export class SchoolDashboardService {
       // Staff who also teach are counted as teachers (they have a Teacher record once they have a login).
       StaffMember.countDocuments({ tenantId: school, status: { $ne: "inactive" }, teacherId: null }),
       TeacherAttendanceService.sheet(tenantId, { from: now.date, to: now.date }),
-      LeaveRequest.countDocuments({ tenantId: school, status: "pending" }),
-      // Every waiting one, as the count on the Leave requests tab.
-      may.seesStaffLeave ? StaffLeave.countDocuments({ tenantId: school, status: "pending" }) : Promise.resolve(0),
+      // The waiting ones, as the numbers on the Leave page: one whose last day has passed is no longer counted.
+      LeaveRequest.countDocuments({ tenantId: school, status: "pending", toDate: { $gte: fromDay(now.date) } }),
+      may.seesStaffLeave ? StaffLeave.countDocuments({ tenantId: school, status: "pending", toDate: { $gte: now.date } }) : Promise.resolve(0),
       SchoolDashboardService.classesWithoutClassTeacher(tenantId),
       Student.aggregate<{ _id: string; n: number }>([
         { $match: { tenantId: school, admissionDate: { $gte: fromDay(`${months[0]}-01`), $lt: fromDay(`${plusMonth(months[months.length - 1])}-01`) } } },

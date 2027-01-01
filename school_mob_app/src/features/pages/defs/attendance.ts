@@ -5,7 +5,7 @@ import {
   initialsOf,
   todayInIndia,
 } from '@/core/utils/dates';
-import { dayRange, dot, fullDay, plural, sentence } from '../format';
+import { dayRange, dot, fullDay, plural } from '../format';
 import { read } from '../http';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import type { PageDef, PRow } from '../types';
@@ -14,11 +14,20 @@ import { classLabel } from '@/features/students/model';
 import { useSession } from '@/core/session/sessionStore';
 import { canOnSchool } from '@/core/utils/permissions';
 import {
-  askLeaveAnswer,
   askSubstitutes,
   canArrange,
   type ArrangementDay,
 } from '@/features/attendance/arrangeAsks';
+import { queryKeys } from '@/core/query/keys';
+import type { OtherLeave, StaffLeave } from '@/features/leave/model';
+import {
+  arrangementsOn,
+  askLeaveAnswer,
+  leaveTabs,
+  readLeavesWaiting,
+  requestLook,
+  type Whose,
+} from '@/features/leave/school';
 import {
   personMarksOf,
   type PersonKind,
@@ -287,26 +296,6 @@ export const qr: PageDef = {
   },
 };
 
-interface StaffLeave {
-  id: string;
-  name: string;
-  roleLabel: string;
-  fromDate: string;
-  toDate: string;
-  days: number;
-  reason: string;
-  status: 'pending' | 'approved' | 'declined' | 'cancelled';
-  note: string | null;
-  decidedBy: { name: string } | null;
-}
-
-const LEAVE_TONE: Record<StaffLeave['status'], Tone> = {
-  pending: 'amber',
-  approved: 'green',
-  declined: 'red',
-  cancelled: 'grey',
-};
-
 const AWAY_WORD: Record<string, string> = {
   absent: 'Absent',
   leave: 'On leave',
@@ -314,210 +303,180 @@ const AWAY_WORD: Record<string, string> = {
   arrived: 'Arrived',
 };
 
-/** The arrangements are timetable.edit, the leave applications staffleaves.view: the desk may have one and not the other (the website's two tabs). */
 const may = (...keys: string[]) => {
   const { user } = useSession.getState();
   return !!user && canOnSchool(user, ...keys);
 };
 
+/** Who is away on a day, and a free teacher for each of their periods. */
 export const arrangements: PageDef = {
-  title: 'Leave & arrangements',
+  title: 'Arrangements',
   area: 'attendance',
   day: { future: true },
-  get tabs() {
-    return may('staffleaves.view')
-      ? [
-          { key: 'pending', label: 'Waiting' },
-          { key: 'all', label: 'All leave' },
-        ]
-      : undefined;
-  },
   search: 'Search by name',
-  async load({ date, tab }) {
-    const [arr, leaves] = await Promise.all([
-      may('timetable.edit')
-        ? read<ArrangementDay>('/timetable/arrangements', { date })
-        : null,
-      may('staffleaves.view')
-        ? read<{ items: StaffLeave[]; waiting: number }>('/attendance/leaves', {
-            status: tab || 'pending',
-          })
-        : null,
-    ]);
-    const lessons = arr?.away.flatMap(a => a.lessons) ?? [];
+  async load({ date }) {
+    const arr = await read<ArrangementDay>('/timetable/arrangements', { date });
+    const lessons = arr.away.flatMap(a => a.lessons);
     return {
-      note: arr?.holiday ? `Holiday: ${arr.holiday}` : undefined,
+      note: arr.holiday ? `Holiday: ${arr.holiday}` : undefined,
       stats: [
-        ...(arr
-          ? [
-              {
-                value: arr.away.length,
-                label: 'Teachers away',
-                tone: 'amber' as Tone,
-              },
-              {
-                value: `${lessons.filter(l => l.substitute).length} / ${
-                  lessons.length
-                }`,
-                label: 'Periods arranged',
-                tone: 'green' as Tone,
-              },
-            ]
-          : []),
-        ...(leaves
-          ? [
-              {
-                value: leaves.waiting,
-                label: 'Leave waiting',
-                tone: 'violet' as Tone,
-              },
-            ]
-          : []),
+        { value: arr.away.length, label: 'Teachers away', tone: 'amber' },
+        {
+          value: `${lessons.filter(l => l.substitute).length} / ${
+            lessons.length
+          }`,
+          label: 'Periods arranged',
+          tone: 'green',
+        },
       ],
-      sections: [
-        ...(arr
-          ? [
-              {
-                title: 'Teachers away this day',
-                empty: 'Nobody is away.',
-                rows: arr.away.map(a => ({
-                  id: a.teacher.id,
-                  title: a.teacher.name,
-                  lead: initialsOf(a.teacher.name),
-                  sub: plural(a.lessons.length, 'lesson'),
-                  tag: AWAY_WORD[a.status] ?? a.status,
-                  tone: (a.status === 'arrived' ? 'green' : 'amber') as Tone,
-                  actions: canArrange(arr, a)
-                    ? [
-                        {
-                          label: 'Put in teachers',
-                          icon: 'swap' as const,
-                          needs: ['timetable.edit'],
-                          ask: () => askSubstitutes(arr, a),
-                        },
-                      ]
-                    : undefined,
-                  details: a.lessons.map(
-                    l =>
-                      [
-                        `P${l.period} ${clock12(l.start)} · ${l.label}`,
-                        dot(
-                          l.subjectName,
-                          l.substitute
-                            ? `by ${l.substitute.name}`
-                            : 'no substitute',
-                        ),
-                      ] as [string, string],
-                  ),
-                })),
-              },
-            ]
-          : []),
-        ...(leaves
-          ? [
-              {
-                title: 'Leave applications',
-                empty:
-                  tab === 'pending'
-                    ? 'No leave is waiting.'
-                    : 'No leave applications.',
-                rows: leaves.items.map(l => ({
-                  id: l.id,
-                  title: l.name,
-                  lead: initialsOf(l.name),
-                  sub: dot(
-                    l.roleLabel,
-                    dayRange(l.fromDate, l.toDate),
-                    plural(l.days, 'day'),
-                  ),
-                  tag: sentence(l.status),
-                  tone: LEAVE_TONE[l.status],
-                  actions:
-                    l.status === 'pending'
-                      ? (['approved', 'declined'] as const).map(answer => ({
-                          label: answer === 'approved' ? 'Approve' : 'Decline',
-                          icon: (answer === 'approved' ? 'check' : 'close') as
-                            | 'check'
-                            | 'close',
-                          needs: ['staffleaves.decide'],
-                          ask: () => askLeaveAnswer(l, answer),
-                        }))
-                      : undefined,
-                  details: [
-                    ['Reason', l.reason],
-                    ['Answer', l.note ?? ''],
-                    ['Decided by', l.decidedBy?.name ?? ''],
-                  ].filter(([, v]) => v) as [string, string][],
-                })),
-              },
-            ]
-          : []),
-      ],
-    };
-  },
-};
-
-interface StudentLeave {
-  id: string;
-  student: { name: string; admissionNumber: string };
-  label: string;
-  fromDate: string;
-  toDate: string;
-  days: number;
-  reason: string;
-  appliedBy: string;
-  status: 'pending' | 'approved' | 'declined' | 'cancelled';
-  note: string | null;
-  /** The signed-in person is this class's class teacher, or runs the school. */
-  canDecide?: boolean;
-}
-
-export const studentLeave: PageDef = {
-  title: 'Student leave',
-  area: 'classroom',
-  tabs: [
-    { key: 'pending', label: 'Waiting' },
-    { key: 'all', label: 'All' },
-  ],
-  search: 'Search students',
-  async load({ tab }) {
-    const { items } = await read<{ items: StudentLeave[] }>(
-      '/classroom/leaves',
-      {
-        status: tab,
-      },
-    );
-    return {
       sections: [
         {
-          empty:
-            tab === 'pending'
-              ? 'No leave is waiting.'
-              : 'No leave applications.',
-          rows: items.map(l => ({
-            id: l.id,
-            title: l.student.name,
-            lead: initialsOf(l.student.name),
-            sub: dot(
-              l.label,
-              dayRange(l.fromDate, l.toDate),
-              plural(l.days, 'day'),
+          title: 'Teachers away this day',
+          empty: 'Nobody is away.',
+          rows: arr.away.map(a => ({
+            id: a.teacher.id,
+            title: a.teacher.name,
+            lead: initialsOf(a.teacher.name),
+            sub: plural(a.lessons.length, 'lesson'),
+            tag: AWAY_WORD[a.status] ?? a.status,
+            tone: a.status === 'arrived' ? 'green' : 'amber',
+            actions: canArrange(arr, a)
+              ? [
+                  {
+                    label: 'Put in teachers',
+                    icon: 'swap',
+                    needs: ['timetable.edit'],
+                    ask: () => askSubstitutes(arr, a),
+                  },
+                ]
+              : undefined,
+            details: a.lessons.map(
+              l =>
+                [
+                  `P${l.period} ${clock12(l.start)} · ${l.label}`,
+                  dot(
+                    l.subjectName,
+                    l.substitute ? `by ${l.substitute.name}` : 'no substitute',
+                  ),
+                ] as [string, string],
             ),
-            tag: sentence(l.status),
-            tone: LEAVE_TONE[l.status],
-            decide:
-              l.status === 'pending' && l.canDecide ? { id: l.id } : undefined,
-            details: [
-              ['Reason', l.reason],
-              ['Applied by', l.appliedBy],
-              ['Answer', l.note ?? ''],
-            ].filter(([, v]) => v) as [string, string][],
           })),
         },
       ],
     };
   },
 };
+
+/** A leave as the school's list has it: a child's has its class and who asked, a teacher's or a staff member's their role. */
+type SchoolLeave = StaffLeave & {
+  student?: { name: string };
+  label?: string;
+  appliedBy?: string;
+  /** The signed-in person is this class's class teacher, or runs the school. */
+  canDecide?: boolean;
+  name?: string;
+  roleLabel?: string;
+  others?: OtherLeave[];
+};
+
+const LEAVE_LISTS = [
+  { id: 'late', name: 'Pending', empty: 'No pending leave.' },
+  { id: 'all', name: 'All', empty: 'No leave yet.' },
+];
+
+/**
+ * Leave (2026-12-30, the owner): every leave the school answers on one page, a tab for each kind of person with how many wait. New first; the ones
+ * nobody answered in time are under Pending, and can still be answered. One who sees only the children's has it as Student leave, with no tabs.
+ */
+const leavePage = (title: string): PageDef => ({
+  title,
+  area: 'attendance',
+  get tabs() {
+    const { user } = useSession.getState();
+    return user ? leaveTabs(user) : undefined;
+  },
+  counts: { key: queryKeys.leavesWaiting, load: readLeavesWaiting },
+  picks: () => [{ key: 'list', all: 'New', load: async () => LEAVE_LISTS }],
+  search: 'Search by name',
+  async load({ tab, picked }) {
+    const whose = (tab || 'students') as Whose;
+    const ofChildren = whose === 'students';
+    const status = picked.list ?? 'new';
+    const today = todayInIndia();
+    const { items } = await read<{ items: SchoolLeave[] }>(
+      ofChildren ? '/classroom/leaves' : '/attendance/leaves',
+      ofChildren
+        ? { status }
+        : { status, who: whose === 'teachers' ? 'teacher' : 'staff' },
+    );
+    const answers = !ofChildren && may('staffleaves.decide');
+    return {
+      sections: [
+        {
+          empty:
+            LEAVE_LISTS.find(l => l.id === status)?.empty ?? 'No new request.',
+          rows: items.map((l): PRow => {
+            const name = l.student?.name ?? l.name ?? '';
+            const firstDay = l.fromDate > today ? l.fromDate : today;
+            const ofTeacher = whose === 'teachers' && l.toDate >= today;
+            const url = ofChildren
+              ? ApiEndpoints.decideLeave(l.id)
+              : ApiEndpoints.decideStaffLeave(l.id);
+            return {
+              id: l.id,
+              title: name,
+              lead: initialsOf(name),
+              sub: dot(
+                ofChildren ? l.label : l.roleLabel,
+                dayRange(l.fromDate, l.toDate),
+                plural(l.days, 'day'),
+              ),
+              ...requestLook(l, today),
+              decide:
+                l.status === 'pending' && (ofChildren ? l.canDecide : answers)
+                  ? answer =>
+                      askLeaveAnswer(
+                        {
+                          ...l,
+                          name,
+                          periodsOf: ofTeacher ? l.id : undefined,
+                          arrangeFrom:
+                            ofTeacher && may('timetable.edit')
+                              ? firstDay
+                              : undefined,
+                        },
+                        answer,
+                        url,
+                      )
+                  : undefined,
+              // A teacher who will be away: their periods need another teacher.
+              under:
+                ofTeacher && l.status === 'approved'
+                  ? [
+                      {
+                        label: 'Arrange periods',
+                        icon: 'swap',
+                        needs: ['timetable.edit'],
+                        go: arrangementsOn(firstDay),
+                      },
+                    ]
+                  : undefined,
+              details: [
+                ['Reason', l.reason],
+                ['Applied by', l.appliedBy ?? ''],
+                ['Decided by', l.decidedBy?.name ?? ''],
+                ['Answer', l.note ?? ''],
+              ].filter(([, v]) => v) as [string, string][],
+            };
+          }),
+        },
+      ],
+    };
+  },
+});
+
+export const leave = leavePage('Leave');
+export const studentLeave = leavePage('Student leave');
 
 interface PickupPage {
   items: {

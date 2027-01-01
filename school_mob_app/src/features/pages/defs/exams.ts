@@ -1,13 +1,20 @@
 /** Exams, marks and results (Teaching and Academics menus). */
 import { clock12, todayInIndia, weekdayDay } from '@/core/utils/dates';
 import type { Tone } from '@/core/theme/theme';
-import { dayRange, dot, fullDay, plural, sentence } from '../format';
+import { dayRange, dot, fullDay, nearDay, plural, sentence } from '../format';
 import {
   paperSections,
   type MyExamPaper,
 } from '@/features/exams/chaptersModel';
+import {
+  childSubjects,
+  subjectChildren,
+  teachersOf,
+} from '@/features/exams/subjectResult';
 import { examsApi } from '@/features/exams/api';
-import type { ReportState } from '@/features/exams/model';
+import { noPaperLine, type ReportState } from '@/features/exams/model';
+import { useSession } from '@/core/session/sessionStore';
+import { canOnSchool } from '@/core/utils/permissions';
 import { read } from '../http';
 import type {
   PageDef,
@@ -95,18 +102,25 @@ export const exam: PageDef = {
   },
 };
 
+/** An exam that is over says so on its chip (2026-12-31, the owner). */
+const asChoice = (e: Exam): PChoice => ({
+  id: e.id,
+  name: e.name,
+  done: e.status === 'over',
+});
+
+/**
+ * The exams to choose from, in the server's order as on the web (2026-12-31, the owner): the one that is on, the next ones as they come
+ * (Half-Yearly before Annual), then the ones that are over.
+ */
 const examChoices = async (): Promise<PChoice[]> => {
   const r = await read<{ items: Exam[] }>('/exams');
-  return [...r.items]
-    .sort((a, b) => b.startDate.localeCompare(a.startDate))
-    .map(e => ({ id: e.id, name: e.name }));
+  return r.items.map(asChoice);
 };
 
 const teacherChoices = async (): Promise<PChoice[]> => {
   const r = await read<{ items: Exam[] }>('/exams/teacher');
-  return [...r.items]
-    .sort((a, b) => b.startDate.localeCompare(a.startDate))
-    .map(e => ({ id: e.id, name: e.name }));
+  return r.items.map(asChoice);
 };
 
 interface TeacherPaper {
@@ -164,8 +178,13 @@ export const myExams: PageDef = {
   async load({ choice, tab }) {
     if (tab === 'papers') {
       const t = await read<TeacherExams>('/exams/teacher', { examId: choice });
-      const sections = paperSections(t.exam?.myPapers ?? []);
+      const papers = t.exam?.myPapers ?? [];
+      const sections = paperSections(papers);
       return {
+        filters: classChips(
+          papers.map(p => ({ id: p.classId, label: p.className })),
+        ),
+        none: 'No paper here.',
         sections: sections.length
           ? sections
           : [
@@ -187,6 +206,7 @@ export const myExams: PageDef = {
       note: e
         ? dot(e.name, dayRange(e.startDate, e.endDate), sentence(e.status))
         : undefined,
+      noteDone: e?.status === 'over',
       sections: [
         {
           title: 'Exam time table',
@@ -200,6 +220,8 @@ export const myExams: PageDef = {
                     plural(e?.papers.length ?? 0, 'paper'),
                     dayRange(e?.startDate, e?.endDate),
                   ),
+                  tag: e?.status === 'over' ? 'Over' : undefined,
+                  tone: 'green',
                   exam: {
                     id: e?.id ?? '',
                     title: e?.name ?? 'Exam',
@@ -236,7 +258,7 @@ export const myExams: PageDef = {
   },
 };
 
-interface ClassResult {
+export interface ClassResult {
   classId?: string;
   sectionId?: string | null;
   label: string;
@@ -247,16 +269,28 @@ interface ClassResult {
     subject: { name: string };
     date: string;
     held: boolean;
+    /** How many of the children on the paper have a result. */
+    marked: number;
+    takers: number;
+    /** The subject's teachers in this class, and who entered the marks that are in (2026-12-31); an older server leaves them out. */
+    teachers?: string[];
+    enteredBy?: string[];
   }[];
   students: {
     id: string;
     name: string;
     rollNumber: number | null;
+    /** The papers (by id) of subjects this child does not take. */
+    notTaking?: string[];
     results: ({
       marks: number | null;
       absent: boolean;
       outOf: number | null;
       grade?: string;
+      /** Away for these lines only ("Oral"). An older server leaves it out. */
+      absentIn?: string[];
+      /** Lines given as a grade beside others in marks ("Oral A"). */
+      gradesIn?: string[];
     } | null)[];
     total: number | null;
     outOf: number;
@@ -264,8 +298,9 @@ interface ClassResult {
   }[];
 }
 
+
 /**
- * The report cards of a class on the class teacher's My class (2026-12-17, the owner: "Preview ka button aaye, class teacher publish kare tabhi parent ko
+ * The report cards of a class on the class teacher's Class result (2026-12-17, the owner: "Preview ka button aaye, class teacher publish kare tabhi parent ko
  * dikhe"): a row that says what still waits, then opens every child's card once all marks are in, with Publish (or Take back) under it. The school's
  * School results page has the same row for every class (2026-12-17, the owner: "admin ke liye bhi publish button").
  */
@@ -273,12 +308,18 @@ function reportRow(
   examId: string,
   c: Pick<ClassResult, 'classId' | 'sectionId' | 'label'>,
   report: ReportState,
-  /** The row's name: "Report cards" under a class teacher's own class, the class's name on the school's list. */
-  title = 'Report cards',
+  /** The class's name. */
+  title: string,
 ): PRow {
   const unit = { classId: c.classId ?? '', sectionId: c.sectionId ?? null };
   const open = report.ready || !!report.published;
   const published = !!report.published;
+  // Whoever sends results has Send to parent app on the row, which publishes the class too (2027-01-01, the owner): no Publish beside it.
+  const { user } = useSession.getState();
+  const sends = !!user && canOnSchool(user, 'exams.release');
+  const mayAct = published
+    ? report.canTakeBack ?? report.canPublish
+    : report.canPublish && !sends;
   const waiting = `Marks still to come: ${report.waiting
     .map(w => `${w.subject} (${w.left} left)`)
     .join(', ')}`;
@@ -306,10 +347,10 @@ function reportRow(
     tone: incomplete ? 'amber' : published ? 'green' : report.ready ? 'blue' : 'amber',
     // The cards are looked at only once every mark is in (or the class is published already).
     ...(open ? { reportCards: { examId, ...unit, label: c.label } } : {}),
-    // Only the school sends results to the parent app (2026-12-22): the button shows for the school admin and the principal (the screen draws it by role).
+    // Only the school, and whoever it gave the permission, sends results to the parent app: the screen draws the button by exams.release.
     ...(open && unit.classId ? { sendToParents: { examId, ...unit, label: c.label } } : {}),
     under:
-      open && report.canPublish
+      open && mayAct
         ? [
             {
               label: published ? 'Take back' : 'Publish',
@@ -320,13 +361,18 @@ function reportRow(
                 title: published
                   ? `Take back the report cards of ${c.label}?`
                   : `Publish the report cards of ${c.label}?`,
+                // A subject whose paper was never made is not waited for: said here, before it is too late.
+                warn:
+                  !published && report.noPaper
+                    ? noPaperLine(report.noPaper)
+                    : undefined,
                 note: published
                   ? 'The parents will not see their child\'s marks or report card until you publish again. Nothing is deleted.'
-                  : 'The class is published, but a parent sees their child\'s marks and report card only after the school sends that child to the parent app (fees can be checked there). You can take it back later.',
+                  : 'The results go to the school. The school checks them and then sends them to the parent app. Teachers cannot change the marks after this without the school admin\'s permission, and the remarks are locked. You can take it back until the school sends it.',
                 send: () => examsApi.setPublished(examId, unit, !published),
                 done: published
                   ? 'Report cards taken back.'
-                  : 'Report cards published. The parents see a child\'s only after the school sends it to the parent app.',
+                  : 'Report cards published. The school will check them and send them to the parent app.',
                 save: published ? 'Take back' : 'Publish',
               }),
             },
@@ -354,41 +400,36 @@ export function marksheetSection(
   return rows.length > 0 ? [{ title: 'Marksheet', rows }] : [];
 }
 
-/** A class teacher's class as a marksheet (2026-12-09): a row per child, a line per subject, blank until its teacher enters the marks. */
-export function classSheetSections(classes: ClassResult[], examId?: string): PSection[] {
-  return classes.map(c => ({
-    title: `My class · ${c.label}`,
-    empty: 'No children in this class yet.',
-    rows: [
-      ...(examId && c.report && c.students.length > 0 ? [reportRow(examId, c, c.report)] : []),
-      ...c.students.map(st => ({
-      id: `class-${c.label}-${st.id}`,
-      title: st.name,
-      sub: dot(
-        st.rollNumber != null ? `Roll ${st.rollNumber}` : '',
-        st.total != null ? `${st.total} / ${st.outOf}` : 'No marks yet',
-      ),
-      tag: st.percent != null ? `${st.percent}%` : undefined,
-      tone: 'blue' as const,
-      details: c.papers.map((p, i) => {
-        const r = st.results[i];
-        const value = r
-          ? r.absent
-            ? 'Absent'
-            : r.grade
-            ? r.grade
-            : r.marks != null
-            ? `${r.marks} / ${r.outOf ?? ''}`
-            : '–'
-          : p.held
-          ? '–'
-          : `on ${fullDay(p.date)}`;
-        return [p.subject.name, value] as [string, string];
-      }),
-    })),
-    ],
-  }));
+/** The report cards of the classes a class teacher holds: a row per class (what still waits, the cards, Publish). */
+export function reportSection(
+  classes: ClassResult[],
+  examId: string,
+): PSection[] {
+  const rows = classes.flatMap(c =>
+    c.report
+      ? [
+          {
+            ...reportRow(examId, c, c.report, c.label),
+            only: { class: classKey(c) },
+          },
+        ]
+      : [],
+  );
+  return rows.length > 0 ? [{ title: 'Report cards', rows }] : [];
 }
+
+/** The classes below 1, in the order a school has them; any other name without a number comes after these. */
+const PRE_PRIMARY = ['play', 'pre', 'nursery', 'lkg', 'ukg', 'kg'];
+
+/** Where a class comes in a list of classes: Nursery, LKG, UKG, then 1, 2 ... 12. */
+const classRank = (label: string): number => {
+  const number = label.match(/\d+/);
+  if (number) {
+    return PRE_PRIMARY.length + 1 + Number(number[0]);
+  }
+  const at = PRE_PRIMARY.findIndex(w => label.toLowerCase().startsWith(w));
+  return at < 0 ? PRE_PRIMARY.length : at;
+};
 
 interface ClassTestRow {
   id: string;
@@ -474,9 +515,9 @@ export function classTestSections(
         (t): PRow => ({
           id: t.id,
           title: `${t.subjectName}: ${t.topic}`,
+          of: t.label,
+          day: nearDay(t.date),
           sub: dot(
-            t.label,
-            fullDay(t.date),
             `out of ${t.maxMarks}`,
             t.holiday ? `Holiday: ${t.holiday}` : '',
             state === 'coming' ? '' : `${t.marked} of ${t.children} marked`,
@@ -505,7 +546,6 @@ const classTestsView = async (): Promise<PView> => {
 };
 
 interface TeacherResults {
-  heldClasses?: number;
   sheets: {
     paperId: string;
     classId: string;
@@ -515,6 +555,7 @@ interface TeacherResults {
     date: string;
     held: boolean;
     maxMarks: number | null;
+    gradeOnly?: boolean;
     children: number;
     marked: number;
   }[];
@@ -542,8 +583,41 @@ export const schoolClassTests: PageDef = {
   load: classTestsView,
 };
 
+type TeacherSheet = TeacherResults['sheets'][number];
+
+/** One class at a time (2026-12-31, the owner: "Nursery me Nursery, UKG me UKG, mix mat karo"): a chip for each class, the first on; none for one class. */
+function classChips(classes: { id: string; label: string }[]): PFilter[] {
+  const names = new Map(
+    [...classes]
+      .sort(
+        (a, b) =>
+          classRank(a.label) - classRank(b.label) ||
+          a.label.localeCompare(b.label),
+      )
+      .map(c => [c.id, c.label]),
+  );
+  return names.size > 1
+    ? [
+        {
+          key: 'class',
+          choices: [...names].map(([id, name]) => ({ id, name })),
+        },
+      ]
+    : [];
+}
+
+/** Class by class (3, 4, 5, 7), and in one class the papers by their day. */
+export const byClass = (a: TeacherSheet, b: TeacherSheet): number =>
+  classRank(a.label) - classRank(b.label) ||
+  a.label.localeCompare(b.label) ||
+  a.date.localeCompare(b.date);
+
+/**
+ * Result (2026-12-31, the owner: "mujhe upar meri class aaye, us par click karke number daal dun"): only the classes they teach, one at a time, each
+ * subject opening its students to write the marks. A class teacher's own class is on Class result.
+ */
 export const myResults: PageDef = {
-  title: 'Result',
+  title: 'Add marks',
   area: 'exams',
   choices: teacherChoices,
   choiceName: 'Exam',
@@ -554,23 +628,24 @@ export const myResults: PageDef = {
     const r = await read<TeacherResults>('/exams/teacher/results', {
       examId: choice,
     });
-    // A class teacher also reads the whole class's marksheet (one more read, only for them).
-    const mine = r.heldClasses
-      ? await read<{ classes: ClassResult[] }>('/exams/teacher/class-results', {
-          examId: choice,
-        })
-      : null;
+    const filters = classChips(
+      r.sheets.map(s => ({ id: unitKey(s), label: s.label })),
+    );
     return {
+      filters,
+      none: 'No subject here.',
       sections: [
         {
-          title: mine ? 'My subjects' : undefined,
-          empty: 'No marksheet to fill in this exam.',
-          rows: r.sheets.map(s => ({
+          // The chip that is on says the class already.
+          title: filters.length > 0 ? undefined : r.sheets[0]?.label,
+          empty: 'You teach none of this exam’s papers.',
+          rows: [...r.sheets].sort(byClass).map(s => ({
             id: `${s.paperId}-${s.classId}-${s.sectionId ?? ''}`,
-            title: `${s.label} · ${s.subject.name}`,
+            title: s.subject.name,
+            only: { class: unitKey(s) },
+            day: nearDay(s.date),
             sub: dot(
-              fullDay(s.date),
-              s.maxMarks ? `out of ${s.maxMarks}` : '',
+              s.gradeOnly ? 'Grade' : s.maxMarks ? `out of ${s.maxMarks}` : '',
               `${s.marked} of ${s.children} marked`,
             ),
             marks: {
@@ -582,7 +657,7 @@ export const myResults: PageDef = {
               title: s.subject.name,
             },
             tag: !s.held
-              ? 'Not held'
+              ? 'Upcoming'
               : s.marked >= s.children && s.children > 0
               ? 'Done'
               : 'Marks due',
@@ -593,9 +668,147 @@ export const myResults: PageDef = {
               : 'amber',
           })),
         },
-        // A server that says where the report cards stand has the marksheets too.
-        ...marksheetSection((mine?.classes ?? []).filter(c => c.report && c.students.length > 0)),
-        ...classSheetSections(mine?.classes ?? [], choice),
+      ],
+    };
+  },
+};
+
+const classKey = (c: ClassResult) => `${c.classId}:${c.sectionId ?? ''}`;
+
+/** A subject of the class: its teacher and how many children have their marks; it opens the list of them (read only). */
+function subjectRow(
+  examId: string,
+  c: ClassResult,
+  p: ClassResult['papers'][number],
+): PRow {
+  const left = subjectChildren(c, p.id).filter(x => x.state === 'left').length;
+  const done = left === 0 && c.students.length > 0;
+  const begun = p.held || p.marked > 0;
+  return {
+    id: `subject-${classKey(c)}-${p.id}`,
+    title: p.subject.name,
+    day: nearDay(p.date),
+    sub: dot(
+      teachersOf(p),
+      begun ? `${p.marked} of ${p.takers} marked` : '',
+    ),
+    tag: done ? 'Done' : begun ? `${left} left` : 'Upcoming',
+    tone: done ? 'green' : begun ? 'amber' : 'grey',
+    subjectResult: {
+      examId,
+      classId: c.classId ?? '',
+      sectionId: c.sectionId ?? null,
+      paperId: p.id,
+      title: p.subject.name,
+      label: c.label,
+    },
+    only: { class: classKey(c) },
+  };
+}
+
+/** A child of the class: Marks done once every subject they take has its marks; it opens their marks subject by subject. */
+function childRow(
+  examId: string,
+  c: ClassResult,
+  st: ClassResult['students'][number],
+): PRow {
+  const mine = childSubjects(c, st.id);
+  const left = mine.filter(s => s.state === 'left').length;
+  return {
+    id: `child-${classKey(c)}-${st.id}`,
+    title: st.name,
+    sub: dot(
+      st.rollNumber != null ? `Roll ${st.rollNumber}` : '',
+      `${mine.length - left} of ${plural(mine.length, 'subject')}`,
+    ),
+    tag: mine.length === 0 ? undefined : left ? `${left} left` : 'Marks done',
+    tone: left ? 'amber' : 'green',
+    studentResult: {
+      examId,
+      classId: c.classId ?? '',
+      sectionId: c.sectionId ?? null,
+      studentId: st.id,
+      title: st.name,
+      label: c.label,
+    },
+    only: {
+      class: classKey(c),
+      marks: mine.length === 0 ? '' : left ? 'left' : 'done',
+    },
+  };
+}
+
+/** How many children have all their marks, and how many still wait for some; a card pressed shows only those. */
+const MARKS_CARDS: PFilter = {
+  key: 'marks',
+  cards: true,
+  choices: [
+    { id: 'done', name: 'Marks done', tone: 'green' },
+    { id: 'left', name: 'Marks left', tone: 'amber' },
+  ],
+};
+
+/**
+ * Class result (2026-12-31, the owner: "class teacher hu to apni class ka result dekh pau, kis teacher ne dala kis ne nahi; ek bachche ke sab number aa
+ * gaye to marks done, upar preview"): the classes they are the class teacher of, by subject with its teacher and by student. The report cards
+ * (Publish) come on top once every mark is in.
+ */
+export const classResult: PageDef = {
+  title: 'Class result',
+  area: 'exams',
+  tabs: [
+    { key: 'teachers', label: 'Teachers' },
+    { key: 'students', label: 'Students' },
+  ],
+  search: 'Search student',
+  searchOn: tab => tab === 'students',
+  choices: teacherChoices,
+  choiceName: 'Exam',
+  async load({ choice, tab }) {
+    if (!choice) {
+      return { sections: [{ rows: [], empty: 'No exam yet.' }] };
+    }
+    const { classes } = await read<{ classes: ClassResult[] }>(
+      '/exams/teacher/class-results',
+      { examId: choice },
+    );
+    if (classes.length === 0) {
+      return {
+        sections: [{ rows: [], empty: 'Your class has no paper in this exam.' }],
+      };
+    }
+    const many = classes.length > 1;
+    const byStudent = tab === 'students';
+    const ready = classes.filter(
+      c => c.students.length > 0 && (c.report?.ready || c.report?.published),
+    );
+    return {
+      filters: [
+        ...(many
+          ? [
+              {
+                // One class at a time (the owner): the first opens.
+                key: 'class',
+                choices: classes.map(c => ({
+                  id: classKey(c),
+                  name: c.label,
+                })),
+              },
+            ]
+          : []),
+        ...(byStudent ? [MARKS_CARDS] : []),
+      ],
+      none: byStudent ? 'No student here.' : 'No subject here.',
+      sections: [
+        ...(byStudent ? [] : reportSection(ready, choice)),
+        ...classes.map(c => ({
+          // The chip that is on says the class already.
+          title: many ? undefined : c.label,
+          empty: 'No children in this class yet.',
+          rows: byStudent
+            ? c.students.map(st => childRow(choice, c, st))
+            : c.papers.map(p => subjectRow(choice, c, p)),
+        })),
       ],
     };
   },
@@ -692,6 +905,7 @@ interface ClassExamList {
       endTime: string;
       topic: string | null;
       maxMarks: number | null;
+      gradeOnly?: boolean;
       holiday: string | null;
     }[];
   }[];
@@ -738,7 +952,7 @@ export async function classExamLines(
                 p.subject.name,
                 p.topic,
                 `until ${clock12(p.endTime)}`,
-                p.maxMarks != null ? `out of ${p.maxMarks}` : '',
+                p.gradeOnly ? 'Grade' : p.maxMarks != null ? `out of ${p.maxMarks}` : '',
                 p.holiday ? `holiday: ${p.holiday}` : '',
               ),
             ] as [string, string],

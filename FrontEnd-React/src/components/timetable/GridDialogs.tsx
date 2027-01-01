@@ -93,7 +93,7 @@ export function LessonDialog({
 }
 
 /** Gives this section's saved timetable to the class's other sections: each with its own teachers; what cannot be copied is said. */
-export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; siblings: { id: string; name: string }[]; onClose: () => void }) {
+export function CopyDialog({ unit, siblings, weekOne = false, onClose }: { unit: UnitRef; siblings: { id: string; name: string }[]; /** The week on screen is not the one copied (Week 1 always is): said in the title. */ weekOne?: boolean; onClose: () => void }) {
   const [copy] = useCopyGridMutation();
   const [picked, setPicked] = useState<string[]>([]);
   const [replace, setReplace] = useState(false);
@@ -103,7 +103,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
 
   return (
     <AppModal
-      title="Copy to the other sections"
+      title={weekOne ? "Copy Week 1 to the other sections" : "Copy to the other sections"}
       icon={Copy}
       busy={busy}
       onClose={onClose}

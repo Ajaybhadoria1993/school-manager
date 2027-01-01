@@ -9,7 +9,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
  * No exam and no class test is put on a day that has passed (2026-12-13, the owner: "aaj 13 hai to aaj se aage ki date select kar paau, piche ki
- * nahi"): a day being set or moved is today or later; what already stands on an old day can still be changed otherwise. The other suites write their
+ * nahi"): a day being set or moved is today or later; a paper whose day has passed is not changed at all (2026-12-31). The other suites write their
  * exams on fixed days and run with the rule off (PAST_EXAM_DAYS in vitest.config.mts); this one turns it on.
  */
 const exams = "/api/v1/exams";
@@ -70,7 +70,7 @@ describe("an exam on a day that has passed", () => {
 });
 
 describe("a paper on a day that has passed", () => {
-  it("is not added or moved there; one already there keeps its day and takes other changes", async () => {
+  it("is not added or moved there; one already there is over: nothing of it changes (2026-12-31)", async () => {
     const { s, exam, paper, add, move } = await setUp();
     rule(false);
     const id = (await exam({ startDate: ago(20), endDate: ahead(10) })).body.data.id;
@@ -80,9 +80,10 @@ describe("a paper on a day that has passed", () => {
     const past = await add(id, [paper(s.english, ago(7))]);
     expect(past.status).toBe(400);
     expect(details(past)).toEqual([{ path: "papers.0.date", message: PASSED }]);
-    expect(details(await move(id, old, { date: ago(7) }))).toEqual([{ path: "date", message: PASSED }]);
-    const same = await move(id, old, { date: ago(14), maxMarks: 50 });
-    expect(same.status, JSON.stringify(same.body)).toBe(200);
+    for (const body of [{ date: ago(7) }, { date: ahead(3) }, { topic: "Algebra" }, { date: ago(14), maxMarks: 50 }]) {
+      const res = await move(id, old, body);
+      expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([409, "PAPER_OVER"]);
+    }
     expect((await add(id, [paper(s.english, ahead(2))])).status).toBe(201);
   });
 });

@@ -80,10 +80,10 @@ const openPP = (view: GridView = GRID) => openPage(view, {}, PP_STRUCTURE);
 // Meena teaches Mathematics and English (the box lists the teachers who teach the subject); Dev teaches nothing yet.
 const MEENA_ENGLISH = (view: GridView): GridView => ({ ...view, teachers: view.teachers.map((t) => (t.id === "meena" ? { ...t, subjectIds: ["maths", "english"] } : t)) });
 
-// A day whose date is over is shut (2026-12-10), so the pages are read on Tuesday 1 December 2026: every day of Week 1 (7 to 13) is to come.
+// A day whose date is over is shut (2026-12-10), so the pages are read on Monday 7 December 2026: the week going on, which the page opens on, is Week 1.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-01T09:00:00+05:30"));
+  vi.setSystemTime(new Date("2026-12-07T09:00:00+05:30"));
 });
 
 afterEach(() => {

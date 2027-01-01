@@ -1,139 +1,164 @@
-import { useState } from "react";
-import { BookOpenText, Check, Clock, NotebookPen, UserX, X, type LucideIcon } from "lucide-react";
+import { useId } from "react";
+import { BookOpenText, Check, ChevronDown, Clock, NotebookPen, UserX, X, type LucideIcon } from "lucide-react";
 import type { DayDiaryItem, DiaryPart } from "../../types";
 import { clock12 } from "../../utils/clock";
-import { diaryTime } from "../../utils/diaryEdits";
+import { diaryStamp, doneAfter, givenAt } from "../../utils/diaryEdits";
 import { cn } from "../../utils/helpers";
-import { halfState, joinedTimes, subjectKey, type HalfState } from "../../utils/teachingProgress";
+import { halfState, joinedTimes, reportKey, writerOf, type HalfState } from "../../utils/teachingProgress";
 import { DiaryFileList } from "../classwork/DiaryFiles";
+import { Badge } from "../ui/Badge";
 
-const HALVES: { part: DiaryPart; title: string; icon: LucideIcon }[] = [
-  { part: "taught", title: "Class work", icon: NotebookPen },
-  { part: "homework", title: "Homework", icon: BookOpenText },
+const HALVES: { part: DiaryPart; title: string; short: string; icon: LucideIcon }[] = [
+  { part: "taught", title: "Class work", short: "CW", icon: NotebookPen },
+  { part: "homework", title: "Homework", short: "HW", icon: BookOpenText },
 ];
 
-/** What a half that was not given says. */
-const MISSING: Record<Exclude<HalfState, "given">, { word: string; icon: LucideIcon | null; box: string; ink: string }> = {
-  missing: { word: "Not given", icon: X, box: "border-warning-line bg-warning-soft", ink: "text-warning" },
-  notyet: { word: "Not yet", icon: Clock, box: "border-border bg-surface-muted", ink: "text-foreground-muted" },
-  away: { word: "Away", icon: UserX, box: "border-border bg-surface-muted", ink: "text-foreground-muted" },
-  none: { word: "–", icon: null, box: "border-border bg-surface-muted", ink: "text-foreground-muted" },
+const STATE: Record<HalfState, { word: string; icon: LucideIcon | null; tone: "success" | "warning" | "neutral" }> = {
+  given: { word: "Given", icon: Check, tone: "success" },
+  missing: { word: "Not given", icon: X, tone: "warning" },
+  notyet: { word: "Not yet", icon: Clock, tone: "neutral" },
+  away: { word: "Away", icon: UserX, tone: "neutral" },
+  none: { word: "–", icon: null, tone: "neutral" },
 };
 
-/** The same columns for the heading and every row on a wide screen, so the words stand in a line. */
-const columns = "xl:grid xl:grid-cols-[8.5rem_minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] xl:gap-x-4";
+/** The same columns for the heading and every row, so the words stand in a line; on a phone the two tags go under the class. */
+const columns = "md:grid md:grid-cols-[8.5rem_minmax(0,1fr)_8.5rem_8.5rem_1.25rem] md:items-center md:gap-x-4";
 
-/** The period's time; a subject written outside the timetable has none, so the time it was written stands there. */
+/** The period's time; a subject written outside the timetable has none. */
 function TimeCell({ item }: { item: DayDiaryItem }) {
-  if (item.times.length > 0) {
-    return (
-      <>
-        {joinedTimes(item.times).map((t) => (
-          <span key={t.start} className="block whitespace-nowrap">{`${clock12(t.start)} – ${clock12(t.end)}`}</span>
-        ))}
-      </>
-    );
-  }
-  if (!item.entry) return <>–</>;
+  if (item.times.length === 0) return <>–</>;
   return (
     <>
-      <span className="block whitespace-nowrap">{diaryTime(item.entry.writtenAt)}</span>
-      <span className="block text-[0.6875rem]">written</span>
+      {joinedTimes(item.times).map((t) => (
+        <span key={t.start} className="block whitespace-nowrap">{`${clock12(t.start)} – ${clock12(t.end)}`}</span>
+      ))}
     </>
-  );
-}
-
-/** The words as written; a long one shows its first lines until asked for the rest, so one subject does not push the others away. */
-function Words({ text, of }: { text: string; of: string }) {
-  const [open, setOpen] = useState(false);
-  const long = text.length > 220 || text.split("\n").length > 4;
-  return (
-    <>
-      <p className={cn("whitespace-pre-line text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]", long && !open && "line-clamp-4")}>{text}</p>
-      {long && (
-        <button type="button" aria-expanded={open} aria-label={`${open ? "Show less" : "Show more"}, ${of}`} onClick={() => setOpen(!open)} className="mt-1 cursor-pointer text-xs font-bold text-primary hover:underline">
-          {open ? "Show less" : "Show more"}
-        </button>
-      )}
-    </>
-  );
-}
-
-/** The class work or the homework of one subject: what was given, with its chapter and photos, or that it was not. */
-function Half({ item, part, title, icon: Icon }: { item: DayDiaryItem; part: DiaryPart; title: string; icon: LucideIcon }) {
-  const state = halfState(item, part);
-  const of = `${title} of ${item.classLabel} ${item.subjectName}`;
-  // A wide screen has the title over the column.
-  const heading = (
-    <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-foreground-muted xl:hidden">
-      <Icon className="size-3.5" aria-hidden />
-      {title}
-    </p>
-  );
-  if (state !== "given") {
-    const { word, icon: Mark, box, ink } = MISSING[state];
-    return (
-      <div role="group" aria-label={of} className={cn("min-w-0 rounded-xl border px-3 py-2.5", box)}>
-        {heading}
-        <p className={cn("flex items-center gap-1.5 text-sm font-semibold", ink)}>
-          {Mark && <Mark className="size-4 shrink-0" aria-hidden />}
-          {word}
-        </p>
-      </div>
-    );
-  }
-  const entry = item.entry!;
-  const at = part === "taught" ? item.chapters.findIndex((c) => c.id === entry.chapterId) : -1;
-  return (
-    <div role="group" aria-label={of} className="min-w-0 rounded-xl border border-success-line bg-success-soft/60 px-3 py-2.5">
-      {heading}
-      <div className="flex items-start gap-2">
-        <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-success text-white">
-          <Check className="size-3" strokeWidth={3} />
-        </span>
-        <div className="min-w-0 flex-1">
-          {at >= 0 && <p className="text-sm font-bold text-foreground">{`${at + 1}. ${item.chapters[at].name}`}</p>}
-          {entry[part] && <Words text={entry[part]} of={of} />}
-          <DiaryFileList files={entry.files} part={part} />
-        </div>
-      </div>
-    </div>
   );
 }
 
 /**
- * One teacher's day for the school to look at (2026-12-30, the owner: who gave class work and homework, who did not, and what was given, all
- * seen at once): a row per subject with the two halves beside each other, open. On a narrow screen the halves go under the class.
+ * Whether the class work or the homework was given, in one tag, and under it the date and time it was (in amber when that was after the day
+ * itself), with the name when the subject's other teacher gave it.
  */
-export function TeacherDayRows({ label, items }: { label: string; items: DayDiaryItem[] }) {
+function HalfTag({ item, date, part, short }: { item: DayDiaryItem; date: string; part: DiaryPart; short: string }) {
+  const state = halfState(item, part);
+  const { word, icon: Icon, tone } = STATE[state];
+  const at = state === "given" && item.entry ? givenAt(item.entry, part) : null;
+  const by = writerOf(item, part);
+  // A name under one of the two makes it taller: both start at the top then, so the tags stay in a line.
+  const named = HALVES.some((h) => writerOf(item, h.part));
+  return (
+    <span className={cn("flex max-w-[8.5rem] flex-col items-start gap-1 self-start", !named && "md:self-center")}>
+      <span className="flex items-center gap-1.5">
+        {/* On a wide screen the column's heading says it. */}
+        <span className="text-xs font-bold text-foreground-muted md:sr-only">{short}</span>
+        <Badge tone={tone} className="gap-1 whitespace-nowrap">
+          {Icon && <Icon className="size-3.5" aria-hidden />}
+          {word}
+        </Badge>
+      </span>
+      {at && <span className={cn("whitespace-nowrap text-xs", doneAfter(at, date) ? "font-semibold text-warning" : "text-foreground-muted")}>{diaryStamp(at)}</span>}
+      {by && <span className="text-xs font-semibold text-foreground-secondary [overflow-wrap:anywhere]">{`by ${by}`}</span>}
+    </span>
+  );
+}
+
+/** The class work or the homework of an opened subject, in full: the chapter, the words and the photos. */
+function Half({ item, part, title, icon: Icon }: { item: DayDiaryItem; part: DiaryPart; title: string; icon: LucideIcon }) {
+  const state = halfState(item, part);
+  const entry = item.entry!;
+  const at = part === "taught" ? item.chapters.findIndex((c) => c.id === entry.chapterId) : -1;
+  return (
+    <div role="group" aria-label={`${title} of ${item.classLabel} ${item.subjectName}`} className="min-w-0 space-y-2 rounded-xl border border-border bg-surface p-3.5">
+      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-foreground-muted">
+        <Icon className="size-3.5" aria-hidden />
+        {title}
+      </p>
+      {state === "given" ? (
+        <>
+          {at >= 0 && <p className="text-sm font-bold text-foreground">{`${at + 1}. ${item.chapters[at].name}`}</p>}
+          {entry[part] && <p className="whitespace-pre-line text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{entry[part]}</p>}
+          <DiaryFileList files={entry.files} part={part} />
+        </>
+      ) : (
+        <p className={cn("text-sm font-semibold", state === "missing" ? "text-warning" : "text-foreground-muted")}>{STATE[state].word}</p>
+      )}
+    </div>
+  );
+}
+
+/** One subject of the day. Something given: a press opens it, whatever its length or photos. Nothing given: there is nothing to open. */
+function Row({ item, date, open, onToggle }: { item: DayDiaryItem; date: string; open: boolean; onToggle: () => void }) {
+  const panel = useId();
+  const opens = HALVES.some(({ part }) => halfState(item, part) === "given");
+  const line = cn("flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left", columns);
+  const summary = (
+    <>
+      <span className="order-2 ml-auto text-right text-xs text-foreground-muted md:order-none md:ml-0 md:text-left">
+        <TimeCell item={item} />
+      </span>
+      <span className="order-1 min-w-0 md:order-none">
+        <span className="block font-bold text-foreground">{item.classLabel}</span>
+        <span className="block text-sm text-foreground-secondary">{item.subjectName}</span>
+      </span>
+      {/* The two tags share a line of their own on a phone, with the arrow at its end. */}
+      <span className="order-3 flex w-full items-center gap-4 md:contents">
+        {HALVES.map(({ part, short }) => (
+          <HalfTag key={part} item={item} date={date} part={part} short={short} />
+        ))}
+        {opens ? <ChevronDown aria-hidden className={cn("ml-auto size-5 shrink-0 text-foreground-muted transition-transform md:ml-0", open && "rotate-180")} /> : <span aria-hidden className="hidden md:block" />}
+      </span>
+    </>
+  );
+  if (!opens) {
+    return (
+      <li>
+        <div className={line}>{summary}</div>
+      </li>
+    );
+  }
+  return (
+    <li className={cn(open && "bg-surface-muted/60")}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        aria-label={`${item.classLabel} ${item.subjectName}`}
+        onClick={onToggle}
+        className={cn(line, "cursor-pointer hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary/20")}
+      >
+        {summary}
+      </button>
+      {open && (
+        <div id={panel} className="grid items-start gap-3 px-4 pb-4 md:grid-cols-2">
+          {HALVES.map(({ part, title, icon }) => (
+            <Half key={part} item={item} part={part} title={title} icon={icon} />
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * One teacher's day for the school to look at: a line per subject that says apart whether the class work and the homework were given; a press
+ * opens what was given (2026-12-30, the owner: long words or photos would spoil the page, so closed until pressed). Which are open is the
+ * page's to keep (`opened`, by `reportKey`): its **Open all** opens every teacher's.
+ */
+export function TeacherDayRows({ label, items, date, opened, onToggle }: { label: string; items: DayDiaryItem[]; date: string; opened: ReadonlySet<string>; onToggle: (key: string) => void }) {
   return (
     <div>
       <div aria-hidden className={cn("hidden border-t border-border bg-surface-muted px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-foreground-muted", columns)}>
         <span>Time</span>
         <span>Class</span>
-        {HALVES.map(({ part, title, icon: Icon }) => (
-          <span key={part} className="flex items-center gap-1.5">
-            <Icon className="size-3.5" />
-            {title}
-          </span>
+        {HALVES.map(({ part, title }) => (
+          <span key={part}>{title}</span>
         ))}
+        <span />
       </div>
       <ul aria-label={label} className="divide-y divide-border border-t border-border">
         {items.map((i) => (
-          <li key={subjectKey(i)} className={cn("grid gap-2.5 px-4 py-3 sm:grid-cols-2", columns)}>
-            <div className="flex items-start justify-between gap-3 sm:col-span-2 xl:contents">
-              <p className="order-last text-right text-xs text-foreground-muted xl:order-none xl:pt-2.5 xl:text-left">
-                <TimeCell item={i} />
-              </p>
-              <div className="min-w-0 xl:pt-1.5">
-                <p className="font-bold text-foreground">{i.classLabel}</p>
-                <p className="text-sm text-foreground-secondary">{i.subjectName}</p>
-              </div>
-            </div>
-            {HALVES.map((half) => (
-              <Half key={half.part} item={i} {...half} />
-            ))}
-          </li>
+          <Row key={reportKey(i)} item={i} date={date} open={opened.has(reportKey(i))} onToggle={() => onToggle(reportKey(i))} />
         ))}
       </ul>
     </div>

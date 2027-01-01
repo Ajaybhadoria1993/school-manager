@@ -42,6 +42,8 @@ function every<Tag extends string>(api: { reducerPath: string; util: { invalidat
 const academics = every(academicsApi, "Structure", "ClassList", "Class", "AcademicYear");
 const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr", "PaidLeave");
 const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback");
+// The number on the menu's Leave row is on every screen: read again for a leave alone, not for every register and diary saved.
+const leaveCounts = every(classroomApi, "LeaveCounts");
 const dashboard = every(dashboardApi, "Dashboard");
 // The money and the front office on the home page: the fees, the day book, salary and inquiries change it.
 const office = every(dashboardApi, "Office");
@@ -75,8 +77,9 @@ const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "S
 const transport = every(transportApi, "Transport");
 const whatsapp = every(whatsappApi, "WhatsApp");
 
-/** The key is the first part of the API address the save went to (/api/v1/<module>/…). */
+/** The key is the first part of the API address the save went to (/api/v1/<module>/…); `leaves` comes beside it when the save was about a leave. */
 const BY_AREA: Record<string, Stale[]> = {
+  leaves: [leaveCounts],
   academics: [academics, students, timetable, classroom, exams, attendance, fees, pickup, dashboard],
   students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription, inquiries, office, events, requests],
   "student-pickup": [pickup],

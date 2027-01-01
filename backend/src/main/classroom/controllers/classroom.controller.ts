@@ -21,6 +21,7 @@ import type {
   TargetsQuery,
   SyllabusSourcesQuery,
   ReminderInput,
+  RemindTeacherInput,
   ProgressLogQuery,
   ProgressQuery,
   RecordLeaveInput,
@@ -170,6 +171,7 @@ export const listTargets = asyncHandler(async (req: Request, res: Response) => s
 // ---- The daily class work reminder ----------------------------------------------------------------------------------------------------
 export const getReminder = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReminderService.settings(tenantOf(req))));
 export const saveReminder = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReminderService.saveSettings(tenantOf(req), body<ReminderInput>(req)), "Reminder saved"));
+export const remindTeacher = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReminderService.remindNow(tenantOf(req), callerOf(req), body<RemindTeacherInput>(req)), "Reminder sent"));
 
 // ---- Tests and marks -----------------------------------------------------------------------------------------------------------------
 export const listTests = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.tests(tenantOf(req), callerOf(req), req.validatedQuery as UnitQuery)));

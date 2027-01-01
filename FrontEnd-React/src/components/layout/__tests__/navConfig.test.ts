@@ -26,7 +26,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
       ["Main", ["Dashboard", "Calendar"]],
       ["People", ["Students", "Teachers", "Staff", "Login activity", "Inquiries", "Feedback Inbox", "Requests"]],
       ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Class tests", "Result"]],
-      ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code, Paid leave)", "Leave & arrangements", "Student pickup", "Student leave"]],
+      ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code, Paid leave)", "Leave", "Arrangements", "Student pickup"]],
       ["Finance & transport", ["Fees (Fee structure, Student fees, Special fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)", "Accounts (Expenses, Payroll, Money overview, Day book)"]],
       ["Office", ["Letters", "Documents"]],
       ["School setup", ["Academic years", "Promotion", "Permissions"]],
@@ -36,7 +36,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
 
   it("a teacher's own leave and letters stand together under My work, above Account", () => {
     expect(headingsOf(person("teacher"))).toEqual([
-      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Syllabus & Target", "Calendar"]],
+      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Add marks", "Class tests", "Syllabus & Target", "Calendar"]],
       ["Attendance & leave", ["Student leave"]],
       ["My work", ["My leave", "My letters", "My documents", "My salary"]],
       ["Account", ["Settings"]],
@@ -48,7 +48,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
       ["Main", ["Dashboard", "Calendar"]],
       ["People", ["Students", "Teachers", "Staff", "Inquiries"]],
       ["Academics", ["Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)"]],
-      ["Attendance & leave", ["Attendance (Student, Teacher, Staff)", "Leave & arrangements"]],
+      ["Attendance & leave", ["Attendance (Student, Teacher, Staff)", "Arrangements"]],
       ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)"]],
       ["Office", ["Letters", "Documents"]],
       ["My work", ["My leave", "My letters", "My documents", "My salary"]],
@@ -174,9 +174,9 @@ describe("the menu of the people who run a school", () => {
       ["Staff", "/attendance/staff"],
       ["QR code", "/attendance/qr"],
       ["Paid leave", "/attendance/paid-leave"],
-      ["Leave & arrangements", "/school/arrangements"],
+      ["Leave", "/leaves"],
+      ["Arrangements", "/school/arrangements"],
       ["Student pickup", "/student-pickup"],
-      ["Student leave", "/leaves"],
       ["Fee structure", "/fees/structure"],
       ["Student fees", "/fees/students"],
       ["Special fees", "/fees/confirm"],
@@ -201,7 +201,7 @@ describe("the menu of the people who run a school", () => {
   });
 
   it("gives teachers the Calendar and the leave requests, parents the Calendar (2026-11-04), and nothing of the school's setup, until the school says otherwise", () => {
-    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Syllabus & Target", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Add marks", "Class tests", "Syllabus & Target", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("parent"))).toEqual(["Dashboard", "Calendar", "Settings"]);
   });
 
@@ -214,8 +214,8 @@ describe("the menu of the people who run a school", () => {
 
   it("has Result as its own row under the exams' row (2026-12-04): the school's under Exam, a teacher's under Exams", () => {
     expect(NAV_ITEMS.find((i) => i.href === "/school/results")).toMatchObject({ label: "Result", group: "Academics", permission: ["exams.manage"], schoolWide: true });
-    expect(NAV_ITEMS.find((i) => i.href === "/my-results")).toMatchObject({ label: "Result", group: "Main", permission: ["exams.view"], teachersOnly: true });
-    expect(menuOf(person("teacher", ["exams.view"])).filter((i) => i.label === "Result").map((i) => i.href)).toEqual(["/my-results"]);
+    expect(NAV_ITEMS.find((i) => i.href === "/my-results")).toMatchObject({ label: "Add marks", group: "Main", permission: ["exams.view"], teachersOnly: true });
+    expect(menuOf(person("teacher", ["exams.view"])).filter((i) => ["Result", "Add marks"].includes(i.label)).map((i) => i.href)).toEqual(["/my-results"]);
     expect(menuOf(person("school_admin")).filter((i) => i.label === "Result").map((i) => i.href)).toEqual(["/school/results"]);
     expect(activeNavItem("/school/results")?.label).toBe("Result");
     expect(activeNavItem("/my-results")?.href).toBe("/my-results");
@@ -280,7 +280,7 @@ describe("the menu of the people who run a school", () => {
       "Exam timetable",
       "Exam",
       "Result",
-      "Leave & arrangements",
+      "Arrangements",
       "Academic years",
       "Promotion",
       "My leave",
@@ -292,7 +292,7 @@ describe("the menu of the people who run a school", () => {
     // One key, one Teachers row (active / inactive are its tabs); view and setup share the single Classes entry.
     expect(labelsOf(person("receptionist", ["teachers.view"]))).toEqual(["Dashboard", "Teachers", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("receptionist", ["classes.view"]))).toEqual(["Dashboard", "Classes", "My leave", "My letters", "My documents", "My salary", "Settings"]);
-    expect(labelsOf(person("receptionist", ["timetable.edit"]))).toEqual(["Dashboard", "School timings", "Class timetables", "Teacher timetable", "Exam timetable", "Leave & arrangements", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("receptionist", ["timetable.edit"]))).toEqual(["Dashboard", "School timings", "Class timetables", "Teacher timetable", "Exam timetable", "Arrangements", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     // Permissions is admin-only; the separate Manage Teacher entry has joined Teacher.
     for (const label of ["Manage Students", "Manage Teacher", "Permissions"]) expect(labelsOf(person("receptionist", [...keys, "students.view"]))).not.toContain(label);
     // A teacher (own classes) and a parent are not given the school's pages by these keys.
@@ -359,9 +359,9 @@ describe("the menu of the people who run a school", () => {
     expect(activeNavItem("/documents", forAdmin)?.label).toBe("Documents");
   });
 
-  it("Attendance > Staff and Leave & arrangements can be given to a kind of staff (2026-11-26); never to a teacher", () => {
+  it("Attendance > Staff and Leave can be given to a kind of staff (2026-11-26); never to a teacher", () => {
     expect(labelsOf(person("receptionist", ["attendance.staff"]))).toEqual(["Dashboard", "Staff", "My leave", "My letters", "My documents", "My salary", "Settings"]);
-    expect(labelsOf(person("receptionist", ["staffleaves.view"]))).toEqual(["Dashboard", "Leave & arrangements", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("receptionist", ["staffleaves.view"]))).toEqual(["Dashboard", "Leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("teacher", ["attendance.staff", "staffleaves.view", "calendar.view"]))).toEqual(["Dashboard", "My class", "Calendar", "My leave", "My letters", "My documents", "My salary", "Settings"]);
   });
 
@@ -389,11 +389,11 @@ describe("the menu of the people who run a school", () => {
     expect(labelsOf(person("teacher", ["calendar.view"]))).toEqual(["Dashboard", "My class", "Calendar", "My leave", "My letters", "My documents", "My salary", "Settings"]);
   });
 
-  it("My leave (2026-11-24) is for the people who work for the school and can ask for leave from their own login: not parents or the school admin, who answer it on Leave & arrangements", () => {
+  it("My leave (2026-11-24) is for the people who work for the school and can ask for leave from their own login: not parents or the school admin, who answer it on Leave", () => {
     for (const role of ["teacher", "principal", "accountant", "receptionist", "management", "staff"] as const) expect(labelsOf(person(role))).toContain("My leave");
     for (const role of ["school_admin", "parent", "student", "super_admin"] as const) expect(labelsOf(person(role))).not.toContain("My leave");
     expect(NAV_ITEMS.find((i) => i.label === "My leave")).toMatchObject({ href: "/my-leave", group: "My work" });
-    expect(NAV_ITEMS.find((i) => i.label === "Leave & arrangements")?.submenu).toBeUndefined();
+    expect(NAV_ITEMS.find((i) => i.label === "Leave")?.submenu).toBeUndefined();
     expect(activeNavItem("/my-leave", menuOf(person("teacher")))?.label).toBe("My leave");
   });
 

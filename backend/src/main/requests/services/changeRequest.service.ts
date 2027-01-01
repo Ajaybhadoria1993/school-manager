@@ -7,7 +7,7 @@ import { NotificationService } from "../../notifications/services/notification.s
 import { Tenant } from "../../tenants/models/Tenant";
 import { User } from "../../users/models/User";
 import { CHANGE_NEEDS_REQUEST, type ChangeKind, type RequestStatus } from "../constants";
-import { ChangeRequest, type IChangeRequest } from "../models/ChangeRequest";
+import { ChangeRequest, type IChangeRequest, type INewMarks } from "../models/ChangeRequest";
 import { RequestSetting } from "../models/RequestSetting";
 
 export interface RequestCaller {
@@ -44,6 +44,8 @@ export interface ChangeRequestDto {
   title: string;
   detail: string | null;
   reason: string;
+  /** A request for a child's marks: what they were and what is asked for ("40 / 50", "45 / 50"). Accepting it writes them. */
+  newMarks?: { from: string; to: string };
   status: RequestStatus;
   requestedBy: { id: string; name: string; role: string };
   decidedBy: { id: string; name: string } | null;
@@ -63,6 +65,7 @@ export const toRequestDto = (r: IChangeRequest): ChangeRequestDto => ({
   title: r.title,
   detail: r.detail ?? null,
   reason: r.reason,
+  ...(r.newMarks ? { newMarks: { from: r.newMarks.from, to: r.newMarks.to } } : {}),
   status: r.status,
   requestedBy: { id: r.requestedBy.userId.toString(), name: r.requestedBy.name, role: r.requestedBy.role },
   decidedBy: r.decidedBy ? { id: r.decidedBy.userId.toString(), name: r.decidedBy.name } : null,
@@ -168,7 +171,7 @@ export class ChangeRequestService {
   }
 
   /** A new request: `about` is what the target is, in words, made by describe.ts (which also says the thing is there to change). */
-  static async create(tenantId: string, caller: RequestCaller, target: ChangeTarget, reason: string, about: { title: string; detail: string | null }): Promise<ChangeRequestDto> {
+  static async create(tenantId: string, caller: RequestCaller, target: ChangeTarget, reason: string, about: { title: string; detail: string | null; newMarks?: INewMarks }): Promise<ChangeRequestDto> {
     if (await ChangeRequestService.mayDecide(tenantId, caller)) {
       throw ApiError.conflict("You can change it yourself: no request is needed.", "NO_REQUEST_NEEDED");
     }
@@ -190,11 +193,12 @@ export class ChangeRequestService {
       title: about.title,
       detail: about.detail,
       reason: reason.trim(),
+      ...(about.newMarks ? { newMarks: about.newMarks } : {}),
       requestedBy: { userId: asId(caller.userId), name: user?.name ?? "Someone", role: caller.role },
     });
     const dto = toRequestDto(made.toObject());
     NotificationService.later(tenantId, caller.userId, async () => [
-      { to: await ChangeRequestService.deciderIds(tenantId), kind: "request.sent", title: `${dto.requestedBy.name} asks to change: ${dto.title}`, body: dto.reason, link: "/requests" },
+      { to: await ChangeRequestService.deciderIds(tenantId), kind: "request.sent", title: `${dto.requestedBy.name} asks to change: ${dto.title}`, body: dto.newMarks ? `${dto.newMarks.from} → ${dto.newMarks.to}. ${dto.reason}` : dto.reason, link: "/requests" },
     ]);
     return dto;
   }
@@ -215,29 +219,57 @@ export class ChangeRequestService {
     return { items: rows.map(toRequestDto) };
   }
 
-  /** Accepts (one change allowed) or declines a request that waits; the person who asked hears it. */
-  static async decide(tenantId: string, decider: RequestCaller, id: string, approve: boolean, note: string | null): Promise<ChangeRequestDto> {
+  /**
+   * Accepts (one change allowed) or declines a request that waits; the person who asked hears it. `pageOf` (describe.ts) says where they change it. One that
+   * carries the new marks is done as it is accepted: `apply` (newMarks.ts) writes them and answers what they are now; when it cannot, the request waits on.
+   */
+  static async decide(
+    tenantId: string,
+    decider: RequestCaller,
+    id: string,
+    approve: boolean,
+    note: string | null,
+    how: {
+      pageOf: (tenantId: string, about: { kind: ChangeKind; targetId: string; askedBy: string }) => Promise<string | null>;
+      apply: (request: IChangeRequest, deciderName: string) => Promise<string>;
+    }
+  ): Promise<ChangeRequestDto> {
     if (!(await ChangeRequestService.mayDecide(tenantId, decider))) {
       throw ApiError.forbidden("Only the school admin answers requests", "FORBIDDEN");
     }
     const school = asId(tenantId);
-    const found = Types.ObjectId.isValid(id) ? await ChangeRequest.findOne({ tenantId: school, _id: asId(id) }).select("status").lean() : null;
+    const found = Types.ObjectId.isValid(id) ? await ChangeRequest.findOne({ tenantId: school, _id: asId(id) }).select("newMarks").lean() : null;
     if (!found) throw ApiError.notFound("Request not found", "REQUEST_NOT_FOUND");
     const user = await User.findById(decider.userId).select("name").lean();
-    const decided = await ChangeRequest.findOneAndUpdate(
+    const name = user?.name ?? "The school";
+    const writes = approve && !!found.newMarks;
+    const now = new Date();
+    // Taken first, so two people answering at once cannot both be heard.
+    let decided = await ChangeRequest.findOneAndUpdate(
       { tenantId: school, _id: found._id, status: "pending" },
-      { $set: { status: approve ? "approved" : "declined", decidedBy: { userId: asId(decider.userId), name: user?.name ?? "The school" }, decidedAt: new Date(), note: note?.trim() || null } },
+      { $set: { status: writes ? "used" : approve ? "approved" : "declined", decidedBy: { userId: asId(decider.userId), name }, decidedAt: now, note: note?.trim() || null, ...(writes ? { usedAt: now } : {}) } },
       { new: true }
     ).lean();
     if (!decided) throw ApiError.conflict("This request was already answered.", "REQUEST_DECIDED");
+    if (writes) {
+      const mine = { tenantId: school, _id: found._id };
+      try {
+        const to = await how.apply(decided, name);
+        if (to !== decided.newMarks!.to) decided = (await ChangeRequest.findOneAndUpdate(mine, { $set: { "newMarks.to": to } }, { new: true }).lean()) ?? decided;
+      } catch (err) {
+        await ChangeRequest.updateOne(mine, { $set: { status: "pending", decidedBy: null, decidedAt: null, note: null, usedAt: null } });
+        throw err;
+      }
+    }
     const dto = toRequestDto(decided);
     NotificationService.later(tenantId, decider.userId, async () => [
       {
         to: [dto.requestedBy.id],
         kind: "request.decided",
-        title: approve ? `Accepted: you can change ${dto.title} once` : `Declined: ${dto.title}`,
+        title: writes ? `Accepted: ${dto.title} now ${dto.newMarks!.to}` : approve ? `Accepted: you can change ${dto.title} once` : `Declined: ${dto.title}`,
         body: dto.note,
-        link: null,
+        // The record may be gone meanwhile: the answer is told all the same.
+        link: await how.pageOf(tenantId, { kind: dto.kind, targetId: dto.targetId, askedBy: dto.requestedBy.id }).catch(() => null),
       },
     ]);
     return dto;

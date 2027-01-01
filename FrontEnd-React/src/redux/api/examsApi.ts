@@ -20,9 +20,11 @@ import type {
   ExamRoomInput,
   ExamRooms,
   ExamRoster,
+  ExamTimes,
   MarksInput,
   MarksSheet,
   MyExamDuty,
+  SittingToday,
   PaperInput,
   ResultSearch,
   TeacherExams,
@@ -65,6 +67,12 @@ export const examsApi = createApi({
     setExamActive: build.mutation<ApiResponse<ExamDetail>, { id: string; active: boolean }>({
       query: ({ id, active }) => ({ url: `/exams/${id}/${active ? "reactivate" : "deactivate"}`, method: "POST" }),
       invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", "Results", "MyExamDuties", "TeacherExams", "ExamRooms", "ExamRoster", { type: "Exam", id }],
+    }),
+
+    /** The time of the exam (2027-01-01): for all its classes, or one class's own; its papers still to come move with it. */
+    setExamTiming: build.mutation<ApiResponse<ExamDetail>, { examId: string; for: "all" | "class"; classId: string } & ExamTimes>({
+      query: ({ examId, ...body }) => ({ url: `/exams/${examId}/timing`, method: "PUT", body }),
+      invalidatesTags: (_result, _error, { examId }) => ["ClassExams", "MarksSheet", "TeacherExams", "MyExamDuties", { type: "Exam", id: examId }],
     }),
 
     // ---- Papers: a timetable for some classes at once, then one paper at a time ---------------------------------------------------------
@@ -127,6 +135,12 @@ export const examsApi = createApi({
       providesTags: ["MyExamDuties"],
     }),
 
+    /** The orals and practicals they take today (their home, 2027-01-01). */
+    getSittingsToday: build.query<ApiResponse<{ date: string; items: SittingToday[] }>, void>({
+      query: () => "/exams/teacher/today",
+      providesTags: ["TeacherExams"],
+    }),
+
     /** The teacher's Exams page (2026-12-03): the year's exams, and one's timetable and rooms. */
     getTeacherExams: build.query<ApiResponse<TeacherExams>, string | undefined>({
       query: (examId) => ({ url: "/exams/teacher", params: examId ? { examId } : undefined }),
@@ -178,7 +192,7 @@ export const examsApi = createApi({
       query: (examId) => ({ url: "/exams/teacher/results", params: { examId } }),
       providesTags: ["Results"],
     }),
-    /** A class's children on the school's marksheet template, each with their marks (2026-12-20): the class teacher and the school. */
+    /** A class's children on the school's marksheet, each with their marks (2026-12-20): the class teacher and the school. */
     getClassMarksheets: build.query<ApiResponse<ClassMarksheets>, { classId: string; sectionId: string | null }>({
       query: ({ classId, sectionId }) => ({ url: "/exams/marksheets", params: { classId, sectionId: sectionId ?? "none" } }),
       providesTags: ["Results"],
@@ -261,6 +275,7 @@ export const {
   useUpdateExamMutation,
   useSetExamActiveMutation,
   useAddPapersMutation,
+  useSetExamTimingMutation,
   useUpdatePaperMutation,
   useSetPaperActiveMutation,
   useGetExamRosterQuery,
@@ -272,6 +287,7 @@ export const {
   useGetExamDutyTeachersQuery,
   useSaveExamDutyMutation,
   useGetMyExamDutiesQuery,
+  useGetSittingsTodayQuery,
   useGetClassExamsQuery,
   useGetMarksSheetQuery,
   useSaveExamMarksMutation,

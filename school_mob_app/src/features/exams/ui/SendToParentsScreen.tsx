@@ -1,7 +1,8 @@
 /**
  * Sending a class's results to the parent app, from the phone (the web's SendToParentsDialog; docs/exams.md "Send to parent app"). Since 2026-12-22 a parent
- * sees their child's marks and report card only once the school sends that child: every child with what is due on their fees, and the school (admin or
- * principal; the server refuses anyone else) picks whom to send. A child with fees due goes only when the school ticks that it decided so.
+ * sees their child's marks and report card only once the school sends that child: every child with what is due on their fees, and the school (admin, principal
+ * or whoever it gave the permission) picks whom to send. Send asks first (2026-12-31, the owner): the children with fees due are named there with a blank box
+ * each, and only the ones ticked go too.
  */
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -12,17 +13,17 @@ import { shortDay, todayInIndia } from '@/core/utils/dates';
 import { rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
-import { ToggleRow } from '@/shared/ui/forms';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Note, Pill } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { examsApi } from '../api';
 import {
   clearOf,
-  owingIn,
-  unsentOf,
+  noPaperLine,
+  owingOf,
   type ReleaseChild,
   type ReleaseSheet,
 } from '../model';
@@ -32,6 +33,14 @@ const sentWords = (sent: NonNullable<ReleaseChild['sent']>) =>
   `Sent ${shortDay(todayInIndia(new Date(sent.at)))} by ${sent.by}${
     sent.withDues > 0 ? `, with ${rupees(sent.withDues)} due` : ''
   }`;
+
+function Box({ on, off }: { on: boolean; off?: boolean }) {
+  return (
+    <View style={[styles.box, on && styles.boxOn, off && styles.boxOff]}>
+      {on && <Icon name="check" size={14} color={colors.white} />}
+    </View>
+  );
+}
 
 function ChildRow({
   child,
@@ -53,31 +62,29 @@ function ChildRow({
   seenByAll: boolean;
 }) {
   const due = child.fees.dueNow > 0;
-  const tickable = canPick && !child.sent && !busy;
+  // A child with fees due has no box here: the window of Send asks about them by name.
+  const asked = due && !child.sent;
+  const tickable = canPick && !child.sent && !asked && !busy;
   return (
     <View style={styles.child}>
       <Pressable
         onPress={onFlip}
         disabled={!tickable}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: picked, disabled: !tickable }}
-        accessibilityLabel={`Send ${child.name}`}
+        accessibilityRole={asked ? undefined : 'checkbox'}
+        accessibilityState={
+          asked ? undefined : { checked: picked, disabled: !tickable }
+        }
+        accessibilityLabel={asked ? undefined : `Send ${child.name}`}
         style={styles.childMain}
       >
         {child.sent ? (
           <View style={[styles.box, styles.boxDone]}>
             <Icon name="check" size={14} color={tones.green[0]} />
           </View>
+        ) : asked ? (
+          <View style={styles.noBox} />
         ) : (
-          <View
-            style={[
-              styles.box,
-              picked && styles.boxOn,
-              !canPick && styles.boxOff,
-            ]}
-          >
-            {picked && <Icon name="check" size={14} color={colors.white} />}
-          </View>
+          <Box on={picked} off={!canPick} />
         )}
         <View style={styles.flex}>
           <AppText size={14} weight={600} numberOfLines={1}>
@@ -88,6 +95,10 @@ function ChildRow({
               ? sentWords(child.sent)
               : seenByAll
               ? `${child.admissionNumber} · Seen by the parents`
+              : child.marksChanged
+              ? `${child.admissionNumber} · Marks changed, send again`
+              : asked
+              ? `${child.admissionNumber} · Asked when you send`
               : `${child.admissionNumber} · Not sent`}
           </AppText>
         </View>
@@ -110,12 +121,138 @@ function ChildRow({
   );
 }
 
+/** The word before the results go: how many children, and those with fees due by name, each with a box that starts blank. */
+function AskSend({
+  label,
+  clear,
+  owing,
+  noPaper,
+  busy,
+  failed,
+  onClose,
+  onSend,
+}: {
+  label: string;
+  /** The children with no due who were ticked in the list. */
+  clear: string[];
+  owing: ReleaseChild[];
+  /** A subject whose paper was never made is not waited for: said here, before it is too late. */
+  noPaper?: string[];
+  busy: boolean;
+  failed: string | null;
+  onClose: () => void;
+  onSend: (ids: string[], allowDues: boolean) => void;
+}) {
+  const [also, setAlso] = useState<ReadonlySet<string>>(new Set());
+  const [missed, setMissed] = useState(false);
+  const dues = owing.filter(c => also.has(c.id)).map(c => c.id);
+  const ids = [...clear, ...dues];
+  const every = dues.length === owing.length;
+  const flip = (id: string) => {
+    const next = new Set(also);
+    if (!next.delete(id)) {
+      next.add(id);
+    }
+    setAlso(next);
+  };
+  const problem =
+    failed ??
+    (missed && ids.length === 0 ? 'Tick at least one child to send.' : null);
+  return (
+    <SheetWindow
+      title={`Send results of ${label}?`}
+      onClose={() => !busy && onClose()}
+      footer={
+        <View style={styles.askFoot}>
+          {!!problem && (
+            <AppText
+              size={13}
+              weight={600}
+              color={colors.danger}
+              accessibilityRole="alert"
+            >
+              {problem}
+            </AppText>
+          )}
+          <AppButton
+            title={ids.length === 0 ? 'Send' : `Send ${ids.length}`}
+            icon="send"
+            loading={busy}
+            disabled={busy}
+            onPress={() =>
+              ids.length === 0
+                ? setMissed(true)
+                : onSend(ids, dues.length > 0)
+            }
+          />
+          <AppButton title="Cancel" ghost disabled={busy} onPress={onClose} />
+        </View>
+      }
+    >
+      {noPaper && <Note text={noPaperLine(noPaper)} />}
+      <AppText size={14} color={colors.muted}>
+        {ids.length === 0
+          ? 'No child is chosen yet.'
+          : `The marks and report card of ${
+              ids.length === 1 ? '1 child' : `${ids.length} children`
+            } will go to their parents' app.`}
+      </AppText>
+      {owing.length > 0 && (
+        <>
+          <View style={styles.dueHead}>
+            <AppText size={14} weight={700} style={styles.flex}>
+              {`Fees due: ${
+                owing.length === 1 ? '1 child' : `${owing.length} children`
+              }. Tick to send them too.`}
+            </AppText>
+            {owing.length > 1 && (
+              <AppButton
+                title={every ? 'Clear all' : 'Select all'}
+                ghost
+                disabled={busy}
+                onPress={() =>
+                  setAlso(new Set(every ? [] : owing.map(c => c.id)))
+                }
+              />
+            )}
+          </View>
+          <View>
+            {owing.map(c => (
+              <Pressable
+                key={c.id}
+                onPress={() => flip(c.id)}
+                disabled={busy}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: also.has(c.id), disabled: busy }}
+                accessibilityLabel={`Send ${c.name}`}
+                style={[styles.child, styles.childMain]}
+              >
+                <Box on={also.has(c.id)} />
+                <AppText
+                  size={14}
+                  weight={600}
+                  numberOfLines={1}
+                  style={styles.flex}
+                >
+                  {c.name}
+                </AppText>
+                <Pill text={`${rupees(c.fees.dueNow)} due`} tone="amber" />
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+    </SheetWindow>
+  );
+}
+
 function Sheet({
   data,
   place,
   refreshing,
   onRefresh,
   onBack,
+  onPreview,
   label,
 }: {
   data: ReleaseSheet;
@@ -123,12 +260,13 @@ function Sheet({
   refreshing: boolean;
   onRefresh: () => void;
   onBack: () => void;
+  onPreview: () => void;
   label: string;
 }) {
   const client = useQueryClient();
   // The children with no due are ticked to begin with: the usual case is one press.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(clearOf(data.children)));
-  const [anyway, setAnyway] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   // A child sent or taken back elsewhere (pulled down to read again) is no longer one to send.
   useEffect(() => {
@@ -145,13 +283,18 @@ function Sheet({
     mutationFn: (v: { ids: string[]; allowDues: boolean }) =>
       examsApi.sendToParents(place.examId, unit, v.ids, v.allowDues),
     onSuccess: (sheet, v) => {
+      setAsking(false);
       after(sheet);
       showToast(
         `${v.ids.length === 1 ? '1 child is' : `${v.ids.length} children are`} sent to the parent app.`,
       );
       onBack();
     },
-    onError: e => setFailed(apiErrorMessage(e)),
+    onError: e => {
+      setFailed(apiErrorMessage(e));
+      // A fee may have fallen due meanwhile: the list is read again, so the child is asked about.
+      onRefresh();
+    },
   });
   const takeBack = useMutation({
     mutationFn: (child: ReleaseChild) =>
@@ -164,46 +307,36 @@ function Sheet({
   });
 
   const busy = send.isPending || takeBack.isPending;
-  const owing = owingIn(data.children, picked);
+  const clear = clearOf(data.children);
+  const owing = owingOf(data.children);
   // Nothing can be sent until every mark is in, nor while every parent already sees the class.
   const shut = !data.ready || data.everyoneSees;
   const sentCount = data.children.filter(c => c.sent).length;
-  const toSend = data.children.filter(c => picked.has(c.id) && !c.sent);
+  // Read from the list as it is now: a child whose fee fell due meanwhile is asked about, not sent.
+  const chosen = clear.filter(id => picked.has(id));
 
-  const choose = (ids: string[]) => {
-    setPicked(new Set(ids));
-    setAnyway(false);
-    setFailed(null);
-  };
   const flip = (id: string) => {
     const next = new Set(picked);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    choose([...next]);
+    setPicked(next);
   };
 
   const footer =
     data.children.length > 0 && !shut ? (
       <View style={styles.foot}>
-        {failed ? (
+        {!!failed && !asking && (
           <AppText size={13} weight={600} color={colors.danger} accessibilityRole="alert">
             {failed}
           </AppText>
-        ) : owing.length > 0 ? (
-          <ToggleRow
-            label={`Fees are due for ${owing.length} of the children ticked. I decide to send them anyway.`}
-            value={anyway}
-            onChange={setAnyway}
-          />
-        ) : null}
+        )}
         <AppButton
-          title={toSend.length === 0 ? 'Send' : `Send ${toSend.length} to parent app`}
+          title="Send to parent app"
           icon="send"
-          loading={send.isPending}
-          disabled={busy || toSend.length === 0 || (owing.length > 0 && !anyway)}
+          disabled={busy || (chosen.length === 0 && owing.length === 0)}
           onPress={() => {
             setFailed(null);
-            send.mutate({ ids: toSend.map(c => c.id), allowDues: owing.length > 0 && anyway });
+            setAsking(true);
           }}
         />
       </View>
@@ -225,6 +358,9 @@ function Sheet({
         <AppText size={13} color={colors.muted}>
           {`Parents see their child's marks and report card only after you send it. ${sentCount} of ${data.children.length} sent so far.`}
         </AppText>
+        {(data.ready || !!data.published) && (
+          <AppButton title="Preview report cards" icon="file" ghost onPress={onPreview} />
+        )}
       </Card>
       {data.everyoneSees && (
         <Note
@@ -249,11 +385,14 @@ function Sheet({
         <EmptyCard icon="users" text="No student is in this class yet." />
       ) : (
         <>
-          {!shut && (
+          {!shut && clear.length > 1 && (
             <View style={styles.quick}>
-              <AppButton title="No due" ghost disabled={busy} onPress={() => choose(clearOf(data.children))} accessibilityLabel="Select children with no due" />
-              <AppButton title="All not sent" ghost disabled={busy} onPress={() => choose(unsentOf(data.children))} accessibilityLabel="Select everyone not sent" />
-              <AppButton title="Clear" ghost disabled={busy} onPress={() => choose([])} />
+              <AppButton
+                title={chosen.length === clear.length ? 'Clear all' : 'Select all'}
+                ghost
+                disabled={busy}
+                onPress={() => setPicked(new Set(chosen.length === clear.length ? [] : clear))}
+              />
             </View>
           )}
           <Card style={styles.list}>
@@ -276,6 +415,24 @@ function Sheet({
           </Card>
         </>
       )}
+      {asking && (
+        <AskSend
+          label={label}
+          clear={chosen}
+          owing={owing}
+          noPaper={data.noPaper}
+          busy={send.isPending}
+          failed={failed}
+          onClose={() => {
+            setAsking(false);
+            setFailed(null);
+          }}
+          onSend={(ids, allowDues) => {
+            setFailed(null);
+            send.mutate({ ids, allowDues });
+          }}
+        />
+      )}
     </PageScreen>
   );
 }
@@ -286,12 +443,15 @@ export function SendToParentsScreen({
   sectionId,
   label,
   onBack,
+  onPreview,
 }: {
   examId: string;
   classId: string;
   sectionId: string | null;
   label: string;
   onBack: () => void;
+  /** Opens the class's report cards, to check them before sending. */
+  onPreview: () => void;
 }) {
   const place = { examId, classId, sectionId };
   const query = useQuery({
@@ -309,6 +469,7 @@ export function SendToParentsScreen({
         refreshing={query.isRefetching}
         onRefresh={() => void query.refetch()}
         onBack={onBack}
+        onPreview={onPreview}
       />
     );
   }
@@ -344,6 +505,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.white,
   },
+  noBox: { width: 24 },
+  askFoot: { gap: 8 },
+  dueHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   boxOn: { backgroundColor: colors.navy, borderColor: colors.navy },
   boxOff: { opacity: 0.4 },
   boxDone: { borderColor: tones.green[1], backgroundColor: tones.green[1] },

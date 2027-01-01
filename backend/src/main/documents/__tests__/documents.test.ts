@@ -41,10 +41,10 @@ async function school(name = "Sunrise Public School", prefix = "sun.") {
 
 describe("the grades", () => {
   it("every percentage from 0 to 100 has one grade, the best at the top, and the pass mark is where the passing grades stop", () => {
-    for (let p = 0; p <= 100; p++) expect(gradeOf(p), String(p)).toMatch(/^[A-E][12]?$/);
-    expect([100, 91, 90, 81, 80, 71, 61, 51, 41, 40, 33, 32, 0].map((p) => gradeOf(p))).toEqual(["A1", "A1", "A2", "A2", "B1", "B1", "B2", "C1", "C2", "D", "D", "E", "E"]);
+    for (let p = 0; p <= 100; p++) expect(gradeOf(p), String(p)).toMatch(/^(A\+|A|B\+|B|C\+|C|D|F)$/);
+    expect([100, 90, 89, 80, 79, 70, 60, 50, 40, 39, 33, 32, 0].map((p) => gradeOf(p))).toEqual(["A+", "A+", "A", "A", "B+", "B+", "B", "C+", "C", "D", "D", "F", "F"]);
     expect(GRADE_BANDS.find((b) => b.grade === "D")!.min).toBe(PASS_PERCENT);
-    expect(gradeOf(PASS_PERCENT - 1)).toBe("E");
+    expect(gradeOf(PASS_PERCENT - 1)).toBe("F");
   });
 });
 
@@ -131,10 +131,10 @@ describe("the exam report card", () => {
     expect(card.exam).toMatchObject({ name: "Half-Yearly Exam", kind: "half_yearly" });
     expect(card.student).toMatchObject({ name: "Asha Verma", className: "Class 5", sectionName: "A", fatherName: "Ravi Verma" });
     expect(card.subjects).toEqual([
-      { subject: "English", marks: 40, outOf: 50, absent: false, percent: 80, grade: "B1", passed: true },
-      { subject: "Mathematics", marks: 90, outOf: 100, absent: false, percent: 90, grade: "A2", passed: true },
+      { subject: "English", marks: 40, outOf: 50, absent: false, percent: 80, grade: "A", passed: true },
+      { subject: "Mathematics", marks: 90, outOf: 100, absent: false, percent: 90, grade: "A+", passed: true },
     ]);
-    expect(card.totals).toEqual({ marks: 130, outOf: 150, percent: 87, grade: "A2", result: "pass" });
+    expect(card.totals).toEqual({ marks: 130, outOf: 150, percent: 87, grade: "A", result: "pass" });
     expect(card.classTeacher).toBe("Meena Singh");
     expect(card.passPercent).toBe(33);
   });
@@ -143,10 +143,10 @@ describe("the exam report card", () => {
     const s = await school();
     const card = (await get(s.token, `/students/${s.kabir.id}/report-card?examId=${s.exam}`)).body.data;
     expect(card.subjects).toEqual([
-      { subject: "English", marks: null, outOf: 50, absent: true, percent: 0, grade: "E", passed: false },
-      { subject: "Mathematics", marks: 20, outOf: 100, absent: false, percent: 20, grade: "E", passed: false },
+      { subject: "English", marks: null, outOf: 50, absent: true, percent: 0, grade: "F", passed: false },
+      { subject: "Mathematics", marks: 20, outOf: 100, absent: false, percent: 20, grade: "F", passed: false },
     ]);
-    expect(card.totals).toEqual({ marks: 20, outOf: 150, percent: 13, grade: "E", result: "fail" });
+    expect(card.totals).toEqual({ marks: 20, outOf: 150, percent: 13, grade: "F", result: "fail" });
   });
 
   it("while no mark is in, the card has the subjects and no total", async () => {

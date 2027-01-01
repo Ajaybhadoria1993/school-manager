@@ -148,7 +148,7 @@ describe("the diary", () => {
     expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5" });
     expect(await kinds(s.tokens.anil)).toEqual([]);
     // The class teacher follows their class (docs/teaching-progress.md): another teacher's diary reaches them too.
-    expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` });
+    expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary&date=${today}` });
     expect(await kinds(s.tokens.kiran)).toEqual([]);
 
     await write("Learn the poem");

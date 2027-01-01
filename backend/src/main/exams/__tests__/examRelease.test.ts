@@ -178,7 +178,7 @@ describe("taking the class back", () => {
     await filled();
     await send([s.asha.id, s.kabir.id]);
     expect((await exams(s.tokens.ravi, s.asha.id)).published).toBe(true);
-    const back = await request(app).post(`${api}/${(await ExamPublish.findOne({ tenantId: s.tenantId }).lean())!.examId}/unpublish`).set(auth(s.tokens.meena)).send(s.a);
+    const back = await request(app).post(`${api}/${(await ExamPublish.findOne({ tenantId: s.tenantId }).lean())!.examId}/unpublish`).set(auth(s.token)).send(s.a);
     expect(back.status, JSON.stringify(back.body)).toBe(200);
     expect(back.body.data.sent).toBeNull();
     expect((await exams(s.tokens.ravi, s.asha.id)).published).toBe(false);

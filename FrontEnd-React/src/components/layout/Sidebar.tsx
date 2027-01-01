@@ -6,6 +6,7 @@ import { isPathOff, useFeaturesOff } from "../../features/featureFlags";
 import { useAuth } from "../../hooks/useAuth";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
 import { useHasBus } from "../../hooks/useHasBus";
+import { useLeaveCounts } from "../../hooks/useLeaveCounts";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { BrandMark } from "../brand/BrandMark";
 import { NAV_ITEMS, SUBMENUS, activeNavItem, groupLabel, navVisible, pathForMenu, type NavItem } from "./nav-config";
@@ -33,6 +34,8 @@ export function Sidebar({
   const location = useLocation();
   const { user, tenant } = useAuth();
   const { pending, roleChanges, health } = usePending();
+  const { waiting: leaves } = useLeaveCounts();
+  const waiting = { schools: pending, roleChanges, health, leaves };
   const [folded, setFolded] = useSidebarCollapsed();
   // A look other than Classic has a deep menu (index.css, .app-sidebar): the wordmark is the one for dark backgrounds.
   const deepMenu = useThemeScope() !== "classic";
@@ -89,7 +92,7 @@ export function Sidebar({
   const renderLink = (item: NavItem, compact: boolean, nested = false) => {
     const active = item === current;
     const Icon = item.icon;
-    const count = item.pendingBadge === "schools" ? pending : item.pendingBadge === "roleChanges" ? roleChanges : item.pendingBadge === "health" ? health : 0;
+    const count = item.pendingBadge ? waiting[item.pendingBadge] : 0;
     return (
       <li key={item.href}>
         <Link

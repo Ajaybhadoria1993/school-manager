@@ -15,7 +15,9 @@ import {
 
 export const myClassApi = {
   /** Every class I hold or teach; with no class named, my own is opened. */
-  async roster(unit: MyClassRef | null): Promise<MyClassData> {
+  async roster(
+    unit: Pick<MyClassRef, 'classId' | 'sectionId'> | null,
+  ): Promise<MyClassData> {
     const res = await authedApi.get(ApiEndpoints.myClass, {
       params: unit ? unitParams(unit) : {},
     });

@@ -98,7 +98,7 @@ export const MODULES: SchoolModule[] = [
     covers: [
       "Exam schedule and rooms",
       "Marks entry by subject",
-      "Grades and rank worked out for you",
+      "Totals and percentages worked out for you",
       "Printable report cards",
     ],
   },

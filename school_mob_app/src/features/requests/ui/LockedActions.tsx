@@ -1,9 +1,9 @@
 /**
  * In place of "new photo" / remove on a thing that is locked (docs/requests.md): Request opens "Send request to admin" with a reason; a request
- * that waits says so. Nothing for a thing that may be changed now.
+ * that waits says so. For a child's `marks` the new ones are written there too, and saved as the admin accepts. Nothing for a thing that may be changed now.
  */
 import React, { useState } from 'react';
-import { Modal, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors, font } from '@/core/theme/theme';
@@ -11,7 +11,14 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { Pill } from '@/shared/ui/kit';
 import { showToast } from '@/shared/ui/toast';
+import {
+  newMarksProblem,
+  savedEntry,
+  sendOf,
+  type AskedMarks,
+} from '@/features/exams/model';
 import { requestsApi } from '../api';
+import { NewMarks } from './NewMarks';
 import type { ChangeTarget, LockState } from '../model';
 import { MY_REQUESTS } from '../useChangeLock';
 import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
@@ -21,17 +28,30 @@ const MIN_REASON = 3;
 export function RequestWindow({
   target,
   label,
+  marks,
   onClose,
 }: {
   target: ChangeTarget;
   label: string;
+  marks?: AskedMarks;
   onClose: () => void;
 }) {
   const client = useQueryClient();
   const [reason, setReason] = useState('');
   const [tried, setTried] = useState(false);
+  const [entry, setEntry] = useState(() =>
+    marks ? savedEntry(marks.student, marks.lines) : null,
+  );
+  const wrong = marks && entry ? newMarksProblem(marks, entry) : null;
   const send = useMutation({
-    mutationFn: () => requestsApi.create(target, reason.trim()),
+    mutationFn: () => {
+      if (!marks || !entry) {
+        return requestsApi.create(target, reason.trim());
+      }
+      // Whose marks they are is the target's to say.
+      const sent = { ...sendOf(marks.student, entry, marks.lines), studentId: undefined };
+      return requestsApi.create(target, reason.trim(), sent);
+    },
     onSuccess: () => {
       showToast('Request sent to the school admin.');
       void client.invalidateQueries({ queryKey: MY_REQUESTS });
@@ -42,7 +62,7 @@ export function RequestWindow({
   const short = reason.trim().length < MIN_REASON;
   const submit = () => {
     setTried(true);
-    if (!short && !send.isPending) {
+    if (!short && !wrong && !send.isPending) {
       send.mutate();
     }
   };
@@ -50,13 +70,22 @@ export function RequestWindow({
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardRoom>
         <View style={styles.backdrop}>
-          <View style={styles.card}>
+          <ScrollView
+            style={styles.card}
+            contentContainerStyle={styles.inside}
+            keyboardShouldPersistTaps="handled"
+          >
             <AppText size={17} weight={800} accessibilityRole="header">
               Send request to admin
             </AppText>
             <AppText size={12.5} color={colors.muted}>
-              {`${label} is locked. Once the school admin accepts, you can change it once.`}
+              {marks
+                ? 'Write the new marks. They are saved when the school admin accepts.'
+                : `${label} is locked. Once the school admin accepts, you can change it once.`}
             </AppText>
+            {marks && entry && (
+              <NewMarks of={marks} entry={entry} onChange={setEntry} />
+            )}
             <TextInput
               value={reason}
               onChangeText={setReason}
@@ -68,9 +97,9 @@ export function RequestWindow({
               maxFontSizeMultiplier={1.3}
               style={styles.input}
             />
-            {tried && short && (
+            {tried && (wrong || short) && (
               <AppText size={12.5} weight={600} color={colors.danger}>
-                Write the reason.
+                {wrong ?? 'Write the reason.'}
               </AppText>
             )}
             <View style={styles.buttons}>
@@ -85,7 +114,7 @@ export function RequestWindow({
                 />
               </View>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </KeyboardRoom>
     </Modal>
@@ -96,10 +125,12 @@ export function LockedActions({
   state,
   target,
   label,
+  marks,
 }: {
   state: LockState;
   target: ChangeTarget;
   label: string;
+  marks?: AskedMarks;
 }) {
   const [asking, setAsking] = useState(false);
   if (state === 'free' || state === 'allowed') {
@@ -122,6 +153,7 @@ export function LockedActions({
         <RequestWindow
           target={target}
           label={label}
+          marks={marks}
           onClose={() => setAsking(false)}
         />
       )}
@@ -136,12 +168,14 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: 'rgba(8,20,48,0.55)',
   },
+  // As tall as what it holds, and scrolled when the keyboard leaves less room.
   card: {
+    flexGrow: 0,
+    flexShrink: 1,
     borderRadius: 24,
     backgroundColor: colors.white,
-    padding: 18,
-    gap: 12,
   },
+  inside: { padding: 18, gap: 12 },
   input: {
     ...font(400),
     fontSize: 14,

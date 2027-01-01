@@ -43,6 +43,10 @@ export interface ReportSubject {
   passed: boolean | null;
   /** The grade the teacher gave instead of marks: shown in place of the number. */
   given?: string;
+  /** The lines of the paper the child was away for ("Oral"), the others being given. */
+  absentIn?: string[];
+  /** The lines given as a grade beside others in marks ("Oral A"). */
+  gradesIn?: string[];
 }
 
 export interface ReportCard {
@@ -73,7 +77,6 @@ export interface ReportCard {
   passPercent: number;
   gradeBands: GradeBand[];
   /** The child's place among the class's children who have a total; null when the school does not show it or the child has no total. */
-  rank: { position: number; of: number } | null;
   /** What the class teacher wrote for this exam. */
   remark: string | null;
   principalName: string | null;
@@ -85,7 +88,7 @@ export interface GradeBand {
   grade: string;
 }
 
-/** What teachers fill in exam marks: numbers, the school's grades, or whichever the teacher picks. */
+/** What teachers fill in a paper from before each said Marks or Grade: numbers, the school's grades, or whichever the teacher picks. */
 export type MarksEntry = "marks" | "grades" | "teacher";
 
 /** How the school grades (`/documents/settings`). `isDefault`: the school has not saved its own, it has the usual scale. */
@@ -93,7 +96,6 @@ export interface DocumentSettings {
   passPercent: number;
   gradeBands: GradeBand[];
   marksEntry?: MarksEntry;
-  showRank: boolean;
   principalName: string | null;
   isDefault: boolean;
 }
@@ -104,7 +106,7 @@ export interface AdmitCard {
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
   student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; /** The exam room they sit in; null while none is set for their roll number. */ room: string | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
   /** The class's papers in the order they are written; times are 24 hours ("09:00"). */
-  papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null }[];
+  papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null; /** Its oral or practical on another day, or at its own time. */ otherDays?: { name: string; date: string; startTime?: string; endTime?: string }[] }[];
   principalName: string | null;
   instructions: string[];
 }

@@ -109,7 +109,7 @@ const familyRow = (i: Inquiry): PRow => ({
       ...DESK,
       label: 'Change',
       icon: 'pencil',
-      go: { route: 'AddInquiry', params: { inquiryId: i.id } },
+      go: { name: 'AddInquiry', params: { inquiryId: i.id } },
     },
     // A closed inquiry is not told "we will get back to you".
     ...(closed(i) ? [] : [thank(i.id, i.parentName, i.mobile)]),

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useGetClassResultQuery, useGetExamResultsQuery, useSearchExamResultsQuery } from "../../redux/api/examsApi";
@@ -107,9 +108,10 @@ export function ExamResults({ examId, examPicker }: { examId: string; examPicker
               </thead>
               <tbody>
                 {classes.map((c) => (
-                  <tr key={keyOf(c)} className="transition-colors hover:bg-surface-muted/40">
+                  // The whole row opens the class (2027-01-01, the owner); the name stays a button for the keyboard, and its click is the row's.
+                  <tr key={keyOf(c)} onClick={() => choose(c)} className="group cursor-pointer transition-colors hover:bg-surface-muted/40">
                     <th scope="row" className="px-5 py-2.5 text-left">
-                      <button type="button" onClick={() => choose(c)} className="rounded font-bold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+                      <button type="button" className="cursor-pointer rounded font-bold text-primary-deep group-hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                         {c.label}
                       </button>
                     </th>
@@ -118,7 +120,10 @@ export function ExamResults({ examId, examPicker }: { examId: string; examPicker
                     <td className="px-4 py-2.5 font-semibold text-foreground">{percent(c.average)}</td>
                     <td className="px-4 py-2.5 text-foreground">{percent(c.highest)}</td>
                     <td className="px-4 py-2.5">
-                      <Badge tone={standing(c.report).tone}>{standing(c.report).word}</Badge>
+                      <span className="flex items-center justify-between gap-3">
+                        <Badge tone={standing(c.report).tone}>{standing(c.report).word}</Badge>
+                        <ChevronRight className="size-4 shrink-0 text-foreground-muted group-hover:text-primary-deep" aria-hidden />
+                      </span>
                     </td>
                   </tr>
                 ))}

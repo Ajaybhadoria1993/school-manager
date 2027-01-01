@@ -1,9 +1,10 @@
-/** Leave & arrangements on the phone (2026-12-12): the desk without the leave permission still has the arrangements, and puts in teachers. */
+/** Arrangements on the phone (2026-12-12): the desk puts in teachers. Leave is a page of its own since 2026-12-30. */
 import { authedApi } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
-import { askLeaveAnswer, askSubstitutes, canArrange, type ArrangementDay } from '@/features/attendance/arrangeAsks';
-import { arrangements } from '@/features/pages/defs/attendance';
+import { askSubstitutes, canArrange, type ArrangementDay } from '@/features/attendance/arrangeAsks';
+import { askLeaveAnswer } from '@/features/leave/school';
+import { arrangements, leave } from '@/features/pages/defs/attendance';
 
 const free = (id: string, name: string) => ({ id, name, today: 2, in: true, full: false });
 const DAY: ArrangementDay = {
@@ -30,8 +31,7 @@ beforeEach(() => {
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
     asked.push({ method: String(config.method), url, body: config.data ? JSON.parse(String(config.data)) : undefined });
-    const data = url === '/attendance/leaves' ? { items: [], waiting: 2 } : DAY;
-    return { status: 200, statusText: '', headers: {}, config, data: { success: true, data } };
+    return { status: 200, statusText: '', headers: {}, config, data: { success: true, data: DAY } };
   };
 });
 const signIn = (permissions: string[], role: AuthUser['role'] = 'receptionist') =>
@@ -39,7 +39,7 @@ const signIn = (permissions: string[], role: AuthUser['role'] = 'receptionist') 
 const load = () => arrangements.load({ tab: '', date: DAY.date, from: '', to: '', picked: {}, choice: null, page: 1 });
 
 describe('who sees what', () => {
-  it('the receptionist has the arrangements; the leave list, which is not hers, is not asked for', async () => {
+  it('the receptionist has the arrangements, with no leave list on them', async () => {
     signIn(['timetable.edit']);
     expect(arrangements.tabs).toBeUndefined();
     const v = await load();
@@ -49,12 +49,11 @@ describe('who sees what', () => {
     expect(v.sections[0].rows[0].actions?.[0]).toMatchObject({ label: 'Put in teachers', needs: ['timetable.edit'] });
   });
 
-  it('whoever only answers leave has the leave list; the school admin has both', async () => {
+  it('whoever only answers leave has the teachers’ and the staff’s; the school admin the students’ too', () => {
     signIn(['staffleaves.view']);
-    expect((await load()).sections.map(s => s.title)).toEqual(['Leave applications']);
+    expect(leave.tabs?.map(t => t.label)).toEqual(['Teachers', 'Staff']);
     signIn([], 'school_admin');
-    expect(arrangements.tabs).toHaveLength(2);
-    expect((await load()).sections).toHaveLength(2);
+    expect(leave.tabs?.map(t => t.label)).toEqual(['Students', 'Teachers', 'Staff']);
   });
 });
 
@@ -86,7 +85,13 @@ describe('putting in teachers', () => {
   });
 });
 
-it('a leave is approved or declined with a note', async () => {
-  await askLeaveAnswer({ id: 'v1', name: 'Meena' }, 'approved').send({ text: { note: ' Get well ' }, lines: [] });
-  expect(asked).toEqual([{ method: 'post', url: '/attendance/leaves/v1/decide', body: { status: 'approved', note: 'Get well' } }]);
+it('a leave is approved or declined with a reason, or with none', async () => {
+  const url = '/attendance/leaves/v1/decide';
+  const asks = { name: 'Meena', fromDate: '2026-12-14', toDate: '2026-12-14', days: 1, reason: 'Fever' };
+  await askLeaveAnswer(asks, 'approved', url).send({ text: { note: ' Get well ' }, lines: [] });
+  await askLeaveAnswer(asks, 'declined', url).send({ text: { note: '' }, lines: [] });
+  expect(asked).toEqual([
+    { method: 'post', url, body: { status: 'approved', note: 'Get well' } },
+    { method: 'post', url, body: { status: 'declined', note: null } },
+  ]);
 });

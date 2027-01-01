@@ -62,7 +62,6 @@ const card = (id: string, name: string): ReportCard => ({
   classTeacher: "Meena Singh",
   passPercent: 33,
   gradeBands: [{ min: 0, grade: "E" }],
-  rank: null,
   remark: null,
   principalName: null,
   generatedOn: "2026-12-17",
@@ -76,7 +75,7 @@ function openPage(initial: ReportState, extra: Record<string, Handler> = {}) {
     "GET /exams/teacher": () => ({ items: [exam], exam: null }),
     "GET /exams/teacher/results": () => ({ exam: { id: "e1", name: exam.name }, sheets: [], heldClasses: 1 }),
     "GET /exams/teacher/class-results": () => ({ exam: { id: "e1", name: exam.name }, classes: [classOf(report)] }),
-    "GET /exams/e1/class-report-cards": () => ({ report, items: [card("a", "Asha Verma"), card("k", "Kabir Rao")] }),
+    "GET /exams/e1/class-report-cards": () => ({ report, canRemark: report.canPublish && !report.published, items: [card("a", "Asha Verma"), card("k", "Kabir Rao")] }),
     "POST /exams/e1/publish": () => (report = { ...READY, published: { at: "2026-12-17T09:00:00.000Z", by: "Meena Singh" } }),
     "POST /exams/e1/unpublish": () => (report = READY),
     ...extra,
@@ -207,7 +206,7 @@ describe("the class teacher's remark in the preview", () => {
 
   it("shows the remark already there, and takes it away when it is written empty", async () => {
     const withRemark = { ...card("a", "Asha Verma"), remark: "Old line" };
-    const { user, calls, dialog } = await openPreview(READY, { "GET /exams/e1/class-report-cards": () => ({ report: READY, items: [withRemark, card("k", "Kabir Rao")] }) });
+    const { user, calls, dialog } = await openPreview(READY, { "GET /exams/e1/class-report-cards": () => ({ report: READY, canRemark: true, items: [withRemark, card("k", "Kabir Rao")] }) });
     const box = within(dialog).getAllByRole("textbox", { name: "Class teacher's remark" })[0];
     expect(box).toHaveValue("Old line");
     await user.clear(box);

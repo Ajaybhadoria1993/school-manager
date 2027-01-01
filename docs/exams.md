@@ -40,6 +40,19 @@ and results.** Described after round 1.
   school's hours, the papers in time order, the classes of each). *Add timetable* = tick classes (or *All classes*), then one row per paper
   (subject, day, starts, minutes, marks, topic); a new row follows the one before (next day, not Sunday, same time and length).
 
+## Over: nothing changes (2026-12-31)
+
+The owner: "ek baar exam ho jaye, date nikal jaye, to na syllabus change kar sakte na timetable, chahe admin ho". `services/held.ts`:
+
+* A **paper** is over from the day after its own: no change, no taking off, no syllabus (admin and accepted requests too): 409 `PAPER_OVER`.
+* An **exam** is over from the day after its last, once a paper of it was written: no change to it, its papers, rooms or duties: 409
+  `EXAM_OVER`. It cannot be made inactive once one paper is over.
+* Marks, remarks, report cards and roll numbers (the child's own) go on.
+* A paper whose day became a **holiday** (or a day without classes) was not written: while it has no marks it can still be moved, and its exam stays
+  open for that. A change of the weekly timings opens nothing.
+* A paper or exam that was off on its days is not brought back afterwards, unless it has marks.
+* The server says it: `closed` on a paper and an exam, `held` on an exam; `canWriteChapters` is false for a paper that is over.
+
 ## Inactive, never deleted (2026-12-04)
 
 The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... exam hua aur bachchon ko number diye, to number nahi hatne chahiye."
@@ -113,8 +126,9 @@ The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... e
   child shows with their marks in the section they are in now (`MarksSheetService.sheet`).
 * **Totals**: a child's exam total is the marks of the papers they have a result in, out of what those papers are out of, and the
   percentage. An **absent paper counts as 0 out of its full marks** (2026-12-04, user: "total 130 hai to 130 se hi calculate karo"; before, it
-  was left out). A paper nobody has entered yet is not in the total. The same in Result, the parent's page, the report card and the rank. The
-  one paper's class average shown after saving marks is still of the children who sat it, and class tests keep their own rule. Grades are the
+  was left out). A paper nobody has entered yet is not in the total. The same in Result, the parent's page, the report card and the rank. A
+  **class average** is of the children who sat: an absent paper is left out of it, both after saving marks and on the Result page (2027-01-01, the owner; before, the Result
+  page counted it as 0, so the two said different numbers). Only the average: the child's own percent is as above. `satPercent` in `results.service.ts`. Grades are the
   report card's (docs/documents.md).
 * A child who **moves to another class keeps their results** (read by child, not by class).
 
@@ -351,7 +365,7 @@ too: every child's result, and how each class did."
 * A teacher the **published class timetable** gives a subject to (a second teacher) may now write its marks (`services/markers.ts`).
 * **School** (`/school/results`, `Results` + `ExamResults`, read only): **How each class did** (students, subjects fully marked, class average, highest) and, with a
   class chosen, every child with marks paper by paper, total and percent. `GET /exams/:id/results`, `GET /exams/:id/results/class?classId&sectionId`
-  (`exams.manage`). A child's percent leaves out absent and not-yet-entered papers; the class average is the mean of the children's percents.
+  (`exams.manage`). A child's percent leaves out not-yet-entered papers; the class average is the mean of the children's percents over the papers they sat.
 * No pass/fail, grade or rank on these pages (the report card has its own).
 
 ### Round 10 (2026-12-06): marks are entered once and changed once, and the phone writes them
@@ -417,7 +431,8 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
 * **Its name on every screen is "Exam syllabus"** (2026-12-29, the owner: "chapter nahi, exam syllabus bolo, confusing nahi hoga"): "chapters" are the year's list under
   Syllabus & Target > Syllabus. In the code and the API it is still `chapters`.
 * The words are behind a button everywhere: **Preview** on My papers (web and phone), and **Syllabus** on the time tables (web and phone),
-  whose window has the topic, the chapters and the photos.
+  whose window has the topic, the chapters and the photos. The school's Exam timetable (web) writes the words out in the table, only photos behind a
+  button (2026-12-31, the owner).
 * **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
   * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and Written / Not written.
   * Like a CW & Homework card (2026-12-10): once written it says who wrote it and when, **Last changed**, and "Change till 10:45 am", with
@@ -450,7 +465,12 @@ school; and half-yearly / annual should be a click to see each one's sheet.
   gets tabs **My subjects | My class** (`?tab=class`; a class teacher who teaches no subject here opens My class). **My class** =
   `TeacherClassSheet`: read only, a student search, the shared `ClassTable` (also used by the school's Result). A paper not held yet says
   "on 20 Feb" under its heading.
-* **App** My Result: a class teacher's list gets a "My class · Class 5" section under "My subjects", a row per child (roll, total, percent) that opens to
+* **Named "Add marks" since 2026-12-31** (the owner: a short name that says what it is for): the teacher's Result in the app (Home, More) and on the web (`/my-results`). The school's page is still **Result**.
+* **App, since 2026-12-31** (the owner): **Add marks** lists only the classes they teach, **one class at a time** (a chip per class, the first on, no "All"; so do My exams > My papers and a teacher's exam time table); a subject opens its students to write the marks. A class teacher's own
+  class is a page of its own, **More > Class result** (`exams.view` and `holdsClass`), with two tabs: **Teachers** (each subject, its teacher, "18 of 20 marked"; a subject
+  opens its list of students: read only, a search, and the cards Marks given / Not given / Absent, each a filter; on top of them Report cards with Publish once every mark is in) and **Students** (a search; the cards Marks done / Marks left; a child
+  opens every subject's marks with the same cards, Previous / Next, and **Preview marksheet**). `class-results` says per paper `teachers` and `enteredBy`. The "marks saved" notification opens it.
+* **App** before that: a class teacher's list got a "My class · Class 5" section under "My subjects", a row per child (roll, total, percent) that opens to
   a line per subject (marks / Absent / – / "on <day>"). The extra read is made only when `heldClasses` is above 0.
 * Tests: backend `examResults.test.ts` (3 new + `heldClasses`), web `MyResultPage.test.tsx` (3 new), `ExamResults.test.tsx` (header), app
   `exampapers.test.tsx` (1 new).
@@ -532,6 +552,8 @@ admin side Exam ke niche Class tests". The **Class tests** tab of the Result pag
   principal, under Exam; read only). Result has no tabs.
 * **App**: More > Teaching has a **Class tests** tile after Result (Add a test, marks); the head's More > Academics has Class tests after Exam. Result and
   School results show exam results only.
+* **Class, day and teacher at a glance (2027-01-01, the owner):** the web list is a table (Class, Test, Date, Teacher, Out of, Marks given, Status), and the whole row opens the test. The test's
+  page starts with a card: class, date, teacher, out of, marks given (and how many absent), class average (`GET /classroom/tests/:id` sends `by`). In the app the class and the day are highlighted on the row and on the test.
 * **A test has its own page** (2026-12-11, "click karun to next page par student aur unke marks daal paun"): web `ClassTestPage` at `/class-tests/:testId` and
   `/school/class-tests/:testId` (a card or its button opens it; the app already opened `ClassTestMarksScreen`). The subject's teacher enters marks there once
   the day has come; the class teacher and the admin only read (the owner, asked: "admin sirf dekhe"). The app's list has the website's two filters too (class, and Coming / Marks due / Marks in), worked on what is
@@ -546,6 +568,8 @@ The owner made a half-yearly exam that started on a Sunday: only a paper was che
   was declared a holiday afterwards can still be renamed and moved. Exams made before this are left as they are.
 * **Class test**: not on a Sunday, a holiday, or a special day without classes for that class (`409 NOT_A_SCHOOL_DAY`).
 * **Paper**: as before (Sunday or holiday, `409 PAPER_ON_SUNDAY` / `PAPER_ON_HOLIDAY`).
+* **The reason is on the screen (2026-12-31, the owner):** the calendar of a paper's day lists the exam's days off with why ("School off, no exam: 3 Jan (Sunday), 26 Jan (Republic
+  Day)"), and the Schedule exam window says it under the date as soon as such a day is put in, not only at Save.
 
 ## Changing a class test, and what protects it (2026-12-13)
 
@@ -604,6 +628,20 @@ teacher *Publishes*, the parents see their own child's marks and report card. No
   at once. No bell goes out. Run it again as often as you like: a class that already has a record, even one the class teacher took back, is left alone, and a class with no mark yet gets none
   (its first marks follow the new rule and wait for Publish). **Run it once when the rule goes live, before the teachers start marking new exams**, or the classes marked in between would be
   shown as published too. Not an admin override: Publish still needs every child's result.
+* **Publish locks the marks (2027-01-01, the owner: the school checks the results, then sends them; a mark must not change behind it):** from Publish until *Take back* there are no
+  15 minutes. Changing a mark that is in, clearing it, or the sheet's out-of is refused for a teacher (`409 CHANGE_NEEDS_REQUEST`, `MARKS_LOCKED`) until the school admin accepts a request, which
+  allows one change. A child or a paper with no marks yet is still filled in, and is locked at once. The school admin is never held to it. The sheet says `published`
+  (web: a *Published* badge in place of "Change till"; both: "Are you sure?" says so). `shutIn` in `published.ts`, `minutesOf` in `marks.service.ts`. Class tests are not published: nothing changed there.
+* **Once sent, only the school takes it back (2027-01-01, the owner):** the class teacher may *Take back* a published class until the school has sent a child of it. After that (or when the
+  class was published before children were sent one by one, so every parent sees it) it is `409 SENT_TO_PARENTS` for her; the school admin, the principal and whoever has `exams.release` still
+  may (`seenByParents` in `published.ts`, `sendsResults` in `publish.service.ts`; the state says `canTakeBack`). When the school has taken every child back she may again.
+* **One button for whoever sends (same day):** a person who may send results sees *Send to parent app* and no *Publish* beside it, web and app: sending publishes the class too. The Send question
+  says a subject with no paper (`noPaper`), as Publish does. `POST /exams/:id/publish` still takes the school's call.
+* **A teacher's mark after sending is checked again (2027-01-01, the owner):** for a mark the school has not seen: a late first mark, or a request from an app of before (a request now carries the new marks, and accepting it changes them for the parents too: docs/requests.md). When a teacher (anyone who may not send results) changes,
+  clears or first enters a mark of a child who is sent, that child's `ExamRelease` is taken back **before** the mark is written (`takeBackChanged` in `published.ts`, called by `marks.service.ts`): the
+  parents see nothing of the exam until the school sends the child again, and then hear "results are out" once more. The admins and the staff with `exams.manage` get *Check and send again: Asha Verma of Nursery*
+  (`Notify.resultsTakenBack`), which opens the class; the Send list says *Marks changed* (`marksChanged`, from `marksChangedAt`). The request itself says "Already sent to the parents". The same mark
+  saved again takes nothing back; a change by the school, or by whoever has `exams.release`, goes to the parents at once. A class published before children were sent one by one is not covered.
 * **Strict gate:** every active child of the class must have a result (marks or *absent*) in every live paper of the class, else `409 MARKS_NOT_IN` ("These marks are still to come:
   English (2 children)."); also `NO_PAPERS`, `NO_STUDENTS`. Publishing twice is harmless (one bell), and so is taking a class back and publishing it again: **no second bell** goes to the parents (2026-12-18, code review; before, each take back + publish rang the whole class again). Two publishes at the same moment make one record and one bell (the unique index settles it). Inactive papers do not count.
 * **Parent:** the child's exams show marks and summary only if the exam is published for the child's current class (section) **or** for a class where the child has marks
@@ -618,9 +656,13 @@ teacher *Publishes*, the parents see their own child's marks and report card. No
 * **The class teacher's remark from her own login (same day, owner: "pehla tareeka bana do, web aur app dono mein"):** `PUT /exams/:id/remarks` `{ classId, sectionId, studentId, remark }` (class or mother
   teacher of that class, or the school; a helper, a subject teacher and a parent are `403 NOT_CLASS_TEACHER`: "Only the class teacher writes the remark."). It writes the **same `ReportRemark`** the
   school's Documents page writes (up to 300 letters, no `<` `>`; empty takes it away; one per child and exam), so whoever wrote last is what the card prints. The child must sit in that class (section) now,
-  else `404 STUDENT_NOT_FOUND`. It may be written before the marks are in and changed after the class is published (the parent reads the new line; no bell). Screens: a *Class teacher's remark* box with
+  else `404 STUDENT_NOT_FOUND`. It may be written before the marks are in; **from Publish until Take back it is locked for the class teacher** (2027-01-01, `409 REMARK_LOCKED`, the preview answers `canRemark: false`), the school is never held. Screens: a *Class teacher's remark* box with
   *Save remark* under each child's card in the web Preview (not printed) and on the app's Report cards screen; the card shows the new line at once, the cards are not read again. Only the people who may
-  write see the box (`report.canPublish`).
+  write now see the box (`canRemark`).
+* **The app's card (2027-01-01, the owner):** a student search on top (name or roll number), the total in a strip of its own (*Total marks*), no grade beside a subject and no rank. The web Preview has the same
+  search (name or admission number; Print prints the cards shown). A card not searched for is only hidden, so a remark being written stays. The printed card and the parent app show no grades and no
+  rank either (same day); a grade the teacher gave instead of marks stands where the marks would.
+* **Rank** is nowhere by itself: a school that wants it adds the *Rank* line in Settings > Marksheet template > Edit. The line is left out of designs taken from an old template.
 * **Not built:** a permission to hand publishing to someone else; a remark box before every mark is in (the Preview opens only once they are). The Documents page still prints any class (it is not blocked).
 * **Existing exams:** marks entered before this change stay hidden from parents until each class is published.
 * Tests: `backend/src/main/exams/__tests__/examPublish.test.ts` (state, gate, roles, parent before and after, bells, take back, preview, the helper's preview, the remark); old tests that read a parent's marks call
@@ -654,33 +696,53 @@ The owner's flow: the subject's teacher puts a test on a day for a class; the pa
 * Tests: `backend/src/main/classroom/__tests__/classTestRules.test.ts` (26: events, days-off list, the marks rule, the details lock), `exams/__tests__/daysOff.test.ts` and `pastDays.test.ts` (updated: items carry
   `message`, a held test is closed); web `pages/exams/__tests__/ClassTestsPage.test.tsx` and `utils/__tests__/classTests.test.ts`; app `__tests__/exampapers.test.tsx` ("2026-12-18").
 
-## The marksheet template from the exam timetable, and the filled sheets on the website (2026-12-21)
+## The marksheet: made from the exam timetable, and the filled sheets on the website (2026-12-21; rewritten 2027-01-01)
 
-The owner's ask: the marks a teacher enters must print on the school's own marksheet, and the template should be fillable from the exam timetable.
+The owner, 2027-01-01: "marksheet me har baar set nahi karna ... jaise exam timetable hoga waisa hi marksheet; setting me ja kar bas design / template select karna hai".
 
-* **Fill from exam timetable** (Settings > Marksheet template, `utils/marksheetFill.ts`): the chosen exams become columns and their subjects become lines, with the papers' maximum marks. It only adds
-  and fills empty boxes; what the school wrote stays; nothing is stored until Save. Classes of the template with different maxima take the highest; a paper with none takes 100. A subject with several
-  lines takes the split of another column with the same total, else the whole maximum goes on the first line and a note says so. `GET /documents/marksheet` carries `timetable`.
+* **The marks table is the class's exam timetable** (`documents/services/marksheetTable.ts`, read by the filled sheets and by the Settings page): one column for each exam of the year that has papers for the class
+  (by its first day, under its own name), one line for each subject of those papers, or the lines a paper is split into. Nothing of it is saved, so a new subject, a new exam or a new name is on the sheet at once,
+  and each class has its own. 12 exams at most; beyond that the full exams stay and the tests are named above the sheets (`unplaced`).
+* **Settings > Marksheet template is only the design**, one for the school: the template (six looks), colours, header, footer, logos, the student's lines, total / percentage rows, bottom lines, signatures.
+  *See it for* shows it on a class's own exams and subjects; made-up marks until a class has an exam timetable. One Save: `PUT /documents/marksheet/letterhead` with `design` (left out: the saved design stays).
+* **Counts in final result (%)** is on the exam itself (`Exam.counts`, 0 to 100, default 100). **No screen asks for it now** (2027-01-01, the owner: "abhi ke liye hata do, clear nahi hai"): every exam counts in full; the API still takes it. 0 leaves the exam off the marksheet. It can be changed after the exam
+  is over, alone (`{ counts }`), because the year's result is made after the exams; everything else of an exam that is over stays `409 EXAM_OVER`.
+* **The old templates** (`MarksheetTemplate`: exams, subjects and percentages typed in Settings) are not written or read for marks any more, and are not deleted. Until a school saves its design, its student lines,
+  rows and bottom lines are taken from the template it had for every class. Their percentages are not carried over: a school that used them sets them once on its exams.
+* A class with no paper in any exam: `409 NO_EXAM_COLUMN` ("This class has no exam timetable yet"). The same code when every exam of it counts 0.
 * **One box per line on the website** (Result > My subjects, and the marks window of a class): the same rules as the phone app (`utils/examMarks.ts`). Only the children whose boxes changed are sent.
   A sheet already saved as one number keeps one number.
-* **Marksheets** (Result: the class teacher's My class, and the school's class page): every child on the template, one A4 page each, with what has no column or line named above the sheets.
-* **Marks never drop off a sheet** (`exams/services/marksheets.service.ts`): a renamed or merged line, or a "-" box, shows the whole marks on the subject's first line. Renaming an exam or a subject renames
-  it on the templates (`documents/services/marksheetNames.ts`). Two columns cannot take the same exam. A sheet entered line by line keeps its own out-of when the paper's maximum is changed.
+* **Marksheets** (Result: the class teacher's My class, and the school's class page): every child, one A4 page each. A student search on top (2027-01-01: name or admission number on the web, where Print
+  prints the ones shown; name or roll number in the app, where the arrows go through the ones found).
+* **Marks never drop off a sheet** (`exams/services/marksheets.service.ts`): marks given on a line the paper no longer has show as a whole on the subject's first line. A sheet entered line by line keeps its own out-of when the paper's maximum is changed.
 * **Not done:** "Promoted to" is never filled (the school's decision, no rule for it).
-* Tests: `backend/src/main/exams/__tests__/examMarksheetBreak.test.ts`; web `utils/__tests__/marksheetFill.test.ts`, `utils/__tests__/examMarks.test.ts`, `pages/exams/__tests__/MyResultPage.test.tsx`,
+* Tests: `backend/src/main/exams/__tests__/examMarksheetBreak.test.ts`; web `utils/__tests__/marksheet.test.ts`, `utils/__tests__/examMarks.test.ts`, `pages/exams/__tests__/MyResultPage.test.tsx`,
   `components/settings/__tests__/MarksheetTab.test.tsx`.
 
-## The school's grades, and what teachers fill (2026-12-22)
+## Grading system: the school's grades, and Marks or Grade for each subject (2027-01-01)
 
-The owner: "school admin grades decide kare ki uske rules kya honge ... teacher us pattern ko follow karke marks bhare; aur yeh option bhi ho ki marks bharna hai ya grades".
+The owner: "kisi subject ko 2 tarah se de sakte hain, marks ya grade ... Schedule exam ke side mein button Grading system ... grade hamesha capital, 3 character se zyada nahi ... teacher end mein grade hi daal payega ... app par
+sabse upar list ki kitne se kitne par kaunsa grade".
 
-* **One scale for a school:** the one in Documents > Grading (`documents/settings` `gradeBands`, names up to 12 letters). The report cards, the marksheets and the grades teachers choose all use it. The teacher's
-  own ranges of 2026-12-20 (`GradeScale`, A to D) are gone; `PUT /exams/grade-scale` answers `409 GRADES_BY_SCHOOL` for an app from before.
-* **Teachers fill in exam marks** (same panel, `marksEntry`): marks only, grades only, or the teacher chooses (the default). A subject the marksheet template marks "G" is always a grade.
-  The sheet says it (`give`: `marks`, `grades`, `either`) with the scale, and the server holds it: `409 GRADE_NOT_ALLOWED`, `MARKS_NOT_ALLOWED`, `GRADE_NOT_SET` (not one of the school's).
+* **Exam timetable > Grading system** (a button beside *Schedule exam*, for `exams.manage`; it was Documents > Grading, `/documents/settings`): where each grade starts, where it ends follows from the one above, the last
+  starts at 0, and the pass mark. The usual scale is A+ 90, A 80, B+ 70, B 60, C+ 50, C 40, D 33, F below, pass 33 (`GRADE_BANDS`; the web's copy is `constants/grading.ts`). A grade is capital letters, 3 at most
+  ("A++"), starting with a letter. One scale for a school: report cards, marksheets and teachers use it. What the body leaves out stays (the principal's name is saved by itself on Documents).
+* **Each paper says Marks or Grade** (`ExamPaper.gradeOnly`). `true`: given as a grade only, so no marks (its parts, if any, each take a grade; `400` for a part with marks), and the teacher picks one of the school's grades or Absent
+  (`MARKS_NOT_ALLOWED`). `false`: marks only (`GRADE_NOT_ALLOWED`). `null`: a paper from before, which follows the old school-wide `marksEntry` (no longer on a screen; either, by default) until it is edited.
+  Once a child has marks or a grade it cannot be switched (`409 PAPER_HAS_MARKS`).
+* **Each part has its own Marks or Grade** (2027-01-01, the owner: "written marks ho, oral grade ho"). *Oral / Practical* stays for a grade subject. The choice on top is how the first part (Written) is given and what a part added
+  starts as; pressing it changes the parts too, and each of the others can then be changed in its own box. `gradeOnly` is true only when every part is a grade. Written in marks: it is what the numbered parts leave of the total.
+  Written a grade: the numbers of the other parts add up to the total.
+  * Every part a grade: the result says each ("Written A, Oral B", `ExamMark.grade`), and passed or not is the average of their middles, a missed part 0 (`gradesTogether`).
+  * Some in marks: the total is of those only; the grades stand under it on the class result and the report card (`gradesIn`, `lineNotes`) and do not pass or fail the child.
+  * The marksheet has a line for each part, the grade ones under the added lines. The list of grades is on the marks sheet whenever a part takes one.
+* **A grade subject is in no total or percentage** (nobody gave a number). It is shown on the report card and on the marksheet under the added lines, and still says passed or not: the middle of its range against the pass mark, so
+  F is not passed. An exam given only in grades has no total; its result is read from the grades.
+* **The list of grades with their ranges** stands on top of the sheet wherever grades are filled: the app's marks screen (`GradeKey`), the web Result page and the class's Exams panel.
+* The teacher's own ranges of 2026-12-20 (`GradeScale`) are gone; `PUT /exams/grade-scale` answers `409 GRADES_BY_SCHOOL`. `GRADE_NOT_SET`: a name that is not one of the school's.
 * **What is saved already stands.** A rule or a scale changed later applies to boxes filled or changed from then on.
-* A grade counts as the middle of its range, of what the box is out of (to the nearest half); with the usual scale A1 (91-100) is 95.5%.
-* Class tests are not touched. An installed staff app from before still offers A+ to D: a name the school does not have is refused, so it needs the new app.
+* On a paper from before, a grade counts as the middle of its range, of what the box is out of (to the nearest half).
+* Class tests are not touched. An installed staff app from before shows "Marks out of 100" above a grade subject but takes only grades; the list on top needs the new app.
 * Tests: `backend/src/main/exams/__tests__/examGrades.test.ts`; web `MyResultPage.test.tsx`, `examMarks.test.ts`, `DocumentsMore.test.tsx`; app `__tests__/examgrades.test.tsx`.
 
 ## Who takes which subject (2026-12-22)
@@ -694,7 +756,7 @@ which child took which, so every child was on every sheet, and a class with a ch
 * **The rule** is in one place, `subjects/services/choices.ts`: a child does not take a subject that another section of the class studies and theirs does not;
   else what was said for the child; else not the other subjects of a choice they made; else they take it. With nothing recorded nothing changes.
 * **What follows it:** exam marks sheets (and refused saves, `SUBJECT_NOT_TAKEN`), class tests, teacher and class results, Publish (waits only for the
-  subjects each child takes), report cards, rank, the promotion pass list, admit cards, marksheets on the template (the child's lines only), the parent's
+  subjects each child takes), report cards, rank, the promotion pass list, admit cards, marksheets (the child's lines only), the parent's
   exams, tests and exam week, and the exam timetable.
 * **Marks are never lost:** a child who was given marks in a subject and then leaves it stays on that paper and card until the marks are cleared. An absence
   alone of a subject they do not take counts for nothing (it is what teachers used to enter to finish a sheet).
@@ -710,32 +772,73 @@ timetable (Class timetables), `features/students/subjects/StudentSubjectsScreen.
 subject at a time (chips on top), a dropdown or a tick per child, "Set the rest to" and All / None, and one Save for every chip. `canWrite` false
 reads only.
 
-## Default marksheet template, and Send to parent app (2026-12-22)
+## Lines of a paper, and Send to parent app (2026-12-22)
 
-* **A school with no saved template at all is not an error (2026-12-22, owner: "default template exam marksheet ke hisab se hi bane").** Its class marksheet keeps the default's look and
-  summary ("Term wise", `DEFAULT_TEMPLATE`, the same as the web's `MARKSHEET_DEFAULT`; a drift test keeps them equal), but its **columns are the year's exams that have papers for the class**
-  (by the day they begin, each counting 100%) and its **lines are the subjects of those papers, in the school's own words**, one line each, every box what the paper is out of and no box
-  where a subject has no paper in that exam (`templateFromExams` in `marksheets.service.ts`, `defaultTemplateFor`). So no spelling of an exam or a subject can miss a column or line, and `missing`
-  stays empty. A subject is one line, **or the lines its papers were split into in the exam timetable** (next point); the default's fixed terms, Written / Oral parts and grade-only lines are only the web page's starting sample, shown on Settings > Marksheet template until the timetable has a paper (then that page shows the timetable-built template, nothing saved by itself). A school that has saved templates, but none for a class, gets `409 NO_TEMPLATE` for that class (never the default).
-* **A paper can be split into lines of the school's own (2026-12-23, owner: "written, oral, rhymes ... kuch bhi, sab dynamic").** In the exam timetable (Exam timetable page, a paper's row,
-  *Lines*) the admin names two to six lines per paper and says what each is out of, or ticks *Grade only* (`ExamPaper.parts: [{ name, max|null }]`, names up to 20 letters, unique, no fixed list). The paper is
+* **What a paper is out of, and its parts (2026-12-23; the page's Marks column since 2027-01-01, the owner: "English 100 ka, oral 30 ka kar du to written 70 ka hoga, usse zyada nahi").** On the Exam timetable
+  page each row says its **Marks**; a new row starts with the marks of the one before. The split is one line under the row: Written 60 + Oral 30 + Practical 10 (no "= 100" after it: the total is in the Marks box; the owner, 2027-01-01). *Oral / Practical* splits the paper: Written and Oral (names can be typed over, *Add more* gives Practical, Project, up to six). The
+  school types the total and the other parts; the first part is what is left, never typed, and parts that take the whole total or more are refused at once (`utils/paperParts.ts`). Saved as
+  `ExamPaper.parts: [{ name, max|null }]` (names up to 20 letters, unique). Marks left empty: whoever enters the marks writes what they are out of. A part with `max` null is given as a
+  grade (see *Grading system*). Once the paper has marks its parts are only read. On the marksheet: "English Written", "English Oral". The paper is
   then out of what the lines add up to (`maxMarks` is written by the server; a different `maxMarks` sent with no lines for a paper that has lines is refused). **Marks entry** takes the paper's lines first
-  (`sheetLines`: lines marks were already given on, else the paper's lines, else the saved template's), so the teacher sees Written / Oral / Rhymes boxes. **The default marksheet** has those lines
-  (`templateFromExams`): the union of line names over the exams in the order they come, a box only where that exam has the line (a grade line is a `grade` box), an exam that leaves the paper whole puts it
-  on the first line. **Fill from exam timetable** and the Settings sample do the same (`marksheetFill.ts`; `GET /documents/marksheet` carries each paper's `parts`). Once marks are entered a paper's lines cannot
-  change (`409 PAPER_HAS_MARKS`); taking them off or changing them before that is free. A school's own saved template still wins over all of this for its classes.
+  (`sheetLines`: lines marks were already given on, else the paper's lines), so the teacher sees Written / Oral / Rhymes boxes. **The marksheet** has those lines
+  (`tableOf`): the union of line names over the exams in the order they come, a box only where that exam has the line (a grade line is a `grade` box), an exam that leaves the paper whole puts it
+  on the first line. Once marks are entered a paper's lines cannot
+  change (`409 PAPER_HAS_MARKS`); taking them off or changing them before that is free.
 * **Parents do not see a child's result until the school sends it** (the owner: "bydefault jab tak school publish nahi chahta parent nahi dekh sakta"). Publish (class teacher or
-  school) marks the class `ExamPublish.byChild = true` and rings nobody. **Send to parent app** (school admin and principal only; web Result > open a class > *Send to parent app*)
+  school) marks the class `ExamPublish.byChild = true` and rings no parent. **Send to parent app** (school admin, principal, and since 2026-12-31 whoever has `exams.release`; web Result > open a class > *Send to parent app*)
   lists every child with what is **due now** on their fees (`fees/services/standing.ts`, overdue plus due today). The school ticks the children and sends: `POST /exams/:id/release`
   `{ classId, sectionId, studentIds, allowDues }`. A child owing fees is refused `409 FEES_DUE` unless `allowDues: true` (the school's own decision, saved as `withDues`).
   Each child's parents get the "results are out" bell **once** (`ExamRelease.notifiedAt`): sending again after a take back rings nobody twice. Later mark changes ring only released children (`onlyChildren`). `POST /exams/:id/release/withdraw` takes a child back,
   `GET /exams/:id/release` reads the sheet. Record: `ExamRelease` (one per exam + child, `withdrawnAt` when taken back). Taking the whole class back hides every child again.
-* **Staff app (2026-12-25):** the report cards row (School results, and My class) has **Send to parent app** for the school admin and the principal,
-  opening the same sheet on the phone (`features/exams/ui/SendToParentsScreen.tsx`: tick children, fees due, "send them anyway", take one back). The row
-  says "Sent to the parent app: x of y", and Publish says that a parent sees their child's card only after the school sends it.
+* **A forgotten subject is said in the Publish window (2026-12-31, the owner):** "Computer Science has no paper in this exam." (`report.noPaper`, web and app). Counted: the academic, active subjects given to
+  this class or section (its Allotments) that a child there takes, with no live paper for the class. Activities (Dance, Games) are not. It only tells; Publish is not stopped (a unit test may hold three subjects).
+* **From the class teacher to the parents (2026-12-31, the owner):** a class teacher's Publish tells the school (`Notify.examReadyToSend`: "Results of Class 5 are published: Half-Yearly
+  Exam"): the admins and the staff with `exams.manage`. It opens that class (web `/school/results?exam=&class=&section=`; app: the sending screen for who may send, else School results).
+  Publishing again with no change, and the school's own publishing, ring nobody. The permission **`exams.release`** (staff; brings `exams.manage` with it) lets a person check and send;
+  `exams.manage` alone reads results and cannot send. **Send asks first**, web and app: how many children it goes to, and under it the children with fees due by name, each with a
+  **blank box**; only the ones ticked go too (`allowDues`). In the list those children have no box. This replaced the "I decide to send them anyway" tick. The school may still send
+  a class its teacher has not published, once every mark is in: sending publishes it.
+* **Staff app (2026-12-25):** the report cards row (School results, and My class) has **Send to parent app** for whoever may send,
+  opening the same sheet on the phone (`features/exams/ui/SendToParentsScreen.tsx`: tick children, fees due, *Preview report cards*, take one back). The row
+  says "Sent to the parent app: x of y", and Publish says that the school checks the results and then sends them.
 * **`npm run migrate:exam-publish` is for before this rule only:** it skips a school that already has a class published child by child, but run on any other school it would open a class that has marks and no record to every parent.
 * **Classes published before this rule** (`byChild` false) stay visible to every parent until the school takes the class back (`everyoneSees`; sending is refused `OPEN_TO_ALL`).
 * **Who fills marks is unchanged:** the class teacher fills only their own subject; subject teachers theirs; school and staff with `exams.manage` any (the owner decided against an "all subjects" permission).
+* **A part on another day** (2027-01-01, the owner: "written aaj hai, uska practical kisi aur din"): each part but the first has a small calendar in its box (*Same day* until a day is picked; picking the paper's
+  own day puts it back). `ExamPaper.parts[].date`, null = with the paper. The day is inside the exam, not passed, and a school day of the class. That day is a row of its own in the timetable ("Hindi · Oral"), and
+  children, parents, teachers and the admit card read "Oral: Wed, 20 Jan, 12:00 PM to 1:00 PM" under the subject. It does not take over the school day (the class timetable) and is not counted in duty days.
+* An open row has two lines, each thing under its own column (`moreRow`): who enters the marks under Subject (only for a subject the class does not study), the split under Marks.
+* **The time of a part** (the owner: "oral ka time bhi pucho: exam ka hi time ya alag"): the clock beside the calendar asks *Exam time* or *Another time* (`PartTimeDialog.tsx`). `ExamPaper.parts[].start` / `duration`, null = the paper's hours;
+  API `parts[].startTime` / `endTime` (both or neither; left out of a change = kept, null = back to the exam time).
+  A class has one thing at a time: a part on another day, or with its own time, takes its hours like a paper does (`paperParts.ts > sittingsOf`, `paper.service.ts > rowsOf`). Oral on the 14th 12 to 1: an exam 9 to 12 fits that day; oral at the exam time:
+  no exam that day; an exam is there: the oral goes after it. Refused with `PAPER_CLASH` for a new or changed paper, and when the exam's time is changed on top. The web says it before Save (`utils/sittings.ts`) and its Save sends the changed papers first, then the new ones.
+  Once the written's day has passed the paper is closed but for the day of a part still to come; a part that was held stays as it was (`held.ts > heldParts`).
+  Marks: a line opens on its own day (`lines[].opens`), so Written is saved alone. `ExamMark.marks` stays null until every line is in, so the child counts as not marked and the class cannot be published until then.
+  Filling the empty Oral later needs no request though Written is locked (`students[].open`), and it has its own 15 minutes (`parts[].at`). Each line has its own Absent (below).
+
+## The time of an exam, and Preview (2027-01-01)
+
+The owner: "upar timing bhi batao ki is class ki time kya hai; default sab mein ek hi timing ho jayegi, aur chahte ho to kisi ek class ki time alag bhi ho sakti hai" and "ek Preview ka button do".
+
+* Over the table of Timetable > Exam timetable: the class, **Time: 9:00 AM to 12:00 PM** with **Change**, and **Preview**. Change asks for *All classes* or *Only Nursery*; a class with its own time says "Only Nursery" beside it.
+* `Exam.timing` (one for all) and `Exam.classTimings[]` (a class's own). `PUT /exams/:id/timing { for: "all" | "class", classId?, startTime, endTime }` (`services/timing.service.ts`). Papers keep their own `start` / `duration`, which everything else reads (app, parents, admit card, duties): setting a time writes it on the papers of those classes that are not over, the ones taken off too.
+* For all: a class with its own time keeps it, but the class it was set from (`classId`) goes back to the common one. Not set yet: the page shows the time the papers have, else 9:00 for 3 hours (40 minutes for a test); `classTiming` in `utils/exams.ts`.
+* A paper shared with a class that stays at another time is parted (its syllabus and photos go along); refused once it has marks (`PAPER_HAS_MARKS`). Two papers of a class on one day would meet at one time: `PAPER_CLASH`. A paper that is over keeps the time it was written at, and a Time column then shows.
+* The parents and teachers of the classes hear one message ("The exam is now 9:00 AM to 10:00 AM"), not one a paper.
+* **Preview** (`components/exams/ExamPreview.tsx`): the class on screen as a date sheet, with the rows not saved yet, or *All classes* in one table (days down, classes across); Print prints what is shown.
+
+## Absent for one line, Oral today, and copying a timetable (2027-01-01)
+
+* **Absent for one line.** A paper with lines (Written, Oral) has an *Absent* beside each line's box, and *Absent in all* for the child. Away in the oral and there in the written: only the
+  oral is Absent, which is 0 of its marks (the paper stays out of the same), and the child is not `absent` in the paper. Kept as `ExamMark.parts[].absent`; away for every line becomes the row's own `absent`.
+  A line with Absent counts as filled, and obeys the line's day, the 15 minutes and the lock like marks. *Absent in all* before the oral's day marks only the lines already held; the oral stays open.
+  Said as: "35 / 50 (Written 35, Oral Absent)" in the change record, **AB** on the marksheet's line, "Oral absent" under the marks on the class result and the report card (`absentIn`), "Oral Absent" in the parent app.
+  An app from before sends no `absent` for a line: what is saved stays.
+* **Oral today.** `GET /exams/teacher/today` (teacher, `exams.view`): the orals and practicals held today apart from their paper (another day, or a time of their own) in the subjects the teacher teaches, one for each
+  class. On Home in the app and on the website's teacher dashboard, above the periods; a tap opens that class's marks. Nothing is drawn on other days. An oral held together with its paper is not in it.
+* **Copy from class** (Exam timetable, beside Preview; there when another class of the exam has a timetable). Choose the class: its subjects open as rows in this class's table with day, marks or grade, and the
+  Oral / Practical with their day and time. Nothing is saved until *Save*, and every check of a new row applies. Left out: subjects this class already has, subjects it does not study (named in a message), more
+  than 15, and the syllabus (it is the other class's). A day this class cannot use (taken, school off, passed) comes empty: *Choose the day*. The hours are this class's own. `utils/copyTimetable.ts`.
 
 ## A paper with its own teacher, and at most 15 papers (2026-12-24)
 

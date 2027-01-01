@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { FileBadge, FileText, IdCard as IdCardIcon, Printer, Settings2, Ticket } from "lucide-react";
+import { FileBadge, FileText, IdCard as IdCardIcon, PenLine, Printer, Ticket } from "lucide-react";
 import { AdmitCardView } from "../../components/documents/AdmitCardView";
 import { CertificatesPanel } from "../../components/documents/CertificatesPanel";
-import { GradingPanel } from "../../components/documents/GradingPanel";
 import { IdCardView } from "../../components/documents/IdCardView";
+import { PrincipalNameDialog } from "../../components/documents/PrincipalNameDialog";
 import { PrintPortal } from "../../components/documents/PrintPortal";
 import { ReportCardView } from "../../components/documents/ReportCardView";
 import { useTrailTab } from "../../components/layout/trailContext";
@@ -15,17 +15,17 @@ import { Card } from "../../components/ui/Card";
 import { Field } from "../../components/ui/Field";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { useCan } from "../../hooks/useCan";
 import { useGetClassAdmitCardsQuery, useGetClassIdCardsQuery, useGetClassReportCardsQuery, useGetDocumentOptionsQuery } from "../../redux/api/documentsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { countWords } from "../../utils/fees";
 
-type Kind = "id-cards" | "report-cards" | "admit-cards" | "certificates" | "grading";
+type Kind = "id-cards" | "report-cards" | "admit-cards" | "certificates";
 const KINDS: { value: Kind; label: string; icon: typeof FileText }[] = [
   { value: "id-cards", label: "ID cards", icon: IdCardIcon },
   { value: "report-cards", label: "Report cards", icon: FileText },
   { value: "admit-cards", label: "Admit cards", icon: Ticket },
   { value: "certificates", label: "Certificates", icon: FileBadge },
-  { value: "grading", label: "Grading", icon: Settings2 },
 ];
 const ALL = "";
 /** The kinds that are made for a class (or a section) and printed together. */
@@ -34,8 +34,8 @@ const NAMES: Record<string, [string, string]> = { "id-cards": ["ID card", "ID ca
 
 /**
  * Documents (`/documents`): the ID cards, exam report cards and admit cards of a whole class (or one of its sections), shown on screen and printed together
- * (a report card or an admit card to a page, ID cards in rows); the register of certificates the school has issued; and how the school grades. One
- * student's own are on the student's page. The tab, class, section and exam are in the address, so a page can be opened ready.
+ * (a report card or an admit card to a page, ID cards in rows); and the register of certificates the school has issued. How the school grades is on the Exam timetable
+ * page (2027-01-01); the principal's name, printed on all of these, is set here. One student's own are on the student's page. The tab, class, section and exam are in the address, so a page can be opened ready.
  */
 export default function DocumentsPage() {
   const [params, setParams] = useSearchParams();
@@ -48,6 +48,8 @@ export default function DocumentsPage() {
   const sectionId = params.get("sectionId") ?? ALL;
   const examParam = params.get("examId") ?? "";
   const [printing, setPrinting] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const mayName = useCan()("documents.manage");
 
   const options = useGetDocumentOptionsQuery();
   const classes = options.data?.data.classes ?? [];
@@ -94,12 +96,20 @@ export default function DocumentsPage() {
         crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
         subtitle="ID cards, report cards, admit cards and certificates, to print"
         actions={
-          count > 0 ? (
-            <Button onClick={() => setPrinting(true)}>
-              <Printer className="size-4" aria-hidden />
-              Print {countWords(count, NAMES[kind][0])}
-            </Button>
-          ) : undefined
+          <>
+            {mayName && (
+              <Button variant="outline" onClick={() => setNaming(true)}>
+                <PenLine className="size-4" aria-hidden />
+                Principal&apos;s name
+              </Button>
+            )}
+            {count > 0 && (
+              <Button onClick={() => setPrinting(true)}>
+                <Printer className="size-4" aria-hidden />
+                Print {countWords(count, NAMES[kind][0])}
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -125,8 +135,6 @@ export default function DocumentsPage() {
 
       {kind === "certificates" ? (
         <CertificatesPanel />
-      ) : kind === "grading" ? (
-        <GradingPanel />
       ) : (
         <>
           <Card className="grid gap-4 p-4 sm:grid-cols-3">
@@ -165,6 +173,7 @@ export default function DocumentsPage() {
         </>
       )}
 
+      {naming && <PrincipalNameDialog onClose={() => setNaming(false)} />}
       {printing && <PrintPortal onDone={() => setPrinting(false)}>{sheet}</PrintPortal>}
     </div>
   );

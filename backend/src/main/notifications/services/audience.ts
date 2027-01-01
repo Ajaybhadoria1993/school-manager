@@ -107,6 +107,12 @@ export class Audience {
     return allowed.flat();
   }
 
+  /** Those of these logins who run the school (a principal who asked for leave is one). */
+  static async runnersAmong(userIds: string[]): Promise<string[]> {
+    const users = await User.find({ _id: { $in: userIds }, role: { $in: ["school_admin", "principal"] } }).select("_id").lean();
+    return users.map((u) => u._id.toString());
+  }
+
   /** The login of the class teacher of this class or section this year (none, or one who left: nobody). */
   static async classTeachersOf(tenantId: string, unit: UnitRef): Promise<string[]> {
     const yearId = await AcademicYearService.activeYearId(tenantId);

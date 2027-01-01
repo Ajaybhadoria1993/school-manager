@@ -36,6 +36,7 @@ const INACTIVE: { value: Show; label: string } = { value: "inactive", label: "In
 /**
  * One exam's card (2026-12-09, the user: no page inside the card, the same things are on the Exam timetable): what it is, whom it is for, the days,
  * and at the bottom the pencil (change the exam) and Make inactive (an exam is never deleted: its papers and marks stay; Make active brings it back).
+ * Once a paper is over the exam cannot be made inactive, and an exam that is over is only read.
  */
 function ExamCard({ exam: e, editable, onChange, onSwitch }: { exam: Exam; editable: boolean; onChange: (exam: Exam) => void; onSwitch: (exam: Exam) => void }) {
   const inactive = e.active === false;
@@ -79,13 +80,17 @@ function ExamCard({ exam: e, editable, onChange, onSwitch }: { exam: Exam; edita
               </Button>
             ) : (
               <>
-                <Button variant="secondary" size="sm" aria-label={`Change ${e.name}`} onClick={() => onChange(e)}>
-                  <Pencil className="size-4" aria-hidden />
-                </Button>
-                <Button variant="secondary" size="sm" aria-label={`Make ${e.name} inactive`} onClick={() => onSwitch(e)}>
-                  <Archive className="size-4" aria-hidden />
-                  Make inactive
-                </Button>
+                {!e.closed && (
+                  <Button variant="secondary" size="sm" aria-label={`Change ${e.name}`} onClick={() => onChange(e)}>
+                    <Pencil className="size-4" aria-hidden />
+                  </Button>
+                )}
+                {!e.held && !e.closed && (
+                  <Button variant="secondary" size="sm" aria-label={`Make ${e.name} inactive`} onClick={() => onSwitch(e)}>
+                    <Archive className="size-4" aria-hidden />
+                    Make inactive
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -112,7 +117,10 @@ export default function ExamsPage() {
   const tab: Tab = asked === "students" || asked === "rooms" ? asked : "exams";
   const res = useGetExamsQuery();
   const [show, setShow] = useState<Show>("all");
-  const [scheduling, setScheduling] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  // The Exam timetable's Schedule exam lands here with the window already open (2026-12-31): `?schedule=1`, taken off when it is closed.
+  const cameToSchedule = params.has("schedule");
+  const scheduling = !readOnly && (scheduleOpen || cameToSchedule);
   const [changing, setChanging] = useState<Exam | null>(null);
   const [asking, setAsking] = useState<Exam | null>(null);
   const [setActive, { isLoading: switching }] = useSetExamActiveMutation();
@@ -124,7 +132,7 @@ export default function ExamsPage() {
   const old = useGetExamsQuery({ status: "inactive" }, { skip: showing !== "inactive" });
   const shown = showing === "inactive" ? old.data?.data.items : (items ?? []).filter((e) => showing === "all" || e.status === showing);
   const schedule = (
-    <Button onClick={() => setScheduling(true)}>
+    <Button onClick={() => setScheduleOpen(true)}>
       <CalendarPlus className="size-4" aria-hidden />
       Schedule exam
     </Button>
@@ -139,6 +147,18 @@ export default function ExamsPage() {
       setAsking(null);
       result.failed(active ? "Could not make it active" : "Could not make it inactive", getApiError(err)?.message ?? "Please try again.");
     }
+  }
+  function closeSchedule() {
+    setScheduleOpen(false);
+    if (!cameToSchedule) return;
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete("schedule");
+        return p;
+      },
+      { replace: true }
+    );
   }
   const openTab = (next: Tab) =>
     setParams((prev) => {
@@ -189,7 +209,7 @@ export default function ExamsPage() {
         )}
       </TabPanel>
 
-      {scheduling && <ExamDialog exam={null} onClose={() => setScheduling(false)} onSaved={(made) => navigate(`/school/exam-timetable?exam=${made.id}`)} />}
+      {scheduling && <ExamDialog exam={null} onClose={closeSchedule} onSaved={(made) => navigate(`/school/exam-timetable?exam=${made.id}`, { replace: cameToSchedule })} />}
       {changing && (
         <ExamDialog
           exam={changing}

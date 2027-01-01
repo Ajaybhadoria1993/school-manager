@@ -10,10 +10,12 @@ import { Button as HeroButton } from "@heroui/react";
 import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useGetClassExamsQuery, useGetMarksSheetQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
-import { NO_LINES, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, withAbsent } from "../../utils/examMarks";
+import { NO_LINES, allAbsent, lineOpen, linesProblem, outOfLines, savedAsOneNumber, savedEntry, sendOf, withAbsent } from "../../utils/examMarks";
 import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
+import { shortDay } from "../../utils/calendar";
 import type { ClassPaper } from "../../types";
 import { LineBox } from "../exams/LineBox";
+import { GradeKey } from "../exams/GradeKey";
 import { NotListedNote } from "../exams/NotListedNote";
 import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
 import { Select } from "../ui/Select";
@@ -23,6 +25,7 @@ import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { Skeleton } from "../ui/Skeleton";
 
@@ -45,7 +48,7 @@ function MarksDialog({
   const res = useGetMarksSheetQuery({ paperId: paper.id, classId, sectionId });
   const [save] = useSaveExamMarksMutation();
   const sheet = res.data?.data;
-  // The boxes of each child, from the school's marksheet template; none: one box.
+  // The boxes of each child, from the exam timetable; none: one box.
   const lines = sheet?.lines ?? NO_LINES;
   const lined = lines.length > 0;
   // Marks or grades: the school's rule, or the teacher's pick.
@@ -55,19 +58,26 @@ function MarksDialog({
   const [marks, setMarks] = useMarksDraft(sheet?.students, lines);
   const { busy, error, run } = useSave(() => undefined);
   const entered = lined ? [] : Object.values(marks).filter((m) => !m.absent && m.marks !== "");
-  const max = lined ? outOfLines(lines) : (sheet?.maxMarks ?? paper.maxMarks ?? 0);
-  const over = entered.some((m) => Number(m.marks) > max);
+  // The timetable says no marks for a paper (2026-12-31): whoever enters them first writes what it is out of, as on the Result page.
+  const asksOut = !!sheet && !lined && sheet.maxMarks === null;
+  const [outText, setOutText] = useState("");
+  const [tried, setTried] = useState(false);
+  const typedOut = Number(outText);
+  const outProblem = !asksOut || (outText !== "" && typedOut >= 1 && typedOut <= 1000) ? null : outText === "" ? "Write what the paper is out of" : "Out of is a whole number from 1 to 1000";
+  const max = lined ? outOfLines(lines) : asksOut ? typedOut : (sheet?.maxMarks ?? paper.maxMarks ?? 0);
+  const over = !outProblem && entered.some((m) => Number(m.marks) > max);
   const odd = !over && entered.some((m) => Number.isNaN(Number(m.marks)) || !isHalfMark(Number(m.marks)));
   const changed = (sheet?.students ?? []).flatMap((s) => (marks[s.id] && sendOf(s, marks[s.id], lines) ? [marks[s.id]] : []));
   const lineProblem = lined ? linesProblem(lines, changed) : null;
   const editable = !!sheet?.canWrite;
-  // A child's marks are their giver's to change for 15 minutes (docs/requests.md): then changed only with a request the school admin accepted.
+  // A child's marks are their giver's to change for 15 minutes, or until the class is published (docs/requests.md): then changed only with a request the school admin accepted.
   const lock = useChangeLock(!!sheet?.students.some(isLocked));
   const confirm = useConfirmUpload();
 
   function send() {
-    if (!sheet || over || odd || lineProblem) return;
-    confirm.ask("these marks", saveNow, true);
+    setTried(true);
+    if (!sheet || over || odd || lineProblem || outProblem) return;
+    confirm.ask("these marks", saveNow, true, sheet.published);
   }
 
   function saveNow() {
@@ -78,6 +88,7 @@ function MarksDialog({
           paperId: paper.id,
           classId,
           sectionId,
+          ...(asksOut ? { maxMarks: typedOut } : {}),
           marks: sheet.students.flatMap((s) => sendOf(s, marks[s.id] ?? savedEntry(s, lines), lines) ?? []),
         }).unwrap()
       ).data;
@@ -116,14 +127,25 @@ function MarksDialog({
       ) : (
         <>
           <p className="text-sm text-foreground-muted">
-            {sheet.exam.name} · {weekdayDay(sheet.date)} · Out of {lined ? max : sheet.maxMarks}
+            {sheet.exam.name} · {weekdayDay(sheet.date)}
+            {!asksOut && !sheet.gradeOnly && max > 0 && ` · Out of ${max}`}
           </p>
+          {asksOut && editable && (
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 text-sm font-semibold text-foreground-muted">
+                Out of
+                <Input inputMode="numeric" className="w-24" value={outText} aria-invalid={tried && outProblem ? true : undefined} onChange={(e) => setOutText(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+              </label>
+              {tried && outProblem && <p className="text-sm font-semibold text-danger">{outProblem}</p>}
+            </div>
+          )}
           {picks && editable && (
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-foreground-muted">Fill in</span>
               <Select aria-label="Fill in" className="w-32" value={way} onChange={(v) => setPicked(v as Way)} options={WAYS} />
             </div>
           )}
+          {(byGrade || sheet.lines?.some((l) => l.max === null)) && <GradeKey scale={sheet.scale} />}
           <NotListedNote sheet={sheet} />
           {editable && <ChangeTill of={sheet.students} />}
           <ul className="divide-y divide-border rounded-xl border border-border">
@@ -138,20 +160,21 @@ function MarksDialog({
                     <span className="block truncate text-sm font-semibold text-foreground">{s.name}</span>
                     <span className="flex flex-wrap items-center gap-2">
                       <MarkHistory name={s.name} history={s.history} />
-                      {editable && !open && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} />}
+                      {editable && !open && <LockedActions state={state} target={target} label={`Marks of ${s.name}`} marks={{ student: s, lines, grades, byGrade, outOf: sheet.gradeOnly ? null : sheet.maxMarks }} />}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center justify-end gap-3">
                     {savedAsOneNumber(s, lines) && <span className="text-xs font-semibold text-foreground-muted">{`Saved as one number: ${s.marks}`}</span>}
                     {lines.map((line, i) => (
                       <span key={line.name} className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-foreground-muted">{line.max === null ? line.name : `${line.name} / ${line.max}`}</span>
+                        <span className="text-xs font-semibold text-foreground-muted">{(line.max === null ? line.name : `${line.name} / ${line.max}`) + (line.date || line.opens ? ` (${shortDay(line.date ?? line.opens!)})` : "")}</span>
                         <LineBox
                           line={line}
                           grades={grades}
                           asGrade={byGrade}
                           label={`${line.name} of ${s.name}`}
-                          disabled={!editable || !open || m.absent}
+                          absentLabel={`${s.name} was absent in ${line.name}`}
+                          disabled={!editable || !lineOpen(s, line, open)}
                           value={m.parts?.[i] ?? { marks: "", grade: null }}
                           onChange={(box) => setMarks((all) => ({ ...all, [s.id]: { ...m, parts: lines.map((_, k) => (k === i ? box : (m.parts?.[k] ?? { marks: "", grade: null }))) } }))}
                         />
@@ -180,11 +203,11 @@ function MarksDialog({
                         type="checkbox"
                         aria-label={`${s.name} was absent`}
                         disabled={!editable || !open}
-                        checked={m.absent}
-                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: withAbsent(all[s.id] ?? savedEntry(s, lines), e.target.checked) }))}
+                        checked={allAbsent(m, lines)}
+                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: withAbsent(all[s.id] ?? savedEntry(s, lines), e.target.checked, lines) }))}
                         className="size-4 accent-primary"
                       />
-                      Absent
+                      {lined ? "Absent in all" : "Absent"}
                     </label>
                   </span>
                 </li>
@@ -205,7 +228,6 @@ function MarksDialog({
 /** What a paper says about its marks, and the button that opens them (if the caller may). */
 function PaperAction({ paper, onOpen }: { paper: ClassPaper; onOpen: (paper: ClassPaper) => void }) {
   if (!paper.held) return <Badge tone="info">Coming</Badge>;
-  if (paper.maxMarks === null) return <span className="text-sm text-foreground-muted">Marks not set</span>;
   const subject = paper.subject.name;
   return (
     <div className="flex items-center gap-2">
@@ -273,6 +295,7 @@ export function ExamsPanel({ classId, sectionId }: { classId: string; sectionId:
                       {p.chapters && <span className="block whitespace-pre-line text-sm text-foreground"><span className="text-foreground-muted">Syllabus: </span>{p.chapters}</span>}
                       <p className="text-sm text-foreground-muted">
                         {weekdayDay(p.date)} · {clock12(p.startTime)} to {clock12(p.endTime)} · {durationText(p.durationMinutes)}
+                        {p.gradeOnly && " · Grade"}
                         {p.maxMarks !== null && ` · out of ${p.maxMarks}`}
                         {p.reportTime && ` · ${comeBy(p.reportTime)}`}
                       </p>

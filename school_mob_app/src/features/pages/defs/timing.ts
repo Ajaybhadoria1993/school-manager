@@ -1,5 +1,11 @@
 /** School timings, class timetables and the daily class work (Academics menu). */
-import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
+import {
+  chatTime,
+  clock12,
+  initialsOf,
+  stamp,
+  todayInIndia,
+} from '@/core/utils/dates';
 import {
   chapterNames,
   targetText,
@@ -15,7 +21,8 @@ import {
   type TimingSchedule,
 } from '@/features/timetable/timingModel';
 import { read } from '../http';
-import type { DiaryFile } from '@/features/classwork/model';
+import type { DiaryFile, DiaryHalf } from '@/features/classwork/model';
+import { remindAction, type RemindRef } from '../remindTeacher';
 import type { PageDef, PRow } from '../types';
 
 interface Structure {
@@ -141,11 +148,14 @@ interface DayDiary {
     classLabel: string;
     subjectId: string;
     subjectName: string;
+    teacherId?: string | null;
     teacherName: string | null;
     teacherAway: 'absent' | 'leave' | null;
     times: { start: string; end: string }[];
     due: boolean;
     over: boolean;
+    /** The day's homework can still be given (until the next school day). */
+    homeworkOpen?: boolean;
     chapters: { id: string; name: string }[];
     entry: {
       taught: string;
@@ -155,6 +165,7 @@ interface DayDiary {
       writtenAt: string;
       editedAt: string;
       files?: DiaryFile[];
+      halves?: Record<'taught' | 'homework', DiaryHalf>;
     } | null;
   }[];
 }
@@ -168,6 +179,77 @@ const halfGiven = (
   (!!entry[part].trim() ||
     !!entry.files?.some(f => f.part === part) ||
     (part === 'taught' && !!entry.chapterId));
+
+/** When a half was given, for a day's report: "30 Dec, 9:04 pm", and whether that was after the day itself. */
+function givenOn(
+  entry: NonNullable<DayDiary['items'][number]['entry']>,
+  part: 'taught' | 'homework',
+  date: string,
+) {
+  const at = entry.halves?.[part]?.givenAt ?? entry.writtenAt;
+  return halfGiven(entry, part)
+    ? {
+        at: stamp(at),
+        late: todayInIndia(new Date(at)) > date,
+        by: entry.halves?.[part]?.by,
+      }
+    : undefined;
+}
+
+/** The subject's other teacher, when they gave it: "by Farhan Khan"; "CW by Farhan Khan" when that is only one of the two given. */
+function givenBy(entry: DayDiary['items'][number]['entry']): string {
+  const cw = halfGiven(entry, 'taught');
+  const hw = halfGiven(entry, 'homework');
+  const cwBy = cw ? entry?.halves?.taught.by : undefined;
+  const hwBy = hw ? entry?.halves?.homework.by : undefined;
+  if ((!cw || cwBy) && (!hw || hwBy) && (!cwBy || !hwBy || cwBy === hwBy)) {
+    return cwBy || hwBy ? `by ${cwBy ?? hwBy}` : '';
+  }
+  return dot(cwBy && `CW by ${cwBy}`, hwBy && `HW by ${hwBy}`);
+}
+
+/** How many class subjects: one that two teachers take that day has a row under each of them and one diary, so it counts once. */
+const subjectsIn = (items: DayDiary['items']) =>
+  new Set(items.map(i => `${i.classId}-${i.sectionId ?? ''}-${i.subjectId}`))
+    .size;
+
+/** What each teacher can still be reminded of on the day, a line per class: the same rule as the website and the server. */
+function remindable(items: DayDiary['items'], date: string) {
+  const found = new Map<string, RemindRef & { classes: Map<string, string[]> }>();
+  for (const i of items) {
+    if (!i.teacherId || !i.teacherName || !i.due || !i.over || i.teacherAway) {
+      continue;
+    }
+    const cw = !halfGiven(i.entry, 'taught');
+    const hw = !halfGiven(i.entry, 'homework') && i.homeworkOpen !== false;
+    if (!cw && !hw) {
+      continue;
+    }
+    const mine = found.get(i.teacherId) ?? {
+      teacherId: i.teacherId,
+      name: i.teacherName,
+      date,
+      owed: [],
+      classes: new Map<string, string[]>(),
+    };
+    mine.classes.set(i.classLabel, [
+      ...(mine.classes.get(i.classLabel) ?? []),
+      cw && hw
+        ? i.subjectName
+        : `${i.subjectName} (${cw ? 'class work' : 'homework'})`,
+    ]);
+    found.set(i.teacherId, mine);
+  }
+  return new Map<string, RemindRef>(
+    [...found].map(([id, { classes, ...who }]) => [
+      id,
+      {
+        ...who,
+        owed: [...classes].map(([label, list]) => `${label}: ${list.join(', ')}`),
+      },
+    ]),
+  );
+}
 
 const diary = (
   title: string,
@@ -184,23 +266,34 @@ const diary = (
     // The lessons of the day: a subject with a period that day, or one with a note written (the website lists the same).
     const lessons = d.items.filter(i => i.due || i.entry);
     const given = (part: 'taught' | 'homework') =>
-      `${lessons.filter(i => halfGiven(i.entry, part)).length} of ${
-        lessons.length
-      }`;
+      `${subjectsIn(
+        lessons.filter(i => halfGiven(i.entry, part)),
+      )} of ${subjectsIn(lessons)}`;
     // Only a subject whose periods are over counts as not given; the rest is "Not yet".
-    const due = lessons.filter(
-      i => i.due && i.over && !i.entry && !i.teacherAway,
-    ).length;
+    const due = subjectsIn(
+      lessons.filter(i => i.due && i.over && !i.entry && !i.teacherAway),
+    );
     // A lesson of an absent teacher is Away, counted apart.
-    const away = lessons.filter(i => i.teacherAway && !i.entry).length;
+    const away = subjectsIn(lessons.filter(i => i.teacherAway && !i.entry));
+    const owing = view === 'school' ? remindable(lessons, date) : null;
     const rows: PRow[] = lessons.map(i => {
+      // Only on a row that itself lacks something of its teacher's.
+      const cwMissing = !halfGiven(i.entry, 'taught');
+      const hwMissing =
+        !halfGiven(i.entry, 'homework') && i.homeworkOpen !== false;
+      const remind =
+        i.due && i.over && !i.teacherAway && (cwMissing || hwMissing)
+          ? owing?.get(i.teacherId ?? '')
+          : undefined;
       const chapter = i.chapters.find(c => c.id === i.entry?.chapterId);
       const { entry } = i;
       const name = `${i.classLabel} · ${i.subjectName}`;
       const cw = halfGiven(entry, 'taught');
       const hw = halfGiven(entry, 'homework');
       return {
-        id: `${i.classId}-${i.sectionId ?? ''}-${i.subjectId}`,
+        id: `${i.classId}-${i.sectionId ?? ''}-${i.subjectId}-${
+          i.teacherId ?? ''
+        }`,
         title: name,
         lead: initialsOf(i.teacherName ?? i.subjectName),
         // The words themselves are read on their own screen: a list line stays one line.
@@ -211,6 +304,7 @@ const diary = (
             : entry
             ? chatTime(entry.writtenAt)
             : '',
+          givenBy(entry),
         ),
         // Which of the two was given is seen in the list itself (2026-12-30).
         tag: cw
@@ -245,8 +339,14 @@ const diary = (
               taught: entry.taught,
               homework: entry.homework,
               files: entry.files ?? [],
+              given: {
+                taught: givenOn(entry, 'taught', date),
+                homework: givenOn(entry, 'homework', date),
+              },
+              remind,
             }
           : undefined,
+        actions: remind && !entry ? [remindAction(remind)] : undefined,
       };
     });
     return {

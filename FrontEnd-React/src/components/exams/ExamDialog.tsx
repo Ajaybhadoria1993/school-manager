@@ -23,11 +23,12 @@ const SCOPE_CHIPS: { value: ExamScope; label: string }[] = [
 ];
 
 const NOT_SET = "none";
+const NO_EXAM_DAYS = "The school is off on the struck days (Sunday, holiday): no exam then.";
 
 /**
  * Schedule (or change) an exam or a test: what it is (one click), its name (the usual one is offered for the kind), the first day and the
  * last (both asked for, 2026-12-09: the time table is made inside them; a one-day exam picks "Same day"), whom it is for (2026-11-26: the whole school, some departments or some classes; the school's classes and departments
- * are read only for those two), how long before a paper to come (2026-12-03), a note. The time of each paper, which is the school's time for its classes that day, is set in the Exam Time
+ * are read only for those two), how long before a paper to come (2026-12-03), a note. How much it counts in the final result (`Exam.counts`) is not asked for now (2027-01-01, the owner: not clear yet): every exam counts in full. The time of each paper, which is the school's time for its classes that day, is set in the Exam Time
  * Table, not here. Save closes it and tells the page (`onSaved`).
  */
 export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onClose: () => void; onSaved: (exam: Exam, created: boolean) => void }) {
@@ -62,7 +63,9 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
     departmentIds: scope === "departments" && departmentIds.length === 0 ? "Choose the departments" : undefined,
     classIds: scope === "classes" && classIds.length === 0 ? "Choose the classes" : undefined,
   };
-  const shown = (key: keyof typeof problems) => (tried ? problems[key] : undefined) ?? serverSays(key);
+  // A day without school says why at once (2026-12-31, the owner); the rest waits for Save.
+  const dayShut = { startDate: startDate && offStart(startDate), endDate: endDate && offEnd(endDate) } as Partial<Record<keyof typeof problems, string>>;
+  const shown = (key: keyof typeof problems) => (tried || dayShut[key] ? problems[key] : undefined) ?? serverSays(key);
   const serverSays = (path: string) => (Array.isArray(error?.details) ? (error.details as { path?: string; message?: string }[]).find((d) => d?.path === path)?.message : undefined);
 
   function choose(next: ExamType) {
@@ -134,6 +137,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
             value={startDate}
             onChange={setStartDate}
             unavailable={(d) => dayPassed(d, today, exam?.startDate) || !!offStart(d)}
+            note={NO_EXAM_DAYS}
             invalid={!!shown("startDate")}
             shortcuts={[
               { label: "Today", value: today },
@@ -142,7 +146,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
           />
         </Field>
         <Field id="exam-end" label="End date" error={shown("endDate")}>
-          <DateBox id="exam-end" label="End date" value={endDate} onChange={setEndDate} min={startDate || undefined} unavailable={(d) => dayPassed(d, today, exam?.endDate) || !!offEnd(d)} invalid={!!shown("endDate")} shortcuts={startDate ? [{ label: "Same day", value: startDate }] : undefined} />
+          <DateBox id="exam-end" label="End date" value={endDate} onChange={setEndDate} min={startDate || undefined} unavailable={(d) => dayPassed(d, today, exam?.endDate) || !!offEnd(d)} note={NO_EXAM_DAYS} invalid={!!shown("endDate")} shortcuts={startDate ? [{ label: "Same day", value: startDate }] : undefined} />
         </Field>
       </div>
       <Field id="exam-report" label="Come before the exam" optional>

@@ -3,7 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
-import { assertInYear } from "../../classroom/services/leave.service";
+import { assertInYear, type LeaveCounts } from "../../classroom/services/leave.service";
 import { Notify, dayRange } from "../../notifications/services/events";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
@@ -19,8 +19,11 @@ import { copyLeave, siblingsOf } from "./sharedPerson";
 
 /**
  * The leave of the teachers and the staff (2026-11-24). A person applies from their own login (today or days to come, with a reason); the school
- * answers (approve, or decline with a note); an approved leave makes the person "on leave" for those days (attendance reads Leave, the arrangement page
+ * answers (approve or decline, either with a note); an approved leave makes the person "on leave" for those days (attendance reads Leave, the arrangement page
  * lists their periods). The person can take a leave back: a waiting one, or an approved one that has not begun (its arrangements go with it).
+ *
+ * One nobody answered in time (2026-12-30, the owner: "leave kal ki hai to parso uska count hat jayega aur pending me chali jayegi") is `late` once
+ * its last day has passed: it is off the count, stays Pending, and can still be approved or declined.
  */
 
 export interface StaffLeaveDto {
@@ -40,6 +43,16 @@ export interface StaffLeaveDto {
   createdAt: string;
   /** The person can take it back (their own list): waiting, or approved and not begun. */
   canCancel: boolean;
+  /** On the school's list, of one not answered yet: the others of the same kind who are on leave, or asked for it, on any of its days. */
+  others?: OtherLeave[];
+}
+
+export interface OtherLeave {
+  id: string;
+  name: string;
+  fromDate: string;
+  toDate: string;
+  status: "approved" | "pending";
 }
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id);
@@ -129,7 +142,7 @@ export class StaffLeaveService {
       toDate,
       reason: input.reason,
     });
-    Notify.staffLeaveApplied(tenantId, caller.userId, { personName: person.name, roleLabel: person.roleLabel, when: whenWords(made), reason: input.reason });
+    Notify.staffLeaveApplied(tenantId, caller.userId, { kind: person.kind, personName: person.name, roleLabel: person.roleLabel, when: whenWords(made), reason: input.reason });
     if (person.teacherId) Notify.teacherAway(tenantId, caller.userId, { teacherId: person.teacherId.toString(), title: `${person.name} asked for leave`, when: whenWords(made) });
     const personId = (person.teacherId ?? person.staffMemberId)!;
     for (const other of await siblingsOf(person.kind, tenantId, personId)) {
@@ -154,7 +167,7 @@ export class StaffLeaveService {
     if (!after) throw ApiError.conflict("This leave was just answered: look at it again.", "LEAVE_ANSWERED");
     if (leave.teacherId) Notify.teacherAway(tenantId, caller.userId, { teacherId: leave.teacherId.toString(), title: `${leave.personName} took back a leave`, when: whenWords(leave) });
     if (leave.status === "approved") {
-      Notify.staffLeaveCancelled(tenantId, caller.userId, { personName: leave.personName, roleLabel: leave.roleLabel, when: whenWords(leave) });
+      Notify.staffLeaveCancelled(tenantId, caller.userId, { kind: leave.kind, personName: leave.personName, roleLabel: leave.roleLabel, when: whenWords(leave) });
       await StaffLeaveService.letGoOfSubstitutes(tenantId, caller.userId, leave as IStaffLeave);
     }
     for (const copy of await StaffLeaveService.copiesOf(tenantId, leave as IStaffLeave)) {
@@ -165,7 +178,7 @@ export class StaffLeaveService {
   }
 
   /** The same leave on the person's other sides (none for a person of one side). */
-  private static async copiesOf(tenantId: string, leave: IStaffLeave): Promise<IStaffLeave[]> {
+  static async copiesOf(tenantId: string, leave: IStaffLeave): Promise<IStaffLeave[]> {
     if (!leave.sharedId) return [];
     const others = (await sidesOfSchool(tenantId)).filter((side) => side.id.toString() !== tenantId);
     const found = await Promise.all(others.map((side) => StaffLeave.find({ tenantId: side.id, sharedId: leave.sharedId }).lean()));
@@ -191,33 +204,87 @@ export class StaffLeaveService {
     for (const [teacherId, days] of byTeacher) Notify.substituteReleased(tenantId, actorId, { teacherId, absentName: leave.personName, days: [...days].sort() });
   }
 
-  /** The school's list: the waiting ones (oldest day first) or all (newest first), of everyone or only teachers or staff; and how many are waiting in all. */
+  /**
+   * The school's list, of everyone or only teachers or staff: the unanswered ones (oldest day first; the late ones with the last one gone first) or all
+   * (newest first); and how many are waiting in all, those whose days have passed left out.
+   */
   static async list(tenantId: string, query: StaffLeaveQuery): Promise<{ items: StaffLeaveDto[]; waiting: number }> {
     const school = asId(tenantId);
     const today = indiaNow().date;
-    const filter = { tenantId: school, ...(query.who === "all" ? {} : { kind: query.who }), ...(query.status === "pending" ? { status: "pending" } : {}) };
+    const filter = {
+      tenantId: school,
+      ...(query.who === "all" ? {} : { kind: query.who }),
+      ...(query.status === "all" ? {} : { status: "pending" }),
+      ...(query.status === "new" ? { toDate: { $gte: today } } : query.status === "late" ? { toDate: { $lt: today } } : {}),
+    };
     const [items, waiting] = await Promise.all([
       StaffLeave.find(filter)
-        .sort(query.status === "pending" ? { fromDate: 1, createdAt: 1 } : { createdAt: -1 })
+        .sort(query.status === "all" ? { createdAt: -1 } : query.status === "late" ? { toDate: -1, createdAt: -1 } : { fromDate: 1, createdAt: 1 })
         .limit(300)
         .lean(),
-      StaffLeave.countDocuments({ tenantId: school, status: "pending" }),
+      StaffLeave.countDocuments({ tenantId: school, status: "pending", toDate: { $gte: today } }),
     ]);
-    return { items: items.map((l) => toDto(l as IStaffLeave, today)), waiting };
+    const others = await StaffLeaveService.othersOn(school, items as IStaffLeave[]);
+    return { items: items.map((l) => ({ ...toDto(l as IStaffLeave, today), ...(l.status === "pending" ? { others: others(l as IStaffLeave) } : {}) })), waiting };
+  }
+
+  /** Those of these leaves whose person has left the school since: they are neither away nor waiting for an answer. */
+  static async leftOf(school: Types.ObjectId, leaves: Pick<IStaffLeave, "_id" | "teacherId" | "staffMemberId">[]): Promise<Set<string>> {
+    if (leaves.length === 0) return new Set();
+    const [teachers, staff] = await Promise.all([
+      Teacher.find({ tenantId: school, _id: { $in: leaves.flatMap((l) => l.teacherId ?? []) }, isActive: false }).select("_id").lean(),
+      StaffMember.find({ tenantId: school, _id: { $in: leaves.flatMap((l) => l.staffMemberId ?? []) }, status: "inactive" }).select("_id").lean(),
+    ]);
+    const gone = new Set([...teachers, ...staff].map((p) => p._id.toString()));
+    return new Set(leaves.filter((l) => gone.has((l.teacherId ?? l.staffMemberId)?.toString() ?? "")).map((l) => l._id.toString()));
+  }
+
+  /**
+   * Who else is away on the days of a leave that waits (2026-12-31, the owner: seen while approving): the other teachers for a teacher's, the other staff
+   * for a staff member's; the approved ones first, then the ones still asked.
+   */
+  private static async othersOn(school: Types.ObjectId, leaves: IStaffLeave[]): Promise<(leave: IStaffLeave) => OtherLeave[]> {
+    const waiting = leaves.filter((l) => l.status === "pending");
+    if (waiting.length === 0) return () => [];
+    const from = waiting.reduce((min, l) => (l.fromDate < min ? l.fromDate : min), waiting[0].fromDate);
+    const to = waiting.reduce((max, l) => (l.toDate > max ? l.toDate : max), waiting[0].toDate);
+    const kinds = [...new Set(waiting.map((l) => l.kind))];
+    const found = await StaffLeave.find({ tenantId: school, kind: { $in: kinds }, status: { $in: ["approved", "pending"] }, fromDate: { $lte: to }, toDate: { $gte: from } })
+      .select("kind teacherId staffMemberId userId personName fromDate toDate status")
+      .sort({ status: 1, fromDate: 1, personName: 1 })
+      .lean();
+    const left = await StaffLeaveService.leftOf(school, found as IStaffLeave[]);
+    return (leave) =>
+      found
+        .filter((o) => !left.has(o._id.toString()))
+        .filter((o) => o.kind === leave.kind && !o.userId.equals(leave.userId) && o.fromDate <= leave.toDate && o.toDate >= leave.fromDate)
+        .map((o) => ({ id: o._id.toString(), name: o.personName, fromDate: o.fromDate, toDate: o.toDate, status: o.status as OtherLeave["status"] }));
+  }
+
+  /** How many applications of the teachers and of the staff are not answered yet. */
+  static async waiting(tenantId: string): Promise<{ teachers: LeaveCounts; staff: LeaveCounts }> {
+    const today = indiaNow().date;
+    const count = (kind: StaffLeaveKind, days: object) => StaffLeave.countDocuments({ tenantId: asId(tenantId), kind, status: "pending", toDate: days });
+    const [teachersNew, teachersLate, staffNew, staffLate] = await Promise.all([
+      count("teacher", { $gte: today }),
+      count("teacher", { $lt: today }),
+      count("staff", { $gte: today }),
+      count("staff", { $lt: today }),
+    ]);
+    return { teachers: { new: teachersNew, late: teachersLate }, staff: { new: staffNew, late: staffLate } };
   }
 
   static async exists(tenantId: string, id: string): Promise<boolean> {
     return (await StaffLeave.countDocuments({ _id: asId(id), tenantId: asId(tenantId) })) > 0;
   }
 
-  /** The school answers a waiting application. Not one's own; not one whose days are over. The person hears it. */
+  /** The school answers a waiting application, one whose days are over too. Not one's own. The person hears it. */
   static async decide(tenantId: string, actor: { userId: string; role: string }, id: string, input: DecideStaffLeaveInput): Promise<StaffLeaveDto> {
     const leave = await StaffLeave.findOne({ _id: asId(id), tenantId: asId(tenantId) }).lean();
     if (!leave) throw NOT_FOUND();
     if (leave.userId.toString() === actor.userId) throw ApiError.forbidden("You cannot answer your own leave: another admin does.", "OWN_LEAVE");
     const today = indiaNow().date;
     if (leave.status !== "pending") throw ApiError.conflict(`This leave is already ${leave.status}.`, "LEAVE_ANSWERED");
-    if (leave.toDate < today) throw ApiError.conflict("The days of this leave are over.", "LEAVE_OVER");
     const by = await User.findById(actor.userId).select("name role").lean();
     const decidedBy = { name: by?.name ?? "The school", role: by?.role ?? actor.role };
     const after = await StaffLeave.findOneAndUpdate(
@@ -228,14 +295,16 @@ export class StaffLeaveService {
     // Answered by someone else a moment ago.
     if (!after) throw ApiError.conflict("This leave was just answered: look at it again.", "LEAVE_ANSWERED");
     Notify.staffLeaveDecided(tenantId, actor.userId, { userId: leave.userId.toString(), status: input.status, when: whenWords(leave), decider: decidedBy.name, note: input.note });
+    // Their classes are told who will not come: nothing to tell of days that are over.
+    const ahead = leave.toDate >= today;
     for (const copy of await StaffLeaveService.copiesOf(tenantId, after as IStaffLeave)) {
       await StaffLeave.updateOne({ _id: copy._id, tenantId: copy.tenantId, status: "pending" }, { $set: { status: input.status, note: input.note, decidedBy, decidedAt: after.decidedAt } });
-      if (copy.teacherId) {
+      if (copy.teacherId && ahead) {
         const title = input.status === "approved" ? `${copy.personName} will be on leave` : `Leave not approved: ${copy.personName}`;
         Notify.teacherAway(copy.tenantId.toString(), actor.userId, { teacherId: copy.teacherId.toString(), title, when: whenWords(copy) });
       }
     }
-    if (leave.teacherId) {
+    if (leave.teacherId && ahead) {
       const title = input.status === "approved" ? `${leave.personName} will be on leave` : `Leave not approved: ${leave.personName}`;
       Notify.teacherAway(tenantId, actor.userId, { teacherId: leave.teacherId.toString(), title, when: whenWords(leave) });
     }

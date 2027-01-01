@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Camera, Check, ClipboardCheck, ClipboardList, FileText, FolderOpen, Inbox, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, BookOpen, Camera, Check, ClipboardCheck, ClipboardList, FileText, FolderOpen, Inbox, X, type LucideIcon } from "lucide-react";
 import { ROLE_LABELS } from "../../components/layout/nav-config";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
@@ -51,7 +51,8 @@ const when = (iso: string) =>
 
 /**
  * Requests (2026-12-08, docs/requests.md, the owner: "admin side ek tab banao Request ka ... sbse latest request top per aaye"): what someone gave
- * once and asks to change, with their reason, who they are and what it is about, the newest on top. **Accept** allows that one change once;
+ * once and asks to change, with their reason, who they are and what it is about, the newest on top. **Accept** allows that one change once, and writes the
+ * new marks a request for marks carries (2027-01-01);
  * **Decline** keeps it as it is. The school admin sees it, and the principal when the admin allows it.
  */
 export default function RequestsPage() {
@@ -78,7 +79,7 @@ export default function RequestsPage() {
             <p className="font-bold text-foreground">Requests to change something already given</p>
             <p className="mt-0.5 text-sm text-foreground-muted">
               A teacher or staff member can change these for 15 minutes, then they are locked. To change one after that, they send a request with a reason.{" "}
-              <span className="font-semibold text-foreground">Accept</span> lets them change it one time; <span className="font-semibold text-foreground">Decline</span> keeps it as it is.
+              <span className="font-semibold text-foreground">Accept</span> lets them change it one time (new marks are saved at once); <span className="font-semibold text-foreground">Decline</span> keeps it as it is.
             </p>
           </div>
         </div>
@@ -139,8 +140,8 @@ function RequestRow({ request: r }: { request: ChangeRequest }) {
   async function answer(approve: boolean) {
     setProblem(null);
     try {
-      await decide({ id: r.id, approve }).unwrap();
-      push("success", approve ? `Accepted: ${r.requestedBy.name} can change it once` : "Request declined");
+      const answered = (await decide({ id: r.id, approve }).unwrap()).data;
+      push("success", approve && r.newMarks ? `Accepted: the marks are now ${answered.newMarks?.to ?? r.newMarks.to}` : approve ? `Accepted: ${r.requestedBy.name} can change it once` : "Request declined");
     } catch (err) {
       setProblem(getApiError(err)?.message ?? "Could not answer the request. Please try again.");
     }
@@ -157,6 +158,13 @@ function RequestRow({ request: r }: { request: ChangeRequest }) {
           </div>
           <Badge tone={look.tone}>{look.label}</Badge>
         </div>
+        {r.newMarks && (
+          <p aria-label={`From ${r.newMarks.from} to ${r.newMarks.to}`} className="flex flex-wrap items-center gap-2 text-base font-bold text-foreground">
+            <span className="text-foreground-muted">{r.newMarks.from}</span>
+            <ArrowRight className="size-4 text-foreground-muted" aria-hidden />
+            <span className="text-primary-deep">{r.newMarks.to}</span>
+          </p>
+        )}
         <p className="rounded-lg bg-surface-muted px-3 py-2 text-sm text-foreground">
           <span className="font-semibold">Reason: </span>
           {r.reason}

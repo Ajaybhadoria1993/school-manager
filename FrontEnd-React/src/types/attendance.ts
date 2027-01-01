@@ -1,4 +1,4 @@
-import type { AttendanceStatus, AttendanceTally } from "./classroom";
+import type { AttendanceStatus, AttendanceTally, LeaveList } from "./classroom";
 
 /** Attendance for the people who run the school (2026-11-06): the students of any class and the teachers, for any days; a teacher's own mark. */
 
@@ -276,10 +276,19 @@ export interface StudentsDay {
 }
 
 // ---- The leave of the teachers and the staff (2026-11-24) ---------------------------------------------------------------------------------
-// A person applies from their own login for today or days to come; the school (admin, principal) answers. Approved days are "Leave" in the
-// attendance, and a teacher's lessons on them can be arranged ahead (Leave & arrangements).
+// A person applies from their own login for today or days to come; the school answers on the Leave page. Approved days are "Leave" in the
+// attendance, and a teacher's lessons on them can be arranged ahead (Arrangements).
 
 export type StaffLeaveKind = "teacher" | "staff";
+
+/** Another teacher (or staff member) on leave, or asking for it, on the days of one that waits. */
+export interface OtherLeave {
+  id: string;
+  name: string;
+  fromDate: string;
+  toDate: string;
+  status: "approved" | "pending";
+}
 
 /** One application: who, their role ("Teacher", "Receptionist"), the days, the reason and where it stands. */
 export interface StaffLeave {
@@ -300,19 +309,31 @@ export interface StaffLeave {
   createdAt: string;
   /** The person can take it back (their own list): waiting, or approved and not begun. */
   canCancel: boolean;
+  /** On the school's list, of one not answered yet. */
+  others?: OtherLeave[];
 }
 
-/** The school's list: the applications and how many are waiting in all (the count on the tab). */
+/** A day of a teacher's leave with the periods they have on it; `side`: the medium a period is on, for a teacher of more than one. */
+export interface LeavePeriodDay {
+  date: string;
+  holiday: string | null;
+  periods: { period: number; start: string; end: string; label: string; subjectName: string; side: string | null }[];
+}
+export interface LeavePeriodList {
+  days: LeavePeriodDay[];
+  /** Days of a long leave after the ones listed. */
+  moreDays: number;
+}
+
+/** The school's list: the applications and how many of the teachers and the staff are waiting in all. */
 export interface StaffLeaveList {
   items: StaffLeave[];
   waiting: number;
 }
 
-export type StaffLeaveWho = "all" | "teacher" | "staff";
-
 export interface StaffLeaveQuery {
-  status: "pending" | "all";
-  who: StaffLeaveWho;
+  status: LeaveList;
+  who: StaffLeaveKind;
 }
 
 export interface StaffLeaveInput {

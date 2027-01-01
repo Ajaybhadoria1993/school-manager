@@ -95,6 +95,8 @@ export interface NavItem {
   inAccountMenu?: boolean;
   /** Not for a teacher who has this key: their own page of the same name already lists what this one does. */
   teachersHaveOwn?: string;
+  /** Not for whoever has this key on the whole school: another row opens the same page for them, with more on it. */
+  unless?: string;
   /** Only for whoever answers change requests: the school admin, the principal when the admin allows it, and whoever was given it (docs/requests.md). */
   decidersOnly?: boolean;
   /** For whoever pays the subscription (maySubscribe), whatever their role. */
@@ -110,8 +112,8 @@ export interface NavItem {
    * Pages of one submenu are kept next to each other; the row takes its icon from `SUBMENUS`.
    */
   submenu?: string;
-  /** Show the number waiting for approval next to the label: of schools, or of admins' role change requests. */
-  pendingBadge?: "schools" | "roleChanges" | "health";
+  /** Show the number waiting for approval next to the label: of schools, of admins' role change requests, or of leaves. */
+  pendingBadge?: "schools" | "roleChanges" | "health" | "leaves";
   /** Planned but not built yet: the menu marks it "Soon" and its page explains what it will do. */
   comingSoon?: boolean;
 }
@@ -185,7 +187,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     // A teacher's marksheets (2026-12-04): the marks of the subjects they teach, written here.
-    label: "Result",
+    label: "Add marks",
     href: "/my-results",
     icon: Award,
     roles: [],
@@ -489,14 +491,35 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Attendance",
   },
   {
-    // The day's arrangement (2026-11-22) and, since 2026-11-24, the leave of the teachers and the staff: who is away, their periods, a free teacher put
-    // in for each, and the applications sent from their own logins. A row of its own, not a page of Timetable (user, 2026-11-24).
-    label: "Leave & arrangements",
+    // Every leave the school answers on one page (2026-12-30, the owner: "leave ka ek hi tab"): the students', the teachers' and the staff's, each a tab.
+    label: "Leave",
+    href: "/leaves",
+    icon: MailCheck,
+    roles: ["school_admin", "principal"],
+    permission: ["staffleaves.view"],
+    schoolWide: true,
+    pendingBadge: "leaves",
+    group: "Attendance & leave",
+  },
+  {
+    // The same page for a person who sees only the children's leave: a class teacher, their classes' (2026-11-04).
+    label: "Student leave",
+    href: "/leaves",
+    icon: MailCheck,
+    roles: [],
+    permission: ["leaves.view"],
+    unless: "staffleaves.view",
+    pendingBadge: "leaves",
+    group: "Attendance & leave",
+  },
+  {
+    // The day's arrangement (2026-11-22): who is away, their periods, and a free teacher put in for each. A row of its own, not a page of Timetable
+    // (user, 2026-11-24).
+    label: "Arrangements",
     href: "/school/arrangements",
     icon: ArrowLeftRight,
     roles: ["school_admin", "principal"],
-    // Its Arrangements tab is timetable.edit, its Leave requests tab staffleaves.view (2026-11-26): either opens the page.
-    permission: ["timetable.edit", "staffleaves.view"],
+    permission: ["timetable.edit"],
     schoolWide: true,
     group: "Attendance & leave",
   },
@@ -508,16 +531,6 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["pickup.view", "pickup.register"],
     schoolWide: true,
-    group: "Attendance & leave",
-  },
-  {
-    // Leave sent by parents (2026-11-04): a class teacher answers their classes', the people who run the school every one. Called Student
-    // leave since 2026-11-29: "Leave requests" is also the teachers' and staff's tab of Leave & arrangements.
-    label: "Student leave",
-    href: "/leaves",
-    icon: MailCheck,
-    roles: ["school_admin", "principal"],
-    permission: ["leaves.view"],
     group: "Attendance & leave",
   },
   // Finance & transport
@@ -698,7 +711,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   // My work
   {
-    // A teacher's or a staff member's own leave (2026-11-24): they ask the school from their login and see its answer. The school answers on Leave & arrangements.
+    // A teacher's or a staff member's own leave (2026-11-24): they ask the school from their login and see its answer. The school answers on Leave.
     label: "My leave",
     href: "/my-leave",
     icon: CalendarMinus,
@@ -766,6 +779,7 @@ export function navVisible(item: NavItem, user: AuthUser, own: { hasBus?: boolea
   if (item.ofClass && !user.holdsClass) return false;
   if (item.teachersOnly && user.role !== "teacher") return false;
   if (item.teachersHaveOwn && user.role === "teacher" && can(user, item.teachersHaveOwn)) return false;
+  if (item.unless && canOnSchool(user, item.unless)) return false;
   if (item.decidersOnly && !decidesRequests(user)) return false;
   if (item.subscribers) return maySubscribe(user);
   if (item.feeConfirmers) return mayConfirmFees(user);

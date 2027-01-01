@@ -19,6 +19,9 @@ import {
 } from '@/core/utils/dateRange';
 import { todayInIndia } from '@/core/utils/dates';
 import { canOnSchool } from '@/core/utils/permissions';
+import { useLeavesWaiting } from '@/features/leave/school';
+import { MyLeaveCards } from '@/features/leave/ui/MyLeaveHome';
+import { leavePageOf } from '@/features/more/menu';
 import { rupees } from '@/features/pages/format';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import { AppText } from '@/shared/ui/AppText';
@@ -172,7 +175,9 @@ export function AdminHome({
 }) {
   const user = useUser();
   const navigation = useRootNavigation();
-  const open = (title: string) => () => openPage(navigation, title);
+  const open = (title: string, tab?: string) => () =>
+    openPage(navigation, title, tab ? { tab } : undefined);
+  const leaves = useLeavesWaiting();
   const today = todayInIndia();
   const [period, setPeriod] = useState<Period>(() => periodOf('day', today));
   const { from, to } = upTo(period, today);
@@ -200,14 +205,25 @@ export function AdminHome({
           } as const,
         ]
       : []),
-    ...(canOnSchool(user, 'staffleaves.view', 'timetable.edit')
+    ...(canOnSchool(user, 'staffleaves.view')
       ? [
           {
             label: 'Leave',
+            icon: 'mail',
+            tone: 'amber',
+            page: 'Leave',
+            count: leaves,
+            onPress: open('Leave'),
+          } as const,
+        ]
+      : canOnSchool(user, 'timetable.edit')
+      ? [
+          {
+            label: 'Arrangements',
             icon: 'swap',
             tone: 'amber',
-            page: 'Leave & arrangements',
-            onPress: open('Leave & arrangements'),
+            page: 'Arrangements',
+            onPress: open('Arrangements'),
           } as const,
         ]
       : []),
@@ -326,6 +342,7 @@ export function AdminHome({
       {line.length > 0 && (
         <Tiles items={line} />
       )}
+      <MyLeaveCards />
       {d && (d.attention.length > 0 || d.students.total === 0) && (
         <>
           <SectionTitle title="Needs your attention" />
@@ -343,7 +360,10 @@ export function AdminHome({
                 key={item.kind}
                 lead={<IconTile icon={look.icon} tone={look.tone} />}
                 title={look.words(item.count, item.amount)}
-                onPress={open(look.page)}
+                onPress={open(
+                  item.kind === 'leave_pending' ? leavePageOf(user) : look.page,
+                  look.tab,
+                )}
               />
             ) : null;
           })}

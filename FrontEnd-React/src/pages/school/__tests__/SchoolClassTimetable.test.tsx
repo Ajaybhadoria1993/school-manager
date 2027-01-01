@@ -10,6 +10,8 @@ import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { CLASSES, STRUCTURE, classOverviewFor } from "../../../test/schoolClass";
 import { ALLOTMENT, DEV, ENGLISH, GRID, MATHS, MEENA } from "../../../test/timetableFixtures";
 import type { ClassOverview, GridView } from "../../../types";
+import { todayInIndia } from "../../../utils/students";
+import { weekTabOf } from "../../../utils/timetable";
 import SchoolClassTimetablePage from "../SchoolClassTimetable";
 
 /**
@@ -66,6 +68,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The week asked for is the one the school is in (2026-12-31: it says who is on leave on its dates); Week 1 sends nothing. */
+const THIS_WEEK = weekTabOf(todayInIndia())?.week ?? 4;
+const weekAsked = THIS_WEEK > 1 ? `&week=${THIS_WEEK}` : "";
 const gridCalls = (calls: Call[]) => calls.filter((c) => c.path === "/timetable/grid");
 
 describe("a class's Timetable & teachers page", () => {
@@ -76,7 +81,7 @@ describe("a class's Timetable & teachers page", () => {
     expect(screen.getByRole("link", { name: "Class 5" })).toHaveAttribute("href", "/school-class/c5?section=c5-A");
     await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     expect(gridCalls(calls)).toHaveLength(1);
-    expect(gridCalls(calls)[0].query).toBe("?classId=c5&sectionId=c5-A");
+    expect(gridCalls(calls)[0].query).toBe(`?classId=c5&sectionId=c5-A${weekAsked}`);
   });
 
   it("Edit timetable (2026-11-07) is on the right of the Week heading, not in the page header", async () => {
@@ -127,7 +132,7 @@ describe("a class's Timetable & teachers page", () => {
     await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     await user.click(screen.getByRole("link", { name: "Section B" }));
     await waitFor(() => expect(router.state.location.search).toBe("?section=c5-B"));
-    await waitFor(() => expect(gridCalls(calls).at(-1)?.query).toBe("?classId=c5&sectionId=c5-B"));
+    await waitFor(() => expect(gridCalls(calls).at(-1)?.query).toBe(`?classId=c5&sectionId=c5-B${weekAsked}`));
     expect(screen.getByRole("link", { name: "Section B" })).toHaveAttribute("aria-current", "page");
   });
 

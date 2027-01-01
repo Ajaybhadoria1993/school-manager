@@ -16,6 +16,11 @@ import {
 import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
 
+// The page is drawn outside a navigator here.
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  usePreventRemove: jest.fn(),
+}));
 const mockNavigate = jest.fn();
 jest.mock('@/navigation/routes', () => ({
   useRootNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
@@ -383,6 +388,11 @@ describe('writing', () => {
     await act(async () => box?.props.onChangeText(text));
   };
 
+  /** Whether a photo just chosen shows in its half. */
+  const photoAdded = (part: string) =>
+    tree.root.findAll(
+      n => n.props.accessibilityLabel === `Remove new ${part} photo 1`,
+    ).length > 0;
   const saved = () =>
     asked.find(a => a.method === 'put' && a.url === '/classroom/diary');
 
@@ -434,7 +444,7 @@ describe('writing', () => {
     });
     await open();
     await press('Take homework photo');
-    expect(words()).toContain('2 more');
+    expect(photoAdded('homework')).toBe(true);
     await press('Save');
     const body = saved()?.body as FormData;
     expect(body).toBeInstanceOf(FormData);
@@ -457,7 +467,7 @@ describe('writing', () => {
     });
     await open();
     await press('Choose class work photo');
-    expect(words()).toContain('3 more');
+    expect(photoAdded('class work')).toBe(false);
   });
 
   it('a saved photo is locked for the teacher (2026-12-08): the lock asks the school admin with a reason', async () => {

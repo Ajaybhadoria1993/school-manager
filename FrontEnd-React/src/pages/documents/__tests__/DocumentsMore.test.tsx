@@ -16,7 +16,7 @@ import type { AdmitCard, Certificate, CertificateSheet, DocumentOptions, Documen
 import DocumentsPage from "../Documents";
 
 /**
- * Documents, the second part (2026-11-19): the report card's rank, remark and the school's own scale; the admit card; the certificates (bonafide,
+ * Documents, the second part (2026-11-19): the report card's remark and the school's own scale; the admit card; the certificates (bonafide,
  * character, transfer) and their register; how the school grades.
  */
 const SCHOOL = { name: "Sunrise Public School", address: "12 MG Road, Bhopal", phone: "9876543210", email: null, board: "CBSE", affiliationNumber: "1030123", logoUrl: "" };
@@ -32,7 +32,6 @@ const REPORT: ReportCard = {
   classTeacher: "Meena Singh",
   passPercent: 40,
   gradeBands: [{ min: 80, grade: "Excellent" }, { min: 50, grade: "Good" }, { min: 0, grade: "Needs work" }],
-  rank: { position: 2, of: 38 },
   remark: "Works hard. Needs to write neatly.",
   principalName: "Dr. R. Sharma",
   generatedOn: "2026-11-19",
@@ -56,7 +55,7 @@ const OPTIONS: DocumentOptions = {
   classes: [{ id: "c5", name: "Class 5", sections: [{ id: "a", name: "A" }] }],
   exams: [{ id: "e1", name: "Half-Yearly Exam", kind: "half_yearly", startDate: "2026-09-10", endDate: "2026-09-20" }],
 };
-const SETTINGS: DocumentSettings = { passPercent: 33, gradeBands: BANDS, showRank: true, principalName: null, isDefault: true };
+const SETTINGS: DocumentSettings = { passPercent: 33, gradeBands: BANDS, principalName: null, isDefault: true };
 const refuse = (status: number, message: string, details: object[] = []) => () => new Response(JSON.stringify({ success: false, message, details }), { status, headers: { "Content-Type": "application/json" } });
 const posted = (calls: Call[], method: string, path: string) => calls.filter((c) => c.method === method && c.path === path);
 
@@ -98,15 +97,14 @@ function openPage(at: string, extra: Record<string, Handler> = {}, who: { role?:
 }
 
 describe("the pieces", () => {
-  it("the report card says the rank, the teacher's remark, the pass mark, the school's own grades and the principal's name", () => {
+  it("the report card says the teacher's remark, the pass mark and the principal's name, with no grade and no rank (2027-01-01)", () => {
     render(<ReportCardView card={REPORT} />);
     const card = screen.getByRole("article", { name: "Report card of Asha Verma" });
-    expect(within(card).getByText("2 of 38")).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/Grade|Rank/);
     expect(within(card).getByText("Works hard. Needs to write neatly.")).toBeInTheDocument();
-    expect(within(card).getByText("Pass mark 40%. Grades: Excellent 80+, Good 50+, Needs work below 50.")).toBeInTheDocument();
+    expect(within(card).getByText("Pass mark 40%.")).toBeInTheDocument();
     expect(within(card).getByText("Principal: Dr. R. Sharma")).toBeInTheDocument();
-    const without = render(<ReportCardView card={{ ...REPORT, rank: null, remark: null, principalName: null }} />);
-    expect(within(without.container).queryByText(/Rank in class/)).not.toBeInTheDocument();
+    const without = render(<ReportCardView card={{ ...REPORT, remark: null, principalName: null }} />);
     expect(within(without.container).queryByText(/remark/)).not.toBeInTheDocument();
   });
 
@@ -158,7 +156,7 @@ describe("the pieces", () => {
   });
 });
 
-describe("Documents: admit cards, certificates, grading", () => {
+describe("Documents: admit cards, certificates, the principal's name", () => {
   it("admit cards: a class and an exam give one card each, printed one to a page", async () => {
     const { calls, user } = openPage("/documents?kind=admit-cards&classId=c5");
     const section = await screen.findByRole("region", { name: "Admit cards" });
@@ -234,57 +232,18 @@ describe("Documents: admit cards, certificates, grading", () => {
     expect(await screen.findByText("No certificate issued yet")).toBeInTheDocument();
   });
 
-  it("grading: shows the usual scale, saves the school's own (pass mark, grades, principal's name, rank), and goes back to the usual", async () => {
-    let saved: DocumentSettings = SETTINGS;
-    const { calls, user } = openPage("/documents?kind=grading", {
-      "GET /documents/settings": () => saved,
-      "PUT /documents/settings": (body) => {
-        const b = body as { passPercent: number; gradeBands: { min: number; grade: string }[]; showRank: boolean; principalName: string };
-        saved = { ...b, principalName: b.principalName || null, isDefault: false };
-        return saved;
-      },
-      "DELETE /documents/settings": () => (saved = SETTINGS),
-    });
-    expect(await screen.findByText(/The school has not set its own: the usual scale is in use/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Grade 1 name")).toHaveValue("A1");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-    const pass = screen.getByLabelText(/^Pass mark/);
-    await user.clear(pass);
-    await user.type(pass, "40");
-    await user.type(screen.getByLabelText(/Principal's name/), "Dr. R. Sharma");
-    await user.click(screen.getByRole("button", { name: "Add a grade" }));
-    await user.type(screen.getByLabelText("Grade 9 starts at (%)"), "10");
-    await user.type(screen.getByLabelText("Grade 9 name"), "F");
-    await user.click(screen.getByRole("switch"));
-    // What teachers fill in exam marks is the school's to say.
-    await user.click(screen.getByRole("button", { name: /Teachers fill in exam marks/ }));
-    await user.click(screen.getByRole("option", { name: "Grades only" }));
+  it("principal's name: set here by who manages documents, and sent alone; grading is not here any more", async () => {
+    const { calls, user } = openPage("/documents", { "PUT /documents/settings": (body) => ({ ...SETTINGS, ...(body as object) }) });
+    expect(screen.queryByRole("tab", { name: "Grading" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Principal's name" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "Dr. R. Sharma");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(posted(calls, "PUT", "/documents/settings")).toHaveLength(1));
-    const sent = posted(calls, "PUT", "/documents/settings")[0].body as { passPercent: number; gradeBands: unknown[]; showRank: boolean; principalName: string };
-    expect(sent).toMatchObject({ passPercent: 40, showRank: false, principalName: "Dr. R. Sharma", marksEntry: "grades" });
-    expect(sent.gradeBands).toHaveLength(9);
-    expect(await screen.findByText(/This is the school's own scale/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Back to the usual grades" }));
-    expect(await screen.findByText(/the usual scale is in use/)).toBeInTheDocument();
-  });
-
-  it("grading: a pass mark outside 1 to 100 or an empty grade is said before anything is sent; the server's word is shown too; without the right it is read only", async () => {
-    const { calls, user } = openPage("/documents?kind=grading", { "PUT /documents/settings": refuse(400, "Invalid request data", [{ path: "gradeBands", message: "The lowest grade must start at 0, so every percentage has a grade" }]) });
-    const pass = await screen.findByLabelText(/^Pass mark/);
-    await user.clear(pass);
-    await user.type(pass, "0");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("The pass mark is 1 to 100")).toBeInTheDocument();
-    expect(posted(calls, "PUT", "/documents/settings")).toHaveLength(0);
-    await user.clear(pass);
-    await user.type(pass, "40");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("The lowest grade must start at 0, so every percentage has a grade")).toBeInTheDocument();
+    expect(posted(calls, "PUT", "/documents/settings")[0].body).toEqual({ principalName: "Dr. R. Sharma" });
     reset();
-    openPage("/documents?kind=grading", {}, { role: "receptionist", permissions: ["documents.view"] });
-    expect(await screen.findByLabelText("Grade 1 name")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    openPage("/documents", {}, { role: "receptionist", permissions: ["documents.view"] });
+    await screen.findByRole("tab", { name: "ID cards" });
+    expect(screen.queryByRole("button", { name: "Principal's name" })).not.toBeInTheDocument();
   });
 });
 

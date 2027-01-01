@@ -1,15 +1,13 @@
 import { clock12 } from "../../utils/clock";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
-import { ArrowLeftRight, CalendarOff, Check, ClipboardCheck, Clock3, MailCheck, PartyPopper, UserRoundCheck, UserRoundX } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router";
+import { CalendarOff, Check, ClipboardCheck, Clock3, PartyPopper, UserRoundCheck, UserRoundX } from "lucide-react";
 import { useCan } from "../../hooks/useCan";
-import { useGetStaffLeavesQuery } from "../../redux/api/attendanceApi";
 import { useGetArrangementQuery, useHandBackPeriodMutation, useSaveArrangementMutation, useSaveAttendanceCoverMutation } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { addDays, shortDay } from "../../utils/calendar";
 import { todayInIndia } from "../../utils/students";
 import type { ArrangementAttendance, ArrangementDay, ArrangementLesson, AwayStatus, FreeTeacher } from "../../types";
-import { StaffLeaveRequests } from "../leaves/StaffLeaveRequests";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -23,7 +21,6 @@ import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
 type Tab = "away" | "not_in";
-type View = "arrangements" | "leave";
 
 /** How many days ahead the arrangement can be looked at and made (a leave is at most 60 days long, asked for from today). */
 const DAYS_AHEAD = 60;
@@ -44,51 +41,23 @@ function freeLabel(t: FreeTeacher): string {
 }
 
 /**
- * Leave & arrangements (`/school/arrangements`, 2026-11-24, user: "teacher aur staff ki leave yahin aaye, naam related rakho, aur Timetable ke nested
- * tabs se bahar sidebar mein rakho"): one page of the teachers' and the staff's days away, in two tabs. **Arrangements** is who is away on a day and
- * who takes their periods; **Leave requests** is what the teachers and the staff sent from their own login (reason, days, status), answered here.
- * The tab is in the address (`?view=leave`: the bell's link opens it), and the waiting count sits on the tab.
+ * Arrangements (`/school/arrangements`): who is away on a day and who takes their periods. The teachers' and the staff's leave was a tab here until
+ * 2026-12-30, when every leave went to one page (`/leaves`): a link kept from then (a bell line, a bookmark) goes there.
  */
 export function Arrangements() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const can = useCan();
-  // Each tab is its own permission (2026-11-26): the arrangements timetable.edit, the leave requests staffleaves.view. A person with one has that tab only.
-  const arranges = can("timetable.edit");
-  const seesLeave = can("staffleaves.view");
-  const view: View = !arranges || (seesLeave && params.get("view") === "leave") ? "leave" : "arrangements";
-  // The same question as the Leave requests tab's first look (Waiting, everyone): asked once, the tab opens from it.
-  const waiting = useGetStaffLeavesQuery({ status: "pending", who: "all" }, { skip: !seesLeave });
-
-  const changeView = (next: View) =>
-    setParams((prev) => {
-      const p = new URLSearchParams(prev);
-      if (next === "leave") p.set("view", "leave");
-      else p.delete("view");
-      return p;
-    });
-
+  if (params.get("view") === "leave" || !can("timetable.edit")) return <Navigate to="/leaves?tab=teachers" replace />;
   return (
     <div className="space-y-5">
-      <StudentFormHeader title="Leave & arrangements" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
-
-      <PageTabs
-        variant="card"
-        label="Leave and arrangements"
-        value={view}
-        onChange={changeView}
-        tabs={[
-          ...(arranges ? [{ id: "arrangements" as const, label: "Arrangements", icon: ArrowLeftRight }] : []),
-          ...(seesLeave ? [{ id: "leave" as const, label: "Leave requests", icon: MailCheck, count: waiting.currentData?.data.waiting }] : []),
-        ]}
-      />
-
-      <TabPanel tab={view}>{view === "leave" ? <StaffLeaveRequests /> : <ArrangementDays />}</TabPanel>
+      <StudentFormHeader title="Arrangements" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+      <ArrangementDays />
     </div>
   );
 }
 
 /**
- * The Arrangements tab (2026-11-22, user: "teacher absent ho to arrangement: alag tab mein kaun nahi aaya, fir kaun kaun se teacher free hain, to
+ * The day's arrangement (2026-11-22, user: "teacher absent ho to arrangement: alag tab mein kaun nahi aaya, fir kaun kaun se teacher free hain, to
  * us period mein us teacher ko assign kar paye"). One day (today to begin with; the arrows go back to see an earlier day, and ahead to a day of an approved
  * leave): the teachers marked Absent or On leave (one tab) and, today, the ones with periods who have not checked in yet (another tab). Each teacher's
  * periods of the day, and for each a list of the teachers free then (the ones with the fewest periods first) and **Assign**: the teacher put in is told.

@@ -42,7 +42,6 @@ const REPORT: ReportCard = {
   classTeacher: "Meena Singh",
   passPercent: 33,
   gradeBands: [{ min: 91, grade: "A1" }, { min: 81, grade: "A2" }, { min: 71, grade: "B1" }, { min: 61, grade: "B2" }, { min: 51, grade: "C1" }, { min: 41, grade: "C2" }, { min: 33, grade: "D" }, { min: 0, grade: "E" }],
-  rank: null,
   remark: null,
   principalName: null,
   generatedOn: "2026-11-19",
@@ -118,17 +117,17 @@ describe("the ID card", () => {
 });
 
 describe("the report card", () => {
-  it("lays out each subject's marks, out of, percentage and grade; Absent and a dash for what is not in; the total, grade and result", () => {
+  it("lays out each subject's marks, out of, and percentage; Absent and a dash for what is not in; the total and result; no grades (2027-01-01)", () => {
     render(<ReportCardView card={REPORT} />);
     const card = screen.getByRole("article", { name: "Report card of Asha Verma" });
     expect(within(card).getByText(/REPORT CARD · Half-Yearly Exam · 2026-2027/)).toBeInTheDocument();
     expect(within(card).getByText("Ravi Verma")).toBeInTheDocument();
     expect(within(card).getByText("Class 5")).toBeInTheDocument();
     const row = (name: string) => within(card).getByRole("row", { name: new RegExp(name) });
-    expect(within(row("English")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["40", "50", "80", "B1"]);
-    expect(within(row("Science")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Absent", "100", "0", "E"]);
-    expect(within(row("Hindi")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["-", "-", "-", "-"]);
-    expect(within(row("Total")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["60", "250", "24", "E"]);
+    expect(within(row("English")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["40", "50", "80"]);
+    expect(within(row("Science")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Absent", "100", "0"]);
+    expect(within(row("Hindi")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["-", "-", "-"]);
+    expect(within(row("Total")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["60", "250", "24"]);
     expect(within(card).getByText(/Not passed \(below the pass mark in a subject\)/)).toBeInTheDocument();
     expect(within(card).getByText("85 of 100 days (85%)")).toBeInTheDocument();
     expect(within(card).getByText("Class teacher: Meena Singh")).toBeInTheDocument();
@@ -138,7 +137,7 @@ describe("the report card", () => {
   it("says the grade where the teacher gave a grade, not the number it counts as", () => {
     render(<ReportCardView card={{ ...REPORT, subjects: [{ subject: "Drawing", marks: 42.5, outOf: 50, absent: false, percent: 85, grade: "A2", passed: true, given: "A" }] }} />);
     const card = screen.getByRole("article", { name: "Report card of Asha Verma" });
-    expect(within(within(card).getByRole("row", { name: /Drawing/ })).getAllByRole("cell").map((c) => c.textContent)).toEqual(["A", "50", "-", "A"]);
+    expect(within(within(card).getByRole("row", { name: /Drawing/ })).getAllByRole("cell").map((c) => c.textContent)).toEqual(["A", "50", "-"]);
   });
 
   it("while a paper's marks are still to come it says Awaited, not Pass and not failed", () => {

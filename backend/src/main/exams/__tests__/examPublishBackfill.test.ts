@@ -78,7 +78,7 @@ describe("the one-off backfill of exams marked before the publishing rule", () =
     const record = await ExamPublish.findOne({ tenantId: s.tenantId, examId: exam.id }).lean();
     expect(record?.publishedBy).toMatchObject({ name: "School", role: "system" });
     expect(record?.withdrawnAt).toBeNull();
-    // The class teacher sees "Published ... by School" on the Result page, and may take it back.
+    // The class teacher sees "Published ... by School" on the Result page; the school may take it back.
     const list = await request(app).get(`${api}/teacher/class-results?examId=${exam.id}`).set(auth(s.tokens.meena));
     expect(list.body.data.classes[0].report.published).toMatchObject({ by: "School" });
   });
@@ -90,12 +90,12 @@ describe("the one-off backfill of exams marked before the publishing rule", () =
     expect(bells).toEqual([]);
   });
 
-  it("is safe to run again: nothing is made twice, and a class the teacher took back stays taken back", async () => {
+  it("is safe to run again: nothing is made twice, and a class the school took back stays taken back", async () => {
     const { s, exam, parentSees } = await markedBeforeTheRule();
     expect((await backfillPublishedExams()).created).toBe(1);
     expect((await backfillPublishedExams()).created).toBe(0);
 
-    const taken = await request(app).post(`${api}/${exam.id}/unpublish`).set(auth(s.tokens.meena)).send(s.a);
+    const taken = await request(app).post(`${api}/${exam.id}/unpublish`).set(auth(s.token)).send(s.a);
     expect(taken.status, JSON.stringify(taken.body)).toBe(200);
     expect((await backfillPublishedExams()).created).toBe(0);
     expect((await parentSees(s.tokens.ravi, s.asha.id)).published).toBe(false);

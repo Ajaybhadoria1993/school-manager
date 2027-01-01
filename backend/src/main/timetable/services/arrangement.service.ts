@@ -210,6 +210,17 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
 export type Day = Awaited<ReturnType<typeof readDay>>;
 
 /**
+ * Who takes each period that day: the teacher the school gave it to for that one day (`planned`), else its own. A substitute put in because the
+ * teacher is away is not it: the period stays the one's who is away.
+ */
+export function takersOf(day: Day): (lesson: DayLesson) => string | null {
+  const given = new Map(
+    day.subs.filter((s) => s.planned).map((s) => [lessonKey(s.classId.toString(), s.sectionId ? s.sectionId.toString() : null, s.period, s.absentTeacherId.toString()), s.substituteTeacherId.toString()])
+  );
+  return (l) => (l.teacherId ? (given.get(lessonKey(l.classId, l.sectionId, l.period, l.teacherId)) ?? l.teacherId) : null);
+}
+
+/**
  * Who is away that day: marked Absent or Leave; on an approved leave (and not marked present: they came after all) when they come that weekday and have
  * lessons; today also the ones who come that weekday, have lessons and have not checked in yet.
  */

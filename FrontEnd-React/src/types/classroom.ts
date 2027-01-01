@@ -67,6 +67,22 @@ export interface Leave {
   canDecide?: boolean;
 }
 
+/** Which of the leaves a list shows: `new` not answered and not over yet, `late` not answered and over, `all` every one. */
+export type LeaveList = "new" | "late" | "all";
+
+/** The leaves nobody has answered: `new` until their last day has passed (the count on the menu and the tabs), `late` after it. */
+export interface LeaveCounts {
+  new: number;
+  late: number;
+}
+
+/** The counts of the Leave page's tabs; null: not this person's to see. */
+export interface WaitingLeaves {
+  students: LeaveCounts | null;
+  teachers: LeaveCounts | null;
+  staff: LeaveCounts | null;
+}
+
 export interface LeaveInput {
   fromDate: string;
   toDate?: string | null;
@@ -306,6 +322,10 @@ export interface DiaryFile {
 /** One half of a written day: something is given in it, and until when the person looking may still change it on their own. */
 export interface DiaryHalf {
   given: boolean;
+  /** When it was first given (ISO), a photo too; absent while it is empty. */
+  givenAt?: string;
+  /** The school's report only: who gave it, when it was not the row's teacher (two teachers of one subject share its diary). */
+  by?: string;
   changeableUntil?: string;
 }
 /** "Scan from phone": the code the computer shows, and what has come to it. */
@@ -413,6 +433,8 @@ export interface TestUnit {
 
 export interface ClassTestDetail extends ClassTestItem {
   label: string;
+  /** The teacher who set it. Missing from an older server. */
+  by?: string;
   /** The caller writes marks here: the subject's teacher, or the school admin once marks are in. Missing from an older server: `canWrite`. */
   canMark?: boolean;
   /** `locked`: marks given more than 15 minutes ago, or by someone else (docs/requests.md). */

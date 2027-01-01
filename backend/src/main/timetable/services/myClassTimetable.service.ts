@@ -11,6 +11,7 @@ import { DAY_NAMES } from "../constants";
 import { Substitution } from "../models/Substitution";
 import { minutesToClock, weekOfDate } from "../time";
 import type { CellIn } from "./checker";
+import { classLeaves, type ClassLeavePeriod } from "./classLeaves";
 import { slotViews, type GridDay } from "./grid.service";
 import { resolveSchedule } from "./scheduleRules";
 import { SpecialDayService, specialFor } from "./specialDay.service";
@@ -52,6 +53,8 @@ export interface MyClassTimetable {
   weekTo: string;
   /** The days of that week with no classes for this class: a holiday, or a special day that keeps the class at home. */
   offDays: { date: string; day: number; title: string }[];
+  /** The periods of that week whose teacher is on leave (2026-12-31), and who was put in. */
+  leaves: ClassLeavePeriod[];
 }
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -167,9 +170,9 @@ export class MyClassTimetableService {
         const row = rows.find((r) => sameUnit(r, unit));
         const head = { ...unit, label: d.ref.label, post: d.post, classTeacher: named(row?.teacherId), helper: named(row?.helperTeacherId), motherWay: stored?.style === "mother" };
         const weekHead = { weekFrom, weekTo };
-        if (stored?.status !== "published") return { ...head, ...weekHead, week: null, subjects: [], today: null, examDays: [], offDays: [] };
-        const [today, exams] = await Promise.all([offset === 0 ? todayOf(tenantId, world, unit, date) : Promise.resolve(null), examWeekOf(tenantId, yearId, unit.classId, date)]);
-        return { ...head, ...weekHead, ...weekOfUnit(world, unit), today, examDays: exams.days, offDays: offDaysOf(unit.classId) };
+        if (stored?.status !== "published") return { ...head, ...weekHead, week: null, subjects: [], today: null, examDays: [], offDays: [], leaves: [] };
+        const [today, exams, leaves] = await Promise.all([offset === 0 ? todayOf(tenantId, world, unit, date) : Promise.resolve(null), examWeekOf(tenantId, yearId, unit.classId, date), classLeaves(tenantId, { ...unit, yearId }, world, { from: weekFrom, to: weekTo })]);
+        return { ...head, ...weekHead, ...weekOfUnit(world, unit), today, examDays: exams.days, offDays: offDaysOf(unit.classId), leaves: leaves.periods };
       })
     );
   }

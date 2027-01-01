@@ -18,9 +18,12 @@ import { ReportCardsScreen } from '@/features/exams/ui/ReportCardsScreen';
 import { SendToParentsScreen } from '@/features/exams/ui/SendToParentsScreen';
 import { PaidLeaveScreen } from '@/features/attendance/ui/PaidLeaveScreen';
 import { StudentSubjectsScreen } from '@/features/students/subjects/StudentSubjectsScreen';
+import { SubjectResultScreen } from '@/features/exams/ui/SubjectResultScreen';
+import { StudentResultScreen } from '@/features/exams/ui/StudentResultScreen';
 import { MarksheetScreen } from '@/features/exams/ui/MarksheetScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
 import { ClassTimetableScreen } from '@/features/timetable/ui/ClassTimetableScreen';
+import { TimeTableScreen } from '@/features/timetable/ui/TimeTableScreen';
 import { ExamTimetableScreen } from '@/features/exams/ui/ExamTimetableScreen';
 import { DiaryReadScreen } from '@/features/pages/ui/DiaryReadScreen';
 import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
@@ -327,6 +330,22 @@ export function RootNavigator() {
               {({ navigation, route }) => (
                 <MyClassScreen
                   initialView={route.params?.view}
+                  asked={
+                    route.params?.classId
+                      ? {
+                          classId: route.params.classId,
+                          sectionId: route.params.sectionId ?? null,
+                        }
+                      : null
+                  }
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="MyPeriods">
+              {({ navigation, route }) => (
+                <TimeTableScreen
+                  day={route.params?.date}
                   onBack={() => navigation.goBack()}
                 />
               )}
@@ -426,14 +445,18 @@ export function RootNavigator() {
             <Stack.Screen name="Page">
               {({ navigation, route }) => (
                 <PageViewScreen
-                  title={route.params.title}
+                  {...route.params}
                   onBack={() => navigation.goBack()}
                 />
               )}
             </Stack.Screen>
             <Stack.Screen name="Classwork">
-              {({ navigation }) => (
-                <ClassworkScreen onBack={() => navigation.goBack()} />
+              {({ navigation, route }) => (
+                <ClassworkScreen
+                  day={route.params?.date}
+                  start={route.params?.view}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="SyllabusTarget">
@@ -520,6 +543,25 @@ export function RootNavigator() {
               {({ navigation, route }) => (
                 <SendToParentsScreen
                   {...route.params}
+                  onPreview={() =>
+                    navigation.navigate('ReportCards', route.params)
+                  }
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="SubjectResult">
+              {({ navigation, route }) => (
+                <SubjectResultScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="StudentResult">
+              {({ navigation, route }) => (
+                <StudentResultScreen
+                  {...route.params}
                   onBack={() => navigation.goBack()}
                 />
               )}
@@ -533,8 +575,11 @@ export function RootNavigator() {
               )}
             </Stack.Screen>
             <Stack.Screen name="AttendanceDay">
-              {({ navigation }) => (
-                <AttendanceScreen onBack={() => navigation.goBack()} />
+              {({ navigation, route }) => (
+                <AttendanceScreen
+                  asked={route.params}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="QrScan">

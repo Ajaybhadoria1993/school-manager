@@ -3,7 +3,8 @@ import { BookOpen, Plus, TriangleAlert, UtensilsCrossed } from "lucide-react";
 import { cellAt, cellKey, dayEnds, teacherOf, type GridModel } from "../../utils/timetable";
 import { cn } from "../../utils/helpers";
 import { withoutArrival } from "../../utils/timings";
-import type { GridCell, GridView } from "../../types";
+import type { ClassLeavePeriod, GridCell, GridView } from "../../types";
+import { ON_LEAVE_BOX, OnLeaveLesson } from "./OnLeaveLesson";
 
 /** A subject's name in full (2026-11-23: the week is wide enough to show it, user: "subject aur teacher ka naam proper show ho"). */
 const fullName = (view: GridView, subjectId: string) => view.allotments.find((x) => x.subjectId === subjectId)?.subjectName ?? "A subject";
@@ -62,6 +63,7 @@ export function GridTable({
   dateOf,
   notesOf,
   isPast,
+  leaveOf,
   model,
   cells,
   problems,
@@ -75,6 +77,8 @@ export function GridTable({
   notesOf?: (day: number) => DayNote[];
   /** A week whose dates are all over: its periods are shut. */
   isPast?: (day: number) => boolean;
+  /** The leave of a lesson's teacher on that day's date (2026-12-31): the period says so. */
+  leaveOf?: (day: number, period: number, subjectId: string, teacherId: string | null) => ClassLeavePeriod | undefined;
   model: GridModel;
   cells: GridCell[];
   /** Each subject's colour (the boxes are one soft blue since 2026-11-23; kept for the callers). */
@@ -175,6 +179,8 @@ export function GridTable({
                   const cell = cellAt(cells, d.day, slot.period!);
                   const key = cellKey(d.day, slot.period!);
                   const wrong = problems.get(key);
+                  const leaves = cell?.lessons.map((l) => leaveOf?.(d.day, slot.period!, l.subjectId, teacherOf(model, l))) ?? [];
+                  const onLeave = leaves.find(Boolean);
                   const where = `${d.name}, ${here.label}, ${clock12(here.start)} to ${clock12(here.end)}`;
                   return (
                     <td key={d.day} className="align-top">
@@ -184,11 +190,12 @@ export function GridTable({
                         disabled={isPast?.(d.day)}
                         aria-haspopup="dialog"
                         aria-expanded={openKey === key}
-                        aria-label={cell ? `${where}: ${cell.lessons.map((l) => shortName(view, l.subjectId)).join(" and ")}` : `${where}: empty`}
+                        aria-label={cell ? `${where}: ${cell.lessons.map((l) => shortName(view, l.subjectId)).join(" and ")}${onLeave ? `, ${onLeave.name} is on leave${onLeave.substitute ? `, ${onLeave.substitute} takes it` : ""}` : ""}` : `${where}: empty`}
                         title={wrong?.join("\n") ?? (isPast?.(d.day) ? "This week is over" : undefined)}
                         className={cn(
                           "group relative flex min-h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-center transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
                           cell ? "border-primary/10 bg-primary-soft/45 text-foreground hover:border-primary/40" : "border-border bg-surface hover:border-primary/60 hover:bg-primary-soft/40",
+                          onLeave && cn(ON_LEAVE_BOX, "hover:border-warning"),
                           wrong && "border-danger bg-danger-soft/70 ring-2 ring-danger/60",
                           openKey === key && "border-primary ring-2 ring-primary/50",
                           "disabled:pointer-events-none disabled:opacity-45 disabled:grayscale print:disabled:opacity-100 print:disabled:grayscale-0"
@@ -196,8 +203,10 @@ export function GridTable({
                       >
                         {cell ? (
                           <>
-                            {cell.lessons.map((l) => {
+                            {cell.lessons.map((l, n) => {
                               const teacher = teacherOf(model, l);
+                              const leave = leaves[n];
+                              if (leave) return <OnLeaveLesson key={l.subjectId} leave={leave} subject={fullName(view, l.subjectId)} />;
                               return (
                                 <span key={l.subjectId} className="block w-full min-w-0 leading-tight">
                                   <span className="flex min-w-0 items-center justify-center gap-1.5">

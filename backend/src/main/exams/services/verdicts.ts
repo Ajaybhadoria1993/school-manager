@@ -7,7 +7,7 @@ import { LIVE } from "./live";
 
 /** What one exam says about one student, for the promotion list. */
 export interface ExamVerdict {
-  /** The marks got over what those papers are out of (an absent paper is 0 of its full marks, as everywhere else). */
+  /** The marks got over what those papers are out of (an absent paper is 0 of its full marks, as everywhere else). A subject given as a grade is not in it, unless all of them are. */
   percent: number;
   /** The subjects under the pass percent, by name. */
   failed: string[];
@@ -27,7 +27,7 @@ export async function examVerdicts(
   passPercent: number
 ): Promise<Map<string, ExamVerdict>> {
   const [papers, marks] = await Promise.all([
-    ExamPaper.find({ ...LIVE, tenantId: school, examId }).select("academicYearId classIds subjectId maxMarks").lean(),
+    ExamPaper.find({ ...LIVE, tenantId: school, examId }).select("academicYearId classIds subjectId maxMarks gradeOnly").lean(),
     ExamMark.find({ tenantId: school, examId, studentId: { $in: students.map((s) => s.studentId) } }).select("paperId studentId marks absent outOf").lean(),
   ]);
   const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
@@ -46,13 +46,15 @@ export async function examVerdicts(
       const paper = paperOf.get(row.paperId.toString());
       const outOf = paper ? (row.outOf ?? paper.maxMarks ?? null) : null;
       const got = row.absent ? 0 : row.marks;
-      return paper && outOf && got !== null && onPaper(takers!, id, paper.subjectId.toString(), row) ? [{ subjectId: paper.subjectId.toString(), got, outOf }] : [];
+      return paper && outOf && got !== null && onPaper(takers!, id, paper.subjectId.toString(), row) ? [{ subjectId: paper.subjectId.toString(), got, outOf, grade: !!paper.gradeOnly }] : [];
     });
     if (counted.length === 0) continue;
+    const numbers = counted.filter((c) => !c.grade);
+    const added = numbers.length > 0 ? numbers : counted;
     const written = new Set(counted.map((c) => c.subjectId));
     const failed = new Set(counted.filter((c) => c.got * 100 < passPercent * c.outOf).map((c) => nameOf.get(c.subjectId) ?? "A subject"));
     verdicts.set(student.studentId.toString(), {
-      percent: Math.round((counted.reduce((sum, c) => sum + c.got, 0) / counted.reduce((sum, c) => sum + c.outOf, 0)) * 100),
+      percent: Math.round((added.reduce((sum, c) => sum + c.got, 0) / added.reduce((sum, c) => sum + c.outOf, 0)) * 100),
       failed: [...failed].sort(),
       incomplete: papers.some((p) => p.classIds.some((c) => c.equals(student.classId)) && takers!.takes(id, p.subjectId.toString()) && !written.has(p.subjectId.toString())),
     });

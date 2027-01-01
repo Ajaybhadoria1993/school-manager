@@ -437,8 +437,12 @@ const answers: Record<string, unknown> = {
       },
     ],
   },
+  '/attendance/leaves/waiting': {
+    students: { new: 1, late: 0 },
+    teachers: { new: 1, late: 2 },
+    staff: { new: 0, late: 0 },
+  },
   '/attendance/leaves': {
-    waiting: 1,
     items: [
       {
         id: 'l1',
@@ -782,15 +786,16 @@ const EXPECT: Record<string, string> = {
   'Teacher Daily Report': 'Class 5 · Maths',
   Exam: 'Half Yearly',
   'My exams': 'Exam time table',
-  Result: 'Class 5 · English',
+  Result: 'English',
   'School results': 'Class 8',
   'Class tests': 'English: Poems',
   'School class tests': 'English: Poems',
   'Teacher attendance': 'Meena Rao',
   'Staff attendance': 'Suresh Yadav',
   'QR attendance': 'Sunrise School',
-  'Leave & arrangements': 'Amit Pandey',
+  Leave: 'Riya Sharma',
   'Student leave': 'Riya Sharma',
+  Arrangements: 'Amit Pandey',
   'Student pickup': 'Aman Gupta',
   'Fee structure': 'Class 5',
   'Student fees': 'Class 5',
@@ -1007,7 +1012,7 @@ it('opens a marksheet of the teacher Result to enter its marks', async () => {
   const row = tree.root
     .findAll(
       node =>
-        node.props.title === 'Class 5 · English' &&
+        node.props.title === 'English' &&
         typeof node.props.onPress === 'function',
     )
     .at(0);

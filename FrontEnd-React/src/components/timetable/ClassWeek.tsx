@@ -6,7 +6,7 @@ import { CircleAlert, CircleCheck, Clock3, Copy, Eraser, Eye, ListOrdered, Save,
 import { DAY_NAMES, SUBJECT_PRESETS } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetCalendarQuery } from "../../redux/api/classroomApi";
-import { eventsOnDay, yearRange } from "../../utils/calendar";
+import { dayRange, eventsOnDay, yearRange } from "../../utils/calendar";
 import {
   useGetGridQuery,
   useGetSubjectsQuery,
@@ -20,13 +20,14 @@ import {
 } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { unitTag } from "../../redux/api/timetableApi";
-import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeOnDays, openingDate, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnDays, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, type Spread, type SubjectChoice } from "../../utils/timetable";
+import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, clearCell, isPrePrimaryName, leaveOfLesson, localProblems, placeAcrossWeek, placeOnDays, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnDays, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, openingWeek, weekTabOf, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
 import { dayAndMonth, giveEveryPeriod, nextDates, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
 import { TeacherChangeDialog, type OwnWeekNote, type TeacherScope } from "./TeacherChangeDialog";
 import { SaveLeaveDialog } from "./SaveLeaveDialog";
+import { SaveWeeksDialog } from "./SaveWeeksDialog";
 import { ClearWeekDialog } from "./ClearWeekDialog";
 import { SameAsWeekOneDialog, type WeekClash } from "./SameAsWeekOneDialog";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
@@ -62,6 +63,7 @@ function Workspace({
   onWeek,
   month,
   onMonth,
+  onGoTo,
   tools,
   onReload,
   onGoTimings,
@@ -76,8 +78,10 @@ function Workspace({
   /** The month whose dates are shown ("2027-01-04"); kept by the page, so another week tab opens in the same month (2026-12-25, the owner: "week tab pe mahina wahi rakho"). */
   month: string;
   onMonth: (date: string) => void;
+  /** Opens a week of a month (a teacher's leave named over the week). */
+  onGoTo: (week: number, month: string) => void;
   tools: HTMLElement | null;
-  onReload: () => void;
+  onReload: () => Promise<unknown>;
   onGoTimings: () => void;
   onStatus?: (status: ClassWeekStatus | null) => void;
   giving: string | null;
@@ -89,14 +93,17 @@ function Workspace({
   // A week whose dates are all over is shut: nothing of it is changed from here (2026-12-10). The week that is going on is open on every day
   // (2026-12-25, the owner: "is week ko change karna chahta hu jisse next month ke 3 week par bhi same chale"): a week is one timetable that
   // repeats every month, so its days gone by are no reason to shut it.
-  const weekOver = saved.days.length > 0 && saved.days.every((d) => weekDayIso(week, shownDate, d.day) < todayInIndia());
+  // It goes on to its Sunday (2026-12-31): the page opens on it, so it is not shut on the Saturday or Sunday the school is closed.
+  const weekOver = saved.days.length > 0 && weekDayIso(week, shownDate, 7) < todayInIndia();
   const isPast = (day: number) => weekOver && weekDayIso(week, shownDate, day) < todayInIndia();
   const structure = useGetStructureQuery().data?.data;
   // What the school calendar says about the days on screen (2026-12-25): one read for the year, as the Calendar page does (the cache is shared).
   const calendar = useGetCalendarQuery(yearRange(Number(shownDate.slice(0, 4)))).currentData?.data.items;
   const allSubjects = useGetSubjectsQuery("all").data?.data.items;
-  // Week 1 sends nothing about the week (the request it always was); Weeks 2 to 4 say which.
-  const weekRef = week > 1 ? { week } : {};
+  // Week 1 and the weeks that are the same as it; on one of Weeks 2 to 4 among them, Save asks which weeks it is for (2026-12-31).
+  const alike = [1, 2, 3, 4].filter((w) => w === 1 || !saved.weeks?.find((x) => x.week === w)?.own);
+  const follows = week > 1 && !!saved.weeks && alike.includes(week);
+  const [askingWeeks, setAskingWeeks] = useState<"stay" | "leave" | null>(null);
   const [resetWeek, { isLoading: resetting }] = useResetGridWeekMutation();
   const [freeTeacher] = useFreeTeacherMutation();
   const [resetGrid] = useResetGridMutation();
@@ -248,18 +255,21 @@ function Workspace({
 
   /**
    * The one Save button (2026-12-11: no drafts): the week as it is on screen is kept, and that is what students and teachers see. A refusal (a
-   * clash the checks found) says why and keeps the changes on screen. Answers whether it was saved.
+   * clash the checks found) says why and keeps the changes on screen. Answers whether it was saved. `into`: the week it is kept in (Week 1's
+   * timetable is also that of the weeks that are the same as it).
    */
-  async function submit(): Promise<boolean> {
+  async function submit(into = week): Promise<boolean> {
     setFailure(null);
     if (dirty) {
       try {
         const sent = motherWay && mother ? allToMother(cells, mother) : cells;
         const answers = motherWay ? [] : standingChanges(changes, sent);
-        const res = await save({ ...unit, ...weekRef, cells: sent, ...(prePrimary ? { style } : {}), ...(answers.length > 0 ? { changes: answers } : {}) }).unwrap();
+        const res = await save({ ...unit, ...(into > 1 ? { week: into } : {}), cells: sent, ...(prePrimary ? { style } : {}), ...(answers.length > 0 ? { changes: answers } : {}) }).unwrap();
         // The week as it was kept: a lesson of the main teacher no longer names them.
         setCells(res.data.cells);
         setChanges([]);
+        // Kept in Week 1 while another week is on screen: that week is read again.
+        if (into !== week) await onReload();
       } catch (err) {
         const e = getApiError(err);
         const found = new Map<string, string[]>();
@@ -297,9 +307,16 @@ function Workspace({
   }
 
   /** Save in the question asked on leaving: the page is left only when it worked; otherwise it stays and says why. */
-  async function saveAndLeave() {
-    if (await submit()) blocker.proceed?.();
+  async function saveAndLeave(into = week) {
+    if (await submit(into)) blocker.proceed?.();
     else blocker.reset?.();
+  }
+
+  /** The answer to "Save for which weeks?". */
+  async function saveInto(into: number) {
+    if (askingWeeks === "leave") await saveAndLeave(into);
+    else await submit(into);
+    setAskingWeeks(null);
   }
 
   /**
@@ -450,6 +467,13 @@ function Workspace({
     onWeek(next);
   }
 
+  /** The week of a leave that is going on or still to come, on its first day from today. */
+  function openLeave(at: { week: number; month: string }) {
+    if (dirty && at.week !== week) return setFailure("Save the timetable first, then open another week.");
+    setPicking(null);
+    onGoTo(at.week, at.month);
+  }
+
   /** This week gives its own timetable back and follows Week 1 again. */
   /**
    * Same as Week 1. When some periods cannot be (another class has a timetable of its own in this week and a teacher would be in two places), they
@@ -496,7 +520,7 @@ function Workspace({
 
   // The weeks with a timetable of their own, read while a Week 1 teacher change is asked about (2026-12-25): what they have in that period, and
   // whether the new teacher has another class then there.
-  const ownOthers = week === 1 ? [2, 3, 4].filter((w) => saved.weeks?.find((x) => x.week === w)?.own) : [];
+  const ownOthers = week === 1 || follows ? [2, 3, 4].filter((w) => saved.weeks?.find((x) => x.week === w)?.own) : [];
   const askingOwn = (w: number) => !asking || !ownOthers.includes(w);
   const own2 = useGetGridQuery({ ...unit, week: 2 }, { skip: askingOwn(2) }).data?.data;
   const own3 = useGetGridQuery({ ...unit, week: 3 }, { skip: askingOwn(3) }).data?.data;
@@ -564,6 +588,11 @@ function Workspace({
   }, [onStatus, dirty, filled, total, noTeacher, subjectIds.length, withoutTeacher]);
   useEffect(() => () => onStatus?.(null), [onStatus]);
 
+  // The class's teachers on leave now or later (2026-12-31): the page opens on the week going on, and the leave may be in another.
+  const leavesAhead = (saved.leaves?.spans ?? [])
+    .filter((s) => s.to >= todayInIndia())
+    .map((s) => ({ ...s, at: weekTabOf(s.from > todayInIndia() ? s.from : todayInIndia()) }));
+
   return (
     <div className="space-y-4">
       {/* The class's name, its year and where its timetable stands are the page's header card (ClassTimetables). */}
@@ -626,6 +655,25 @@ function Workspace({
       {/* Week 1 to 4 across the whole width over the week, each tab in two lines (2026-12-25, the owner). */}
       {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} shown={shownDate} onWeek={openWeek} />}
 
+      {leavesAhead.length > 0 && (
+        <section aria-label="Teachers on leave" className="flex flex-wrap items-center gap-2 text-sm print:hidden">
+          <h3 className="font-bold text-foreground">On leave</h3>
+          {leavesAhead.map((s) => {
+            const at = s.at;
+            const text = `${s.name} · ${dayRange(s.from, s.to)}`;
+            return at ? (
+              <Button key={`${s.teacherId}-${s.from}`} variant="outline" size="sm" onClick={() => openLeave(at)}>
+                {text}
+              </Button>
+            ) : (
+              <Badge key={`${s.teacherId}-${s.from}`} tone="warning">
+                {text}
+              </Badge>
+            );
+          })}
+        </section>
+      )}
+
       {noTiming ? (
         <Card className="flex flex-col items-center gap-3 p-8 text-center">
           <span aria-hidden className="flex size-11 items-center justify-center rounded-2xl bg-warning-soft text-warning">
@@ -678,6 +726,7 @@ function Workspace({
           {motherWay ? (
             <MotherWeek
               isPast={isPast}
+              awayOn={(day) => [...new Set((saved.leaves?.periods ?? []).filter((l) => l.date === weekDayIso(week, shownDate, day)).map((l) => l.name))].map((name) => `${name} on leave · ${weekDayDate(week, shownDate, day)}`)}
               unit={unit}
               view={view}
               model={model}
@@ -699,7 +748,7 @@ function Workspace({
               }}
             />
           ) : (
-            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} notesOf={(day) => eventsOnDay(calendar ?? [], weekDayIso(week, shownDate, day)).map((e) => ({ title: e.title, holiday: e.kind === "holiday" }))} isPast={isPast} model={model} cells={cells} colors={colors} accents={accents} problems={problems} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
+            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} notesOf={(day) => eventsOnDay(calendar ?? [], weekDayIso(week, shownDate, day)).map((e) => ({ title: e.title, holiday: e.kind === "holiday" }))} isPast={isPast} leaveOf={(day, period, subjectId, teacherId) => leaveOfLesson(saved.leaves?.periods, weekDayIso(week, shownDate, day), period, subjectId, teacherId)} model={model} cells={cells} colors={colors} accents={accents} problems={problems} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
           )}
 
           {/* Under the week: who sees it, Not saved and the one Save. "Empty the whole week" was taken away 2026-12-11. The line over
@@ -727,7 +776,7 @@ function Workspace({
                   Same as Week 1
                 </Button>
               )}
-              <Button onClick={() => void submit()} loading={saving} disabled={!dirty} title={!dirty ? "Everything is saved" : undefined}>
+              <Button onClick={() => (follows ? setAskingWeeks("stay") : void submit())} loading={saving} disabled={!dirty} title={!dirty ? "Everything is saved" : undefined}>
                 {!saving && <Save className="size-4" aria-hidden />}
                 Save the timetable
               </Button>
@@ -878,7 +927,7 @@ function Workspace({
           className={view.unit.className}
           allSections={unit.sectionId !== null}
           onClose={() => setEditingPeriods(false)}
-          onSaved={onReload}
+          onSaved={() => void onReload()}
           onGoTimings={() => {
             setEditingPeriods(false);
             onGoTimings();
@@ -888,8 +937,21 @@ function Workspace({
       {clearing && <ClearWeekDialog label={`${view.unit.label}, Week ${week}`} week={week} weeks={[1, 2, 3, 4].filter((w) => w !== week)} teachersToo={!motherWay} onClear={clearWeek} onClose={() => setClearing(false)} />}
       {previewing && <MonthPreview unit={unit} label={view.unit.label} classTeacher={head?.name ?? null} week={week} weeks={saved.weeks} onClose={() => setPreviewing(false)} />}
       {weekClashes && <SameAsWeekOneDialog week={week} clashes={weekClashes} onKeep={followWeekOneKeeping} onKeepTeachers={followWeekOneKeepingTeachers} onClose={() => setWeekClashes(null)} />}
-      {copying && <CopyDialog unit={unit} siblings={siblings} onClose={() => setCopying(false)} />}
-      {blocker.state === "blocked" && <SaveLeaveDialog label={view.unit.label} busy={saving} onSave={() => void saveAndLeave()} onLeave={() => blocker.proceed()} onClose={() => blocker.reset()} />}
+      {copying && <CopyDialog unit={unit} siblings={siblings} weekOne={week > 1 && !follows} onClose={() => setCopying(false)} />}
+      {blocker.state === "blocked" && !askingWeeks && <SaveLeaveDialog label={view.unit.label} busy={saving} onSave={() => (follows ? setAskingWeeks("leave") : void saveAndLeave())} onLeave={() => blocker.proceed()} onClose={() => blocker.reset()} />}
+      {askingWeeks && (
+        <SaveWeeksDialog
+          label={view.unit.label}
+          week={week}
+          weeks={alike}
+          busy={saving}
+          onSave={(into) => void saveInto(into)}
+          onClose={() => {
+            setAskingWeeks(null);
+            if (blocker.state === "blocked") blocker.reset();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -916,17 +978,12 @@ export function ClassWeek({
   /** The teacher a class is being assigned to (Assign class on their page): offered first for every period. */
   giving?: string | null;
 }) {
-  // The week of the month being edited (2026-12-06); another class starts on Week 1 again.
-  // An address may name the week to open on (`?week=2`, the link of a clash).
+  // The week of the month being edited (2026-12-06): the one the address names (`?week=2`, the link of a clash), else the week going on
+  // (2026-12-31, the owner); another class starts on the week going on again.
   const [params] = useSearchParams();
-  const [picked, setPicked] = useState(() => {
-    const first = [2, 3, 4].find((w) => String(w) === params.get("week")) ?? 1;
-    return { unit: unitTag(unit), week: first, month: openingDate(first, todayInIndia()) };
-  });
-  const same = picked.unit === unitTag(unit);
-  const week = same ? picked.week : 1;
-  // The month stays when another week tab is opened; another class opens on the month of its Week 1.
-  const month = same ? picked.month : openingDate(1, todayInIndia());
+  const [picked, setPicked] = useState(() => ({ unit: unitTag(unit), ...openingWeek(params.get("week"), todayInIndia()) }));
+  // The month stays when another week tab is opened.
+  const { week, month } = picked.unit === unitTag(unit) ? picked : openingWeek(null, todayInIndia());
   const res = useGetGridQuery({ ...unit, ...(week > 1 ? { week } : {}) });
   // While another week is read the one on screen stays (dimmed) instead of a blank page; another class is never shown under this one.
   const shown = res.data?.data;
@@ -954,7 +1011,7 @@ export function ClassWeek({
   }
   return (
     <div className={cn("transition-opacity duration-150", changing && "pointer-events-none opacity-50")} aria-busy={changing || undefined}>
-      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next, month })} month={month} onMonth={(date) => setPicked({ unit: unitTag(unit), week, month: date })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} giving={giving} />
+      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next, month })} month={month} onMonth={(date) => setPicked({ unit: unitTag(unit), week, month: date })} onGoTo={(next, date) => setPicked({ unit: unitTag(unit), week: next, month: date })} tools={tools} onReload={() => Promise.resolve(res.refetch())} onGoTimings={onGoTimings} onStatus={onStatus} giving={giving} />
     </div>
   );
 }

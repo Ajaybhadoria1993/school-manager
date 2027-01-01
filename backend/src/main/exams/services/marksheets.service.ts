@@ -1,12 +1,11 @@
-import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import type { Caller } from "../../classroom/services/leave.service";
 import { gradeOf } from "../../documents/constants";
-import { defaultTemplateFor, MARKSHEET_LIMITS } from "../../documents/marksheet.constants";
 import { ReportRemark } from "../../documents/models/ReportRemark";
 import { DocumentsService, type ReportCardDto } from "../../documents/services/documents.service";
 import { MarksheetService } from "../../documents/services/marksheet.service";
+import { countsOf, tableOf, type Box, type Given } from "../../documents/services/marksheetTable";
 import { DocumentSettingsService } from "../../documents/services/settings.service";
 import { Student } from "../../students/models/Student";
 import { Subject } from "../../subjects/models/Subject";
@@ -16,15 +15,9 @@ import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { Exam } from "../models/Exam";
 import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
-import { asId } from "./dto";
-import { columnOfExam } from "./marksLines";
-import { linesOfPaper } from "./paperParts";
+import { asId, ownOutOf } from "./dto";
 import { PublishService } from "./publish.service";
 
-type Template = Awaited<ReturnType<typeof MarksheetService.get>>["templates"][number];
-type Box = Template["subjects"][number]["parts"][number]["cells"][number];
-
-const HEADING = 30; // the longest heading of a column (marksheet.schemas.ts)
 const round = (n: number) => Math.round(n * 100) / 100;
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const sameOf = (numbers: number[]) => (numbers.length > 0 && numbers.every((n) => n === numbers[0]) ? numbers[0] : null);
@@ -78,6 +71,8 @@ function cellFor(line: SheetLine, column: number, rows: { row: IExamMark; paper:
   if (parts.length > 0 && parts.every((p) => named.has(nameKeyOf(p.name)))) {
     const part = parts.find((p) => nameKeyOf(p.name) === nameKeyOf(line.part));
     if (!part) return EMPTY;
+    // Away for this line only: 0 of its marks.
+    if (part.absent) return part.max === null || box === "grade" ? { ...EMPTY, text: "AB" } : { text: "AB", got: 0, outOf: part.max };
     if (part.max === null || box === "grade") return { text: part.grade ?? (part.marks === null ? "" : String(part.marks)), got: null, outOf: null };
     const got = part.marks ?? 0;
     return { text: part.grade ?? (part.max === commonMax ? String(got) : `${got}/${part.max}`), got, outOf: part.max };
@@ -96,86 +91,26 @@ function cellFor(line: SheetLine, column: number, rows: { row: IExamMark; paper:
 }
 
 /**
- * The marksheets of a class (section) on the school's template (2026-12-20, the owner: "class teacher aur admin preview dekhein"): each exam of the year
- * is the column that names it, each subject's marks the line of its name. For whoever may look at the class's report cards.
+ * The marksheets of a class (section) on the school's design (2026-12-20, the owner: "class teacher aur admin preview dekhein"). The marks table is the class's
+ * own exam timetable (documents/services/marksheetTable.ts). For whoever may look at the class's report cards.
  */
-/**
- * What a school with no saved template is drawn on: its exams that have papers for the class (by their first day) as columns, the subjects of those papers as lines,
- * every box what the paper is out of. See `defaultTemplateFor`.
- */
-async function templateFromExams(school: Types.ObjectId, classId: string, exams: { _id: Types.ObjectId; name: string; startDate: Date }[]): Promise<Template> {
-  const papers = exams.length === 0 ? [] : await ExamPaper.find({ inactiveAt: null, tenantId: school, examId: { $in: exams.map((e) => e._id) }, classIds: asId(classId) }).select("examId subjectId date maxMarks parts").lean();
-  const columns = exams
-    .filter((e) => papers.some((p) => p.examId.equals(e._id)))
-    .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime() || a.name.localeCompare(b.name))
-    .slice(0, MARKSHEET_LIMITS.columns);
-  const first = new Map<string, number>();
-  for (const p of papers) {
-    const id = p.subjectId.toString();
-    const day = new Date(p.date).getTime();
-    if (!first.has(id) || day < first.get(id)!) first.set(id, day);
-  }
-  const known = await Subject.find({ tenantId: school, _id: { $in: [...first.keys()].map(asId) } }).select("name").lean();
-  const subjects = known.sort((a, b) => first.get(a._id.toString())! - first.get(b._id.toString())! || a.name.localeCompare(b.name));
-  return defaultTemplateFor(
-    columns.map((e) => (e.name.length <= HEADING ? { label: e.name, exam: null } : { label: e.name.slice(0, HEADING), exam: e.name })),
-    subjects.map((s) => {
-      /** The subject's paper in each column (a class has one paper of a subject in an exam); null: none. */
-      const inColumn = columns.map((e) => papers.find((p) => p.examId.equals(e._id) && p.subjectId.equals(s._id)) ?? null);
-      // The lines its papers were split into, by name, in the order they first come; a subject no paper splits is one line.
-      const names: string[] = [];
-      for (const paper of inColumn) {
-        for (const part of linesOfPaper(paper ?? {})) if (!names.some((n) => nameKeyOf(n) === nameKeyOf(part.name))) names.push(part.name);
-      }
-      if (names.length === 0) return { name: s.name, lines: [{ name: "", boxes: inColumn.map((p) => (p ? (p.maxMarks ?? 100) : null)) }] };
-      return {
-        name: s.name,
-        lines: names.slice(0, MARKSHEET_LIMITS.parts).map((name, at) => ({
-          name,
-          boxes: inColumn.map((p): Box | null => {
-            if (!p) return null;
-            const own = linesOfPaper(p);
-            // An exam that does not split the paper keeps it whole, on the first line.
-            if (own.length === 0) return at === 0 ? (p.maxMarks ?? 100) : null;
-            const part = own.find((x) => nameKeyOf(x.name) === nameKeyOf(name));
-            return part ? (part.max === null ? "grade" : part.max) : null;
-          }),
-        })),
-      };
-    })
-  ) as unknown as Template;
-}
-
 export class MarksheetsService {
   static async ofClass(tenantId: string, caller: Caller, input: { classId: string; sectionId: string | null }) {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
     await PublishService.mayLook(tenantId, caller, unit);
     const school = asId(tenantId);
-    const page = await MarksheetService.get(tenantId);
-    // A school that has saved no template at all is on the one the Marksheet template page shows until it does. A school that has saved some, but none for this
-    // class, is told so: drawing the default for it would print its real subjects as "missing".
-    const saved = page.templates.find((t) => t.classIds.includes(unit.classId)) ?? page.templates.find((t) => t.classIds.length === 0);
-    if (!saved && page.templates.length > 0) throw ApiError.conflict("No marksheet template covers this class. Choose one in Settings > Marksheet template.", "NO_TEMPLATE");
-
+    const page = await MarksheetService.design(tenantId);
     const yearId = await AcademicYearService.activeYearId(school);
-    const exams = yearId ? await Exam.find({ tenantId: school, academicYearId: yearId, inactiveAt: null }).select("name startDate").lean() : [];
-    // No saved template: the default's columns and lines are the class's own exams and subjects, so no spelling can miss its column or line.
-    const template: Template = saved ?? (await templateFromExams(school, unit.classId, exams));
-    /** The exam of each column; null: no exam of this year is that column. */
-    const columnExam: (Types.ObjectId | null)[] = template.columns.map(() => null);
-    for (const exam of exams) {
-      const at = columnOfExam(template.columns, exam.name);
-      if (at >= 0) columnExam[at] = exam._id;
-    }
-    const mapped = columnExam.filter((id): id is Types.ObjectId => !!id);
-    // No saved template and no exam paper for this class: the marksheet is built from the exam timetable, so it has to be made first.
-    if (mapped.length === 0 && !saved) throw ApiError.conflict("This class has no exam timetable yet. The marksheet is made from it: add the exam and its papers for this class first.", "NO_EXAM_COLUMN");
-    if (mapped.length === 0) throw ApiError.conflict("No column of the template is an exam of this year. Choose each column's exam in Settings > Marksheet template, or press Fill from exam timetable there.", "NO_EXAM_COLUMN");
+    const exams = yearId ? await Exam.find({ tenantId: school, academicYearId: yearId, inactiveAt: null }).sort({ startDate: 1 }).select("name type startDate counts").lean() : [];
+    const all = exams.length > 0 ? await ExamPaper.find({ inactiveAt: null, tenantId: school, examId: { $in: exams.map((e) => e._id) }, classIds: asId(unit.classId) }).lean() : [];
+    if (all.length === 0) throw ApiError.conflict("This class has no exam timetable yet. Its marksheet is made from it.", "NO_EXAM_COLUMN");
+    const mapped = exams.filter((e) => countsOf(e) > 0 && all.some((p) => p.examId.equals(e._id))).map((e) => e._id);
+    if (mapped.length === 0) throw ApiError.conflict("No exam of this class counts in the final result. Change it on the Exam page.", "NO_EXAM_COLUMN");
 
     const cards = (await DocumentsService.reportCardsOfClass(tenantId, unit.classId, mapped[0].toString(), unit.sectionId ?? undefined)).items;
     const ids = cards.map((c) => asId(c.student.id));
-    const [papers, marks, more, remarks, settings, label] = await Promise.all([
-      ExamPaper.find({ inactiveAt: null, tenantId: school, examId: { $in: mapped }, classIds: asId(unit.classId) }).lean(),
+    const papers = all.filter((p) => mapped.some((id) => id.equals(p.examId)));
+    const [marks, more, remarks, settings, label] = await Promise.all([
       ExamMark.find({ tenantId: school, examId: { $in: mapped }, studentId: { $in: ids } }).lean(),
       Student.find({ tenantId: school, _id: { $in: ids } }).select("formNumber address").lean(),
       ReportRemark.find({ tenantId: school, examId: { $in: mapped }, studentId: { $in: ids } }).lean(),
@@ -184,6 +119,15 @@ export class MarksheetsService {
     ]);
     const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
+    // What the class's marks were really given out of (a teacher may say so on the sheet), and on which lines.
+    const given: Given = (paper) => {
+      const rows = marks.filter((m) => m.paperId.equals(paper._id) && m.classId.toString() === unit.classId);
+      const split = rows.find((m) => m.parts && m.parts.length > 0)?.parts ?? [];
+      return rows.length === 0 ? null : { outOf: ownOutOf(rows), parts: split.map((p) => ({ name: p.name, max: p.max ?? null })) };
+    };
+    const table = tableOf(exams, papers, subjectName, given);
+    const columnExam = table.exams;
+    const template = { ...page.design, columns: table.columns, subjects: table.subjects };
     const moreOf = new Map(more.map((s) => [s._id.toString(), s]));
     const grade = (percent: number) => gradeOf(percent, settings.gradeBands);
 
@@ -199,15 +143,10 @@ export class MarksheetsService {
     // Lines of grades only follow the total. Every other line is added up, also one with no box at all: marks on it are still marks.
     const graded = lines.filter((l) => l.boxes.includes("grade") && !l.boxes.some((b) => typeof b === "number"));
     const numbered = lines.filter((l) => !graded.includes(l));
-    // Subjects with a paper that the template has no line for: their marks are on no sheet, and the school is told.
-    const onTemplate = new Set(template.subjects.map((s) => nameKeyOf(s.name)));
-    const missing = [...new Set(subjects.map((s) => s.name).filter((n) => !onTemplate.has(nameKeyOf(n))))].sort();
-    // Exams with marks in this class that no column takes: named too.
-    const others = exams.filter((e) => !mapped.some((id) => id.equals(e._id)));
-    const written = new Set((await ExamMark.distinct("examId", { tenantId: school, examId: { $in: others.map((e) => e._id) }, studentId: { $in: ids } })).map(String));
-    const unplaced = others.filter((e) => written.has(e._id.toString())).map((e) => e.name).sort();
+    // Exams with marks in this class that the sheet had no room for: the school is told.
+    const unplaced = table.left.filter((name) => exams.some((e) => e.name === name && marks.some((m) => m.examId.equals(e._id)))).sort();
     // Only exams with a result in this class are waited for: a sheet after the first term has that term's percentage.
-    const begun = papers.filter((p) => onTemplate.has(nameKeyOf(subjectName.get(p.subjectId.toString()) ?? "")) && marks.some((m) => m.examId.equals(p.examId)));
+    const begun = papers.filter((p) => columnExam.some((id) => id.equals(p.examId)) && marks.some((m) => m.examId.equals(p.examId)));
 
     const subjectOfPaper = new Map(papers.map((p) => [p._id.toString(), p.subjectId.toString()]));
     const sheets = cards.map((card) => {
@@ -225,10 +164,8 @@ export class MarksheetsService {
       const rowOutOf = shown.map((l) => sum(l.boxes.filter((b): b is number => typeof b === "number")));
       const rowMax = sameOf(rowOutOf.filter((n) => n > 0));
       const rowsOf = (line: SheetLine, column: number) => {
-        const examId = columnExam[column];
-        if (!examId) return [];
         return papers
-          .filter((p) => p.examId.equals(examId) && nameKeyOf(subjectName.get(p.subjectId.toString()) ?? "") === nameKeyOf(line.subject))
+          .filter((p) => p.examId.equals(columnExam[column]) && nameKeyOf(subjectName.get(p.subjectId.toString()) ?? "") === nameKeyOf(line.subject))
           .flatMap((paper) => {
             const row = mine.find((m) => m.paperId.equals(paper._id));
             return row ? [{ row: row as IExamMark, paper: paper as IExamPaper }] : [];
@@ -282,7 +219,7 @@ export class MarksheetsService {
       };
     });
 
-    const rankOf = (percent: number | null) => (percent === null || !settings.showRank ? "" : String(1 + sheets.filter((s) => s.percent !== null && s.percent > percent).length));
+    const rankOf = (percent: number | null) => (percent === null ? "" : String(1 + sheets.filter((s) => s.percent !== null && s.percent > percent).length));
     const field = (card: ReportCardDto, key: string): string => {
       const s = card.student;
       const child = moreOf.get(s.id);
@@ -316,12 +253,14 @@ export class MarksheetsService {
       return {
         id: card.student.id,
         name: card.student.name,
+        admissionNumber: card.student.admissionNumber,
         rollNumber: card.student.rollNumber,
         fields: template.studentFields.map((f) => ({ label: f.label, value: field(card, f.key), size: f.size })),
         sheet,
         summary: template.summary.filter((l) => l.key !== "total" && (marked || (l.key !== "percentage" && l.key !== "division"))).map((l) => ({ label: l.label, value: worked[l.key] ?? "" })),
       };
     });
-    return { label, school: page.school, letterhead: page.letterhead, boardLogo: page.boardLogo, template, missing, unplaced, students };
+    // `missing`: the staff apps from before 2027-01-01 read it; every subject of the timetable has its line now.
+    return { label, school: page.school, letterhead: page.letterhead, boardLogo: page.boardLogo, template, missing: [] as string[], unplaced, students };
   }
 }

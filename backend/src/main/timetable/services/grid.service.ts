@@ -15,6 +15,7 @@ import { resolveSchedule, type Slot } from "./scheduleRules";
 import { resolveUnit, type Unit } from "./unit";
 import { busyFrom, checksOf, loadWorld, unitDays, unitKey, type World } from "./world";
 import { assertPrePrimary } from "./prePrimary";
+import { classLeaves, type ClassLeaves } from "./classLeaves";
 import { oneDayList, type OneDayDto } from "./oneDay";
 import { applySubjectPlans, otherWeekIssues, planChanges } from "./teacherChange";
 import { adoptMainTeachers } from "./mainTeacher";
@@ -55,6 +56,8 @@ export interface GridView {
   helper: { id: string; name: string } | null;
   /** The periods given to another teacher for one date, from today (2026-12-10). */
   oneDay: OneDayDto[];
+  /** The dates a teacher of the class is on leave (2026-12-31): the periods of this week's dates, and every such leave from its first day to its last. */
+  leaves: ClassLeaves;
 }
 
 /** The rows of a day as a class lives them: its periods numbered from 1, the lunch and the other breaks. */
@@ -149,6 +152,7 @@ export function buildView(world: World, unit: Unit, cells?: CellIn[]): GridView 
     style: stored?.style ?? "subjects",
     helper: helper ? { id: helper.id, name: helper.name } : null,
     oneDay: [],
+    leaves: { periods: [], spans: [] },
   };
 }
 
@@ -193,7 +197,7 @@ async function weeksOf(tenantId: string, unit: Unit): Promise<GridView["weeks"]>
 }
 
 /** What is stored of a class's timetable that the view cannot say (when it was changed and published), the unit's class teacher and which weeks are its own. */
-async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ publishedAt: string | null; updatedAt: string | null; classTeacher: GridView["classTeacher"]; oneDay: OneDayDto[]; weeks: GridView["weeks"] }> {
+async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ publishedAt: string | null; updatedAt: string | null; classTeacher: GridView["classTeacher"]; oneDay: OneDayDto[]; leaves: ClassLeaves; weeks: GridView["weeks"] }> {
   const doc = await Timetable.findOne({ tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week: BASE_WEEK })
     .select("publishedAt updatedAt")
     .lean();
@@ -201,7 +205,7 @@ async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ pub
     .select("teacherId")
     .lean();
   const teacher = head ? world.teachers.get(head.teacherId.toString()) : undefined;
-  return { publishedAt: doc?.publishedAt ? doc.publishedAt.toISOString() : null, updatedAt: doc ? doc.updatedAt.toISOString() : null, classTeacher: teacher ? { id: teacher.id, name: teacher.name } : null, oneDay: await oneDayList(tenantId, unit, world), weeks: await weeksOf(tenantId, unit) };
+  return { publishedAt: doc?.publishedAt ? doc.publishedAt.toISOString() : null, updatedAt: doc ? doc.updatedAt.toISOString() : null, classTeacher: teacher ? { id: teacher.id, name: teacher.name } : null, oneDay: await oneDayList(tenantId, unit, world), leaves: await classLeaves(tenantId, unit, world), weeks: await weeksOf(tenantId, unit) };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { indiaNow } from "../../../utils/clock";
 import { AcademicYearService, calendarDayOf } from "../../academics/services/academicYear.service";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { ParentService } from "../../parents/services/parent.service";
@@ -33,6 +34,12 @@ export interface LeaveDto {
 }
 
 export type { Caller };
+
+/** The leaves not answered yet (2026-12-30, the owner): `new` until their last day has passed (the number on the Leave row), `late` after it. */
+export interface LeaveCounts {
+  new: number;
+  late: number;
+}
 
 const NOT_FOUND = () => ApiError.notFound("Leave not found", "LEAVE_NOT_FOUND");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -201,22 +208,49 @@ export class LeaveService {
     return dto;
   }
 
-  /** The leaves a class teacher answers (their classes) or, for the people who run the school, every one; newest first. */
+  /** Whose leave the caller sees: every child's (the people who run the school), or their own classes'; null: nobody's. */
+  private static async seenBy(tenantId: string, caller: Caller, teacherId: Types.ObjectId | null): Promise<Record<string, unknown> | null> {
+    const filter: Record<string, unknown> = { tenantId: new Types.ObjectId(tenantId) };
+    if (worksOnAllClasses(caller, "leaves.view")) return filter;
+    const units = teacherId ? await unitsAllowing(tenantId, teacherId, "leaves.view") : [];
+    if (units.length === 0) return null;
+    filter.$or = units.map((u) => ({ classId: u.classId, sectionId: u.sectionId }));
+    return filter;
+  }
+
+  /**
+   * The leaves a class teacher answers (their classes) or, for the people who run the school, every one; newest first. The new ones come with
+   * the nearest day first, and the late ones with the last one gone first.
+   */
   static async inbox(tenantId: string, caller: Caller, query: LeaveQuery): Promise<{ items: LeaveDto[] }> {
-    const school = new Types.ObjectId(tenantId);
-    const filter: Record<string, unknown> = { tenantId: school };
-    if (query.status === "pending") filter.status = "pending";
     const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
+    const filter = await LeaveService.seenBy(tenantId, caller, teacher?._id ?? null);
+    if (!filter) return { items: [] };
+    if (query.status && query.status !== "all") filter.status = "pending";
+    const today = fromDay(indiaNow().date);
+    if (query.status === "new") filter.toDate = { $gte: today };
+    if (query.status === "late") filter.toDate = { $lt: today };
     const answers = teacher ? await unitsAllowing(tenantId, teacher._id, "leaves.decide") : [];
-    if (!worksOnAllClasses(caller, "leaves.view")) {
-      const units = teacher ? await unitsAllowing(tenantId, teacher._id, "leaves.view") : [];
-      if (units.length === 0) return { items: [] };
-      filter.$or = units.map((u) => ({ classId: u.classId, sectionId: u.sectionId }));
-    }
-    const leaves = await LeaveRequest.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+    const leaves = await LeaveRequest.find(filter)
+      .sort(query.status === "new" ? { fromDate: 1, createdAt: 1 } : query.status === "late" ? { toDate: -1, createdAt: -1 } : { createdAt: -1 })
+      .limit(200)
+      .lean();
     const everywhere = worksOnAllClasses(caller, "leaves.decide");
     const dtos = await toDtos(tenantId, leaves);
     return { items: dtos.map((dto, i) => ({ ...dto, canDecide: everywhere || answers.some((u) => sameUnit(u, leaves[i])) })) };
+  }
+
+  /** How many of the leaves the caller sees are not answered yet. */
+  static async waiting(tenantId: string, caller: Caller): Promise<LeaveCounts> {
+    const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
+    const filter = await LeaveService.seenBy(tenantId, caller, teacher?._id ?? null);
+    if (!filter) return { new: 0, late: 0 };
+    const today = fromDay(indiaNow().date);
+    const [ahead, over] = await Promise.all([
+      LeaveRequest.countDocuments({ ...filter, status: "pending", toDate: { $gte: today } }),
+      LeaveRequest.countDocuments({ ...filter, status: "pending", toDate: { $lt: today } }),
+    ]);
+    return { new: ahead, late: over };
   }
 
   static async decide(tenantId: string, caller: Caller, id: string, input: DecideLeaveInput): Promise<LeaveDto> {

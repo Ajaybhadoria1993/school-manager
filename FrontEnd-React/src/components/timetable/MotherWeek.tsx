@@ -5,6 +5,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { dayPlanOf, setDayPlan } from "../../utils/dayPlan";
 import type { GridModel } from "../../utils/timetable";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
+import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 import { Select, type SelectOption } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
@@ -22,6 +23,7 @@ export function MotherWeek({
   model,
   cells,
   isPast,
+  awayOn,
   subjects,
   mother,
   helper,
@@ -35,6 +37,8 @@ export function MotherWeek({
   cells: GridCell[];
   /** A day whose date is over: its boxes are shut. */
   isPast?: (day: number) => boolean;
+  /** Who of the day's teachers is on leave on its date (2026-12-31): "Asha Verma on leave · 1 Jan". */
+  awayOn?: (day: number) => string[];
   /** The subjects a day can be given. */
   subjects: SelectOption[];
   mother: { id: string; name: string } | null;
@@ -109,6 +113,11 @@ export function MotherWeek({
                   />
                 </div>
               )}
+              {awayOn?.(day).map((words) => (
+                <Badge key={words} tone="warning">
+                  {words}
+                </Badge>
+              ))}
             </div>
           );
         })

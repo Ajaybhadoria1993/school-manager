@@ -5,6 +5,7 @@ import type {
   AttendanceQr,
   DateRange,
   MyDay,
+  LeavePeriodList,
   StaffLeave,
   StaffLeaveDecision,
   StaffLeaveInput,
@@ -31,6 +32,7 @@ import type {
 /** Only the parts of a sheet's question that are set go in the address (no empty class, department or search). */
 const setOnly = (params: Record<string, string | undefined>) => Object.fromEntries(Object.entries(params).filter((e): e is [string, string] => !!e[1]));
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
+import { classroomApi } from "./classroomApi";
 import { timetableApi } from "./timetableApi";
 import type { DeviceSpot } from "../../types/location";
 
@@ -180,9 +182,14 @@ export const attendanceApi = createApi({
       providesTags: ["MyAttendance"],
     }),
     // ---- The leave of the teachers and the staff (2026-11-24) -------------------------------------------------------------------------------
-    /** The school's list: waiting ones (the oldest day first) or all, of everyone or only teachers or staff. */
+    /** The school's list of the teachers' or of the staff's leave: the new requests (the nearest day first), the ones left pending, or all. */
     getStaffLeaves: build.query<ApiResponse<StaffLeaveList>, StaffLeaveQuery>({
-      query: ({ status, who }) => ({ url: "/attendance/leaves", params: { status, ...(who !== "all" ? { who } : {}) } }),
+      query: (params) => ({ url: "/attendance/leaves", params }),
+      providesTags: ["StaffLeaves"],
+    }),
+    /** The teacher's periods on the days of a leave: asked for by the window that answers it. */
+    getLeavePeriods: build.query<ApiResponse<LeavePeriodList>, string>({
+      query: (id) => `/attendance/leaves/${id}/periods`,
       providesTags: ["StaffLeaves"],
     }),
     /** The school answers one: approving makes the days Leave in the attendance and puts a teacher's lessons of those days on the arrangement. */
@@ -190,7 +197,15 @@ export const attendanceApi = createApi({
       query: ({ id, ...body }) => ({ url: `/attendance/leaves/${id}/decide`, method: "POST", body }),
       invalidatesTags: ["StaffLeaves", "TeacherAttendance", "StaffAttendance"],
       async onQueryStarted(_input, { dispatch, queryFulfilled }) {
-        await queryFulfilled.then(() => dispatch(timetableApi.util.invalidateTags(["Arrangement"])), () => undefined);
+        await queryFulfilled.then(
+          () => {
+            // The class timetables say who is on leave, and whose periods are to be given.
+            dispatch(timetableApi.util.invalidateTags(["Arrangement", "Grid"]));
+            // The count on the menu's Leave row and the page's tabs.
+            dispatch(classroomApi.util.invalidateTags(["LeaveCounts"]));
+          },
+          () => undefined
+        );
       },
     }),
     /** The signed-in teacher's or staff member's own applications, newest first. */
@@ -252,6 +267,7 @@ export const {
   useGetMyAttendanceQuery,
   useMarkMePresentMutation,
   useGetStaffLeavesQuery,
+  useGetLeavePeriodsQuery,
   useDecideStaffLeaveMutation,
   useGetMyLeavesQuery,
   useApplyMyLeaveMutation,

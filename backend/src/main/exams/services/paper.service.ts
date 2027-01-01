@@ -7,6 +7,7 @@ import { Subject } from "../../subjects/models/Subject";
 import { Teacher } from "../../staff/models/Teacher";
 import { MAX_PAPERS_PER_CLASS } from "../constants";
 import { takersOf } from "../../subjects/services/choices";
+import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { Enrolment } from "../../students/models/Enrolment";
 import { clockToMinutes, overlaps } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
@@ -20,9 +21,11 @@ import { ExamChaptersService } from "./chapters.service";
 import { ExamService } from "./exam.service";
 import { clock12, shortDay } from "./text";
 import { LIVE, inactiveExamIds } from "./live";
+import { PAPER_OVER, heldParts, heldPapers } from "./held";
 import { DAY_PASSED, dayPassed, daysOffBetween } from "./holidays";
+import { isGiven } from "./marksRules";
 import { testsOnPaperDays, type TestOnDay } from "./testsOnDay";
-import { samePartsOf, totalOfParts, type PaperPart } from "./paperParts";
+import { datedParts, sameDaysOf, samePartsOf, sittingsOf, totalOfParts, type PaperPart } from "./paperParts";
 
 type Detail = { path: string; message: string };
 const invalid = (details: Detail[]) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
@@ -33,10 +36,47 @@ interface Row {
   date: string;
   start: number;
   duration: number;
+  /** "Oral": a part of the paper held apart from it, which takes its own hours. */
+  part?: string;
 }
 
 /** Where a problem of row `i` is reported: "papers.1.date" when several rows are added, plain "date" when one paper is changed. */
 type PathOf = (i: number, field: "date" | "startTime" | "durationMinutes" | "subjectId") => string;
+type SentPart = { name: string; max: number | null; date?: string | null; startTime?: string | null; endTime?: string | null };
+type Dated = { date: Date; parts: PaperPart[] };
+
+/** The lines as they are kept: a day and a time of their own only when they are not the paper's; one sent without them keeps those it has (`was`). */
+const keptParts = (sent: SentPart[], paper: Pick<Row, "date" | "start" | "duration">, was?: Pick<IExamPaper, "date" | "parts">): PaperPart[] =>
+  sent.map((p) => {
+    const before = was?.parts?.find((w) => nameKeyOf(w.name) === nameKeyOf(p.name));
+    const day = p.date === undefined ? (before?.date ? toDay(before.date) : null) : p.date;
+    const date = day && day !== paper.date ? fromDay(day) : null;
+    const own = p.startTime === undefined ? { start: before?.start ?? null, duration: before?.duration ?? null } : ownTime(p);
+    const together = !date && own.start === paper.start && own.duration === paper.duration;
+    return { name: p.name, max: p.max, date, ...(together ? { start: null, duration: null } : own) };
+  });
+const ownTime = (p: SentPart): { start: number | null; duration: number | null } => {
+  const [start, end] = [p.startTime, p.endTime].map((t) => (t ? clockToMinutes(t) : null));
+  return start === null || end === null ? { start: null, duration: null } : { start, duration: end - start };
+};
+const GRADE_HAS_NO_MARKS = "A subject given as a grade has no marks: give every part as a grade";
+const allGrades = (parts: readonly { max?: number | null }[]) => parts.length > 0 && parts.every((p) => (p.max ?? null) === null);
+/** Given as a grade or not: a paper with parts is when every part of it is (2027-01-01, the owner: "written marks ho, oral grade ho"); one with none, as it is said. */
+const asGrade = (said: boolean | undefined, parts: readonly SentPart[] | undefined) => (parts && parts.length > 0 ? allGrades(parts) || said : said);
+/** A part keeps the time it had. */
+const sameTime = (a: PaperPart, b: PaperPart) => (a.start ?? null) === (b.start ?? null) && (a.duration ?? null) === (b.duration ?? null);
+
+/** What a paper takes of a class's days: its own hours, and those of each part held apart. */
+export const rowsOf = (p: Pick<IExamPaper, "subjectId" | "date" | "start" | "duration" | "parts">): Row[] => {
+  const subjectId = p.subjectId.toString();
+  return [{ subjectId, date: toDay(p.date), start: p.start, duration: p.duration }, ...sittingsOf(p).map((s) => ({ subjectId, date: s.date, start: s.start, duration: s.duration, part: s.name }))];
+};
+
+/** The papers that have something on one of these days: themselves, or a part held on its own day. */
+export const onDays = (days: string[]) => {
+  const dates = [...new Set(days)].map(fromDay);
+  return { $or: [{ date: { $in: dates } }, { "parts.date": { $in: dates } }] };
+};
 
 /** What goes in an exam: papers for some classes (the same date and time for all of them), changed or taken away one by one. */
 export class PaperService {
@@ -51,7 +91,11 @@ export class PaperService {
     const passed = rows.flatMap((r, i) => (dayPassed(r.date) ? [{ path: `papers.${i}.date`, message: DAY_PASSED }] : []));
     if (passed.length > 0) throw invalid(passed);
     await PaperService.checkSchoolDays(tenantId, rows, input.classIds);
-    await PaperService.checkClashes(exam, input.classIds, classNames, rows);
+    const lined = input.papers.flatMap((p, i) => (p.gradeOnly && p.parts?.length && !allGrades(p.parts) ? [{ path: `papers.${i}.parts`, message: GRADE_HAS_NO_MARKS }] : []));
+    if (lined.length > 0) throw invalid(lined);
+    const parts = input.papers.map((p, i) => keptParts(p.parts ?? [], rows[i]));
+    for (const [i, lines] of parts.entries()) await PaperService.checkPartDays(tenantId, exam, { date: fromDay(rows[i].date), parts: lines }, input.classIds, (at) => `papers.${i}.parts.${at}.date`);
+    await PaperService.checkClashes(exam, input.classIds, classNames, rows.flatMap((r, i) => rowsOf({ ...r, subjectId: asId(r.subjectId), date: fromDay(r.date), parts: parts[i] })));
     await PaperService.checkSubjectsOnce(exam, input.classIds, classNames, rows);
 
     const made = await ExamPaper.insertMany(
@@ -65,8 +109,9 @@ export class PaperService {
         start: rows[i].start,
         duration: rows[i].duration,
         // A paper in lines is out of what they add up to.
-        maxMarks: p.parts && p.parts.length > 0 ? totalOfParts(p.parts) : (p.maxMarks ?? null),
-        parts: p.parts ?? [],
+        maxMarks: p.gradeOnly ? null : p.parts && p.parts.length > 0 ? totalOfParts(parts[i]) : (p.maxMarks ?? null),
+        parts: parts[i],
+        gradeOnly: asGrade(p.gradeOnly, p.parts) ?? null,
         topic: p.topic ?? null,
         teacherId: p.teacherId ? asId(p.teacherId) : null,
       }))
@@ -84,10 +129,20 @@ export class PaperService {
   }
 
   /** Changes what is sent of one paper; the same rules hold, and it does not clash with itself. */
-  static async update(tenantId: string, examId: string, paperId: string, input: UpdatePaperInput, actorId: string): Promise<PaperDto & { testsThatDay: TestOnDay[] }> {
+  static async update(tenantId: string, examId: string, paperId: string, sent: UpdatePaperInput, actorId: string): Promise<PaperDto & { testsThatDay: TestOnDay[] }> {
     const exam = await ExamService.find(tenantId, examId);
     const current = await PaperService.findPaper(tenantId, exam._id, paperId);
     if (current.inactiveAt) throw PAPER_INACTIVE();
+    // Over: nothing of it changes, for anybody (2026-12-31, the owner; held.ts), but the day of an oral or a practical that is still to come.
+    const over = (await heldPapers(asId(tenantId), [current])).size > 0;
+    const gone = await heldParts(asId(tenantId), current);
+    // Given as a grade, a paper is out of nothing. Turned from marks to a grade or back with nothing said of its parts, it loses them: they were given the other way.
+    if (sent.gradeOnly && sent.parts?.length && !allGrades(sent.parts)) throw invalid([{ path: "parts", message: GRADE_HAS_NO_MARKS }]);
+    const said = sent.gradeOnly !== undefined || (!!sent.parts && !samePartsOf(current.parts, sent.parts.map(({ name, max }) => ({ name, max }))));
+    const gradeOnly = said ? !!(asGrade(sent.gradeOnly, sent.parts) ?? (sent.parts?.length ? false : current.gradeOnly)) : !!current.gradeOnly;
+    const turned = sent.gradeOnly !== undefined && !sent.parts && !!current.parts?.length && gradeOnly !== allGrades(current.parts);
+    const input: UpdatePaperInput = over ? sent : { ...sent, ...(gradeOnly ? { maxMarks: null } : {}), ...(turned ? { parts: [] } : {}), ...(said ? { gradeOnly } : {}) };
+    if (over && !PaperService.onlyComingDays(current, input, gone)) throw PAPER_OVER();
     const classIds = input.classIds ?? current.classIds.map((c) => c.toString());
     const row: Row = {
       subjectId: input.subjectId ?? current.subjectId.toString(),
@@ -96,17 +151,25 @@ export class PaperService {
       duration: input.durationMinutes ?? current.duration,
     };
     // A paper in lines is out of what they add up to: sent lines set it; a different number sent for a paper that has lines is refused.
-    const lines = input.parts;
+    const lines = input.parts && keptParts(input.parts, row, current);
     const lined = (lines ?? current.parts ?? []).length > 0;
     const maxMarks = lines && lines.length > 0 ? totalOfParts(lines) : input.maxMarks;
     if (lines === undefined && lined && input.maxMarks !== undefined && input.maxMarks !== (current.maxMarks ?? null)) {
       throw invalid([{ path: "maxMarks", message: "This paper is out of what its lines add up to: change the lines" }]);
     }
-    await PaperService.marksStillFit(tenantId, current, { classIds, subjectId: row.subjectId, date: row.date, maxMarks, parts: lines });
+    const after: Dated = { date: fromDay(row.date), parts: lines ?? keptParts((current.parts ?? []).map((p) => ({ name: p.name, max: p.max ?? null })), row, current) };
+    // An oral that has been held stays as it was written, and so does what it was held for.
+    const keeps = [...gone].every((name) => {
+      const then = current.parts!.find((p) => p.name === name)!;
+      const now = after.parts.find((p) => nameKeyOf(p.name) === nameKeyOf(name));
+      return !!now && now.max === (then.max ?? null) && toDay(now.date ?? after.date) === toDay(then.date!) && sameTime(now, then);
+    });
+    if (gone.size > 0 && (!keeps || row.subjectId !== current.subjectId.toString())) throw ApiError.conflict(`${[...gone].join(", ")} has been held, so it cannot be changed.`, "PAPER_OVER");
+    await PaperService.marksStillFit(tenantId, current, { days: after, classIds, subjectId: row.subjectId, date: row.date, maxMarks, parts: lines, gradeOnly });
     const classNames = await PaperService.checkClassesAndSubjects(tenantId, exam, classIds, [row.subjectId], (_i, f) => f);
     await PaperService.checkMarkTeachers(tenantId, [input.teacherId], () => "teacherId");
     PaperService.checkRows(exam, [row], (_i, f) => f);
-    // A paper that stays on its day may stay there though the day has passed or was declared off since: only a move to a day, and a class
+    // A paper lost to a holiday may stay on its day, though the day has passed: only a move to a day, and a class
     // that is added to it, are checked.
     if (row.date !== toDay(current.date)) {
       if (dayPassed(row.date)) throw invalid([{ path: "date", message: DAY_PASSED }]);
@@ -115,12 +178,15 @@ export class PaperService {
       const had = new Set(current.classIds.map((c) => c.toString()));
       await PaperService.checkSchoolDays(tenantId, [row], classIds.filter((c) => !had.has(c)));
     }
-    await PaperService.checkClashes(exam, classIds, classNames, [row], current._id);
+    await PaperService.checkPartDays(tenantId, exam, after, classIds, (at) => `parts.${at}.date`, current);
+    await PaperService.checkClashes(exam, classIds, classNames, rowsOf({ ...row, subjectId: asId(row.subjectId), ...after }), [current._id]);
     await PaperService.checkSubjectsOnce(exam, classIds, classNames, [row], current._id);
 
     const set: Record<string, unknown> = { classIds: classIds.map(asId), subjectId: asId(row.subjectId), date: fromDay(row.date), start: row.start, duration: row.duration };
     if (maxMarks !== undefined) set.maxMarks = maxMarks;
-    if (lines !== undefined) set.parts = lines;
+    if (input.gradeOnly !== undefined) set.gradeOnly = input.gradeOnly;
+    // Moving the paper to the day of its oral puts the two together again.
+    if (lines !== undefined || !sameDaysOf(current, after)) set.parts = after.parts;
     if (input.topic !== undefined) set.topic = input.topic;
     if (input.teacherId !== undefined) set.teacherId = input.teacherId ? asId(input.teacherId) : null;
     const updated = await ExamPaper.findOneAndUpdate({ _id: current._id, tenantId: asId(tenantId), examId: exam._id }, { $set: set }, { new: true }).lean();
@@ -139,7 +205,9 @@ export class PaperService {
       current.duration !== updated.duration ||
       !same(current.topic, updated.topic) ||
       !same(current.maxMarks, updated.maxMarks) ||
+      !!current.gradeOnly !== !!updated.gradeOnly ||
       !samePartsOf(current.parts, updated.parts) ||
+      !sameDaysOf(current, updated) ||
       wasClasses.slice().sort().join() !== classIds.slice().sort().join();
     if (differs) {
       const taken = wasClasses.filter((c) => !classIds.includes(c));
@@ -147,7 +215,7 @@ export class PaperService {
         exam: { id: exam._id.toString(), name: exam.name },
         yearId: exam.academicYearId,
         subjectName: dto.subject.name,
-        when: `${shortDay(dto.date)}, ${clock12(updated.start)} to ${clock12(updated.start + updated.duration)}`,
+        when: [`${shortDay(dto.date)}, ${clock12(updated.start)} to ${clock12(updated.start + updated.duration)}`, ...sittingsOf(updated).map((p) => `${p.name} on ${shortDay(p.date)}, ${clock12(p.start)} to ${clock12(p.start + p.duration)}`)].join(" · "),
         day: dto.date,
         now: dto.classes.map((c) => ({ id: c.id, name: c.name })),
         taken: await PaperService.namedClasses(tenantId, taken),
@@ -159,17 +227,69 @@ export class PaperService {
     return { ...dto, testsThatDay: await testsOnPaperDays(tenantId, actorId, exam, reached, [row.date]) };
   }
 
+  /** What is sent changes nothing but the days and times of lines that have not been held: all that a paper whose own day has passed still takes. */
+  private static onlyComingDays(current: IExamPaper, input: UpdatePaperInput, gone: Set<string>): boolean {
+    const was = datedParts(current);
+    if (!was.some((p) => !gone.has(p.name)) || !input.parts) return false;
+    const day = toDay(current.date);
+    const same = (sent: unknown, kept: unknown) => sent === undefined || (sent ?? null) === (kept ?? null);
+    const classes = current.classIds.map((c) => c.toString()).sort().join();
+    const next = keptParts(input.parts, { date: day, start: current.start, duration: current.duration }, current);
+    return (
+      same(input.subjectId, current.subjectId.toString()) &&
+      same(input.date, day) &&
+      (input.startTime === undefined || clockToMinutes(input.startTime) === current.start) &&
+      same(input.durationMinutes, current.duration) &&
+      same(input.topic, current.topic) &&
+      same(input.teacherId, current.teacherId?.toString()) &&
+      same(input.maxMarks, current.maxMarks) &&
+      (input.gradeOnly === undefined || input.gradeOnly === !!current.gradeOnly) &&
+      (input.classIds === undefined || [...input.classIds].sort().join() === classes) &&
+      samePartsOf(current.parts, next) &&
+      // A line held with the paper stays with it, and a coming one is not put on the day that has passed.
+      next.every((p) => was.some((w) => nameKeyOf(w.name) === nameKeyOf(p.name)) === !!p.date) &&
+      next.every((p, i) => !!p.date || sameTime(p, current.parts![i]))
+    );
+  }
+
+  /** A line's own day is like a paper's: inside the exam, not passed, and with school. Only a day that is new for the line, and a class that is new on the paper, are checked. */
+  private static async checkPartDays(tenantId: string, exam: IExam, paper: Dated, classIds: string[], pathOf: (at: number) => string, was?: IExamPaper): Promise<void> {
+    const first = toDay(exam.startDate);
+    const last = toDay(exam.endDate);
+    const had = new Map((was ? datedParts(was) : []).map((p) => [nameKeyOf(p.name), p.date]));
+    const before = new Set(was?.classIds.map((c) => c.toString()));
+    const problems: Detail[] = [];
+    const asked: { date: string; classIds: string[] }[] = [];
+    paper.parts.forEach((p, at) => {
+      if (!p.date) return;
+      const date = toDay(p.date);
+      const stays = had.get(nameKeyOf(p.name)) === date;
+      if (date < first || date > last) problems.push({ path: pathOf(at), message: first === last ? `${p.name}: choose ${shortDay(first)}, the day of this exam` : `${p.name}: choose a day from ${shortDay(first)} to ${shortDay(last)}, the days of this exam` });
+      else if (!stays && dayPassed(date)) problems.push({ path: pathOf(at), message: DAY_PASSED });
+      else asked.push({ date, classIds: stays ? classIds.filter((c) => !before.has(c)) : classIds });
+    });
+    if (problems.length > 0) throw invalid(problems);
+    for (const { date, classIds: whose } of asked) await PaperService.checkSchoolDays(tenantId, [{ date }], whose);
+  }
+
   /** Marks entered for a paper hold it steady: its subject and the classes that have marks stay, it is not moved to a day that has not come, and it stays out of enough marks. */
-  private static async marksStillFit(tenantId: string, current: IExamPaper, next: { classIds: string[]; subjectId: string; date: string; maxMarks: number | null | undefined; parts?: PaperPart[] }): Promise<void> {
-    const entered = await ExamMark.find({ tenantId: asId(tenantId), paperId: current._id }).select("classId marks outOf").lean();
+  private static async marksStillFit(tenantId: string, current: IExamPaper, next: { days: Dated; classIds: string[]; subjectId: string; date: string; maxMarks: number | null | undefined; parts?: PaperPart[]; gradeOnly: boolean }): Promise<void> {
+    const entered = await ExamMark.find({ tenantId: asId(tenantId), paperId: current._id }).select("classId marks absent parts outOf").lean();
     if (entered.length === 0) return;
     const held = (what: string) => ApiError.conflict(`Marks are entered for this paper: ${what}`, "PAPER_HAS_MARKS");
     if (next.subjectId !== current.subjectId.toString()) throw held("its subject cannot change");
+    if (next.gradeOnly !== !!current.gradeOnly) throw held(current.gradeOnly ? "it stays a grade" : "it stays in marks");
     // The lines marks were entered on stay (2026-12-23): changing them would move marks already given.
     if (next.parts !== undefined && !samePartsOf(current.parts, next.parts)) throw held("its lines cannot change");
     const kept = new Set(next.classIds);
     if (entered.some((m) => !kept.has(m.classId.toString()))) throw held("a class that has marks cannot be taken off it");
-    if (next.date !== toDay(current.date) && next.date > todayInIndia()) throw held("it cannot be moved to a day that has not come");
+    // A line with marks in it stays on a day that has come; one that still waits for its marks can be moved.
+    const today = todayInIndia();
+    const apart = datedParts(next.days);
+    const given = (name: string) => entered.some((m) => (m.parts ?? []).some((p) => nameKeyOf(p.name) === nameKeyOf(name) && isGiven(p)));
+    const own = next.days.parts.filter((p) => !p.date).map((p) => p.name);
+    const ownGiven = apart.length === 0 && datedParts(current).length === 0 ? true : entered.some((m) => m.absent || !m.parts?.length) || own.some(given);
+    if ((next.date !== toDay(current.date) && next.date > today && ownGiven) || apart.some((p) => p.date > today && given(p.name))) throw held("it cannot be moved to a day that has not come");
     // A sheet whose teacher wrote their own out-of (2026-12-04) is not held to the paper's.
     const top = entered.reduce((best, m) => (!m.outOf && m.marks !== null && m.marks > best ? m.marks : best), -1);
     if (next.maxMarks === null && top >= 0) throw held("it must stay out of some marks");
@@ -205,6 +325,10 @@ export class PaperService {
     const current = await PaperService.findPaper(tenantId, exam._id, paperId);
     const already = async () => (await describePapers(tenantId, [current]))[0];
     if (!current.inactiveAt === active) return already();
+    // Over (2026-12-31): it is not taken off, and one that was off on its day is not put among the papers that were written, unless it has marks.
+    const over = (await heldPapers(asId(tenantId), [current])).size > 0 || (active && (await ExamService.locks(exam)).closed);
+    const begun = over || (!active && (await heldParts(asId(tenantId), current)).size > 0);
+    if (begun && !(active && (await ExamMark.exists({ tenantId: asId(tenantId), paperId: current._id })))) throw PAPER_OVER();
     if (active) await PaperService.mayComeBack(tenantId, exam, current);
     const done = await ExamPaper.findOneAndUpdate(
       { _id: current._id, tenantId: asId(tenantId), examId: exam._id, inactiveAt: active ? { $ne: null } : null },
@@ -229,7 +353,7 @@ export class PaperService {
       const classNames = await PaperService.checkClassesAndSubjects(tenantId, exam, classIds, [row.subjectId], (_i, f) => f);
       PaperService.checkRows(exam, [row], (_i, f) => f);
       // A day that has passed, or was declared off since, does not stop it: it comes back to the day it had (as a change that keeps its day).
-      await PaperService.checkClashes(exam, classIds, classNames, [row], paper._id);
+      await PaperService.checkClashes(exam, classIds, classNames, rowsOf(paper), [paper._id]);
       await PaperService.checkSubjectsOnce(exam, classIds, classNames, [row], paper._id);
     } catch (err) {
       if (!(err instanceof ApiError) || err.code !== "VALIDATION_ERROR") throw err;
@@ -290,7 +414,7 @@ export class PaperService {
   }
 
   /** Each paper is on a day of the exam, ends by midnight, and fits the school hours of a full exam. */
-  private static checkRows(exam: IExam, rows: Row[], pathOf: PathOf): void {
+  static checkRows(exam: IExam, rows: Row[], pathOf: PathOf): void {
     const first = toDay(exam.startDate);
     const last = toDay(exam.endDate);
     const problems: Detail[] = [];
@@ -314,7 +438,7 @@ export class PaperService {
    * Nothing is set on a day one of the classes has off: a Sunday, a holiday (2026-12-09, the owner), a special day without classes or its
    * weekly off (2026-12-13), as a class test is not (`daysOffBetween`).
    */
-  private static async checkSchoolDays(tenantId: string, rows: Row[], classIds: string[]): Promise<void> {
+  private static async checkSchoolDays(tenantId: string, rows: Pick<Row, "date">[], classIds: string[]): Promise<void> {
     if (classIds.length === 0) return;
     const days = rows.map((r) => r.date).sort();
     const off = await daysOffBetween(tenantId, days[0], days[days.length - 1]);
@@ -378,18 +502,21 @@ export class PaperService {
     };
   }
 
-  /** A child is never in two papers that overlap on one day: not among these rows, and not against any paper of the year (this exam's or another's). */
-  private static async checkClashes(exam: IExam, classIds: string[], classNames: Map<string, { name: string; order: number }>, rows: Row[], ignore?: Types.ObjectId): Promise<void> {
+  /** A child is never in two papers (or an oral of one and another) that overlap on one day: not among these rows, and not against any paper of the year (this exam's or another's). */
+  static async checkClashes(exam: IExam, classIds: string[], classNames: Map<string, { name: string; order: number }>, rows: Row[], ignore: Types.ObjectId[] = []): Promise<void> {
     const school = asId(String(exam.tenantId));
     const twice = await PaperService.seatsTwice(school, exam.academicYearId, classIds);
     const hint = (undecided: boolean) => (undecided ? ". Say who takes which in Student subjects first" : "");
     const span = (r: Row) => ({ start: r.start, end: r.start + r.duration });
+    /** "English", "English (Oral)". */
+    const named = async (r: Row) => `${(await Subject.findOne({ tenantId: school, _id: asId(r.subjectId) }).select("name").lean())?.name ?? "a paper"}${r.part ? ` (${r.part})` : ""}`;
     const ordered = [...classIds].sort((x, y) => (classNames.get(x)?.order ?? 0) - (classNames.get(y)?.order ?? 0));
     for (let a = 0; a < rows.length; a++) {
       for (let b = a + 1; b < rows.length; b++) {
         if (rows[a].date !== rows[b].date || !overlaps(span(rows[a]), span(rows[b]))) continue;
         const clash = twice(ordered, rows[a].subjectId, rows[b].subjectId);
-        if (clash) throw ApiError.conflict(`Two papers in this list overlap on ${shortDay(rows[a].date)}: change one of the times${hint(clash.undecided)}`, "PAPER_CLASH");
+        if (clash && !rows[a].part && !rows[b].part) throw ApiError.conflict(`Two papers in this list overlap on ${shortDay(rows[a].date)}: change one of the times${hint(clash.undecided)}`, "PAPER_CLASH");
+        if (clash) throw ApiError.conflict(`${await named(rows[a])} and ${await named(rows[b])} are at the same time on ${shortDay(rows[a].date)}: change the time or the day of one${hint(clash.undecided)}`, "PAPER_CLASH");
       }
     }
     const existing = await ExamPaper.find({
@@ -397,20 +524,20 @@ export class PaperService {
       tenantId: school,
       examId: { $nin: await inactiveExamIds(school) },
       academicYearId: exam.academicYearId,
-      date: { $in: [...new Set(rows.map((r) => r.date))].map(fromDay) },
+      ...onDays(rows.map((r) => r.date)),
       classIds: { $in: classIds.map(asId) },
-      ...(ignore ? { _id: { $ne: ignore } } : {}),
+      _id: { $nin: ignore },
     }).lean();
     for (const found of existing) {
       const had = new Set(found.classIds.map((c) => c.toString()));
       const shared = ordered.filter((c) => had.has(c));
-      for (const row of rows) {
-        if (row.date !== toDay(found.date) || !overlaps(span(row), { start: found.start, end: found.start + found.duration })) continue;
+      for (const [row, taken] of rows.flatMap((r) => rowsOf(found).map((t) => [r, t] as const))) {
+        if (row.date !== taken.date || !overlaps(span(row), span(taken))) continue;
         const clash = twice(shared, row.subjectId, found.subjectId.toString());
         if (!clash) continue;
-        const [subject, other] = await Promise.all([Subject.findOne({ tenantId: school, _id: found.subjectId }).select("name").lean(), Exam.findOne({ tenantId: school, _id: found.examId }).select("name").lean()]);
+        const [subject, other] = await Promise.all([named(taken), Exam.findOne({ tenantId: school, _id: found.examId }).select("name").lean()]);
         throw ApiError.conflict(
-          `${classNames.get(clash.classId)?.name ?? "A class"} already has ${subject?.name ?? "a paper"} from ${clock12(found.start)} to ${clock12(found.start + found.duration)} on ${shortDay(toDay(found.date))} (${other?.name ?? "another exam"})${hint(clash.undecided)}`,
+          `${classNames.get(clash.classId)?.name ?? "A class"} already has ${subject} from ${clock12(taken.start)} to ${clock12(taken.start + taken.duration)} on ${shortDay(taken.date)} (${other?.name ?? "another exam"})${hint(clash.undecided)}`,
           "PAPER_CLASH"
         );
       }

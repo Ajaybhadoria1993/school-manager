@@ -15,6 +15,7 @@ import { useMaySeeHistory } from '@/features/history/ui/HistoryButton';
 import { sideName } from '@/features/side/sides';
 import { useSides } from '@/features/side/useSides';
 import { useHasBus } from '@/features/personbus/useHasBus';
+import { useLeavesWaiting } from '@/features/leave/school';
 import { menuFor } from '../menu';
 
 /** Which board or branch is open, for a school with more than one. */
@@ -56,6 +57,7 @@ export function MoreScreen() {
   // Who changed what in the whole school (2026-12-08, owner: "mobile se bhi pata chal jaye kisne kya kab kiya").
   const maySeeHistory = useMaySeeHistory();
   const hasBus = useHasBus(user);
+  const leaves = useLeavesWaiting();
 
   const askSignOut = () =>
     Alert.alert('Sign out?', undefined, [
@@ -91,6 +93,7 @@ export function MoreScreen() {
               icon: item.icon,
               tone: item.tone,
               page: item.title,
+              count: item.countsLeaves ? leaves : undefined,
               onPress: () => openPage(navigation, item.title),
             }))}
           />

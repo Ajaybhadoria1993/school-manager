@@ -7,6 +7,8 @@ export interface MarkLogLine {
   at: string;
   by: string;
   role: string;
+  /** Changed by a request this person accepted. */
+  acceptedBy?: string;
 }
 
 export type RequestStatus = "pending" | "approved" | "declined" | "used";
@@ -23,6 +25,8 @@ export interface ChangeRequest extends ChangeTarget {
   title: string;
   detail: string | null;
   reason: string;
+  /** A request for a child's marks: what they were and what is asked for ("40 / 50", "45 / 50"). Accepting it writes them. */
+  newMarks?: { from: string; to: string };
   status: RequestStatus;
   requestedBy: { id: string; name: string; role: string };
   decidedBy: { id: string; name: string } | null;

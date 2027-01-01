@@ -8,6 +8,7 @@ import { rangeLabel } from "../../utils/dashboardRange";
 import { rupees } from "../../utils/fees";
 import type { PeopleToday } from "../../types";
 import { todayInIndia } from "../../utils/students";
+import { MyLeaveCard, MyLeaveChip } from "../leaves/MyLeaveHome";
 import { Card } from "../ui/Card";
 import { DayStepper } from "../ui/DayStepper";
 import { MyAttendanceCard } from "./MyAttendanceCard";
@@ -56,11 +57,15 @@ export function ReceptionHome() {
                 .join(" · ")
             : `The front desk of ${tenant?.name ?? "your school"}`}
         </p>
+        <div className="mt-2 empty:hidden">
+          <MyLeaveChip />
+        </div>
         </div>
         <DayStepper id="reception-day" label="Date" value={date} onChange={setDate} max={today} jump={{ label: "Today", value: today }} />
       </header>
 
       <MyAttendanceCard who="staff" />
+      <MyLeaveCard />
 
       {isLoading && <p role="status" className="sr-only">Loading the dashboard</p>}
 

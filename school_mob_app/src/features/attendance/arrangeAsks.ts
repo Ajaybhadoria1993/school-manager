@@ -1,6 +1,6 @@
 /**
- * The front desk's day when a teacher is away (2026-12-12, as on the website's Leave & arrangements): a free teacher for each of their periods and
- * for the class's attendance, in one window; and the answer to a leave a teacher or a staff member asked for. The server decides who is free.
+ * The front desk's day when a teacher is away (2026-12-12, as on the website's Arrangements): a free teacher for each of their periods and for the
+ * class's attendance, in one window. The server decides who is free.
  */
 import { authedApi } from '@/core/network/apiClient';
 import { clock12 } from '@/core/utils/dates';
@@ -157,21 +157,3 @@ export function askSubstitutes(day: ArrangementDay, a: AwayTeacher): AskSpec {
     done: 'Saved. The teachers put in are told.',
   };
 }
-
-export const askLeaveAnswer = (
-  l: { id: string; name: string },
-  status: 'approved' | 'declined',
-): AskSpec => ({
-  title: `${status === 'approved' ? 'Approve' : 'Decline'} the leave of ${
-    l.name
-  }?`,
-  start: { note: '' },
-  fields: () => [{ key: 'note', label: 'Note', kind: 'text', max: 300 }],
-  send: ({ text }) =>
-    authedApi.post(`/attendance/leaves/${l.id}/decide`, {
-      status,
-      note: text.note.trim() || null,
-    }),
-  save: status === 'approved' ? 'Approve' : 'Decline',
-  done: status === 'approved' ? 'Leave approved' : 'Leave declined',
-});

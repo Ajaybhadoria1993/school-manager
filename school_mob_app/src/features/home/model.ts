@@ -188,6 +188,24 @@ export function periodLines(
     });
 }
 
+/** An oral or a practical I take today, one for each class (`GET /exams/teacher/today`). */
+export interface ExamPartToday {
+  paperId: string;
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  exam: { id: string; name: string };
+  subject: { id: string; name: string };
+  /** "Oral", "Practical". */
+  part: string;
+  startTime: string;
+  endTime: string;
+}
+
+/** "Oral today", or "Oral and Practical today". */
+export const partsTodayTitle = (items: readonly ExamPartToday[]): string =>
+  `${[...new Set(items.map(i => i.part))].join(' and ')} today`;
+
 export interface CalendarItem {
   id?: string;
   title: string;
@@ -415,6 +433,8 @@ interface Attention {
   tone: Tone;
   /** The website's page about it. */
   page: string;
+  /** The page's tab about it. */
+  tab?: string;
 }
 
 const s = (count: number) => (count === 1 ? '' : 's');
@@ -476,16 +496,18 @@ export const ATTENTION: Record<AttentionKind, Attention> = {
     page: 'Student attendance',
   },
   staff_leave_pending: {
-    words: n => `${n} staff leave request${s(n)}`,
+    words: n => `${n} teacher or staff leave request${s(n)}`,
     icon: 'file',
     tone: 'amber',
-    page: 'Leave & arrangements',
+    page: 'Leave',
+    tab: 'teachers',
   },
   leave_pending: {
     words: n => `${n} student leave request${s(n)}`,
     icon: 'mail',
     tone: 'sky',
     page: 'Student leave',
+    tab: 'students',
   },
   no_class_teacher: {
     words: n => `${n} without a class teacher`,

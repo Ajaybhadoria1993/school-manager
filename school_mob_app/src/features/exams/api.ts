@@ -126,7 +126,7 @@ export const examsApi = {
     });
     return unwrap<MarksSheet>(res.data);
   },
-  /** The marksheets of one class (section), on the school's template. */
+  /** The marksheets of one class (section), made from its exam timetable. */
   async marksheets(ref: {
     classId: string;
     sectionId: string | null;

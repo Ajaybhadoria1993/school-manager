@@ -23,7 +23,7 @@ describe("what needs attention, in words", () => {
     expect(attentionItem("teachers_absent", 1, true).to).toBe("/attendance/teachers");
     expect(attentionItem("attendance_pending", 1, true).to).toBe("/attendance/students");
     expect(attentionItem("leave_pending", 1, true).to).toBe("/leaves");
-    expect(attentionItem("staff_leave_pending", 1, true).to).toBe("/school/arrangements?view=leave");
+    expect(attentionItem("staff_leave_pending", 1, true).to).toBe("/leaves?tab=teachers");
     expect(attentionItem("no_class_teacher", 1, true).to).toBe("/school-class");
     expect(attentionItem("full_sections", 1, true).to).toBe("/school-class");
   });
@@ -33,7 +33,7 @@ describe("what needs attention, in words", () => {
     expect(attentionItem("no_class_teacher", 1, false).to).toBeNull();
     expect(attentionItem("leave_pending", 1, false).to).toBe("/leaves");
     // The server says this count only to whoever may see that tab.
-    expect(attentionItem("staff_leave_pending", 1, false).to).toBe("/school/arrangements?view=leave");
+    expect(attentionItem("staff_leave_pending", 1, false).to).toBe("/leaves?tab=teachers");
   });
 
   it("a tone for each, with the absent teachers the loudest", () => {

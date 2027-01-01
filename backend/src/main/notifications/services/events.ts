@@ -17,11 +17,22 @@ export const shortDay = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[N
 export const dayRange = (from: string, to: string) => (to && to !== from ? `${shortDay(from)} to ${shortDay(to)}` : shortDay(from));
 const joined = (...parts: (string | null | undefined)[]) => parts.filter((p) => p && p.trim() !== "").join(" · ");
 
-/** A class's (or section's) work page, on one of its tabs. */
-export function classWorkLink(unit: UnitRef, tab?: "attendance" | "diary" | "tests" | "exams") {
-  const query = [unit.sectionId ? `section=${unit.sectionId}` : null, tab ? `tab=${tab}` : null].filter(Boolean).join("&");
+/** A class's (or section's) work page, on one of its tabs; `date`: the day it is about, which the app opens. */
+export function classWorkLink(unit: UnitRef, tab?: "attendance" | "diary" | "tests" | "exams", date?: string) {
+  const query = [unit.sectionId ? `section=${unit.sectionId}` : null, tab ? `tab=${tab}` : null, date ? `date=${date}` : null].filter(Boolean).join("&");
   return `/class-work/${unit.classId}${query ? `?${query}` : ""}`;
 }
+/** A teacher's CW & Homework on a day. */
+export const diaryLink = (date: string) => `/class-diary?date=${date}`;
+/** A person's home on a day (2026-12-30): a teacher's shows the periods of that day, and the app opens My periods on it. */
+const homeOn = (date: string) => `/dashboard?date=${date}`;
+/** The same page for a note about one of its children: `student` says which, and the app opens that child's feedback. */
+const childNoteLink = (unit: UnitRef, studentId: string) => {
+  const page = classWorkLink(unit);
+  return `${page}${page.includes("?") ? "&" : "?"}student=${studentId}`;
+};
+/** The school's page of a class. */
+const schoolClassLink = (unit: UnitRef) => `/school-class/${unit.classId}`;
 const childLink = (childId: string) => `/my-children/${childId}`;
 
 /** The same words for the class's own teacher (when somebody else does it) and for the school (2026-12-09: a teacher's class test is told to both). */
@@ -85,6 +96,21 @@ function toParents(children: { id: string; parents: string[] }[], words: (childI
 
 // ---- Leave ---------------------------------------------------------------------------------------------------------------------------
 
+/** The school's Leave page (2026-12-30: one page), open on the teachers' or the staff's requests; the children's are its first tab. */
+const leavePage = (kind: "teacher" | "staff") => (kind === "teacher" ? "/leaves?tab=teachers" : "/leaves?tab=staff");
+
+/** One leave nobody answered, as its reminder says it: whose, and the rest (their class or role, the days, the reason). */
+interface WaitingLeave {
+  name: string;
+  line: string[];
+}
+/** "Leave tomorrow, not answered: Meena Singh" with its days and reason, or "3 teacher leaves tomorrow are not answered" with the names. */
+function waitingWords(leaves: WaitingLeave[], whose: "student" | "teacher" | "staff", when: "today" | "tomorrow"): { title: string; body: string } {
+  if (leaves.length === 1) return { title: `Leave ${when}, not answered: ${leaves[0].name}`, body: joined(...leaves[0].line) };
+  const names = leaves.map((l) => l.name);
+  return { title: `${leaves.length} ${whose} leaves ${when} are not answered`, body: joinNames(names.length > 9 ? [...names.slice(0, 8), `${names.length - 8} more`] : names) };
+}
+
 interface LeaveFacts {
   student: { id: string; name: string };
   label: string;
@@ -121,6 +147,24 @@ export const Notify = {
     NotificationService.later(tenantId, actorId, async () => {
       const words = { kind: "leave.cancelled" as const, title: `Leave taken back: ${leave.student.name}`, body: joined(leave.label, dayRange(leave.fromDate, leave.toDate)), link: "/leaves" };
       return [{ ...words, to: unit ? await Audience.classTeachersOf(tenantId, unit) : [] }, { ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "leaves.decide") }];
+    });
+  },
+
+  /** Children's leaves nobody answered, about to begin: the school and the staff who may answer hear of all, each class teacher of their own classes'. */
+  leavesWaiting(tenantId: string, when: "today" | "tomorrow", leaves: (WaitingLeave & { unit: UnitRef | null })[]) {
+    if (leaves.length === 0) return;
+    NotificationService.later(tenantId, null, async () => {
+      const words = (some: WaitingLeave[]) => ({ kind: "leave.waiting" as const, ...waitingWords(some, "student", when), link: "/leaves" });
+      const ofTeacher = new Map<string, WaitingLeave[]>();
+      for (const leave of leaves) {
+        for (const login of leave.unit ? await Audience.classTeachersOf(tenantId, leave.unit) : []) ofTeacher.set(login, [...(ofTeacher.get(login) ?? []), leave]);
+      }
+      // A class teacher who may answer every class's is told of all, so these come first.
+      return [
+        { ...words(leaves), to: "admins" },
+        { ...words(leaves), to: await Audience.staffAllowed(tenantId, "leaves.decide") },
+        ...[...ofTeacher].map(([login, some]): Message => ({ ...words(some), to: [login] })),
+      ];
     });
   },
 
@@ -200,7 +244,7 @@ export const Notify = {
         facts.homework || facts.homeworkPhoto
           ? { title: `Homework in ${subjectName}`, body: facts.homework || "See the photo" }
           : { title: `Taught in ${subjectName} today`, body: joined(facts.chapter, facts.taught) || "See the photo" };
-      const forSchool = { kind: "diary.saved" as const, title: `${subjectName} diary of ${unit.label}`, body: joined(shortDay(facts.date), `by ${facts.by}`), link: classWorkLink(unit, "diary") };
+      const forSchool = { kind: "diary.saved" as const, title: `${subjectName} diary of ${unit.label}`, body: joined(shortDay(facts.date), `by ${facts.by}`), link: classWorkLink(unit, "diary", facts.date) };
       return [
         ...toParents(children, () => ({ kind: "diary.saved", ...forParents })),
         // The class teacher follows their class: told when somebody else writes its diary (the writer is never told).
@@ -210,8 +254,13 @@ export const Notify = {
     });
   },
 
-  /** Today's diary still to be written: each teacher hears their own classes and subjects, and opens the first one's diary. */
-  diaryReminder(tenantId: string, teachers: { teacherId: string; classes: { unit: Unit; subjects: string[] }[] }[]) {
+  /** One teacher asked by the school for a day's diary (Teacher Daily Report > Remind): the same line as the daily one; a day gone by is named. It opens that day. */
+  diaryAsked(tenantId: string, actorId: string, login: string, ask: { title: string; body: string; link: string }) {
+    NotificationService.later(tenantId, actorId, async () => [{ kind: "diary.reminder" as const, ...ask, to: [login] }]);
+  },
+
+  /** Today's diary still to be written: each teacher hears their own classes and subjects, and opens that day of theirs (also when pressed days later). */
+  diaryReminder(tenantId: string, date: string, teachers: { teacherId: string; classes: { unit: Unit; subjects: string[] }[] }[]) {
     if (teachers.length === 0) return;
     NotificationService.later(tenantId, null, () =>
       Promise.all(
@@ -219,7 +268,7 @@ export const Notify = {
           kind: "diary.reminder" as const,
           title: "Write today's diary",
           body: t.classes.map((c) => `${c.unit.label}: ${c.subjects.join(", ")}`).join("; "),
-          link: classWorkLink(t.classes[0].unit, "diary"),
+          link: diaryLink(date),
           to: await Audience.teacherLogins(tenantId, [t.teacherId]),
         }))
       )
@@ -385,6 +434,20 @@ export const Notify = {
     });
   },
 
+  /** The time of an exam was set for some classes that have papers to come: one message each, not one a paper. */
+  examTime(tenantId: string, actorId: string, facts: { exam: { id: string; name: string }; yearId: Types.ObjectId; classes: NamedClass[]; time: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { exam, classes, time } = facts;
+      const { children, teachers } = await audienceOf(tenantId, facts.yearId, classes);
+      const words = { kind: "exam.timetable" as const, body: `The exam is now ${time}` };
+      return [
+        ...toParents(children, (id) => ({ ...words, title: `${exam.name}: ${children.find((c) => c.id === id)?.name ?? "Your child"}'s exam time` })),
+        ...teacherMessages(teachers, classes, (names) => ({ ...words, title: `${exam.name}: ${names} exam time` })),
+        { ...words, title: `${exam.name}: exam time changed`, body: joined(time, joinNames(classes.map((c) => c.name))), link: `/school/exams/${exam.id}`, to: "admins" },
+      ];
+    });
+  },
+
   /**
    * A paper was changed (its day, time, subject, topic, marks or classes): the parents and teachers of the classes it is still for hear
    * what it is now; the classes taken off it hear that it is taken off.
@@ -430,6 +493,37 @@ export const Notify = {
     });
   },
 
+  /**
+   * The class teacher published a class's results (2026-12-31): the school, and the staff it lets work on the exams, check them and send them to the parent app. It
+   * opens that class's Result.
+   */
+  examReadyToSend(tenantId: string, actorId: string, facts: { unit: Unit; exam: { id: string; name: string }; by: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { unit, exam } = facts;
+      const words = {
+        kind: "exam.marks" as const,
+        title: `Results of ${unit.label} are published: ${exam.name}`,
+        body: joined("Check them and send to the parent app", `by ${facts.by}`),
+        link: `/school/results?exam=${exam.id}&class=${unit.classId}${unit.sectionId ? `&section=${unit.sectionId}` : ""}`,
+      };
+      return [{ ...words, to: "admins" as const }, { ...words, to: await Audience.staffAllowed(tenantId, "exams.manage") }];
+    });
+  },
+
+  /** A teacher changed marks after the results were sent (2027-01-01), so those children's results were taken back from their parents: the school checks and sends them again. */
+  resultsTakenBack(tenantId: string, actorId: string, facts: { unit: Unit; exam: { id: string; name: string }; subjectName: string; children: string[]; by: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { unit, exam, children } = facts;
+      const words = {
+        kind: "exam.marks" as const,
+        title: `Check and send again: ${children.length === 1 ? children[0] : `${children.length} children`} of ${unit.label}`,
+        body: joined(`${facts.subjectName} marks changed`, exam.name, `by ${facts.by}`),
+        link: `/school/results?exam=${exam.id}&class=${unit.classId}${unit.sectionId ? `&section=${unit.sectionId}` : ""}`,
+      };
+      return [{ ...words, to: "admins" as const }, { ...words, to: await Audience.staffAllowed(tenantId, "exams.manage") }];
+    });
+  },
+
   /** Marks of a paper were entered: the parents of the children whose result is new or changed; the class teacher and the school get the average. */
   examMarksSaved(
     tenantId: string,
@@ -442,7 +536,7 @@ export const Notify = {
       maxMarks: number;
       average: number | null;
       by: string;
-      changed: { id: string; name: string; marks: number | null; absent: boolean; grade?: string | null }[];
+      changed: { id: string; name: string; marks: number | null; absent: boolean; grade?: string | null; /** Each line's grade, for a subject given as grades line by line. */ lines?: string | null }[];
       /** False until the class's report cards are published (2026-12-17): then the parents hear nothing of marks, the class teacher and the school still do. */
       toParents?: boolean;
       /** Set once the school sends results child by child (2026-12-22): only the parents of these children hear a mark. */
@@ -468,7 +562,7 @@ export const Notify = {
             return {
               kind: "exam.marks",
               // A grade is told as the grade the teacher gave, not the number it counts as.
-              title: c.absent ? `${c.name} was absent for the ${subjectName} paper` : c.grade ? `${c.name}: grade ${c.grade} in ${subjectName}` : `${c.name}: ${c.marks} / ${facts.maxMarks} in ${subjectName}`,
+              title: c.absent ? `${c.name} was absent for the ${subjectName} paper` : c.lines ? `${c.name}: ${c.lines} in ${subjectName}` : c.grade ? `${c.name}: grade ${c.grade} in ${subjectName}` : `${c.name}: ${c.marks} / ${facts.maxMarks} in ${subjectName}`,
               body: joined(examName, shortDay(facts.date)),
             };
           }
@@ -599,7 +693,7 @@ export const Notify = {
       const title = `${facts.writer} wrote feedback about ${facts.studentName}`;
       const teachers = [...(await Audience.classTeachersOf(tenantId, facts.unit)), ...(await Audience.teacherLogins(tenantId, facts.alsoTeacherIds ?? []))];
       return [
-        { kind: "student.feedback" as const, title, body: facts.text, link: classWorkLink(facts.unit), to: teachers },
+        { kind: "student.feedback" as const, title, body: facts.text, link: childNoteLink(facts.unit, facts.studentId), to: teachers },
         { kind: "student.feedback" as const, title, body: facts.text, link: `/school/students/${facts.studentId}`, to: "admins" as const },
       ];
     });
@@ -611,7 +705,7 @@ export const Notify = {
       const title = `${facts.writer} replied about ${facts.studentName}`;
       const teachers = [...(await Audience.classTeachersOf(tenantId, facts.unit)), ...(await Audience.teacherLogins(tenantId, facts.teacherIds))];
       return [
-        { kind: "student.feedback" as const, title, body: facts.text, link: classWorkLink(facts.unit), to: teachers },
+        { kind: "student.feedback" as const, title, body: facts.text, link: childNoteLink(facts.unit, facts.studentId), to: teachers },
         { kind: "student.feedback" as const, title, body: facts.text, link: `/school/students/${facts.studentId}`, to: "admins" as const },
       ];
     });
@@ -668,14 +762,14 @@ export const Notify = {
    * A special day (a PTM, a half day) was set, changed or taken off: for the whole school everyone hears it; for some classes the parents of their
    * children, their teachers and the school. `hours` is the day in words ("09:00 to 12:00"), null when there are no classes that day.
    */
-  specialDay(tenantId: string, actorId: string, change: "added" | "changed" | "removed", facts: { title: string; when: string; hours: string | null; more: string[]; classes: NamedClass[] | null; yearId: Types.ObjectId }) {
+  specialDay(tenantId: string, actorId: string, change: "added" | "changed" | "removed", facts: { title: string; /** The first day. */ date: string; when: string; hours: string | null; more: string[]; classes: NamedClass[] | null; yearId: Types.ObjectId }) {
     NotificationService.later(tenantId, actorId, async () => {
       // `when` is "on 28 Nov" or "from 3 Dec to 6 Dec".
       const title = change === "added" ? `${facts.title} ${facts.when}` : change === "changed" ? `${facts.title} ${facts.when} is changed` : `${facts.title} ${facts.when} is taken off`;
       // The program, the money and the note go with the hours (2026-12-04): a family reads the day in one message.
       const hours = change === "removed" ? null : joined(facts.hours ?? "No classes", ...facts.more);
       const kind = "timetable.special_day" as const;
-      if (!facts.classes) return [{ kind, title, body: joined(hours, "Whole school"), link: "/dashboard", to: await Audience.everyone(tenantId) }];
+      if (!facts.classes) return [{ kind, title, body: joined(hours, "Whole school"), link: homeOn(facts.date), to: await Audience.everyone(tenantId) }];
       const { classes } = facts;
       const { children, teachers } = await audienceOf(tenantId, facts.yearId, classes);
       const classOfChild = new Map(children.map((c) => [c.id, classes.find((k) => k.id === c.classId)?.name ?? "Class"]));
@@ -685,7 +779,7 @@ export const Notify = {
           kind,
           title,
           body: joined(hours, joinNames(classes.filter((c) => units.some((u) => u.classId === c.id)).map((c) => c.name))),
-          link: classWorkLink(units[0]),
+          link: classWorkLink(units[0], undefined, facts.date),
           to: [login],
         })),
         { kind, title, body: joined(hours, joinNames(classes.map((c) => c.name))), link: "/school/timings", to: "admins" },
@@ -698,7 +792,7 @@ export const Notify = {
     NotificationService.later(tenantId, actorId, async () => {
       const when = facts.today ? "today" : `on ${shortDay(facts.date)}`;
       const title = change === "added" ? `Arrangement ${when}: ${facts.label}, Period ${facts.period}` : `Arrangement taken off ${when}: ${facts.label}, Period ${facts.period}`;
-      return [{ kind: "timetable.substitute" as const, title, body: joined(facts.hours, facts.subjectName, facts.back ? `${facts.absentName} is back` : `in place of ${facts.absentName}`), link: "/dashboard", to: await Audience.teacherLogins(tenantId, [facts.teacherId]) }];
+      return [{ kind: "timetable.substitute" as const, title, body: joined(facts.hours, facts.subjectName, facts.back ? `${facts.absentName} is back` : `in place of ${facts.absentName}`), link: homeOn(facts.date), to: await Audience.teacherLogins(tenantId, [facts.teacherId]) }];
     });
   },
 
@@ -850,10 +944,23 @@ export const Notify = {
   // ---- The leave of the teachers and the staff (2026-11-24) -----------------------------------------------------------------------------
 
   /** A teacher or staff member applied for leave: the people who run the school and the staff who may answer it hear it (the page has the application, with its reason). */
-  staffLeaveApplied(tenantId: string, actorId: string, facts: { personName: string; roleLabel: string; when: string; reason: string }) {
+  staffLeaveApplied(tenantId: string, actorId: string, facts: { kind: "teacher" | "staff"; personName: string; roleLabel: string; when: string; reason: string }) {
     NotificationService.later(tenantId, actorId, async () => {
-      const words = { kind: "staff_leave.applied" as const, title: `Leave request: ${facts.personName}`, body: joined(facts.roleLabel, facts.when, facts.reason), link: "/school/arrangements?view=leave" };
+      const words = { kind: "staff_leave.applied" as const, title: `Leave request: ${facts.personName}`, body: joined(facts.roleLabel, facts.when, facts.reason), link: leavePage(facts.kind) };
       return [{ ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "staffleaves.decide") }];
+    });
+  },
+
+  /** Leaves of the teachers, or of the staff, nobody answered, about to begin: whoever may answer them hears it, but never of their own (another answers that). */
+  staffLeavesWaiting(tenantId: string, kind: "teacher" | "staff", when: "today" | "tomorrow", leaves: (WaitingLeave & { userId: string })[]) {
+    if (leaves.length === 0) return;
+    const words = (some: WaitingLeave[]) => ({ kind: "staff_leave.waiting" as const, ...waitingWords(some, kind, when), link: leavePage(kind) });
+    // A single one: its own person is left out as the one who did it. Among several, they hear of the others.
+    NotificationService.later(tenantId, leaves.length === 1 ? leaves[0].userId : null, async () => {
+      const allowed = await Audience.staffAllowed(tenantId, "staffleaves.decide");
+      const answerers = new Set([...allowed, ...(await Audience.runnersAmong(leaves.map((l) => l.userId)))]);
+      const own = leaves.length === 1 ? [] : leaves.filter((l) => answerers.has(l.userId));
+      return [...own.map((l): Message => ({ ...words(leaves.filter((o) => o !== l)), to: [l.userId] })), { ...words(leaves), to: "admins" }, { ...words(leaves), to: allowed }];
     });
   },
 
@@ -865,9 +972,9 @@ export const Notify = {
   },
 
   /** A person took back a leave the school had approved: the people who run the school and the staff who may answer leave hear it (a waiting one is only taken off their list). */
-  staffLeaveCancelled(tenantId: string, actorId: string, facts: { personName: string; roleLabel: string; when: string }) {
+  staffLeaveCancelled(tenantId: string, actorId: string, facts: { kind: "teacher" | "staff"; personName: string; roleLabel: string; when: string }) {
     NotificationService.later(tenantId, actorId, async () => {
-      const words = { kind: "staff_leave.cancelled" as const, title: `Leave taken back: ${facts.personName}`, body: joined(facts.roleLabel, facts.when), link: "/school/arrangements?view=leave" };
+      const words = { kind: "staff_leave.cancelled" as const, title: `Leave taken back: ${facts.personName}`, body: joined(facts.roleLabel, facts.when), link: leavePage(facts.kind) };
       return [{ ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "staffleaves.decide") }];
     });
   },
@@ -884,7 +991,7 @@ export const Notify = {
         kind: "timetable.substitute" as const,
         title: `Arrangement taken off: ${facts.absentName} is back`,
         body: joined(facts.days.map(shortDay).join(", ")),
-        link: "/dashboard",
+        link: homeOn(facts.days[0]),
         to: await Audience.teacherLogins(tenantId, [facts.teacherId]),
       },
     ]);
@@ -900,7 +1007,7 @@ export const Notify = {
       return [
         { kind: "class.assigned", title: `You are the class teacher of ${unit.label}`, link: classWorkLink(unit), to: mine },
         { kind: "class.assigned", title: `You are no longer the class teacher of ${unit.label}`, link: "/dashboard", to: theirs },
-        { kind: "class.assigned", title: now ? `${now.name} is the class teacher of ${unit.label}` : `${unit.label} has no class teacher now`, link: null, to: "admins" },
+        { kind: "class.assigned", title: now ? `${now.name} is the class teacher of ${unit.label}` : `${unit.label} has no class teacher now`, link: schoolClassLink(unit), to: "admins" },
       ];
     });
   },
@@ -914,7 +1021,7 @@ export const Notify = {
       return [
         { kind: "subject.assigned", title: `You teach ${subjectName} in ${unit.label}`, link: classWorkLink(unit, "diary"), to: mine },
         { kind: "subject.assigned", title: `You no longer teach ${subjectName} in ${unit.label}`, link: "/dashboard", to: theirs },
-        { kind: "subject.assigned", title: now ? `${now.name} teaches ${subjectName} in ${unit.label}` : `${subjectName} of ${unit.label} has no teacher now`, link: null, to: "admins" },
+        { kind: "subject.assigned", title: now ? `${now.name} teaches ${subjectName} in ${unit.label}` : `${subjectName} of ${unit.label} has no teacher now`, link: schoolClassLink(unit), to: "admins" },
       ];
     });
   },

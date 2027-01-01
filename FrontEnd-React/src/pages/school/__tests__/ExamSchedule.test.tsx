@@ -96,11 +96,12 @@ const ALLOTMENTS = {
 const rowNow = (t: HTMLElement) => within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
 
 describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
-  it("has a button at the top that goes to the Exam page", async () => {
+  it("has Schedule exam at the top, which goes to the Exam page with its window asked for", async () => {
     const { router, user } = openPage();
     await table();
-    await user.click(screen.getByRole("link", { name: "Go to Exams" }));
-    expect(router.state.location.pathname).toBe("/school/exams");
+    expect(screen.queryByRole("link", { name: "Go to Exams" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Schedule exam" }));
+    expect(router.state.location.pathname + router.state.location.search).toBe("/school/exams?schedule=1");
   });
 
   it("is low: the exam and the class on one line at the left, then the class's date sheet, with no tab, cards or banner above", async () => {
@@ -117,7 +118,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(within(filters as HTMLElement).getByText("Exam")).toBeInTheDocument();
     // The first class is chosen (not all classes); only the days with a paper are rows, and the Saturday left out between them says Gap.
     expect(screen.getByRole("combobox", { name: "Class" })).toHaveValue("Class 1");
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Syllabus", "Change"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Marks", "Syllabus", "Change"]);
     expect(rowOf(t, "06.11.2026")).toHaveTextContent("Mathematics");
     expect(rowOf(t, "09.11.2026")).toHaveTextContent("English");
     expect(rowOf(t, "07.11.2026")).toHaveTextContent("Gap");
@@ -133,7 +134,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(prev).toBeDisabled();
     await user.click(next);
     const t = await table("Class 2");
-    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Syllabus" })).toBeInTheDocument();
+    expect(rowOf(t, "10.11.2026")).toHaveTextContent("Mathematics");
     expect(router.state.location.search).toBe("?class=c2");
     expect(screen.getByRole("combobox", { name: "Class" })).toHaveValue("Class 2");
     expect(screen.getByRole("button", { name: "Next class" })).toBeDisabled();
@@ -148,11 +149,11 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t = await table("Class 2");
-    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Syllabus" })).toBeInTheDocument();
+    expect(rowOf(t, "10.11.2026")).toHaveTextContent("Mathematics");
     expect(router.state.location.search).toBe("?class=c2");
   });
 
-  it("Add another subject puts a row on the next day: the subject the class studies, the time, the marks (optional)", async () => {
+  it("Add another subject puts a row on the next day: the subject the class studies, the time", async () => {
     const { calls, user } = openPage(undefined, { "POST /exams/e1/papers": () => ({ items: [] }), "GET /subjects/allotments": () => ALLOTMENTS });
     const t = await table();
     await user.click(screen.getByRole("button", { name: "Add another subject" }));
@@ -165,7 +166,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     // What Class 1 studies and has not got in this exam yet (Mathematics and English are already on its sheet), and nothing else in the list.
     expect(within(editing).queryByRole("button", { name: "Other subject" })).not.toBeInTheDocument();
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Hindi", "Science"]);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Hindi (Asha Nair)", "Science"]);
     await user.keyboard("{Escape}");
     // A subject the school has but this class does not study (a practical), typed in full: Add this picks that same subject, no new one is made.
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
@@ -176,7 +177,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(writes(calls)[0]).toMatchObject({
       method: "POST",
       path: "/exams/e1/papers",
-      body: { classIds: ["c1"], papers: [{ subjectId: "s3", date: "2026-11-10", startTime: "09:00", durationMinutes: 40, maxMarks: null }] },
+      body: { classIds: ["c1"], papers: [{ subjectId: "s3", date: "2026-11-10", startTime: "09:00", durationMinutes: 40 }] },
     });
   });
 
@@ -188,7 +189,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     const t = await table();
     await user.click(screen.getByRole("button", { name: "Add another subject" }));
     await user.click(within(rowNow(t)).getByRole("combobox", { name: "Subject" }));
-    await user.click(await screen.findByRole("option", { name: "Hindi" }));
+    await user.click(await screen.findByRole("option", { name: "Hindi (Asha Nair)" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Class 1 has a Hindi class test on 11 Nov. Its teacher is told to move it.")).toBeInTheDocument();
   });
@@ -218,7 +219,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(screen.getByRole("button", { name: "Add another subject" }));
     const editing = within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
-    await user.click(await screen.findByRole("option", { name: "Hindi" }));
+    await user.click(await screen.findByRole("option", { name: "Hindi (Asha Nair)" }));
     // The icon opens the calendar (the day boxes are not drawn); a day picked there is the paper's day.
     await user.click(within(editing).getByRole("button", { name: /Change the day/ }));
     await user.click(await screen.findByRole("button", { name: /12/ }));
@@ -227,91 +228,68 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(writes(calls)[0].body).toMatchObject({ papers: [{ subjectId: "s4", date: "2026-11-12" }] });
   });
 
-  it("a paper's row has no Add another subject link; Edit and Remove are icons; the topic has its own column after the marks", async () => {
-    const withChapters = { ...P3, chapters: [{ classId: "c2", text: "Ch 1 to 3" }] } as ExamPaper;
+  it("a paper's row has no Add another subject link; Edit and Remove are icons; its marks are said, its syllabus is written out in full, only photos behind a button (2026-12-31)", async () => {
+    const withChapters = { ...P3, chapters: [{ classId: "c2", text: "Ch 1 to 3", files: [{ id: "f1", name: "page.jpg", contentType: "image/jpeg", size: 10 }] }] } as ExamPaper;
     const { user } = openPage([P1, P2, withChapters]);
     const t = await table();
     const row = rowOf(t, "06.11.2026");
     expect(within(row).queryByRole("button", { name: /Add another subject on/ })).not.toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Change Mathematics" })).toHaveTextContent("");
     expect(within(row).getByRole("button", { name: "Take Mathematics off Class 1" })).toHaveTextContent("");
-    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "Friday", "06.11.2026", "Mathematics", "–", "50", "–", ""]);
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "Friday", "06.11.2026", "Mathematics", "50", "–", ""]);
     await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t2 = await table("Class 2");
-    const cell = within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[6];
-    expect(cell.textContent).toBe("Syllabus");
-    await user.click(within(cell).getByRole("button", { name: "Syllabus" }));
-    const window = await screen.findByRole("dialog", { name: "Syllabus: Mathematics" });
-    expect(window).toHaveTextContent("Fractions");
-    expect(window).toHaveTextContent("Ch 1 to 3");
+    const taught = rowOf(t2, "10.11.2026");
+    expect(within(taught).getByText("Fractions")).toBeInTheDocument();
+    expect(within(taught).getByText("Ch 1 to 3")).toBeInTheDocument();
+    expect(within(taught).queryByRole("button", { name: "Syllabus" })).not.toBeInTheDocument();
+    await user.click(within(taught).getByRole("button", { name: "Syllabus photos of Mathematics" }));
+    expect(await screen.findByRole("dialog", { name: "Syllabus: Mathematics" })).toBeInTheDocument();
   });
 
-  it("the marks box takes digits only, four at most", async () => {
-    const { user } = openPage(undefined, { "GET /subjects/allotments": () => ALLOTMENTS });
-    const t = await table();
-    await user.click(screen.getByRole("button", { name: "Add another subject" }));
-    const marks = within(t).getByLabelText("Marks");
-    await user.type(marks, "12a345");
-    expect(marks).toHaveValue("1234");
-  });
-
-  it("a paper is changed from its row: its subject, time and marks are there", async () => {
+  it("a paper is changed from its row: marks that are not touched are not sent, so they stay", async () => {
     const { calls, user } = openPage(undefined, { "PATCH /exams/e1/papers/p1": (body) => ({ ...P1, ...(body as object) }) });
     const t = await table();
     await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
-    const editing = within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
-    expect(within(editing).getByLabelText("Marks")).toHaveValue("50");
-    await user.clear(within(editing).getByLabelText("Marks"));
-    await user.type(within(editing).getByLabelText("Marks"), "40");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p1", body: { maxMarks: 40, date: "2026-11-06" } });
-  });
-
-  it("a paper is split into lines of the school's own (Written, Oral, a Rhymes grade): the paper is out of what they add up to, and the lines are sent", async () => {
-    const { calls, user } = openPage(undefined, { "PATCH /exams/e1/papers/p1": (body) => ({ ...P1, ...(body as object) }) });
-    const t = await table();
-    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
-    await user.click(within(t).getByRole("button", { name: "Lines" }));
-    // The box's 50 is the first line's marks; the paper's own box gives way to the total.
-    expect(within(t).getByLabelText("Line 1 marks")).toHaveValue("50");
-    await user.type(within(t).getByLabelText("Line 1 name"), "Written");
-    await user.clear(within(t).getByLabelText("Line 1 marks"));
-    await user.type(within(t).getByLabelText("Line 1 marks"), "40");
-    await user.type(within(t).getByLabelText("Line 2 name"), "Oral");
-    await user.type(within(t).getByLabelText("Line 2 marks"), "10");
-    await user.click(within(t).getByRole("button", { name: "Add line" }));
-    await user.type(within(t).getByLabelText("Line 3 name"), "Rhymes");
-    await user.click(within(t).getByLabelText("Line 3 takes a grade only"));
-    expect(within(t).getByLabelText("Line 3 marks")).toBeDisabled();
-    expect(within(t).getByLabelText("Marks")).toHaveTextContent("50");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p1", body: { maxMarks: 50, parts: [{ name: "Written", max: 40 }, { name: "Oral", max: 10 }, { name: "Rhymes", max: null }] } });
-  });
-
-  it("says what is wrong with the lines before anything is sent (an unnamed line), and 'One box, no lines' goes back to a marks box", async () => {
-    const { calls, user } = openPage();
-    const t = await table();
-    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
-    await user.click(within(t).getByRole("button", { name: "Lines" }));
-    await user.type(within(t).getByLabelText("Line 1 name"), "Written");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await within(t).findByText("Name every line")).toBeInTheDocument();
-    expect(writes(calls)).toHaveLength(0);
-    await user.click(within(t).getByRole("button", { name: "One box, no lines" }));
-    expect(within(t).queryByLabelText("Line 1 name")).not.toBeInTheDocument();
     expect(within(t).getByLabelText("Marks")).toHaveValue("50");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p1", body: { subjectId: "s1", date: "2026-11-06" } });
+    for (const kept of ["maxMarks", "parts"]) expect(writes(calls)[0].body).not.toHaveProperty(kept);
   });
 
-  it("shows the lines of a saved paper under its marks", async () => {
-    openPage([paper("p1", { maxMarks: 50, parts: [{ name: "Written", max: 40 }, { name: "Oral", max: 10 }, { name: "Rhymes", max: null }] }), P2, P3]);
+  it("splits the marks: Oral of 30 leaves Written 70 of 100, never more than the total (2027-01-01)", async () => {
+    const { calls, user } = openPage(undefined, { "PATCH /exams/e1/papers/p1": (body) => ({ ...P1, ...(body as object) }) });
     const t = await table();
-    expect(within(rowOf(t, "06.11.2026")).getByText("Written 40 · Oral 10 · Rhymes (grade)")).toBeInTheDocument();
+    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
+    await user.clear(within(t).getByLabelText("Marks"));
+    await user.type(within(t).getByLabelText("Marks"), "100");
+    await user.click(within(t).getByRole("button", { name: "Oral / Practical" }));
+    expect(within(t).getByLabelText("Part 1")).toHaveValue("Written");
+    expect(within(t).getByLabelText("Part 2")).toHaveValue("Oral");
+    await user.type(within(t).getByLabelText("Marks of Oral"), "130");
+    expect(within(t).getByText("These come to 130: the paper is of 100")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(writes(calls)).toHaveLength(0);
+    await user.clear(within(t).getByLabelText("Marks of Oral"));
+    await user.type(within(t).getByLabelText("Marks of Oral"), "30");
+    expect(within(t).getByLabelText("Marks of Written")).toHaveTextContent("70");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ parts: [{ name: "Written", max: 70 }, { name: "Oral", max: 30 }] });
   });
 
-  it("Edit keeps the table's look: the subject becomes a dropdown, the day and the time wait behind icons, the topic is a growing text box", async () => {
+  it("parts of a paper that has marks are only read", async () => {
+    const { user } = openPage([paper("p1", { maxMarks: 100, marked: 3, parts: [{ name: "Written", max: 70 }, { name: "Oral", max: 30 }] })]);
+    const t = await table();
+    expect(rowOf(t, "06.11.2026")).toHaveTextContent("Written 70 · Oral 30");
+    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Change Mathematics" }));
+    for (const box of ["Marks", "Part 2", "Marks of Oral"]) expect(within(t).getByLabelText(box)).toBeDisabled();
+    expect(within(t).queryByRole("button", { name: "Add more" })).not.toBeInTheDocument();
+  });
+
+  it("Edit keeps the table's look: the subject becomes a dropdown, the day waits behind its icon", async () => {
     const { calls, user } = openPage(undefined, { "PATCH /exams/e1/papers/p3": (body) => ({ ...P3, ...(body as object) }) });
     await table();
     await user.click(screen.getByRole("combobox", { name: "Class" }));
@@ -319,17 +297,13 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     const t = await table("Class 2");
     await user.click(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Change Mathematics" }));
     const editing = within(t).getByRole("combobox", { name: "Subject" }).closest("tr") as HTMLElement;
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Teacher", "Marks", "Syllabus", "Change"]);
+    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Marks", "Syllabus", "Change"]);
     expect(editing).toHaveTextContent("10.11.2026");
     expect(editing.querySelectorAll("input[type=text]").length).toBeGreaterThan(0);
     expect(within(editing).queryByLabelText("Starts")).not.toBeInTheDocument();
-    const topic = within(editing).getByLabelText("Topic");
-    expect(topic.tagName).toBe("TEXTAREA");
-    expect(topic).toHaveValue("Fractions");
-    await user.type(topic, " and decimals, then ratio");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p3", body: { topic: "Fractions and decimals, then ratio", date: "2026-11-10" } });
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p3", body: { date: "2026-11-10" } });
   });
 
   it("taken off the class: a paper of this class alone is made inactive (never deleted); one it shares only loses this class", async () => {
@@ -391,7 +365,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     });
   });
 
-  it("Add another subject (the button at the right of the line) opens a row below the last paper: the next school day, the time of the class's papers", async () => {
+  it("Add another subject (the button under the last row) opens a row below the last paper: the next school day, the time of the class's papers", async () => {
     const { calls, user } = openPage(undefined, { "POST /exams/e1/papers": () => ({ items: [] }), "GET /subjects/allotments": () => ALLOTMENTS });
     const t = await table();
     expect(screen.queryByRole("button", { name: "Add Exam Schedule" })).not.toBeInTheDocument();
@@ -400,7 +374,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     const editing = within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
     expect(editing).toBe(within(t).getAllByRole("row")[within(t).getAllByRole("row").indexOf(rowOf(t, "09.11.2026")) + 1]);
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
-    await user.click(await screen.findByRole("option", { name: "Hindi" }));
+    await user.click(await screen.findByRole("option", { name: "Hindi (Asha Nair)" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toMatchObject({ classIds: ["c1"], papers: [{ subjectId: "s4", date: "2026-11-10", startTime: "09:00", durationMinutes: 40 }] });
@@ -418,7 +392,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(boxes).toHaveLength(2);
     expect(boxes.map((b) => within(b.closest("tr") as HTMLElement).getAllByRole("cell")[0].textContent)).toEqual(["3", "4"]);
     await user.click(boxes[0]);
-    await user.click(await screen.findByRole("option", { name: "Hindi" }));
+    await user.click(await screen.findByRole("option", { name: "Hindi (Asha Nair)" }));
     await user.click(within(t).getAllByRole("combobox", { name: "Subject" })[1]);
     // Hindi is in the first open row: the second is not offered it again.
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Science"]);
@@ -548,7 +522,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(screen.getByRole("button", { name: "Add subject" }));
     const editing = within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
-    await user.click(await screen.findByRole("option", { name: "English" }));
+    await user.click(await screen.findByRole("option", { name: "English (Dev Patel)" }));
     // The exam began yesterday, Thu 5 Nov (today is 6 Nov).
     await user.click(within(editing).getByRole("button", { name: /Change the day/ }));
     expect(await screen.findByRole("button", { name: /, 5 November 2026/ })).toHaveAttribute("aria-disabled", "true");
@@ -618,10 +592,10 @@ describe("The teacher of each paper (2026-12-24, the owner: an oral or a practic
     const oral = paper("p4", { subject: { id: "s3", name: "Maths Oral" }, date: "2026-11-12", teacher: KIRAN, maxMarks: 20 });
     openPage([P1, P2, oral], { "GET /subjects/allotments": () => ALLOTMENTS });
     const t = await table();
-    await waitFor(() => expect(rowOf(t, "06.11.2026")).toHaveTextContent("Meena Singh"));
-    expect(rowOf(t, "09.11.2026")).toHaveTextContent("Dev Patel");
+    await waitFor(() => expect(rowOf(t, "06.11.2026")).toHaveTextContent("Mathematics (Meena Singh)"));
+    expect(rowOf(t, "09.11.2026")).toHaveTextContent("English (Dev Patel)");
     expect(rowOf(t, "12.11.2026")).toHaveTextContent("Maths Oral");
-    expect(rowOf(t, "12.11.2026")).toHaveTextContent("Kiran Rao");
+    expect(rowOf(t, "12.11.2026")).toHaveTextContent("Maths Oral (Kiran Rao)");
   });
 
   it("a subject the class studies shows its teacher in the row and asks for no teacher; the paper is sent with none", async () => {
@@ -629,11 +603,11 @@ describe("The teacher of each paper (2026-12-24, the owner: an oral or a practic
     const t = await table();
     await user.click(screen.getByRole("button", { name: "Add another subject" }));
     const editing = rowNow(t);
-    expect(within(editing).queryByRole("combobox", { name: "Teacher" })).not.toBeInTheDocument();
+    expect(within(t).queryByRole("combobox", { name: "Teacher" })).not.toBeInTheDocument();
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
-    await user.click(await screen.findByRole("option", { name: "Hindi" }));
-    expect(within(editing).getByText("Asha Nair")).toBeInTheDocument();
-    expect(within(editing).queryByRole("combobox", { name: "Teacher" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: "Hindi (Asha Nair)" }));
+    expect(within(editing).getByRole("combobox", { name: "Subject" })).toHaveValue("Hindi (Asha Nair)");
+    expect(within(t).queryByRole("combobox", { name: "Teacher" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toMatchObject({ papers: [{ subjectId: "s4", teacherId: null }] });
@@ -647,7 +621,7 @@ describe("The teacher of each paper (2026-12-24, the owner: an oral or a practic
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
     await user.keyboard("Lab Practical");
     await user.click(await screen.findByRole("option", { name: "Add “Lab Practical”" }));
-    await user.click(await within(editing).findByRole("combobox", { name: "Teacher" }));
+    await user.click(await within(t).findByRole("combobox", { name: "Teacher" }));
     await user.click(await screen.findByRole("option", { name: "Kiran Rao" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));

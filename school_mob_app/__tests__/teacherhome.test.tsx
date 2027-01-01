@@ -34,7 +34,7 @@ async function show(holdsClass = false) {
   await act(async () => {
     tree = ReactTestRenderer.create(
       <QueryClientProvider client={client}>
-        <TeacherHome onProfile={jest.fn()} onTimeTable={jest.fn()} />
+        <TeacherHome onProfile={jest.fn()} onTimeTable={jest.fn()} onMore={jest.fn()} />
       </QueryClientProvider>,
     );
   });

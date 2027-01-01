@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { BellRing, BookOpenText, CalendarOff, CircleAlert, NotebookPen, UserX, UsersRound } from "lucide-react";
+import { BellRing, BookOpenText, CalendarOff, ChevronsDownUp, ChevronsUpDown, CircleAlert, NotebookPen, UserX, UsersRound } from "lucide-react";
 import { AwayBadge } from "../../components/classwork/DayDiaryTable";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { ClassSyllabus } from "../../components/progress/ClassSyllabus";
 import { ClassTargets } from "../../components/progress/ClassTargets";
+import { RemindTeacher } from "../../components/progress/RemindTeacher";
 import { ReminderDialog } from "../../components/progress/ReminderDialog";
 import { TeacherDayRows } from "../../components/progress/TeacherDayRows";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
@@ -25,7 +26,7 @@ import { useGetDayDiaryQuery } from "../../redux/api/classroomApi";
 import type { DayDiaryItem, DiaryPart } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { canOnSchool } from "../../utils/permissions";
-import { classKey, halfState } from "../../utils/teachingProgress";
+import { classKey, halfState, owedLines, reportKey, subjectKey, writerOf } from "../../utils/teachingProgress";
 import { todayInIndia } from "../../utils/students";
 
 const PER_PAGE = 10;
@@ -49,6 +50,10 @@ function statusOf(i: DayDiaryItem): string {
   return state === "missing" || state === "notyet" ? state : "";
 }
 const gave = (i: DayDiaryItem) => has(i, "taught") || has(i, "homework");
+/** The row's own teacher gave something, not only the other teacher of the subject. */
+const wroteOwn = (i: DayDiaryItem) => (["taught", "homework"] as const).some((part) => has(i, part) && !writerOf(i, part));
+/** How many class subjects: one that two teachers take has one diary, so it counts once. */
+const subjects = (items: DayDiaryItem[]) => new Set(items.map(subjectKey)).size;
 
 /** "CW 1 of 2" beside a teacher's name: green when all are given, amber when one is missing. */
 function HalfBadge({ word, part, items }: { word: string; part: DiaryPart; items: DayDiaryItem[] }) {
@@ -60,7 +65,7 @@ function HalfBadge({ word, part, items }: { word: string; part: DiaryPart; items
 /**
  * Teacher Daily Report (`/teacher-activity`, docs/teaching-progress.md): the school's day, teacher by teacher: what each taught in which
  * class, the homework, and what is not written yet. One read of the day; the filters narrow it here. The day, the filters and the page are
- * kept in the address. The school also sets the **Reminder** to teachers who have not written the diary.
+ * kept in the address. The school also sets the daily **Reminder** to teachers who have not written the diary, and can **Remind** one of them now.
  */
 export default function TeacherActivityPage() {
   const [params, setParams] = useSearchParams();
@@ -113,8 +118,8 @@ export default function TeacherActivityPage() {
   const narrowed = rows.filter((i) => byTeacher(i) && byClass(i));
   // The figures are of the teacher and the class chosen, like the cards under them.
   const everyone = new Set(narrowed.filter((i) => i.teacherId).map(teacherOf));
-  const wrote = new Set(narrowed.filter((i) => i.teacherId && gave(i)).map(teacherOf));
-  const given = (part: DiaryPart) => `${narrowed.filter((i) => has(i, part)).length} of ${narrowed.length}`;
+  const wrote = new Set(narrowed.filter((i) => i.teacherId && wroteOwn(i)).map(teacherOf));
+  const given = (part: DiaryPart) => `${subjects(narrowed.filter((i) => has(i, part)))} of ${subjects(narrowed)}`;
   const matches = (i: DayDiaryItem) => !status || statusOf(i) === status;
   const groups = [...new Map(narrowed.filter(matches).map((i) => [teacherOf(i), i])).values()]
     // Who has written stands first (that is what the day is opened for), then the rest by name; subjects with no teacher last.
@@ -122,10 +127,24 @@ export default function TeacherActivityPage() {
     .map((first) => {
       const all = narrowed.filter((i) => teacherOf(i) === teacherOf(first));
       const shown = all.filter(matches).sort((a, b) => (a.times[0]?.start ?? "99:99").localeCompare(b.times[0]?.start ?? "99:99"));
-      return { id: teacherOf(first), name: nameOf(first), away: first.teacherAway, all, shown };
+      // A reminder is of the teacher's whole day, whatever class is chosen in the filter.
+      const owed = owedLines(rows.filter((i) => teacherOf(i) === teacherOf(first)));
+      return { id: teacherOf(first), name: nameOf(first), away: first.teacherAway, all, shown, owed };
     });
   const pages = Math.max(1, Math.ceil(groups.length / PER_PAGE));
   const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get("page"))) || 1));
+  const onPage = groups.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+
+  /** The subjects opened to read, of this day only: another day starts closed. "Open all" is of the teachers on this page. */
+  const [reading, setReading] = useState<{ date: string; keys: ReadonlySet<string> }>({ date, keys: new Set() });
+  const opened: ReadonlySet<string> = reading.date === date ? reading.keys : new Set();
+  const readable = onPage.flatMap((g) => g.shown.filter(gave).map(reportKey));
+  const allOpen = readable.every((key) => opened.has(key));
+  const toggle = (key: string) => {
+    const keys = new Set(opened);
+    if (!keys.delete(key)) keys.add(key);
+    setReading({ date, keys });
+  };
 
   /**
    * The two lists follow each other (2026-12-30, the owner): with a teacher chosen, only the classes they take; with a class chosen, only the
@@ -178,6 +197,12 @@ export default function TeacherActivityPage() {
             <div className="w-full sm:w-44">
               <FilterSelect id="activity-status" name="Status" all="Given or not" value={status} options={STATUSES} onChange={(v) => change({ status: v })} />
             </div>
+            {readable.length > 0 && (
+              <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={() => setReading({ date, keys: new Set(allOpen ? [] : readable) })}>
+                {allOpen ? <ChevronsDownUp className="size-4" aria-hidden /> : <ChevronsUpDown className="size-4" aria-hidden />}
+                {allOpen ? "Close all" : "Open all"}
+              </Button>
+            )}
           </div>
 
           {!data ? (
@@ -207,13 +232,13 @@ export default function TeacherActivityPage() {
                 <StatTile label="Teachers who wrote" value={`${wrote.size} of ${everyone.size}`} icon={UsersRound} tone="primary" />
                 <StatTile label="Class work given" value={given("taught")} icon={NotebookPen} tone="success" />
                 <StatTile label="Homework given" value={given("homework")} icon={BookOpenText} tone="success" />
-                <StatTile label="Not given" value={narrowed.filter((i) => statusOf(i) === "missing").length} icon={CircleAlert} tone="warning" />
-                <StatTile label="Away" value={narrowed.filter((i) => !gave(i) && i.teacherAway).length} icon={UserX} tone="info" />
+                <StatTile label="Not given" value={subjects(narrowed.filter((i) => statusOf(i) === "missing"))} icon={CircleAlert} tone="warning" />
+                <StatTile label="Away" value={subjects(narrowed.filter((i) => !gave(i) && i.teacherAway))} icon={UserX} tone="info" />
               </section>
               {groups.length === 0 ? (
                 <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{rows.length === 0 ? "No class work for this day" : "Nothing matches these filters"}</Card>
               ) : (
-                groups.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => (
+                onPage.map((g) => (
                   <section key={g.id} aria-label={`Teacher ${g.name}`} className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -221,12 +246,13 @@ export default function TeacherActivityPage() {
                         <h2 className="text-section-heading">{g.name}</h2>
                         <AwayBadge away={g.away} />
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <HalfBadge word="CW" part="taught" items={g.all} />
                         <HalfBadge word="HW" part="homework" items={g.all} />
+                        {setsReminder && g.id !== NOBODY && g.owed.length > 0 && <RemindTeacher key={date} teacherId={g.id} name={g.name} date={date} owed={g.owed} />}
                       </div>
                     </div>
-                    <TeacherDayRows label={`Class work of ${g.name}`} items={g.shown} />
+                    <TeacherDayRows label={`Class work of ${g.name}`} items={g.shown} date={date} opened={opened} onToggle={toggle} />
                   </section>
                 ))
               )}
