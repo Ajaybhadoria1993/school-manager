@@ -42,42 +42,46 @@ The reviewer must find a chat that works. In the demo school:
 
 ### Sign-in details (App access)
 
-They must work at any time, from any country and as often as needed, without a code that is sent to a phone. They are written in English.
+They must work at any time, from any country and as often as needed, without a code that is sent to a phone. They are written in English. All the logins are in one demo school.
 
 - **Parent app**: the demo parent's number and its fixed code (`PARENT_REVIEW_MOBILE` and `PARENT_REVIEW_OTP`, [parent-app-login.md](parent-app-login.md) > Store reviewer's sign-in).
-- **Staff app**: the email and password of the demo school's admin.
+- **Staff app**: three logins, the demo child's class teacher, a driver and the admin.
 
-Paste this under "Any other instructions". Parent app:
-
-```
-Type the mobile number, press Continue, then type the 6-digit code given here. The code does not change and no message is sent.
-
-Chat: press the chat icon at the top of Home and agree to the rules. Open the class teacher.
-- Report or block a person: the three dots at the top of the chat.
-- Report or hide a message: the three dots beside it.
-A parent can write only to the staff of their child's school. Reports go to the school's administrator and principal.
-```
-
-Staff app:
+"Any other information" takes 500 characters for each login. What stands there since 2027-01-02, parent app (the number goes in as it is):
 
 ```
-Sign in with the email and password given here (the administrator of a demo school).
+Type <number>, tap Continue, then type the 6-digit code from the Password field. No message is sent: the code is fixed for this demo account, in a demo school with one student.
 
-Chat: press Chat in the bottom bar and agree to the rules. Open a teacher.
-- Report or block a person: the three dots at the top of the chat. The administrator and the principal can be reported, not blocked.
-- Report or hide a message: the three dots beside it.
-- Reports: at the top of Chat once something is reported. The administrator can remove the message or stop that person's chat.
+Chat: tap the chat icon at the top of Home, agree to the rules and open a person. Three dots at the top of a chat: report or block that person. Three dots beside a message: report or hide it. A parent can write only to the staff of their child's school.
+```
+
+Staff app, the class teacher:
+
+```
+Sign in with email and password on the first screen. All accounts are in a demo school. This is a class teacher. Demo driver: test the bus trip and location sharing (Start trip on Home). Demo school admin: the admin pages.
+
+Chat: open Chat in the bottom bar, agree to the rules and open a person. Three dots at the top of a chat: report or block that person. Three dots beside a message: report or hide it. The admin sees reports at the top of Chat.
+```
+
+Staff app, the admin:
+
+```
+Sign in with email and password on the first screen. This is the school admin of the demo school, to see the admin pages: students, teachers, attendance, leave, fees and accounts.
+
+Chat: open Chat in the bottom bar, agree to the rules and open a person. Three dots at the top of a chat or beside a message: report. Once something is reported, Reports is at the top of Chat: there the admin removes the message or stops that person's chat.
 ```
 
 ### Data safety
 
+Both apps say it now: the staff app since its first version, the parent app since 2027-01-02.
+
 - **Messages > Other in-app messages**: collected, yes. Shared, no: our own server keeps them, and Google only carries the notification for us. Not ephemeral. Optional, since nobody has to use Chat. Purpose: app functionality.
-- **Device or other IDs**: check that it is already marked as collected, for app functionality. Phone notifications use the Firebase installation ID, which Google names as an example of it.
+- **Device or other IDs**: collected, for app functionality. Phone notifications use the Firebase installation ID, which Google names as an example of it.
 - Encrypted in transit: yes. People can ask for deletion: yes, <https://educentrex.in/data-deletion>.
 
 ### Content rating
 
-Press **Start new questionnaire**: a feature that changes an answer needs a new one.
+A feature that changes an answer needs a new one (**Start new questionnaire**). Chat changes it for the parent app only: the staff app has said "Users interact" since its first version.
 
 - People can write to each other in the app: yes. Text only, no photos or calls, only within one school, never with strangers.
 - They can block and report, and there are rules they accept first: yes.
@@ -89,17 +93,11 @@ Press **Start new questionnaire**: a feature that changes an answer needs a new 
 - **Category**: Education. Not Social: Google asks Social and Dating apps for more.
 - **Permissions**: nothing new is asked of the phone.
 
-Release notes, parent app:
+The release notes take 500 characters a language, inside `<en-IN>` and `</en-IN>`.
 
-```
-Chat with your child's class teacher, the reception and the accounts. Your phone rings when a message comes. You can report or block anyone who writes badly.
-```
+### Smaller code: Google asks for it by February 2027
 
-Staff app:
-
-```
-Chat with parents: the office with every parent, class teachers with the parents of their class. Your phone rings when a message comes. You can report or block anyone who writes badly.
-```
+*Production > Release dashboard* of both apps says "DEX code optimization is below our threshold: obfuscation 1%", and that under 25% may cost the app its place in the store and the right to publish. The release is built without R8 (`enableProguardInReleaseBuilds = false` in `android/app/build.gradle`). Turning it on changes how the whole app is packed, so it is a release of its own: build it, then try every screen that uses a native library (sign-in with Google, notifications, the map, the camera, PDF, the QR scanner) on a real phone.
 
 ## If Google still says no
 
