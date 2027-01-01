@@ -398,7 +398,7 @@ export function sheetProblem(outText: string, entries: Entry[]): string | null {
 
 /** The child whose marks are asked to be changed, with the boxes of their sheet. */
 export interface AskedMarks {
-  student: Pick<MarksStudent, 'id' | 'marks' | 'absent' | 'grade' | 'parts'>;
+  student: Pick<MarksStudent, 'id' | 'name' | 'marks' | 'absent' | 'grade' | 'parts'>;
   lines: MarkLine[];
   outOf: number | null;
   scale: GradeRange[];

@@ -47,6 +47,7 @@ it("does not lose the first switch when a second is flipped before the list is r
   );
   const user = userEvent.setup();
   await user.click(await screen.findByRole("switch", { name: "Fees" }));
+  await user.click(await screen.findByRole("button", { name: /^Yes/ }));
   await waitFor(() => expect(reads).toBe(2));
   // The save is in, the list not yet: the switch still shows off and takes no click.
   expect(screen.getByRole("switch", { name: "Fees" })).toHaveAttribute("aria-checked", "false");
@@ -56,6 +57,7 @@ it("does not lose the first switch when a second is flipped before the list is r
   answer();
   await waitFor(() => expect(screen.getByRole("switch", { name: "Chat" })).not.toHaveAttribute("aria-busy"));
   await user.click(screen.getByRole("switch", { name: "Chat" }));
+  await user.click(await screen.findByRole("button", { name: /^Yes/ }));
   await waitFor(() => expect(saved).toEqual(["fees", "chat"]));
   answer();
 });

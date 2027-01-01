@@ -19,6 +19,7 @@ import {
   type PersonMarks,
 } from '@/features/attendance/personMarks';
 import { AppText } from '@/shared/ui/AppText';
+import { askFirst } from '@/shared/ui/askFirst';
 import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
 import { Icon } from '@/shared/ui/Icon';
 import { showToast } from '@/shared/ui/toast';
@@ -53,6 +54,22 @@ export function PersonMarkStrip({ marks }: { marks: PersonMarks }) {
     onError: e => showToast(apiErrorMessage(e), true),
   });
   const busy = save.isPending;
+  const press = (m: Mark) => {
+    if (asksFirst(m)) {
+      setSpec(askMark(marks, m));
+    } else if (!marks.lit) {
+      // The first mark of the day is one tap; over a mark already there it asks (2027-01-01, the owner).
+      save.mutate(m as 'present' | 'late');
+    } else if (marks.lit !== m) {
+      askFirst(
+        `${marks.name} will be marked ${WORD[
+          m
+        ].toLowerCase()} in place of ${WORD[marks.lit].toLowerCase()}.`,
+        'Yes, change',
+        () => save.mutate(m as 'present' | 'late'),
+      );
+    }
+  };
   return (
     <View style={styles.box}>
       <View style={styles.row}>
@@ -63,11 +80,7 @@ export function PersonMarkStrip({ marks }: { marks: PersonMarks }) {
             <Pressable
               key={m}
               disabled={marks.own || busy}
-              onPress={() =>
-                asksFirst(m)
-                  ? setSpec(askMark(marks, m))
-                  : save.mutate(m as 'present' | 'late')
-              }
+              onPress={() => press(m)}
               accessibilityRole="button"
               accessibilityLabel={`${WORD[m]} of ${marks.name}`}
               accessibilityState={{ selected: on, disabled: marks.own || busy }}
@@ -87,7 +100,13 @@ export function PersonMarkStrip({ marks }: { marks: PersonMarks }) {
         {marks.canUndo && (
           <Pressable
             disabled={busy}
-            onPress={() => save.mutate('undo')}
+            onPress={() =>
+              askFirst(
+                `The last mark of ${marks.name} will be taken back.`,
+                'Yes, undo',
+                () => save.mutate('undo'),
+              )
+            }
             accessibilityRole="button"
             accessibilityLabel={`Undo the last mark of ${marks.name}`}
             style={[styles.mark, styles.undo, busy && styles.dim]}

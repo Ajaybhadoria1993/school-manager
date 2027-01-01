@@ -17,6 +17,7 @@ import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { examsApi } from '../api';
 import { marksheetHtml } from '../marksheetPage';
 import { isFound } from '../subjectResult';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 // react-native-webview's class typings resolve to `never` props under React 19 types.
 const WebView = RNWebView as unknown as React.ComponentType<WebViewProps>;
@@ -90,9 +91,11 @@ export function MarksheetScreen({
               <View style={styles.bar}>
                 {arrow(-1)}
                 <View style={styles.who}>
-                  <AppText size={14} weight={700} numberOfLines={1}>
-                    {child.name}
-                  </AppText>
+                  <TaggedName id={child.id}>
+                    <AppText size={14} weight={700} numberOfLines={1}>
+                      {child.name}
+                    </AppText>
+                  </TaggedName>
                   <AppText size={11.5} color={colors.muted}>
                     {`${Math.min(at, count - 1) + 1} of ${count}`}
                   </AppText>

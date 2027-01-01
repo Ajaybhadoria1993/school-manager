@@ -79,6 +79,7 @@ describe("the Attendance tab", () => {
     expect(calls.map((c) => c.path).sort()).toEqual(["/classroom/attendance", "/classroom/my-classes"]);
     for (const name of ["All (3)", "Present (2)", "Absent (0)", "Late (0)", "Leave (1)"]) expect(chip(name)).toBeInTheDocument();
     await user.click(line("Aarav Mishra").getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(chip("Absent (1)"));
     expect(screen.getByRole("listitem", { name: "Aarav Mishra" })).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: "Diya Jain" })).not.toBeInTheDocument();
@@ -95,6 +96,7 @@ describe("the Attendance tab", () => {
     const { user, calls } = openPage();
     await sheetList();
     await user.click(line("Aarav Mishra").getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(line("Aarav Mishra").getByRole("button", { name: /Choose a reason for Aarav Mishra/ }));
     await user.click(await screen.findByRole("option", { name: "Sick / fever" }));
     expect(line("Aarav Mishra").getByRole("textbox", { name: "Reason for Aarav Mishra" })).toHaveValue("Sick / fever");
@@ -140,6 +142,7 @@ describe("the Attendance tab", () => {
     const { user, calls } = openPage();
     await sheetList();
     await user.click(line("Kiara Gupta").getByRole("radio", { name: "Absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(line("Aarav Mishra").getByRole("radio", { name: "Leave" }));
     await user.click(line("Aarav Mishra").getByRole("button", { name: "Add leave dates" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add leave" }));
@@ -309,6 +312,7 @@ describe("saving and changing the day", () => {
     const { user, calls } = openPage();
     await sheetList();
     await user.click(radio("Aarav Mishra", "Absent"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(press("Save attendance"));
     const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
     expect(ask).toHaveTextContent("1 present, 1 absent, 0 late, 1 on leave");
@@ -341,6 +345,7 @@ describe("saving and changing the day", () => {
     await user.click(press("Change attendance"));
     await user.click(within(await screen.findByRole("dialog", { name: "Change attendance?" })).getByRole("button", { name: "Change" }));
     await user.click(radio("Aarav Mishra", "Present"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(press("Cancel"));
     expect(radio("Aarav Mishra", "Absent")).toBeChecked();
     expect(radio("Aarav Mishra", "Present")).toBeDisabled();
@@ -355,6 +360,7 @@ describe("saving and changing the day", () => {
     await user.click(press("Change attendance"));
     await user.click(within(await screen.findByRole("dialog", { name: "Change attendance?" })).getByRole("button", { name: "Change" }));
     await user.click(radio("Aarav Mishra", "Present"));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(press("Save attendance"));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));

@@ -5,7 +5,7 @@ import { requireAdminOrGranted, requirePermission, requireSchoolPermission } fro
 import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
-import { STUDENT_READERS, STUDENT_WRITERS } from "../../constants";
+import { STUDENT_READERS, STUDENT_TAG_READERS, STUDENT_WRITERS } from "../../constants";
 import {
   admitStudent,
   approvePromotion,
@@ -47,6 +47,7 @@ import {
   matchImportRows,
   importTemplate,
   listStudents,
+  listStudentTags,
   lookupGuardian,
   checkFormNumber,
   moveStudent,
@@ -131,6 +132,8 @@ const approvers = requireAdminOrGranted("promotion.approve");
 
 // Fixed paths before "/:id".
 router.get("/", readers, validate(listStudentsQuerySchema, "query"), listStudents);
+// Which students have an RTE seat or a BPL family, by id only: the tag beside a name on every screen (2027-01-01).
+router.get("/tags", requireRole(...STUDENT_TAG_READERS), listStudentTags);
 // Seat counts only (no student is named): See classes needs them too.
 router.get("/capacity", requirePermission("students.view", "classes.view"), capacity);
 // Who has a roll number (the form asks while it is typed): names the students, so the readers of students only.

@@ -16,6 +16,7 @@ import { MultiSelect, Select } from "../ui/Select";
 /** How many children the list shows at once (the server's most): a class or a word narrows it. */
 const SHOWN = 50;
 import { useToast } from "../ui/toast-context";
+import { StudentTags } from "../students/StudentTags";
 
 const MAX_FEEDBACK = 1000;
 
@@ -114,7 +115,7 @@ export function WriteFeedbackDialog({ student, onClose }: { student?: { id: stri
                       className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-muted"
                     >
                       <span className="min-w-0">
-                        <span className="block font-semibold text-foreground">{s.name}</span>
+                        <span className="block font-semibold text-foreground">{s.name}<StudentTags id={s.id} /></span>
                         {parentLine(s) && <span className="block text-xs text-foreground-secondary">{parentLine(s)}</span>}
                       </span>
                       <span className="shrink-0 text-right text-xs text-foreground-muted">{`${placeLabel(s.place)} · ${s.admissionNumber}`}</span>

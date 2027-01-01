@@ -276,6 +276,7 @@ describe("Permissions: what each kind of person of the school may do", () => {
     expect(screen.queryByRole("button", { name: "Back to the usual list" })).not.toBeInTheDocument();
     await user.click(kind("Receptionist"));
     await user.click(screen.getByRole("button", { name: "Back to the usual list" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await screen.findByText(/Receptionist: back to the usual list/)).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
   });

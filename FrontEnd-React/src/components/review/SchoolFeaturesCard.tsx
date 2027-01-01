@@ -5,12 +5,14 @@ import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
 import { Switch } from "../ui/Switch";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 
 /** The super admin's switches of one approved school (docs/feature-switches.md). Each change is saved at once. */
 export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
   const res = useGetSchoolFeaturesQuery(schoolId);
   const [save, saving] = useSetSchoolFeaturesMutation();
   const { push } = useToast();
+  const sure = useAsk();
   const data = res.data?.data;
 
   async function put(disabled: string[], done: string) {
@@ -35,7 +37,7 @@ export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
         {off.length > 0 && (
           <>
             <span className="text-sm text-foreground-muted">{off.length} off</span>
-            <Button variant="outline" size="sm" className="ml-auto" disabled={busy} onClick={() => void put([], "All features turned on.")}>
+            <Button variant="outline" size="sm" className="ml-auto" disabled={busy} onClick={() => sure.ask({ say: "Every feature will be turned on for this school.", yes: "Yes, turn all on" }, () => put([], "All features turned on."))}>
               Turn all on
             </Button>
           </>
@@ -62,7 +64,11 @@ export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
                     <Switch
                       checked={!off.includes(f.key)}
                       busy={busy}
-                      onChange={(on) => void put(on ? off.filter((k) => k !== f.key) : [...off, f.key], `${f.label} turned ${on ? "on" : "off"}.`)}
+                      onChange={(on) =>
+                        sure.ask({ say: `${f.label} will be turned ${on ? "on" : "off"} for this school.`, yes: on ? "Yes, turn on" : "Yes, turn off" }, () =>
+                          put(on ? off.filter((k) => k !== f.key) : [...off, f.key], `${f.label} turned ${on ? "on" : "off"}.`)
+                        )
+                      }
                     >
                       {f.label}
                     </Switch>
@@ -73,6 +79,7 @@ export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
           </fieldset>
         ))
       )}
+      {sure.dialog}
     </section>
   );
 }

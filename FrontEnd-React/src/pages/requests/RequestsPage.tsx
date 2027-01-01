@@ -8,6 +8,7 @@ import { Card } from "../../components/ui/Card";
 import { PageTabs } from "../../components/ui/PageTabs";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
+import { useAsk } from "../../components/ui/useAsk";
 import { useAuth } from "../../hooks/useAuth";
 import { useDecideRequestMutation, useGetRequestsQuery } from "../../redux/api/requestsApi";
 import type { ChangeKind, ChangeRequest, RequestStatus, UserRole } from "../../types";
@@ -134,6 +135,7 @@ function RequestRow({ request: r }: { request: ChangeRequest }) {
   const [decide, { isLoading }] = useDecideRequestMutation();
   const { push } = useToast();
   const [problem, setProblem] = useState<string | null>(null);
+  const sure = useAsk();
   const look = STATUS_LOOK[r.status];
   const role = ROLE_LABELS[r.requestedBy.role as UserRole] ?? r.requestedBy.role;
 
@@ -176,11 +178,11 @@ function RequestRow({ request: r }: { request: ChangeRequest }) {
           </p>
           {r.status === "pending" && (
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={isLoading} aria-label={`Decline ${r.title}`} onClick={() => void answer(false)}>
+              <Button size="sm" variant="outline" disabled={isLoading} aria-label={`Decline ${r.title}`} onClick={() => sure.ask({ say: `The request "${r.title}" will be declined.`, yes: "Yes, decline", danger: true }, () => answer(false))}>
                 <X className="size-4" aria-hidden />
                 Decline
               </Button>
-              <Button size="sm" loading={isLoading} aria-label={`Accept ${r.title}`} onClick={() => void answer(true)}>
+              <Button size="sm" loading={isLoading} aria-label={`Accept ${r.title}`} onClick={() => sure.ask({ say: r.newMarks ? `${r.title}: ${r.newMarks.from} will become ${r.newMarks.to} at once.` : `${r.requestedBy.name} will be able to change "${r.title}" one time.`, yes: "Yes, accept" }, () => answer(true))}>
                 <Check className="size-4" aria-hidden />
                 Accept
               </Button>
@@ -192,6 +194,7 @@ function RequestRow({ request: r }: { request: ChangeRequest }) {
             {problem}
           </p>
         )}
+        {sure.dialog}
       </Card>
     </li>
   );

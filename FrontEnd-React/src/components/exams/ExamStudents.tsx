@@ -17,6 +17,7 @@ import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { LeaveGuard } from "../ui/LeaveGuard";
+import { StudentTags } from "../students/StudentTags";
 
 const ALL = "all";
 /** Children on one page of the table. */
@@ -279,7 +280,7 @@ function Roster({ examId, roster, examPicker }: { examId: string; roster: ExamRo
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <span className="block font-semibold text-foreground">{row.name}</span>
+                      <span className="block font-semibold text-foreground">{row.name}<StudentTags id={row.id} /></span>
                       <span className="block text-xs text-foreground-muted">{row.admissionNumber}</span>
                     </td>
                     <td className="px-4 py-3 text-foreground">{row.fatherName ?? <span className="text-foreground-muted">–</span>}</td>

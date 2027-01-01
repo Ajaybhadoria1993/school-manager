@@ -14,6 +14,7 @@ import { PlanDialog } from "../../components/fees/PlanDialog";
 import { LateFineDialog } from "../../components/fees/LateFineDialog";
 import { ReminderDialog } from "../../components/fees/ReminderDialog";
 import { RemoveFeeDialog } from "../../components/fees/RemoveFeeDialog";
+import { RteBplFees } from "../../components/fees/RteBplFees";
 import { SectionsDialog } from "../../components/fees/SectionsDialog";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
@@ -73,6 +74,8 @@ export default function FeeStructurePage() {
   const can = useCan();
   const readOnlyYear = useReadOnlyYear();
   const mayChange = can("fees.manage") && !readOnlyYear;
+  // The students' own fees are for whoever takes or sets fees (the server holds the list to the same).
+  const seesStudents = can("fees.collect") || can("fees.manage");
   const { push } = useToast();
   const [params, setParams] = useSearchParams();
   const years = useYearView();
@@ -256,6 +259,8 @@ export default function FeeStructurePage() {
         )}
       </section>
 
+      {!klass && seesStudents && <RteBplFees mayChange={mayChange} />}
+
       <TabPanel tab={who}>
         {!klass ? (
           <ClassFeeCards classes={data.classes} type={type} who={who} open={(id) => filter({ class: id })} />
@@ -296,6 +301,8 @@ export default function FeeStructurePage() {
           </div>
         )}
       </TabPanel>
+
+      {klass && seesStudents && <RteBplFees key={klass.id} classId={klass.id} mayChange={mayChange} />}
 
       {printing && (
         <PrintPortal onDone={donePrinting}>

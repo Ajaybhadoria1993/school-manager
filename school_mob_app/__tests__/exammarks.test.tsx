@@ -176,6 +176,14 @@ beforeEach(() => {
   mine = [];
   onBack.mockClear();
   jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => {
+    // Absent asks too: the teacher says yes.
+    const absent = buttons?.find(
+      b => b.text === 'Yes, absent' || b.text === 'Yes, take it off',
+    );
+    if (absent) {
+      absent.onPress?.();
+      return;
+    }
     confirmed.push({ title: title ?? '', message: message ?? undefined });
     buttons?.find(b => b.text === answer)?.onPress?.();
   });

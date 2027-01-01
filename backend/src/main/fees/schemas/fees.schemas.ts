@@ -174,9 +174,12 @@ export const lineParamsSchema = z.object({ studentId: objectId, lineId: objectId
 export const refundParamsSchema = z.object({ studentId: objectId, refundId: objectId });
 
 export const SHOW = ["all", "due", "late", "paid", "left"] as const;
+/** Only the RTE students, the BPL ones, either of the two (`any`), the hostelers, or those who only come for tuition (2027-01-01); goes with every other filter. */
+export const MARKS = ["rte", "bpl", "any", "hosteler", "tuition"] as const;
 export const studentListSchema = z.object({
   classId: objectId.optional(),
   show: z.enum(SHOW, { errorMap: () => ({ message: "Choose whom to show" }) }).default("all"),
+  mark: z.enum(MARKS, { errorMap: () => ({ message: "Choose RTE, BPL, hosteler or tuition only" }) }).optional(),
   q: z.string().trim().max(60, "Keep the search under 60 characters").optional(),
   page: z.coerce.number().int().min(1).default(1),
 });

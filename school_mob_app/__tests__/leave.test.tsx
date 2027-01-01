@@ -1,6 +1,6 @@
 /** My leave: a teacher or staff member applies, sees the school's answer, and takes a leave back. */
 import React from 'react';
-import { Text, TextInput } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -186,6 +186,9 @@ it('applies for several days', async () => {
 });
 
 it('takes back a waiting leave', async () => {
+  jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+    buttons?.find(b => b.text === 'Yes, take it back')?.onPress?.();
+  });
   await press('Take it back');
   expect(asked.some(a => a.url === '/attendance/leaves/mine/l1/cancel')).toBe(
     true,

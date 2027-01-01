@@ -162,6 +162,7 @@ describe("a teacher's Result page", () => {
     await user.type(outOf(), "100");
     await user.type(box("Asha Verma"), "80");
     await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(box("Kabir Rao")).toBeDisabled();
     await user.click(save());
     await yesSave(user);
@@ -183,8 +184,10 @@ describe("a teacher's Result page", () => {
     await table();
     await user.type(box("Kabir Rao"), "45");
     await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(box("Kabir Rao")).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(box("Kabir Rao")).toBeEnabled();
     expect(box("Kabir Rao")).toHaveValue("45");
     await user.click(save());
@@ -347,6 +350,7 @@ describe("a subject with lines on the school's marksheet (Written, Oral)", () =>
     await user.clear(screen.getByRole("textbox", { name: "Oral of Asha Verma" }));
     await user.type(screen.getByRole("textbox", { name: "Oral of Asha Verma" }), "15");
     await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(save());
     await yesSave(user);
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());

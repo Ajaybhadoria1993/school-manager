@@ -96,6 +96,8 @@ export type StudentFormValues = {
   previousSchool: { name: string; lastClass: string; tcNumber: string; tcDate: string };
   rteSeat: boolean;
   bpl: boolean;
+  hosteler: boolean;
+  tuitionOnly: boolean;
   /** A child or relative of the school's teacher or staff member: "on", who ("teacher:<id>"), child or relative. */
   staffWard: { on: boolean; person: string; relation: "child" | "relative" };
   /** The school bus: "on", the route (its id) and the stop they board at. */
@@ -176,6 +178,8 @@ export const emptyStudentForm = (rules?: FieldRules): StudentFormValues => ({
   ...(rules && rules.nationality !== "hidden" ? { nationality: "India" } : {}),
   rteSeat: false,
   bpl: false,
+  hosteler: false,
+  tuitionOnly: false,
   staffWard: { on: false, person: "", relation: "child" },
   schoolBus: { on: false, routeId: "", stop: "" },
   custom: {},
@@ -242,6 +246,8 @@ export function formFromStudent(s: StudentDetail): StudentFormValues {
     ...(Object.fromEntries(RECORD_TEXT_KEYS.map((k) => [k, s[k] ?? ""])) as Record<RecordTextKey, string>),
     rteSeat: !!s.rteSeat,
     bpl: !!s.bpl,
+    hosteler: !!s.hosteler,
+    tuitionOnly: !!s.tuitionOnly,
     staffWard: s.staffWard ? { on: true, person: `${s.staffWard.kind}:${s.staffWard.personId}`, relation: s.staffWard.relation } : { on: false, person: "", relation: "child" },
     schoolBus: s.bus ? { on: true, routeId: s.bus.routeId, stop: s.bus.stop } : { on: false, routeId: "", stop: "" },
     custom: Object.fromEntries(Object.entries(s.custom ?? {}).map(([k, v]) => [k, typeof v === "boolean" ? v : String(v)])),
@@ -639,6 +645,8 @@ const recordsOf = (v: StudentFormValues) => ({
   ...Object.fromEntries(RECORD_TEXT_KEYS.flatMap((k) => (tidy(v[k]) ? [[k, tidy(v[k])]] : []))),
   ...(v.rteSeat ? { rteSeat: true } : {}),
   ...(v.bpl ? { bpl: true } : {}),
+  ...(v.hosteler ? { hosteler: true } : {}),
+  ...(v.tuitionOnly ? { tuitionOnly: true } : {}),
 });
 
 /** POST /students: the form as one admission. A parent the school has is sent by their id (kept as they are unless "update"). */
@@ -706,6 +714,8 @@ export function profileChanges(v: StudentFormValues, saved: StudentFormValues, c
   for (const key of RECORD_TEXT_KEYS) if (tidy(v[key]) !== tidy(saved[key])) changes[key] = tidy(v[key]) || null;
   if (v.rteSeat !== saved.rteSeat) changes.rteSeat = v.rteSeat;
   if (v.bpl !== saved.bpl) changes.bpl = v.bpl;
+  if (v.hosteler !== saved.hosteler) changes.hosteler = v.hosteler;
+  if (v.tuitionOnly !== saved.tuitionOnly) changes.tuitionOnly = v.tuitionOnly;
   if (JSON.stringify(staffWardOf(v)) !== JSON.stringify(staffWardOf(saved))) changes.staffWard = staffWardOf(v) ?? null;
   if (JSON.stringify(busOf(v)) !== JSON.stringify(busOf(saved))) Object.assign(changes, busOf(v) ?? { busRouteId: null, busStop: null });
   return changes;

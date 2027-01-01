@@ -24,6 +24,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { concessionPlan, daysLate, feeNameChoices, fitsRupees, fieldErrorsOf, lateFeeFor, newPaymentKey, payNowRows, perDayRate, rupees, whereMoneyGoes } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
+import { StudentTags } from "../students/StudentTags";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -68,10 +69,11 @@ const amountProblem = (text: string) => {
   return Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? "Use at most two decimals (paise)" : null;
 };
 
-function Shell({ title, icon, busy, tone, size, wide, onClose, save, saveLabel, saveDisabled, extra, problem, children }: { title: string; icon: LucideIcon; busy: boolean; tone?: "danger"; size?: "md" | "lg"; wide?: boolean; onClose: () => void; save: () => void; saveLabel: string; saveDisabled?: boolean; extra?: ReactNode; problem: string | null; children: ReactNode }) {
+function Shell({ title, studentId, icon, busy, tone, size, wide, onClose, save, saveLabel, saveDisabled, extra, problem, children }: { title: string; /** Whose fees: their tags (RTE, BPL, Hosteler, Tuition) stand beside the name in the title. */ studentId?: string; icon: LucideIcon; busy: boolean; tone?: "danger"; size?: "md" | "lg"; wide?: boolean; onClose: () => void; save: () => void; saveLabel: string; saveDisabled?: boolean; extra?: ReactNode; problem: string | null; children: ReactNode }) {
   return (
     <AppModal
       title={title}
+      beside={studentId && <StudentTags id={studentId} className="ml-0" />}
       icon={icon}
       tone={tone}
       size={size}
@@ -308,7 +310,7 @@ export function PaymentDialog({ account, view, startAmount, askShort = true, onC
   }
 
   return (
-    <Shell title={`Collect fee: ${account.student.name}`} icon={IndianRupee} busy={isLoading} size="lg" onClose={onClose} save={() => void save()} saveLabel="Save payment" problem={form.problem}>
+    <Shell title={`Collect fee: ${account.student.name}`} studentId={account.student.id} icon={IndianRupee} busy={isLoading} size="lg" onClose={onClose} save={() => void save()} saveLabel="Save payment" problem={form.problem}>
       {/* 2026-12-07, owner: what the fee is, what is paid, what is left, and what is to be paid now, fee by fee. */}
       <dl aria-label="Fees so far" className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div className="rounded-xl bg-surface-muted px-3 py-2">
@@ -548,7 +550,7 @@ export function DiscountDialog({ account, view, onClose, onSaved, reason: sugges
   const tooMuch = plan.yearlyTooMuch || [...plan.asked.values()].some((a) => a.tooMuch);
   return (
     <Shell
-      title={`Concession: ${account.student.name}`}
+      title={`Concession: ${account.student.name}`} studentId={account.student.id}
       icon={BadgePercent}
       busy={busy}
       wide
@@ -739,7 +741,7 @@ export function OwnFeesDialog({ account, view, onClose, onUseClassFees }: Props 
 
   return (
     <Shell
-      title={`Fees of ${account.student.name}`}
+      title={`Fees of ${account.student.name}`} studentId={account.student.id}
       icon={ListPlus}
       busy={isLoading}
       size="lg"
@@ -875,7 +877,7 @@ export function OptionalDialog({ account, view, onClose }: Props) {
     }
   }
   return (
-    <Shell title={`Optional fees: ${account.student.name}`} icon={ListChecks} busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Save" problem={form.problem ?? form.errors.itemIds ?? null}>
+    <Shell title={`Optional fees: ${account.student.name}`} studentId={account.student.id} icon={ListChecks} busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Save" problem={form.problem ?? form.errors.itemIds ?? null}>
       <ul aria-label="Optional fees" className="space-y-2">
         {account.optional.map((o) => (
           <li key={o.itemId}>
@@ -1057,7 +1059,7 @@ export function SettleDialog({ account, view, onClose }: Props) {
     }
   }
   return (
-    <Shell title={`Final fees: ${account.student.name}`} icon={LogOut} busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Save final fees" problem={form.problem}>
+    <Shell title={`Final fees: ${account.student.name}`} studentId={account.student.id} icon={LogOut} busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Save final fees" problem={form.problem}>
       <p className="text-sm">
         Already paid <strong className="tabular-nums">{rupees(account.totals.paid)}</strong>
         {left >= 0 && total.trim() !== "" && (
@@ -1107,7 +1109,7 @@ export function RefundDialog({ account, view, onClose, onSaved }: Props & { /** 
     }
   }
   return (
-    <Shell title={`Give money back: ${account.student.name}`} icon={Undo2} busy={isLoading} size="lg" onClose={onClose} save={() => void send()} saveLabel="Save" problem={form.problem}>
+    <Shell title={`Give money back: ${account.student.name}`} studentId={account.student.id} icon={Undo2} busy={isLoading} size="lg" onClose={onClose} save={() => void send()} saveLabel="Save" problem={form.problem}>
       <MoneyFields account={account} amount={amount} setAmount={setAmount} date={date} setDate={setDate} mode={mode} setMode={setMode} reference={reference} setReference={setReference} errors={form.errors} />
       <Field id="refund-note" label="What is given back" error={form.errors.note}>
         <Input id="refund-note" value={note} maxLength={200} autoComplete="off" placeholder="Caution money" aria-invalid={!!form.errors.note} onChange={(e) => setNote(e.target.value)} />

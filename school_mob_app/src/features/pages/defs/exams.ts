@@ -716,6 +716,7 @@ function childRow(
   const left = mine.filter(s => s.state === 'left').length;
   return {
     id: `child-${classKey(c)}-${st.id}`,
+    studentId: st.id,
     title: st.name,
     sub: dot(
       st.rollNumber != null ? `Roll ${st.rollNumber}` : '',

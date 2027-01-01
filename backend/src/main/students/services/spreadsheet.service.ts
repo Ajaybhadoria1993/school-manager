@@ -21,6 +21,7 @@ import {
   type SchoolNeeds,
   type SheetColumnKey,
   type SheetColumnKind,
+  STUDENT_MARKS,
 } from "../constants";
 import { Enrolment } from "../models/Enrolment";
 import { Guardian } from "../models/Guardian";
@@ -130,6 +131,8 @@ const SAMPLE_ROW: Record<ExportColumnKey, string | number> = {
   medicalNotes: "",
   rteSeat: "No",
   bpl: "No",
+  hosteler: "No",
+  tuitionOnly: "No",
   transportRoute: "",
   transportStop: "",
   previousSchool: "Little Flower School",
@@ -267,6 +270,8 @@ export class SpreadsheetService {
       { key: "disability", formula: `'Lists'!$C$2:$C$${DISABILITIES.length + 1}`, title: "Disability", message: "Pick None or a kind of disability from the list." },
       { key: "rteSeat", formula: `"Yes,No"`, title: "RTE seat", message: "Yes or No." },
       { key: "bpl", formula: `"Yes,No"`, title: "BPL", message: "Yes or No." },
+      { key: "hosteler", formula: `"Yes,No"`, title: "Hosteler", message: "Yes or No." },
+      { key: "tuitionOnly", formula: `"Yes,No"`, title: "Tuition only", message: "Yes or No." },
       ...(classCount > 0
         ? [{ key: "className" as const, formula: `'Classes'!$A$2:$A$${classCount + 1}`, title: "Class", message: "Pick a class of your school (see the Classes sheet)." }]
         : []),
@@ -364,6 +369,7 @@ export class SpreadsheetService {
         { admissionNumber: { $regex: escapeRegex(query.q.toUpperCase().replace(/\s+/g, "")) } },
       ];
     }
+    if (query.mark) studentFilter[STUDENT_MARKS[query.mark]] = true;
     const students = await Student.find(studentFilter).lean();
     const [guardians, classes, sections, needs] = await Promise.all([
       Guardian.find({ tenantId: school, _id: { $in: students.flatMap((s) => s.guardians.map((g) => g.guardianId)) } }).lean(),
@@ -435,6 +441,8 @@ export class SpreadsheetService {
         medicalNotes: s.medicalNotes ?? "",
         rteSeat: yes(s.rteSeat),
         bpl: yes(s.bpl),
+        hosteler: yes(s.hosteler),
+        tuitionOnly: yes(s.tuitionOnly),
         transportRoute: s.transportRoute ?? "",
         transportStop: s.transportStop ?? "",
         previousSchool: s.previousSchool?.name ?? "",
@@ -467,7 +475,7 @@ export class SpreadsheetService {
         a.nameKey.localeCompare(b.nameKey)
     );
     // A school with no student at all (not a search or class that matches nobody) gets one sample row, so the export can be tried.
-    if (all.length === 0 && !query.q && !query.classId && !query.sectionId) {
+    if (all.length === 0 && !query.q && !query.classId && !query.sectionId && !query.mark) {
       return { total: 0, rows: [{ ...SAMPLE_ROW } as ExportRow], sample: true };
     }
     const picked = limit === undefined ? all : all.slice(0, limit);

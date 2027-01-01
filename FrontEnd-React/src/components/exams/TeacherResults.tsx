@@ -22,12 +22,14 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { AbsentTick } from "./AbsentTick";
 import { GradeKey } from "./GradeKey";
 import { LineBox } from "./LineBox";
 import { NotListedNote } from "./NotListedNote";
 import { WAYS, wayOf, type Way } from "../../utils/gradeEntry";
 import { StudentSearch } from "./StudentSearch";
 import { LeaveGuard } from "../ui/LeaveGuard";
+import { StudentTags } from "../students/StudentTags";
 
 /** What the teacher has typed in one marksheet and not saved yet. */
 type Draft = { outOf?: string; rows: Record<string, Entry> };
@@ -255,7 +257,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                     <tr key={s.id} className="transition-colors hover:bg-surface-muted/40">
                       <td className="px-5 py-2 font-semibold text-foreground">{s.rollNumber ?? "–"}</td>
                       <td className="px-4 py-2">
-                        <span className="block font-semibold text-foreground">{s.name}</span>
+                        <span className="block font-semibold text-foreground">{s.name}<StudentTags id={s.id} /></span>
                         <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
                         <MarkHistory name={s.name} history={s.history} />
                         {editable && !open && <LockedActions state={state} target={childTarget(s.id)} label={`Marks of ${s.name}`} marks={{ student: s, lines, grades, byGrade, outOf: sheet.gradeOnly ? null : sheet.maxMarks }} />}
@@ -269,7 +271,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                               grades={grades}
                               asGrade={byGrade}
                               label={`${line.name} of ${s.name}`}
-                              absentLabel={`${s.name} was absent in ${line.name}`}
+                              child={s.name}
                               disabled={!editable || !lineOpen(s, line, open)}
                               value={entry.parts?.[i] ?? { marks: "", grade: null }}
                               onChange={(box) => set({ ...entry, parts: lines.map((_, k) => (k === i ? box : (entry.parts?.[k] ?? { marks: "", grade: null }))) })}
@@ -307,15 +309,8 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                       </td>
                       )}
                       <td className="px-4 py-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`${s.name} was absent`}
-                          className="size-4 accent-primary"
-                          disabled={!editable || !open}
-                          checked={allAbsent(entry, lines)}
-                          // What was typed stays while the child is ticked absent, and is there again when it is unticked.
-                          onChange={(e) => set(withAbsent(entry, e.target.checked, lines))}
-                        />
+                        {/* What was typed stays while the child is ticked absent, and is there again when it is unticked. */}
+                        <AbsentTick name={s.name} lines={lines} disabled={!editable || !open} absent={allAbsent(entry, lines)} onChange={(absent) => set(withAbsent(entry, absent, lines))} />
                       </td>
                     </tr>
                   );

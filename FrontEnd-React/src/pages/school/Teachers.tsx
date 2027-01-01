@@ -3,13 +3,14 @@ import { Link } from "react-router";
 import { CalendarDays, FileUp, ListPlus, LogOut, Pencil, Plus, Repeat2, RotateCcw, Search, UsersRound } from "lucide-react";
 import { DAY_SHORT } from "../../constants/timetable";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
-import { useGetSubjectsQuery, useGetTeachersQuery, useUpdateTeacherMutation } from "../../redux/api/timetableApi";
+import { useGetSubjectsQuery, useGetTeachersQuery } from "../../redux/api/timetableApi";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import type { Teacher } from "../../types";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
+import { BringBackTeacherModal } from "../../components/teachers/BringBackTeacherModal";
 import { ExportTeachersButton } from "../../components/teachers/ExportTeachersButton";
 import { LeaveTeacherModal } from "../../components/teachers/LeaveTeacherModal";
 import { ReplaceTeacherDialog } from "../../components/teachers/ReplaceTeacherDialog";
@@ -19,7 +20,6 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { useToast } from "../../components/ui/toast-context";
 
 const linkClass =
   "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -35,15 +35,14 @@ const primaryLink =
 export default function TeachersPage() {
   // A year that is over is only looked at: no adding, changing or giving classes away (the server refuses them too).
   const readOnly = useReadOnlyYear();
-  const { push } = useToast();
   const [status, setStatus] = useState<"active" | "inactive">("active");
   const [search, setSearch] = useState("");
   const typed = useDebouncedValue(search.trim(), 300);
   const res = useGetTeachersQuery({ status, ...(typed ? { search: typed } : {}) });
   const subjectNames = new Map((useGetSubjectsQuery("all").data?.data.items ?? []).map((s) => [s.id, s.name]));
-  const [update] = useUpdateTeacherMutation();
   const [replacing, setReplacing] = useState<Teacher | null>(null);
   const [leaving, setLeaving] = useState<Teacher | null>(null);
+  const [bringing, setBringing] = useState<Teacher | null>(null);
 
   const teachers = res.data?.data.items ?? [];
   // The teachers a school already has can come in from Excel (the students' Bulk upload, for teachers).
@@ -192,7 +191,7 @@ export default function TeachersPage() {
                           variant="outline"
                           size="sm"
                           aria-label={`Bring back ${t.name}`}
-                          onClick={() => void update({ id: t.id, isActive: true }).unwrap().then(() => push("success", `${t.name} is teaching again`), (err) => push("error", getApiError(err)?.message ?? "Could not bring them back."))}
+                          onClick={() => setBringing(t)}
                         >
                           <RotateCcw className="size-4" aria-hidden />
                           Bring back
@@ -208,6 +207,7 @@ export default function TeachersPage() {
       )}
 
       {replacing && <ReplaceTeacherDialog teacher={replacing} onClose={() => setReplacing(null)} />}
+      {bringing && <BringBackTeacherModal teacher={bringing} onClose={() => setBringing(null)} />}
       {leaving && <LeaveTeacherModal teacher={leaving} onClose={() => setLeaving(null)} />}
     </div>
   );

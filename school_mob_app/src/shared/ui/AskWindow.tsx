@@ -236,11 +236,14 @@ function LineBoxes({
 
 export function AskWindow({
   spec,
+  beside,
   onClose,
   onDone,
   onNext,
 }: {
   spec: AskSpec;
+  /** Under the title (the tags of the student it is about). */
+  beside?: React.ReactNode;
   onClose: () => void;
   onDone?: () => void;
   /** Opens the page of `spec.next`. */
@@ -348,7 +351,11 @@ export function AskWindow({
   }
 
   return (
-    <SheetWindow title={spec.title} onClose={busy ? () => {} : onClose}>
+    <SheetWindow
+      title={spec.title}
+      beside={beside}
+      onClose={busy ? () => {} : onClose}
+    >
       {spec.warn ? <Note text={spec.warn} /> : null}
       {spec.note ? <AppText size={13}>{spec.note}</AppText> : null}
       {spec.view}

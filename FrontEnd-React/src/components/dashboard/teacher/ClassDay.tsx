@@ -10,6 +10,7 @@ import { StudentAvatar } from "../../students/StudentAvatar";
 import { Skeleton } from "../../ui/Skeleton";
 import { DashCard } from "../school/DashCard";
 import { Segments } from "./StatCard";
+import { StudentTags } from "../../students/StudentTags";
 
 const COUNTS: { status: AttendanceStatus; label: string; tone: string; bar: string }[] = [
   { status: "present", label: "Present", tone: "bg-success-soft text-success", bar: "bg-success" },
@@ -75,7 +76,7 @@ export function ClassDay({ item, date, today }: { item: MyClass; date: string; t
                 {absent.slice(0, NAMED).map((s) => (
                   <li key={s.id} className="flex items-center gap-1.5 rounded-full border border-border bg-surface py-0.5 pl-0.5 pr-2.5 text-xs font-semibold text-foreground">
                     <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" className="size-6 rounded-full text-[10px]" />
-                    <span>{s.name}</span>
+                    <span>{s.name}<StudentTags id={s.id} /></span>
                   </li>
                 ))}
                 {absent.length > NAMED && <li className="px-1 py-1 text-xs text-foreground-muted">{`+${absent.length - NAMED} more`}</li>}

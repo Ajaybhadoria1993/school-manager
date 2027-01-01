@@ -33,6 +33,7 @@ import {
   type Said,
   type SubjectChoices,
 } from './model';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 const keyOf = (classId: string, sectionId: string | null) => [
   'page',
@@ -254,9 +255,11 @@ function Choices({
                         {on && <Icon name="check" size={14} color={colors.white} />}
                       </View>
                       <View style={styles.flex}>
-                        <AppText size={14} weight={600} numberOfLines={1}>
-                          {childName(c)}
-                        </AppText>
+                        <TaggedName id={c.id}>
+                          <AppText size={14} weight={600} numberOfLines={1}>
+                            {childName(c)}
+                          </AppText>
+                        </TaggedName>
                         <AppText size={12} color={colors.muted} numberOfLines={1}>
                           {c.admissionNumber}
                         </AppText>

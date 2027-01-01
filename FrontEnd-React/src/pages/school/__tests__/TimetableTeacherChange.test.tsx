@@ -129,6 +129,7 @@ describe("a saved lesson given to another teacher", () => {
   it("lists the one-day changes under the week, each of which can be removed", async () => {
     const { user, calls } = openPage({ ...VIEW, oneDay: [{ id: "o1", date: "2026-12-08", period: 1, subjectId: "english", teacher: { id: "dev", name: "Dev Patel" } }] });
     await user.click(await screen.findByRole("button", { name: "Remove 8 Dec · Period 1 · English · Dev Patel" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["DELETE /timetable/one-day/o1"]));
   });
 });

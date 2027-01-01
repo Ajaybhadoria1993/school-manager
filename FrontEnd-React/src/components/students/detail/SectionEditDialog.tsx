@@ -20,7 +20,8 @@ import { getApiError } from "../../../utils/apiErrors";
 import { sectionedName } from "../../../utils/academics";
 import { formFromStudent, guardianChanges, isBlankGuardian, pathsToFill, placementChanges, profileChanges, withMissingParents } from "../../../utils/students";
 import { openRules, sectionOfPath, SECTION_TITLES, type StudentSection } from "../../../utils/studentSections";
-import type { CustomFieldDef, FieldRules } from "../../../constants/studentFields";
+import type { CustomFieldDef, FieldRules, MovableKey } from "../../../constants/studentFields";
+import { STUDENT_MARKS } from "../../../constants/studentMarks";
 import type { AcademicStructure, GuardianMatch, Relation, SectionItem, SectionLoad, StudentCapacity, StudentDetail } from "../../../types";
 import { AppModal, ModalError } from "../../ui/AppModal";
 import { Button } from "../../ui/Button";
@@ -31,11 +32,10 @@ import { useToast } from "../../ui/toast-context";
 import { AddressFields } from "../form/AddressFields";
 import { AskDialog } from "../form/AskDialog";
 import { CustomFields } from "../form/CustomFields";
-import { FieldBox } from "../form/FieldBox";
+import { FieldBox, TickBox } from "../form/FieldBox";
 import { PlainSections } from "../form/plainSections";
 import { FORM_GRID } from "../form/formGrid";
 import { GuardiansCard } from "../form/GuardiansCard";
-import { MoreFields } from "../form/MoreFields";
 import { PlacementFields } from "../form/PlacementFields";
 import { IdFields, PreviousSchoolFields } from "../form/RecordsFields";
 import { SchoolBusCard } from "../form/SchoolBusCard";
@@ -47,9 +47,10 @@ import { DiscardDialog, LeaveGuard } from "../../ui/LeaveGuard";
 const PROFILE_PATHS = [
   "firstName", "lastName", "gender", "dateOfBirth", "admissionDate", "address", "bloodGroup", "category", "previousSchool", "house", "religion",
   "aadhaarNumber", "samagraId", "apaarId", "pen", "srNumber", "formNumber", "nationality", "emergencyMobile", "disability", "medicalNotes",
-  "rteSeat", "bpl", "transportRoute", "transportStop", "schoolBus", "staffWard", "custom",
+  "rteSeat", "bpl", "hosteler", "tuitionOnly", "transportRoute", "transportStop", "schoolBus", "staffWard", "custom",
 ];
 const PLACEMENT_PATHS = ["classId", "sectionId", "rollNumber"];
+const MORE_BOXES: MovableKey[] = ["religion", "nationality", "emergencyMobile", "disability", "medicalNotes"];
 const FORM_ID = "student-section-form";
 
 type ServerDetail = { path: string; message: string };
@@ -355,11 +356,20 @@ function SectionForm({
         return <CustomFields form={form} />;
       case "more":
         return (
+          <div className={FORM_GRID}>
+            {MORE_BOXES.map((rule) => (
+              <FieldBox key={rule} form={form} rule={rule} />
+            ))}
+          </div>
+        );
+      case "fees":
+        return (
           <div className="space-y-5">
-            <div className={FORM_GRID}>
-              <FieldBox form={form} rule="religion" />
+            <div className="grid gap-x-8 gap-y-3 rounded-xl bg-background px-4 py-3 sm:grid-cols-2">
+              {STUDENT_MARKS.map((m) => (
+                <TickBox key={m.id} form={form} rule={m.field} />
+              ))}
             </div>
-            <MoreFields form={form} startOpen fixedOpen />
             <ConcessionBlock studentId={student.id} />
             <SchoolBusCard form={form} index={0} always />
             <StaffWardCard form={form} index={0} />

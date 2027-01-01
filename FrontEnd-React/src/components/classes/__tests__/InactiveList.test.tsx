@@ -70,6 +70,7 @@ describe("the inactive classes and departments", () => {
     );
     await user.click(screen.getByRole("button", { name: /Inactive \(1\)/ }));
     await user.click(await screen.findByRole("button", { name: "Make Class 10 active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     expect(calls[0]).toMatchObject({ method: "POST", path: "/academics/classes/c10/reactivate" });
   });
@@ -87,6 +88,7 @@ describe("the inactive classes and departments", () => {
     );
     await user.click(screen.getByRole("button", { name: /Inactive \(1\)/ }));
     await user.click(await screen.findByRole("button", { name: "Make Class 10 active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await screen.findByText("Class 10 belongs to Archive, which is inactive. Make Archive active first.")).toBeInTheDocument();
     // The row is still there: nothing changed.
     expect(within(screen.getByRole("list")).getByText("Class 10")).toBeInTheDocument();
@@ -98,6 +100,7 @@ describe("the inactive classes and departments", () => {
     });
     await user.click(screen.getByRole("button", { name: /Inactive \(1\)/ }));
     await user.click(await screen.findByRole("button", { name: "Make Archive active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     expect(calls[0].path).toBe("/academics/departments/d9/reactivate");
   });

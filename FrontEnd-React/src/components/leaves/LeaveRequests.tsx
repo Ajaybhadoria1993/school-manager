@@ -20,12 +20,15 @@ import { useResultModal, type ResultNext } from "../ui/ResultModal";
 import { Skeleton } from "../ui/Skeleton";
 import { LeavePeriods } from "./LeavePeriods";
 import { LeaveStatusBadge, RequestBadge } from "./LeaveBits";
+import { StudentTags } from "../students/StudentTags";
 
 /** One leave as the list draws it, whether a child's, a teacher's or a staff member's. */
 export interface LeaveRow extends Pick<Leave, "id" | "fromDate" | "toDate" | "days" | "reason" | "status" | "note" | "decidedBy"> {
   name: string;
   /** What the colour of the round picture follows. */
   seed: string;
+  /** The child whose leave it is (their RTE / BPL tag); none for a teacher or the staff. */
+  studentId?: string;
   /** Under the name: the class and who asked, or the person's role. */
   line: string;
   /** This person may answer it. */
@@ -183,7 +186,10 @@ export function LeaveRequests({
                 <div className="flex items-start gap-3">
                   <StudentAvatar name={row.name} seed={row.seed} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold text-foreground">{row.name}</p>
+                    <p className="flex min-w-0 items-center font-bold text-foreground">
+<span className="truncate">{row.name}</span>
+{row.studentId && <StudentTags id={row.studentId} />}
+</p>
                     <p className="text-xs text-foreground-muted">{row.line}</p>
                   </div>
                   <RequestBadge leave={row} today={today} />

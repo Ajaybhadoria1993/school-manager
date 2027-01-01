@@ -18,6 +18,7 @@ import { Select } from "../../ui/Select";
 import { FORM_GRID } from "./formGrid";
 import { StudentAvatar } from "../StudentAvatar";
 import { FamilyRelationSelect } from "../FamilyRelationSelect";
+import { StudentTags } from "../StudentTags";
 
 /**
  * One parent or guardian: Full name, Relation, Mobile number, Another number, Occupation, Email, all there from the start. On the
@@ -212,7 +213,7 @@ export function GuardianFields({
             <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`Children of ${g.match.name}`}>
               {g.match.children.map((c) => (
                 <li key={c.id} className="rounded-lg bg-surface px-2.5 py-1 text-xs font-semibold text-foreground ring-1 ring-inset ring-border">
-                  {c.name}
+                  {c.name}<StudentTags id={c.id} />
                   {c.inactive ? " (inactive)" : ""} <span className="text-foreground-muted">({placeLabel(c.className ? { className: c.className, sectionName: c.sectionName, sectionCount: c.sectionCount } : null)})</span>
                 </li>
               ))}

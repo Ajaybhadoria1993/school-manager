@@ -6,6 +6,7 @@ import { formatDay } from "../../../utils/academicYear";
 import { rupees } from "../../../utils/fees";
 import { canOnSchool } from "../../../utils/permissions";
 import { besideClass, ownThings } from "../../../utils/specialFees";
+import { StudentTags } from "../../students/StudentTags";
 
 /**
  * A student of the Special fees page: who they are, what is their own, and what they pay beside what the class pays. `before` stands in front
@@ -25,6 +26,7 @@ export function SpecialFeeRow({ x, before, said, problem, children }: { x: Speci
         ) : (
           <span className="font-semibold text-foreground">{x.name}</span>
         )}
+        <StudentTags id={x.studentId} />
         <span className="block text-xs text-foreground-muted">
           {x.classLabel} · {x.admissionNumber}
         </span>

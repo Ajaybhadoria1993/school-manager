@@ -47,6 +47,7 @@ describe("my photo", () => {
     const { calls, user } = show(<MyPhotoField name="Asha Verma" />, { "GET /profile/photo": () => ({ photo: PICTURE }), "DELETE /profile/photo": () => ({ photo: null }) });
     expect(await screen.findByRole("button", { name: "Change photo" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove the photo" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     expect(await screen.findByRole("button", { name: "Add photo" })).toBeInTheDocument();
     expect(writes(calls).map((c) => c.method)).toEqual(["DELETE"]);
   });

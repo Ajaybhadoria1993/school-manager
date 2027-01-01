@@ -161,6 +161,7 @@ export const promotion: PageDef = {
           empty: 'Nobody is waiting for a result.',
           rows: p.items.map(i => ({
             id: i.studentId,
+            studentId: i.studentId,
             title: i.name,
             sub: dot(
               i.admissionNumber,

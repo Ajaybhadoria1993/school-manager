@@ -27,12 +27,13 @@ export const studentsApi = {
     search: string,
     classId: string | null,
     page: number,
+    mark: string | null = null,
   ) =>
     get<ListPage<StudentRow | InactiveStudent>>(
       tab === 'inactive'
         ? ApiEndpoints.inactiveStudents
         : ApiEndpoints.students,
-      listParams(tab, search, classId, page),
+      listParams(tab, search, classId, page, mark),
     ),
   detail: (id: string) => get<StudentDetail>(ApiEndpoints.student(id)),
   profile: (id: string) => get<StudentProfile>(ApiEndpoints.studentProfile(id)),

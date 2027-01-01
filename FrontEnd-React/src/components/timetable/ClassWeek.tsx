@@ -24,7 +24,7 @@ import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeL
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
-import { dayAndMonth, giveEveryPeriod, nextDates, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
+import { dayAndMonth, giveEveryPeriod, oneDayDate, periodDates, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
 import { TeacherChangeDialog, type OwnWeekNote, type TeacherScope } from "./TeacherChangeDialog";
 import { SaveLeaveDialog } from "./SaveLeaveDialog";
 import { SaveWeeksDialog } from "./SaveWeeksDialog";
@@ -35,6 +35,7 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 import { ClassTimingDialog } from "./ClassTimingDialog";
 import { CopyDialog, LessonDialog } from "./GridDialogs";
 import { GridTable } from "./GridTable";
@@ -87,6 +88,7 @@ function Workspace({
   giving: string | null;
 }) {
   const { push } = useToast();
+  const sure = useAsk();
   // The month whose dates the week tabs and the day headings show (the arrows move it; the timetables are the same every month).
   const shownDate = month;
   const setShownDate = onMonth;
@@ -771,7 +773,7 @@ function Workspace({
               </Button>
               {/* Same as Week 1 (2026-12-25, the owner: between Reset timetable and Save): only for a week that really differs from Week 1. */}
               {week > 1 && saved.weeks?.find((w) => w.week === week)?.own && (
-                <Button variant="outline" onClick={() => void followWeekOne()} disabled={resetting} title="Take this week's own timetable away; it follows Week 1 again">
+                <Button variant="outline" onClick={() => sure.ask({ say: `The own timetable of Week ${week} will be removed. It follows Week 1 again.`, yes: "Yes, same as Week 1", danger: true }, followWeekOne)} disabled={resetting} title="Take this week's own timetable away; it follows Week 1 again">
                   <Undo2 className="size-4" aria-hidden />
                   Same as Week 1
                 </Button>
@@ -792,7 +794,7 @@ function Workspace({
                   return (
                     <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
                       <span>{text}</span>
-                      <Button variant="ghost" size="sm" disabled={takingDay} aria-label={`Remove ${text}`} onClick={() => void takeBackOneDay(o.id)}>
+                      <Button variant="ghost" size="sm" disabled={takingDay} aria-label={`Remove ${text}`} onClick={() => sure.ask({ say: `${text} will be removed.`, yes: "Yes, remove", danger: true }, () => takeBackOneDay(o.id))}>
                         Remove
                       </Button>
                     </li>
@@ -906,10 +908,12 @@ function Workspace({
           teacherName={model.teachers.get(asking.teacherId)?.name ?? "This teacher"}
           subjectName={model.allotments.get(asking.subjectId)?.subjectName ?? "this subject"}
           mainName={model.teachers.get(asking.mainTeacherId)?.name ?? null}
+          classId={unit.classId}
           classLabel={view.unit.label}
           periodText={`${DAY_NAMES[asking.day]}, ${view.days.find((d) => d.day === asking.day)?.slots.find((s) => s.period === asking.period)?.label ?? `Period ${asking.period}`}`}
           ownWeeks={ownNotes}
-          dates={view.status === "published" ? nextDates(oneDayDate(week, shownDate, asking.day, todayInIndia())) : []}
+          dates={view.status === "published" ? periodDates(week, shownDate, asking.day, todayInIndia()) : []}
+          startOn={oneDayDate(week, shownDate, asking.day, todayInIndia())}
           given={(saved.oneDay ?? []).filter((o) => o.period === asking.period).map((o) => ({ date: o.date, teacherName: o.teacher.name, mine: o.teacher.id === asking.teacherId }))}
           busy={givingDay}
           error={askError}
@@ -936,6 +940,7 @@ function Workspace({
       )}
       {clearing && <ClearWeekDialog label={`${view.unit.label}, Week ${week}`} week={week} weeks={[1, 2, 3, 4].filter((w) => w !== week)} teachersToo={!motherWay} onClear={clearWeek} onClose={() => setClearing(false)} />}
       {previewing && <MonthPreview unit={unit} label={view.unit.label} classTeacher={head?.name ?? null} week={week} weeks={saved.weeks} onClose={() => setPreviewing(false)} />}
+      {sure.dialog}
       {weekClashes && <SameAsWeekOneDialog week={week} clashes={weekClashes} onKeep={followWeekOneKeeping} onKeepTeachers={followWeekOneKeepingTeachers} onClose={() => setWeekClashes(null)} />}
       {copying && <CopyDialog unit={unit} siblings={siblings} weekOne={week > 1 && !follows} onClose={() => setCopying(false)} />}
       {blocker.state === "blocked" && !askingWeeks && <SaveLeaveDialog label={view.unit.label} busy={saving} onSave={() => (follows ? setAskingWeeks("leave") : void saveAndLeave())} onLeave={() => blocker.proceed()} onClose={() => blocker.reset()} />}

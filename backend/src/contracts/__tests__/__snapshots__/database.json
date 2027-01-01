@@ -11037,6 +11037,10 @@
           }
         }
       },
+      "hosteler": {
+        "type": "Boolean",
+        "default": false
+      },
       "house": {
         "type": "String",
         "maxlength": 40,
@@ -11255,6 +11259,10 @@
         "maxlength": 60,
         "trim": true,
         "default": null
+      },
+      "tuitionOnly": {
+        "type": "Boolean",
+        "default": false
       },
       "updatedAt": {
         "type": "Date"
@@ -11921,6 +11929,8 @@
               "medicalNotes",
               "rteSeat",
               "bpl",
+              "hosteler",
+              "tuitionOnly",
               "transportRoute",
               "transportStop"
             ]

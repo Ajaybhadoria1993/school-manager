@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { colors, font, tones } from '@/core/theme/theme';
 import { shortDay } from '@/core/utils/dates';
 import { AppText } from '@/shared/ui/AppText';
+import { askAbsent } from '@/shared/ui/askFirst';
 import {
   allAbsent,
   lineAbsent,
@@ -137,7 +138,14 @@ export function NewMarks({
                     red
                     on={!!box.absent}
                     label={`Absent in ${line.name}`}
-                    onPress={() => write(lineAbsent(box, !box.absent))}
+                    onPress={() =>
+                      askAbsent(
+                        student.name,
+                        !box.absent,
+                        () => write(lineAbsent(box, !box.absent)),
+                        line.name,
+                      )
+                    }
                   />
                 </View>
               )}
@@ -163,7 +171,11 @@ export function NewMarks({
               red
               on={away}
               label="Absent"
-              onPress={() => onChange(withAbsent(entry, !away, lines))}
+              onPress={() =>
+                askAbsent(student.name, !away, () =>
+                  onChange(withAbsent(entry, !away, lines)),
+                )
+              }
             />
           </View>
         </View>

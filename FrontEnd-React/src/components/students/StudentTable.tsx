@@ -9,6 +9,7 @@ import type { StudentRow } from "../../types";
 import { Skeleton } from "../ui/Skeleton";
 import { MissingBadge } from "./MissingBadge";
 import { StudentFace } from "./StudentFace";
+import { StudentTags } from "./StudentTags";
 
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 
@@ -165,7 +166,10 @@ export function StudentTable({
                         {student.name}
                       </Link>
                     )}
-                    <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{student.admissionNumber}</span>
+                    <span className="flex items-center font-mono text-xs font-semibold text-foreground-muted">
+                      <span className="truncate">{student.admissionNumber}</span>
+                      <StudentTags id={student.id} className="font-sans" />
+                    </span>
                     {student.formNumber ? <span className="block truncate text-xs text-foreground-muted">Form {student.formNumber}</span> : null}
                     {student.missingCount ? (
                       <span className="mt-1 block">

@@ -24,6 +24,7 @@ import type { EventReceipt, EventStudent, EventStudentShow, SchoolEvent } from "
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { rupees } from "../../utils/fees";
+import { StudentTags } from "../../components/students/StudentTags";
 
 const TH = "whitespace-nowrap px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 const ALL = "all";
@@ -188,7 +189,7 @@ function ChildrenTab({ event, mayCollect }: { event: SchoolEvent; mayCollect: bo
                 return (
                   <tr key={s.studentId} aria-label={s.name} className="border-t border-surface-muted align-middle first:border-t-0">
                     <td className="px-4 py-3">
-                      <span className="block font-semibold text-foreground">{s.name}</span>
+                      <span className="block font-semibold text-foreground">{s.name}<StudentTags id={s.studentId} /></span>
                       <span className="block text-xs text-foreground-muted">
                         {s.admissionNumber}
                         {s.left && " · Left"}
@@ -281,7 +282,7 @@ function ReceiptsTab({ event, mayCancel }: { event: SchoolEvent; mayCancel: bool
                   <td className="whitespace-nowrap px-4 py-3 text-foreground-secondary">{r.number}</td>
                   <td className="whitespace-nowrap px-4 py-3">{formatDay(r.paidOn)}</td>
                   <td className="px-4 py-3">
-                    <span className={off ? "line-through" : "font-medium"}>{r.studentName}</span>
+                    <span className={off ? "line-through" : "font-medium"}>{r.studentName}</span><StudentTags id={r.studentId} />
                     {r.cancelled && <span className="block text-xs text-danger">Cancelled: {r.cancelled.reason}</span>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-foreground-secondary">

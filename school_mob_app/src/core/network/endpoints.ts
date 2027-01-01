@@ -101,6 +101,8 @@ export const ApiEndpoints = {
   paidLeave: '/attendance/paid-leave',
   students: '/students',
   studentCounts: '/students/capacity',
+  /** Who has an RTE seat and who is of a BPL family, by id: the tag beside every name. */
+  studentTags: '/students/tags',
   inactiveStudents: '/students/inactive',
   student: (id: string) => `/students/${id}`,
   studentProfile: (id: string) => `/students/${id}/profile`,

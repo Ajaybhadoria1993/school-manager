@@ -53,7 +53,8 @@ describe("the details placed in a step of Add student", () => {
   });
 
   it("is no card at all when nothing the school asks is placed in the step", () => {
-    const { container } = render(<Step step="parents" rules={asking("pen")} />);
+    // (Parents always has the RTE seat and the BPL family since 2027-01-01.)
+    const { container } = render(<Step step="more" rules={asking("pen")} />);
     expect(container).toBeEmptyDOMElement();
   });
 

@@ -10,6 +10,7 @@ import { colors, font, tones } from '@/core/theme/theme';
 import { todayInIndia, weekdayDay } from '@/core/utils/dates';
 import { markText } from '@/features/exams/model';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askAbsent } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { SearchBox } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
@@ -35,6 +36,7 @@ import {
   type TestEntry,
   type TestStudent,
 } from '../model';
+import { TaggedName } from '@/features/students/ui/StudentTags';
 
 export function ClassTestMarksScreen({
   id,
@@ -255,9 +257,11 @@ export function ClassTestMarksScreen({
                     {s.rollNumber ?? ''}
                   </AppText>
                   <View style={styles.flex}>
-                    <AppText size={13.5} weight={600} numberOfLines={1}>
-                      {s.name}
-                    </AppText>
+                    <TaggedName id={s.id}>
+                      <AppText size={13.5} weight={600} numberOfLines={1}>
+                        {s.name}
+                      </AppText>
+                    </TaggedName>
                     <AppText size={11.5} color={colors.muted}>
                       {s.admissionNumber}
                     </AppText>
@@ -285,10 +289,12 @@ export function ClassTestMarksScreen({
                   />
                   <Pressable
                     onPress={() =>
-                      setRows(r => ({
-                        ...r,
-                        [s.id]: { ...e, absent: !e.absent },
-                      }))
+                      askAbsent(s.name, !e.absent, () =>
+                        setRows(r => ({
+                          ...r,
+                          [s.id]: { ...e, absent: !e.absent },
+                        })),
+                      )
                     }
                     disabled={!open}
                     accessibilityRole="checkbox"

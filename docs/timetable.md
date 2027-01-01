@@ -248,7 +248,7 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 
 ## The rules the server holds
 
-**Timing.** At least one period, at most 12; a period 10 to 120 minutes, a break up to 180; rows in order and not overlapping; one lunch;
+**Timing.** At least one period, at most 12; a period 10 to 60 minutes, a break up to 180; rows in order and not overlapping; one lunch;
 no two timings for the same class on the same day; a timing cannot lose a period, a day or a class that a timetable has lessons in
 (`SCHEDULE_IN_USE`).
 
@@ -532,14 +532,20 @@ subject's main teacher. A lesson put in just now, "No teacher" and the main teac
 | :--- | :--- | :--- | :--- |
 | **From now on** | every period of the subject in the class, in every week | the new teacher | the new teacher |
 | **Only this period, every week** | that period | unchanged; the new teacher writes the chapters only when ticked | both |
-| **Only on <date>** | unchanged; that date only | unchanged | the new teacher, class work and homework of that date only (no class test) |
+| **Only on the dates I choose** | unchanged; those dates only | unchanged | the new teacher, class work and homework of those dates only (no class test) |
 
 - A subject with **no main teacher** has the one the published timetable gives it to (the owner: "jo pehle assign kiya wahi main teacher"): with two or
   more, the one with **more periods** (as many each: the one first in the week; Week 1's lessons decide, `services/mainTeacher.ts`). They write its
   exam chapters from that moment, and **Save** or **Publish** of a published timetable keeps them as the main teacher; their lessons then follow the
   subject's list. Not kept when that would put them in two places, and never for the class teacher of a Pre-Primary class (their periods go to the next
   class teacher). A draft keeps nobody; there an "every week" answer keeps the one with the most periods, else the previous teacher.
-- "That date" is the day's date in the week on screen, or the next such weekday when it is over. The timetable must be published.
+- The dates offered are the period's days from today to the end of the month on screen, under Week 1 to Week 4, whichever week tab is open, and on
+  until all four weeks are there (2027-01-01, the owner: "date sab dikhe, Week 1 se Week 4 tak"). The date of the week on screen starts chosen. A day without school for
+  the class (`GET /classroom/days-off`) says "Holiday" and cannot be chosen; the server refuses it too (`NO_LESSON`). The timetable must be published.
+- **Class teacher on the teacher's page** (2027-01-01): beside the Week 1 to 4 tabs a button says "Class teacher: Class 2", or "Assign class teacher" with none.
+  Its window lists the class with **Remove** (asked first), and below it another class can be chosen (they leave the old one).
+  The Classes & subjects table under it only shows the "Class teacher" tag (no cross, no second button) and keeps all a class's subjects together,
+  also the periods of another teacher's subject, in the class's colour of the timetable above (`TeacherClassesTable`, `utils/classTones.ts`).
 - **Server**: the first two go with Save as `changes: [{ subjectId, teacherId, previousTeacherId, scope: "always"|"period", topics }]`
   (`services/teacherChange.ts`; the other weeks are checked for clashes before anything is written). The week saved is kept as the cells sent it.
   Chapter writers besides the main teacher are `Allotment.chapterWriterIds`.

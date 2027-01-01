@@ -118,6 +118,8 @@ export interface StudentDetail extends StudentRow {
   transportStop?: string | null;
   rteSeat: boolean;
   bpl: boolean;
+  hosteler?: boolean;
+  tuitionOnly?: boolean;
   previousSchool: {
     name: string;
     lastClass: string | null;
@@ -176,12 +178,14 @@ export function listParams(
   search: string,
   classId: string | null,
   page: number,
+  mark: string | null = null,
 ) {
   const q = search.trim();
   const byClass = tab !== 'inactive' && classId;
   return {
     ...(q ? { q } : {}),
     ...(byClass ? { classId: byClass } : {}),
+    ...(tab !== 'inactive' && mark ? { mark } : {}),
     ...(tab === 'new' ? { admitted: 'year' as const } : {}),
     page,
     limit: PAGE_SIZE,

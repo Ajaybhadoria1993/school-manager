@@ -314,6 +314,7 @@ describe("the tests of a class", () => {
     const dialog = await screen.findByRole("dialog", { name: "Marks of Mathematics: Fractions" });
     await user.type(within(dialog).getByLabelText("Marks of Asha Verma"), "15");
     await user.click(within(dialog).getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Yes, save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));

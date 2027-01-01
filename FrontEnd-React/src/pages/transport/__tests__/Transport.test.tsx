@@ -307,6 +307,7 @@ describe("Transport > Vehicles", () => {
     const dialog = await screen.findByRole("dialog", { name: "Driver link for Bus 1" });
     expect(within(dialog).getByText(/cannot be shown again/i)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Switch off" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await screen.findByText("Driver link switched off");
     expect(posted(calls, "DELETE", "/transport/vehicles/v1/tracking-key")).toHaveLength(1);
   });
@@ -849,6 +850,7 @@ describe("Transport > Routes > students on a route", () => {
   it("takes a student off the route, and says so in words when the server refuses", async () => {
     const { calls, user, dialog } = await openRiders({ "DELETE /transport/routes/r1/riders/s1": () => riders([]) });
     await user.click(await within(dialog).findByRole("button", { name: "Take Asha Verma off the route" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await screen.findByText("Asha Verma taken off Arera Colony to School");
     expect(posted(calls, "DELETE", "/transport/routes/r1/riders/s1")).toHaveLength(1);
   });

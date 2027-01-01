@@ -623,11 +623,14 @@ export function shiftMonth(date: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 
+/** The week (1 to 4) a week's Monday is in; a month's fifth Monday week follows Week 4. */
+export const weekNumberOf = (monday: string): number => Math.min(4, Math.ceil(Number(monday.slice(8)) / 7));
+
 /** The week tab and month that hold a date, or null for the days of a month's fifth Monday week, which the tabs do not show. */
 export function weekTabOf(date: string): { week: number; month: string } | null {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
   const monday = new Date(Date.parse(`${date}T00:00:00Z`) - (day - 1) * 86_400_000).toISOString().slice(0, 10);
-  const week = Math.min(4, Math.ceil(Number(monday.slice(8)) / 7));
+  const week = weekNumberOf(monday);
   return weekDayIso(week, monday, day) === date ? { week, month: monday } : null;
 }
 

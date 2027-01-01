@@ -8,6 +8,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { equalSplit, fieldErrorsOf, ordinal, rupees, studentPlan } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { AppModal, CancelButton, ModalError } from "../ui/AppModal";
+import { StudentTags } from "../students/StudentTags";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -86,6 +87,7 @@ export function StudentPlanDialog({ account, view, onClose, onUseClassFees }: { 
   return (
     <AppModal
       title={`How ${account.student.name} pays the yearly fee`}
+      beside={<StudentTags id={account.student.id} className="ml-0" />}
       icon={CalendarRange}
       size="lg"
       busy={saving.isLoading}

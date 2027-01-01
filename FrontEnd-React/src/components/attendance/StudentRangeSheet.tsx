@@ -14,6 +14,7 @@ import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { DaySplitDialog } from "./DaySplitDialog";
 import { StudentDaysDialog } from "./StudentDaysDialog";
+import { StudentTags } from "../students/StudentTags";
 
 /**
  * What is said of a mark (the hover and the screen reader: the true word and the reason). What is SHOWN is two things only (2026-11-17):
@@ -176,7 +177,7 @@ export function StudentRangeSheet({ classId, sectionId, range }: { classId: stri
                           <td className={cn("whitespace-nowrap px-3 py-1.5", rule)}>
                             <button type="button" onClick={() => setOpen(s)} className="max-w-[14rem] truncate text-left font-semibold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                               {s.name}
-                            </button>
+                            </button><StudentTags id={s.id} />
                           </td>
                           <td className={cn("whitespace-nowrap px-3 py-1.5 text-foreground", rule)}>{s.admissionNumber}</td>
                           {grid &&

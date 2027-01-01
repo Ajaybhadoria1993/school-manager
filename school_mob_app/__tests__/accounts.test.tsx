@@ -753,6 +753,9 @@ describe('the opened fee row: cheques and late fines', () => {
   it('a cheque waiting shows Not cleared; Cleared tells the server', async () => {
     await openRiya();
     expect(words()).toContain('REC/2026-27/0010 · ₹2,000 · Not cleared');
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find(b => b.text === 'Yes, cleared')?.onPress?.();
+    });
     await press('Cleared: receipt REC/2026-27/0010');
     expect(asked.some(a => a.method === 'post' && a.url === '/fees/students/st1/payments/p10/clear')).toBe(true);
   });

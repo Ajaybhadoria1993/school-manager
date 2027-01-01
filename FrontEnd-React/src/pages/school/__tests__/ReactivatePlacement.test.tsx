@@ -83,9 +83,10 @@ describe("Make active for a student who has no class this year", () => {
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ ids: ["s1"], placement: { classId: "c6", sectionId: "c6-A" } });
   });
 
-  it("a student who has a class this year is made active at once, with no question", async () => {
+  it("a student who has a class this year is only asked 'Are you sure?'", async () => {
     const { calls, user } = openList([CHITRA, DEV]);
     await user.click(await screen.findByRole("button", { name: "Make Dev Rao active" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ ids: ["s2"] });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -142,6 +143,8 @@ describe("the page of a student with no class this year", () => {
       transportStop: null,
       rteSeat: false,
       bpl: false,
+      hosteler: false,
+      tuitionOnly: false,
       createdAt: "2026-06-01T00:00:00.000Z",
     } as unknown as StudentDetail;
     const calls = fakeApi({ "GET /students/s1": () => page, "GET /academics/structure": () => STRUCTURE, "POST /students/reactivate": () => ({ reactivated: 1, skipped: 0, rollNumbersLost: 0 }) });

@@ -38,6 +38,7 @@ describe("Schools > new attendance QR requests", () => {
     );
     expect(await screen.findByText("Sunrise Public School · Vijay Nagar")).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Approve" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(screen.queryByText("New attendance QR requests")).not.toBeInTheDocument());
     expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/tenants/qr-requests/q1/approve"]);
   });

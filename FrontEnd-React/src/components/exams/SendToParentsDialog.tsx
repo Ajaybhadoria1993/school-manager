@@ -13,6 +13,8 @@ import { Button, quietButtonClass } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
+import { StudentTags } from "../students/StudentTags";
 
 /**
  * Sending a class's results to the parents' app (2026-12-22, the owner: "by default parent nahi dekh sakta; school dekhe ki fees submit hai, ya kisi bhi condition mein
@@ -33,6 +35,7 @@ export function SendToParentsDialog({ examId, classId, sectionId, label, onClose
 function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { examId: string; classId: string; sectionId: string | null }; label: string; onClose: () => void }) {
   const [takeBack, taking] = useTakeBackFromParentsMutation();
   const toast = useToast();
+  const sure = useAsk();
   // The children with no due are ticked to begin with: the usual case is one click.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(clearOf(data.children)));
   const [asking, setAsking] = useState(false);
@@ -131,7 +134,7 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
                     </td>
                     <td className="hidden px-4 py-2 font-semibold text-foreground sm:table-cell">{c.rollNumber ?? "–"}</td>
                     <td className="px-4 py-2">
-                      <span className="block font-semibold text-foreground">{c.name}</span>
+                      <span className="block font-semibold text-foreground">{c.name}<StudentTags id={c.id} /></span>
                       <span className="block text-xs text-foreground-muted">{c.admissionNumber}</span>
                     </td>
                     <td className="px-4 py-2">
@@ -142,7 +145,7 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-sm text-foreground">{sentWords(c.sent, rupees)}</span>
                           {!data.everyoneSees && (
-                            <button type="button" className={quietButtonClass} aria-label={`Take back ${c.name}`} disabled={busy} onClick={() => takeBackOne(c.id, c.name)}>
+                            <button type="button" className={quietButtonClass} aria-label={`Take back ${c.name}`} disabled={busy} onClick={() => sure.ask({ say: `The parents of ${c.name} will no longer see this result in the parent app.`, yes: "Yes, take back", danger: true }, () => takeBackOne(c.id, c.name))}>
                               Take back
                             </button>
                           )}
@@ -161,6 +164,7 @@ function Sheet({ data, place, label, onClose }: { data: ReleaseSheet; place: { e
           </div>
         </>
       )}
+      {sure.dialog}
       {asking && <AskSend place={place} label={label} clear={chosen} owing={owing} noPaper={data.noPaper} onClose={() => setAsking(false)} onSent={onClose} />}
     </AppModal>
   );
@@ -235,7 +239,7 @@ function AskSend({
               <li key={c.id}>
                 <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5">
                   <input type="checkbox" data-not-typed className="size-4 shrink-0 accent-primary" aria-label={`Send ${c.name}`} checked={also.has(c.id)} onChange={() => flip(c.id)} />
-                  <span className="min-w-0 flex-1 font-semibold text-foreground">{c.name}</span>
+                  <span className="min-w-0 flex-1 font-semibold text-foreground">{c.name}<StudentTags id={c.id} /></span>
                   <Badge tone="warning">{`${rupees(c.fees.dueNow)} due`}</Badge>
                 </label>
               </li>

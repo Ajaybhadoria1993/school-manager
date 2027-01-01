@@ -73,7 +73,9 @@ describe("a school's needs (its fields, set on Manage school > Students > Export
     expect(res.body.data.fields).toEqual(DEFAULT_FIELD_RULES);
     expect(res.body.data.fields).toMatchObject({ aadhaarNumber: "optional", category: "required", previousSchoolTcNumber: "required", bloodGroup: "optional" });
     // What is not in the default export is not asked until the school turns it on (one list for the form and the file).
-    expect(res.body.data.fields).toMatchObject({ admissionDate: "hidden", samagraId: "hidden", religion: "hidden", rteSeat: "hidden", previousSchoolTcDate: "optional" });
+    expect(res.body.data.fields).toMatchObject({ admissionDate: "hidden", samagraId: "hidden", religion: "hidden", previousSchoolTcDate: "optional" });
+    // Always asked (2027-01-01).
+    expect(res.body.data.fields).toMatchObject({ rteSeat: "optional", bpl: "optional" });
     expect(res.body.data.exportIsDefault).toBe(true);
     expect(res.body.data.exportColumns.slice(0, 5)).toEqual([
       { key: "admissionNumber", heading: "Admission No." },

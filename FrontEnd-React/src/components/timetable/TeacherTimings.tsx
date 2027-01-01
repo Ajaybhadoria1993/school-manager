@@ -18,6 +18,7 @@ import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
+import { useAsk } from "../ui/useAsk";
 import { useShowProblem } from "../../hooks/useShowProblem";
 
 type Department = TeacherTimings["departments"][number];
@@ -105,6 +106,7 @@ function hoursText(classHours: { day: number; start: string; end: string }[], sc
 /** One department's coming and leaving time, starting from what it has now; Same as school takes its own away. */
 function TeacherTimingDialog({ department, school, schoolDays, onClose }: { department: Department; school: School; schoolDays: number[]; onClose: () => void }) {
   const { push } = useToast();
+  const sure = useAsk();
   const [save] = useSaveTeacherTimingMutation();
   const [remove] = useRemoveTeacherTimingMutation();
   const { busy, error, run, clearError } = useSave(onClose);
@@ -214,16 +216,19 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
             size="sm"
             disabled={busy}
             onClick={() =>
-              void run(async () => {
-                await remove(department.departmentId).unwrap();
-                push("success", `${department.name} teachers follow the school's time`);
-              })
+              sure.ask({ say: `The own timing of the ${department.name} teachers will be removed. They follow the school's time.`, yes: "Yes, same as school" }, () =>
+                run(async () => {
+                  await remove(department.departmentId).unwrap();
+                  push("success", `${department.name} teachers follow the school's time`);
+                })
+              )
             }
           >
             Same as school
           </Button>
         )}
       </div>
+      {sure.dialog}
     </AppModal>
   );
 }

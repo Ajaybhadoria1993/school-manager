@@ -151,6 +151,7 @@ describe("teacher timings", () => {
     const { calls, user } = openPage();
     await user.click((await department("Secondary")).getByRole("button", { name: "Change" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Same as school" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(writes(calls)[0]).toMatchObject({ method: "DELETE", path: "/timetable/teacher-timings/d2" }));
     await waitFor(async () => expect((await department("Secondary")).getByText("Same as school")).toBeInTheDocument());
   });

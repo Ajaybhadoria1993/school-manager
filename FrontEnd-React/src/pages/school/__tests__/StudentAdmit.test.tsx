@@ -21,7 +21,7 @@ vi.setConfig({ testTimeout: 60_000 });
 /** Every detail the school may decide about is asked and may be left empty (the address and the previous school stay needed). */
 const LENIENT_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f) => [f.key, "optional"])) as FieldRules;
 /** A school that asks nothing besides the fixed details and the parents: no health, fees or bus, so no last step. */
-const PLAIN_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f) => [f.key, ["religion", "nationality", "emergencyMobile", "disability", "medicalNotes", "rteSeat", "bpl", "feeConcession", "transportRoute", "transportStop", "admissionDate", "samagraId", "apaarId", "pen", "srNumber"].includes(f.key) ? "hidden" : "optional"])) as FieldRules;
+const PLAIN_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f) => [f.key, ["religion", "nationality", "emergencyMobile", "disability", "medicalNotes", "rteSeat", "bpl", "hosteler", "tuitionOnly", "feeConcession", "transportRoute", "transportStop", "admissionDate", "samagraId", "apaarId", "pen", "srNumber"].includes(f.key) ? "hidden" : "optional"])) as FieldRules;
 
 /** The school's reads of these pages; PUT keeps the settings the way the server would. */
 function school(extra: Record<string, Handler> = {}, start: StudentSettings = SETTINGS) {

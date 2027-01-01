@@ -39,6 +39,7 @@ import {
   type PickupFamily,
   type PickupPhoto,
 } from '../pickup';
+import { StudentTags, TaggedName } from '@/features/students/ui/StudentTags';
 
 /** The server takes a photo up to 300 KB. */
 const MAX_PHOTO_BYTES = 300 * 1024;
@@ -82,6 +83,7 @@ function FindStudent({ onPick }: { onPick: (id: string) => void }) {
             key={s.id}
             lead={<Avatar text={initialsOf(s.name)} />}
             title={s.name}
+            beside={<StudentTags id={s.id} />}
             sub={[
               placeText(s.place, classLabel),
               s.fatherName ? `Father: ${s.fatherName}` : '',
@@ -211,9 +213,11 @@ function RecordPickup({
           fallback={<Avatar text={initialsOf(student.name)} size={52} />}
         />
         <View style={styles.flex}>
-          <AppText size={15} weight={700} numberOfLines={1}>
-            {student.name}
-          </AppText>
+          <TaggedName id={student.id}>
+            <AppText size={15} weight={700} numberOfLines={1}>
+              {student.name}
+            </AppText>
+          </TaggedName>
           <AppText size={12.5} color={colors.muted}>
             {`${student.admissionNumber} · ${placeText(
               student.place,

@@ -30,6 +30,7 @@ import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { concessionText, isAnytime, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
+import { StudentTags } from "../../components/students/StudentTags";
 
 const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
 const NUM = "whitespace-nowrap px-4 py-2.5 text-right tabular-nums";
@@ -315,6 +316,16 @@ export default function StudentAccountPage() {
     if (can("fees.collect") && !readOnly && account.totals.due > 0) setDialog({ kind: "pay" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsPay, account]);
+  // Change fees beside an RTE / BPL student on Fee structure (2027-01-01) opens the student the same way, with ?change=1.
+  const wantsChange = params.get("change") === "1";
+  useEffect(() => {
+    if (!wantsChange || !account) return;
+    const next = new URLSearchParams(params);
+    next.delete("change");
+    setParams(next, { replace: true });
+    if (can("fees.manage") && !readOnly && account.year?.status === "active") setDialog({ kind: "own" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsChange, account]);
 
   if (!account) {
     return (
@@ -371,7 +382,7 @@ export default function StudentAccountPage() {
           </span>
           <div>
             <h1 className="text-page-heading flex flex-wrap items-center gap-2">
-              {student.name}
+              {student.name}<StudentTags id={student.id} />
               {left && <Badge tone="danger">Left</Badge>}
             </h1>
             <p className="text-sm text-foreground-muted">
@@ -485,7 +496,7 @@ export default function StudentAccountPage() {
                 {i > 0 && ", "}
                 <Link to={`/fees/students/${s.id}`} className="underline underline-offset-2">
                   {s.name}
-                </Link>
+                </Link><StudentTags id={s.id} />
                 {s.classLabel && ` (${s.classLabel})`}
               </span>
             ))}

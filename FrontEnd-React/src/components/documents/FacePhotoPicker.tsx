@@ -4,6 +4,7 @@ import { FeatureGate } from "../../features/FeatureGate";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
+import { useAsk } from "../ui/useAsk";
 import { ZoomPhoto } from "../ui/ZoomPhoto";
 
 /**
@@ -33,6 +34,7 @@ export function FacePhotoPicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const sure = useAsk();
   const who = name.trim() || "this person";
 
   async function run(action: () => unknown, failed: string) {
@@ -81,7 +83,7 @@ export function FacePhotoPicker({
         )}
       </div>
       {onPick && onRemove && photo && (
-        <button type="button" aria-label={`Remove the photo of ${who}`} disabled={busy} onClick={() => void run(onRemove, "The photo could not be removed. Please try again.")} className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-foreground-muted hover:text-danger disabled:opacity-60">
+        <button type="button" aria-label={`Remove the photo of ${who}`} disabled={busy} onClick={() => sure.ask({ say: `The photo of ${who} will be removed.`, yes: "Yes, remove", danger: true }, () => run(onRemove, "The photo could not be removed. Please try again."))} className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-foreground-muted hover:text-danger disabled:opacity-60">
           <Trash2 className="size-3" aria-hidden />
           Remove
         </button>
@@ -91,6 +93,7 @@ export function FacePhotoPicker({
           {problem}
         </p>
       )}
+      {sure.dialog}
     </div>
   );
 }

@@ -185,6 +185,9 @@ describe("Teachers: the list", () => {
     await user.click(await screen.findByRole("tab", { name: "Left" }));
     expect((await screen.findByText("Meena Singh")).closest("tr")).toHaveTextContent("meena.singh");
     await user.click(await screen.findByRole("button", { name: "Bring back Meena Singh" }));
+    const ask = await screen.findByRole("dialog", { name: "Bring Meena Singh back?" });
+    await user.click(within(ask).getByRole("checkbox"));
+    await user.click(within(ask).getByRole("button", { name: "Bring back" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ path: "/staff/teachers/meena", body: { isActive: true } });
   });

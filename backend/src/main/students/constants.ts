@@ -41,6 +41,13 @@ export const MAX_STATUS_REASON = 200;
 /** Who may look at students. Teachers join when teacher allocation exists (they will see only their own sections). */
 export const STUDENT_READERS = ["school_admin", "principal", "accountant"] as const satisfies readonly UserRole[];
 
+/** What sets some children apart, by the word the lists are asked with (`?mark=`) and the tags are answered with, and the detail it is kept in. */
+export const STUDENT_MARKS = { rte: "rteSeat", bpl: "bpl", hosteler: "hosteler", tuition: "tuitionOnly" } as const;
+export type StudentMark = keyof typeof STUDENT_MARKS;
+
+/** Who sees the RTE / BPL / HOSTELER / TUITION tags beside a student's name: everybody who works at the school, never a parent. */
+export const STUDENT_TAG_READERS = ["school_admin", "principal", "management", "accountant", "receptionist", "teacher", "staff"] as const satisfies readonly UserRole[];
+
 export const GENDERS = ["Male", "Female", "Other"] as const;
 export type Gender = (typeof GENDERS)[number];
 
@@ -132,6 +139,8 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "medicalNotes", header: "Medical / Allergy", kind: "optional", width: 24, note: "Medical conditions or allergies the school should know." },
   { key: "rteSeat", header: "RTE Seat", kind: "optional", width: 10, note: "Yes when the student has a free seat under the Right to Education Act." },
   { key: "bpl", header: "BPL", kind: "optional", width: 8, note: "Yes when the family is below the poverty line." },
+  { key: "hosteler", header: "Hosteler", kind: "optional", width: 10, note: "Yes when the student lives in the hostel." },
+  { key: "tuitionOnly", header: "Tuition Only", kind: "optional", width: 12, note: "Yes when the student only comes for tuition and is not admitted in the school." },
   { key: "transportRoute", header: "Transport Route", kind: "optional", width: 16, note: "The school bus route." },
   { key: "transportStop", header: "Transport Stop", kind: "optional", width: 16, note: "Where the student gets on." },
 ] as const satisfies readonly { key: string; header: string; kind: SheetColumnKind; width: number; note: string }[];
@@ -203,8 +212,10 @@ export const STUDENT_FORM_FIELDS = [
   { key: "emergencyMobile", label: "Emergency / WhatsApp number", group: "More", default: "hidden", message: "Enter the emergency / WhatsApp number" },
   { key: "disability", label: "Disability (CWSN)", group: "More", default: "hidden", message: "Choose the disability (or None)" },
   { key: "medicalNotes", label: "Medical conditions / allergy", group: "More", default: "hidden", message: "Enter the medical conditions (or None)" },
-  { key: "rteSeat", label: "RTE seat", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
-  { key: "bpl", label: "BPL family", group: "Fees and transport", default: "hidden", yesNo: true, message: "" },
+  { key: "rteSeat", label: "RTE seat", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
+  { key: "bpl", label: "BPL family", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
+  { key: "hosteler", label: "Hosteler", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
+  { key: "tuitionOnly", label: "Tuition only (not admitted)", group: "Fees and transport", default: "optional", yesNo: true, message: "" },
   { key: "transportRoute", label: "Student pickup (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus picks the student up" },
   { key: "transportStop", label: "Student drop (Bus)", group: "Fees and transport", default: "hidden", message: "Enter where the bus drops the student" },
 ] as const satisfies readonly { key: string; label: string; group: string; default: FieldMode; message: string; yesNo?: boolean }[];
@@ -222,8 +233,8 @@ export const LENIENT_FIELD_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f
  * (`needsForClass`: before Class 1 it is optional).
  */
 export const FIXED_RULES = {} as const satisfies Partial<Record<FormFieldKey, FieldMode>>;
-/** Details that are always asked (a school may make them needed or optional, never not asked). None since 2026-12-22. */
-export const ALWAYS_ASKED_RULES: readonly FormFieldKey[] = [];
+/** Details that are always asked (never "not asked"): the RTE seat and the BPL family (2027-01-01, the owner: their fees differ and their name carries a tag). */
+export const ALWAYS_ASKED_RULES: readonly FormFieldKey[] = ["rteSeat", "bpl", "hosteler", "tuitionOnly"];
 /** The previous school's boxes: needed (when the school says so) only for a student of Class 1 to 12. */
 export const PREVIOUS_SCHOOL_RULES: readonly FormFieldKey[] = ["previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber"];
 
@@ -298,6 +309,8 @@ export const EXPORT_COLUMNS = [
   { key: "medicalNotes", heading: "Medical / Allergy" },
   { key: "rteSeat", heading: "RTE Seat" },
   { key: "bpl", heading: "BPL" },
+  { key: "hosteler", heading: "Hosteler" },
+  { key: "tuitionOnly", heading: "Tuition Only" },
   { key: "transportRoute", heading: "Transport Route" },
   { key: "transportStop", heading: "Transport Stop" },
   { key: "previousSchool", heading: "Previous School", locked: true },
@@ -344,6 +357,8 @@ export const RULE_OF_COLUMN: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   medicalNotes: "medicalNotes",
   rteSeat: "rteSeat",
   bpl: "bpl",
+  hosteler: "hosteler",
+  tuitionOnly: "tuitionOnly",
   transportRoute: "transportRoute",
   transportStop: "transportStop",
 };
@@ -442,6 +457,8 @@ export const MOVABLE_FIELDS = [
   { key: "emergencyMobile", step: "parents" },
   { key: "rteSeat", step: "parents" },
   { key: "bpl", step: "parents" },
+  { key: "hosteler", step: "parents" },
+  { key: "tuitionOnly", step: "parents" },
   { key: "religion", step: "more" },
   { key: "samagraId", step: "more" },
   { key: "apaarId", step: "more" },

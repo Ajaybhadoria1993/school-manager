@@ -3,12 +3,13 @@
  * on top. Accept lets the asker change it once, and writes the new marks a request for marks carries; Decline keeps it as it is.
  */
 import React, { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors } from '@/core/theme/theme';
 import { stamp } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
+import { askFirst } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
 import { Segments } from '@/shared/ui/filters';
 import { Card, Pill } from '@/shared/ui/kit';
@@ -63,14 +64,20 @@ function RequestCard({ request }: { request: ChangeRequest }) {
   });
   const status = STATUS[request.status];
   const askDecline = () =>
-    Alert.alert('Decline this request?', request.title, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Decline',
-        style: 'destructive',
-        onPress: () => decide.mutate(false),
-      },
-    ]);
+    askFirst(
+      `The request "${request.title}" will be declined.`,
+      'Yes, decline',
+      () => decide.mutate(false),
+      { danger: true },
+    );
+  const askAccept = () =>
+    askFirst(
+      request.newMarks
+        ? `${request.title}: ${request.newMarks.from} will become ${request.newMarks.to} at once.`
+        : `${request.requestedBy.name} will be able to change "${request.title}" one time.`,
+      'Yes, accept',
+      () => decide.mutate(true),
+    );
   return (
     <Card style={styles.card}>
       <View style={styles.top}>
@@ -122,7 +129,7 @@ function RequestCard({ request }: { request: ChangeRequest }) {
               icon="check"
               loading={decide.isPending}
               accessibilityLabel={`Accept ${request.title}`}
-              onPress={() => decide.mutate(true)}
+              onPress={askAccept}
             />
           </View>
         </View>

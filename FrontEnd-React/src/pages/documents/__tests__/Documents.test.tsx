@@ -284,6 +284,7 @@ describe("one student's page", () => {
   it("the photo can be taken away", async () => {
     const { calls, user } = openCard({ "GET /documents/students/s1/photo": () => ({ photo: "data:image/png;base64,AAAA" }), "DELETE /documents/students/s1/photo": () => ({ photo: null }) });
     await user.click(await screen.findByRole("button", { name: "Remove the photo" }));
+    await user.click(await screen.findByRole("button", { name: /^Yes/ }));
     await waitFor(() => expect(posted(calls, "DELETE", "/documents/students/s1/photo")).toHaveLength(1));
   });
 
