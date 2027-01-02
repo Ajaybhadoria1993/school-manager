@@ -8,6 +8,8 @@ import { getApiError } from "../../utils/apiErrors";
 import { addDays, shortDay } from "../../utils/calendar";
 import { todayInIndia } from "../../utils/students";
 import type { ArrangementAttendance, ArrangementDay, ArrangementLesson, AwayStatus, FreeTeacher } from "../../types";
+import { arrangementSheet } from "../../utils/sheets/office";
+import { PrintButtons } from "../print/PrintButtons";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -97,7 +99,13 @@ function ArrangementDays() {
         <Field id="arrangement-date" label="Date" quiet hideLabel className="w-full sm:w-auto">
           <DayStepper id="arrangement-date" label="Date" value={date} max={lastDay} onChange={(d) => change({ date: d })} jump={{ label: "Today", value: today }} />
         </Field>
-        {day && !day.holiday && <CoverCount day={day} />}
+        {day && !day.holiday && (
+          <div className="flex flex-wrap items-center gap-2">
+            <CoverCount day={day} />
+            {/* The day's notice, whichever tab is open. */}
+            {day.away.length > 0 && <PrintButtons make={() => [arrangementSheet(day)]} disabled={res.isFetching} />}
+          </div>
+        )}
       </div>
 
       <PageTabs

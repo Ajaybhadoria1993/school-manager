@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
@@ -131,6 +131,15 @@ describe("Expenses", () => {
 });
 
 describe("Payroll", () => {
+  // The page opens on today's month; the slips here are of December 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T09:00:00+05:30"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("shows the month's slips with what is paid and what is still to pay", async () => {
     openPage("/accounts/payroll", { "GET /payroll/months/2026-12": () => payMonth() }, {}, "/accounts/payroll");
     // the page opens on today's month: stub every month the same way

@@ -18,3 +18,16 @@ export async function pdfOf(paper: HTMLElement) {
 export async function downloadAsPdf(paper: HTMLElement, fileName: string) {
   (await pdfOf(paper)).save(fileName);
 }
+
+/** Pages of a list (ListPrinter), each already as big as the paper, as one PDF. `wide`: the paper lies on its side. */
+export async function downloadPagesAsPdf(pages: HTMLElement[], fileName: string, wide = false) {
+  const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
+  const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: wide ? "landscape" : "portrait" });
+  const [width, height] = wide ? [297, 210] : [210, 297];
+  for (const [i, page] of pages.entries()) {
+    if (i > 0) pdf.addPage();
+    // The paper uses the computer's own letters, so no web font has to be put in every page's picture.
+    pdf.addImage(await toJpeg(page, { pixelRatio: 2, quality: 0.9, skipFonts: true, backgroundColor: "#ffffff" }), "JPEG", 0, 0, width, height);
+  }
+  pdf.save(fileName);
+}

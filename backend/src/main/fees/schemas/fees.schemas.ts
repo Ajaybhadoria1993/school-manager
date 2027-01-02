@@ -182,6 +182,8 @@ export const studentListSchema = z.object({
   mark: z.enum(MARKS, { errorMap: () => ({ message: "Choose RTE, BPL, hosteler or tuition only" }) }).optional(),
   q: z.string().trim().max(60, "Keep the search under 60 characters").optional(),
   page: z.coerce.number().int().min(1).default(1),
+  /** The whole list at once, for paper (2027-01-02): no pages, and the students even when no class, search or filter is chosen. */
+  all: z.literal("1", { errorMap: () => ({ message: "all can only be 1" }) }).optional(),
 });
 export type StudentListQuery = z.output<typeof studentListSchema>;
 export const accountQuerySchema = z.object({ yearId: objectId.optional() });

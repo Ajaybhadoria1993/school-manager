@@ -278,7 +278,7 @@ duty hai, aur exam se related time, date, room sab information."
   first paper's start to last one's end, Papers: "Mathematics · Class 5 · 9:00 AM to 12:00 PM"); today is tinted, past days grey. No duty: no card.
 
 Not done (ask): a different teacher **each day** (the duty is for the whole exam); a clash with the teacher's leave on an exam day, or with a duty in
-another exam on the same day; printing a duty chart; staff who are not teachers on duty.
+another exam on the same day; a duty chart of its own (the printed seating plan has the teachers on duty: [printing.md](printing.md)); staff who are not teachers on duty.
 
 ### Round 6 (2026-12-03): all children on Students, the time to come, the exam first for its classes, the teachers' Exams page
 
@@ -523,10 +523,10 @@ let marks be entered there as well, so every child's performance is seen by the 
 
 ## Not built (ask when wanted)
 
-* Grades (A+, B...), rank and pass/fail on the Result pages; printing a result from them (report cards are in `main/documents`).
+* Grades (A+, B...), rank and pass/fail on the Result pages; (the result of a class is printed: [printing.md](printing.md)).
 * Sections-level papers (a paper for 5-A only); a warning when a subject is set for a class that does not study it.
 * Copying one exam's timetable to another, printing a timetable, exam days on the school calendar page.
-* Hall tickets; a duty chart to print (invigilation per room is built: round 5).
+* Hall tickets; (invigilation per room is built: round 5).
 * The teacher's own week (`TimetableTeacherWeek`) does not give way on exam days; only the class's week does.
 
 Tests: `backend/src/main/exams/__tests__/` (`exams`, `examPapers`, `examMarks`, `examViews`, `examDays`, `examScenarios` with the whole journey,

@@ -50,7 +50,7 @@ export function DecidedFees({ items, year, busy, left, ask }: { items: SpecialFe
       {open && shown.length > 0 && (
         <ul className="divide-y divide-surface-muted border-t border-border">
           {shown.map((x) => {
-            if (x.state === "waiting") return null;
+            if (x.state === "waiting" || x.state === "running") return null;
             const { tone, text } = SAID[x.state];
             return (
               <SpecialFeeRow

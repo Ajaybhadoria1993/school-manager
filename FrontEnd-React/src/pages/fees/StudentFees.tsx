@@ -4,6 +4,7 @@ import { CalendarX2, ChevronLeft, ChevronRight, CircleCheck, IndianRupee, Rotate
 import { ClassMoneyCards } from "../../components/fees/ClassMoneyCards";
 import { SummaryCard } from "../../components/fees/FeeSummary";
 import { RemindButton } from "../../components/fees/RemindButton";
+import { PrintButtons } from "../../components/print/PrintButtons";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -17,11 +18,13 @@ import { useCan } from "../../hooks/useCan";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useYearView } from "../../hooks/useYearView";
-import { useGetStudentFeesQuery, useSetStudentTypeMutation } from "../../redux/api/feesApi";
+import { feesApi, useGetStudentFeesQuery, useSetStudentTypeMutation } from "../../redux/api/feesApi";
+import { useAppDispatch } from "../../redux/hooks";
 import type { FeeMark, FeeShow, StudentFeeRow, StudentType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { countWords, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
+import { studentFeesSheet } from "../../utils/sheets/fees";
 import { StudentTags } from "../../components/students/StudentTags";
 
 /** The RTE, BPL, hosteler and tuition only students are chosen in the same box (2027-01-01, owner); the server is asked for them by `mark`. */
@@ -168,6 +171,7 @@ export default function StudentFeesPage() {
   const can = useCan();
   const readOnly = useReadOnlyYear();
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const { push } = useToast();
   const years = useYearView();
   const [params, setParams] = useSearchParams();
@@ -268,6 +272,14 @@ export default function StudentFeesPage() {
     }
   }
 
+  /** Every student of what is chosen, not only this page of them. With nothing chosen (the classes as cards) it is the list to collect from: the students whose fees are due. */
+  async function paper() {
+    const shown: FeeShow = marked ? "all" : data!.items === null ? "due" : (show as FeeShow);
+    const whole = (await dispatch(feesApi.endpoints.getStudentFees.initiate({ classId: classId || undefined, mark: marked, show: shown, q: q || undefined, all: true }, { subscribe: false, forceRefetch: true })).unwrap()).data;
+    const chosen = SHOW.find((s) => s.value === show && s.value !== "all" && s.value !== "due")?.label;
+    return [studentFeesSheet(whole, shown === "due" ? "Students with fees due" : "Student fees", [[klass?.name, chosen, q && `Search: ${q}`].filter(Boolean).join(" · ")].filter(Boolean))];
+  }
+
   return shell(
     <>
       {readOnly && <Badge tone="neutral">{year.name} is over: only to look at</Badge>}
@@ -346,6 +358,7 @@ export default function StudentFeesPage() {
           )}
         </div>
       )}
-    </>
+    </>,
+    <PrintButtons make={paper} disabled={data.items?.length === 0} />
   );
 }

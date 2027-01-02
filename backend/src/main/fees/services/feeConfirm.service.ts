@@ -42,9 +42,10 @@ export interface ToConfirmDto {
   admissionNumber: string;
   classId: string;
   classLabel: string;
-  /** The session it came from. */
+  /** The session it came from (the running one when it was given this session). */
   from: string;
-  state: ReviewState;
+  /** "running": given in this session, so there is nothing to decide until the next one starts. */
+  state: ReviewState | "running";
   by: string | null;
   at: string | null;
   /** The fees themselves were written for the student. */
@@ -83,18 +84,21 @@ export class FeeConfirmService {
     return year ? (await FeeConfirmService.waiting(school, year)).length : 0;
   }
 
-  /** The page: who waits for an answer, and what was decided for the others this session. */
-  static async list(tenantId: string): Promise<{ year: { id: string; name: string } | null; items: ToConfirmDto[]; decided: ToConfirmDto[] }> {
+  /**
+   * The page: who waits for an answer, what was decided for the others this session, and everyone whose special fees were given in this session
+   * (`running`, 2027-01-02, the owner: "jis ki is saal chal rahi hai unko dikhao"): those are asked about when the next session starts.
+   */
+  static async list(tenantId: string): Promise<{ year: { id: string; name: string } | null; items: ToConfirmDto[]; decided: ToConfirmDto[]; running: ToConfirmDto[] }> {
     const school = new Types.ObjectId(tenantId);
     const year = await runningYear(school);
-    if (!year) return { year: null, items: [], decided: [] };
+    if (!year) return { year: null, items: [], decided: [], running: [] };
     await syncAccounts(school, year);
     const inYear = { tenantId: school, academicYearId: year._id };
     const waiting = new Set((await FeeConfirmService.waiting(school, year)).map(String));
-    const accounts = await FeeAccount.find({ ...inYear, "review.state": { $in: ["waiting", "kept", "stopped", "changed"] } })
+    const accounts = await FeeAccount.find({ ...inYear, $or: [{ "review.state": { $in: ["waiting", "kept", "stopped", "changed"] } }, { review: null, ...OWN }] })
       .select(`${FIGURE_FIELDS} planDays review`)
       .lean<IFeeAccount[]>();
-    const shown = accounts.filter((a) => a.review!.state !== "waiting" || waiting.has(a.studentId.toString()));
+    const shown = accounts.filter((a) => a.review?.state !== "waiting" || waiting.has(a.studentId.toString()));
     const ids = shown.map((a) => a.studentId);
     const [students, labels, structures, from] = await Promise.all([
       Student.find({ tenantId: school, _id: { $in: ids }, status: "active" }).select(STUDENT_FIELDS).lean<StudentLean[]>(),
@@ -110,8 +114,10 @@ export class FeeConfirmService {
       if (!student) return [];
       const structure = structureFor.get(a.classId.toString());
       const session = { startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) };
+      // Given this session: what the class asks of this very student, who may have joined after it started.
+      const admissionDate = a.review ? session.startDate : dayOf(student.admissionDate);
       const asked = structure?.items.length
-        ? wantedLines(structureCalc(structure), { type: a.type, ...session, admissionDate: session.startDate }, a.lines.map(lineOf).filter((l) => l.optional))
+        ? wantedLines(structureCalc(structure), { type: a.type, ...session, admissionDate }, a.lines.map(lineOf).filter((l) => l.optional))
         : null;
       const joinedLate = !!from && a.custom && student.admissionDate.getTime() - from.startDate.getTime() > 31 * DAY_MS && student.admissionDate <= from.endDate;
       return [
@@ -121,10 +127,10 @@ export class FeeConfirmService {
           admissionNumber: student.admissionNumber,
           classId: a.classId.toString(),
           classLabel: labels.get(id) ?? "",
-          from: a.review!.from,
-          state: a.review!.state,
-          by: a.review!.by?.name ?? null,
-          at: a.review!.at?.toISOString() ?? null,
+          from: a.review?.from ?? year.name,
+          state: a.review?.state ?? "running",
+          by: a.review?.by?.name ?? null,
+          at: a.review?.at?.toISOString() ?? null,
           own: a.custom,
           concession: a.discount ? { mode: a.discount.mode, value: a.discount.value, on: (a.discount.parts ?? []).map((p) => p.name), reason: a.discount.reason, by: a.discount.by.name } : null,
           days: (a.planDays ?? []).map((d) => dayOf(d.dueDate)).sort(),
@@ -135,7 +141,7 @@ export class FeeConfirmService {
       ];
     });
     rows.sort((a, b) => a.classLabel.localeCompare(b.classLabel, undefined, { numeric: true }) || a.name.localeCompare(b.name));
-    return { year: { id: year._id.toString(), name: year.name }, items: rows.filter((r) => r.state === "waiting"), decided: rows.filter((r) => r.state !== "waiting") };
+    return { year: { id: year._id.toString(), name: year.name }, items: rows.filter((r) => r.state === "waiting"), decided: rows.filter((r) => r.state !== "waiting" && r.state !== "running"), running: rows.filter((r) => r.state === "running") };
   }
 
   private static async sessionBefore(school: Types.ObjectId, year: FeeYear) {

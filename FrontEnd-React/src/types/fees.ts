@@ -319,8 +319,9 @@ export interface SpecialFeesReview {
   by: string | null;
   at: string | null;
 }
-/** A student whose own fees, concession or payment days came into the session (Fees > Special fees). */
-export interface SpecialFeesStudent extends SpecialFeesReview {
+/** A student with own fees, a concession or own payment days (Fees > Special fees). "running": given this session, nothing to decide yet. */
+export interface SpecialFeesStudent extends Omit<SpecialFeesReview, "state"> {
+  state: SpecialFeesState | "running";
   studentId: string;
   name: string;
   admissionNumber: string;
@@ -342,6 +343,8 @@ export interface SpecialFees {
   year: { id: string; name: string } | null;
   items: SpecialFeesStudent[];
   decided: SpecialFeesStudent[];
+  /** Given in this session (2027-01-02); missing from an older server. */
+  running?: SpecialFeesStudent[];
 }
 /** `was`: what the screen showed as decided, so an answer somebody gave meanwhile stands. */
 export interface SpecialFeesDecision {

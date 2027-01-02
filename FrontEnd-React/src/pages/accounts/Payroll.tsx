@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { BadgeIndianRupee, ChevronLeft, ChevronRight, GraduationCap, Pencil, RotateCcw, Search, Users, Wallet, WandSparkles } from "lucide-react";
 import { PaperActions } from "../../components/accounts/PaperActions";
 import { GiveSalaryDialog, PayDialog, ReopenDialog, SalaryDialog, SlipEditDialog, UndoSalaryDialog } from "../../components/accounts/PayrollDialogs";
+import { PrintButtons } from "../../components/print/PrintButtons";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
@@ -24,6 +25,7 @@ import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { monthTitle, shiftMonth } from "../../utils/calendar";
 import { rupees } from "../../utils/fees";
+import { salarySheet } from "../../utils/sheets/office";
 import { todayInIndia } from "../../utils/students";
 
 const TH = "whitespace-nowrap px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
@@ -304,6 +306,14 @@ function SetupTab({ mayWrite, giving = false }: { mayWrite: boolean; giving?: bo
                   Undo Pay all ({state.batch.people})
                 </Button>
               )}
+            </div>
+          )}
+          {giving && data.items.length > 0 && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <PrintButtons
+                make={() => [salarySheet(data.items, month, [[type && (type === "teacher" ? "Teachers" : "Staff"), show !== "working" && (show === "left" ? "Left" : "Working and left"), word && `Search: ${word}`].filter(Boolean).join(" · ")].filter(Boolean), todayInIndia())]}
+                disabled={res.isFetching}
+              />
             </div>
           )}
           {data.items.length === 0 ? (

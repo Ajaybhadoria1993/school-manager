@@ -258,7 +258,7 @@ teacher or a staff member applies from their own login; the school answers. Mode
   have not marked by a time (needs a background job; none exists), substitutes.
 * Leave **requests** for teachers and staff are built (see above); leave balances / types are not.
 * A quick-pick list of reasons for an absence (it is free text).
-* Staff attendance (its page says so); export of a range to Excel / printing.
+* Staff attendance (its page says so); export of a range to Excel (printing is built: [printing.md](printing.md)).
 
 Tests: `backend/src/main/attendance/__tests__/` (`teacherAttendance`, `teacherCorrections`, `studentAttendance`, `studentToday`, `teacherAttendance.realtime`, `attendance.isolation`),
 `backend/src/main/classroom/__tests__/attendance.test.ts` (reasons), `backend/src/utils/__tests__/clock.test.ts`, `FrontEnd-React/src/utils/__tests__/attendance.test.ts`,

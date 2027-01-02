@@ -29,3 +29,4 @@ export * from "./accounts";
 export * from "./events";
 export * from "./requests";
 export * from "./roleChange";
+export * from "./print";

@@ -101,10 +101,10 @@ export const feesApi = createApi({
     }),
 
     // ---- student fees ----------------------------------------------------------------------------------------------------------------
-    getStudentFees: build.query<ApiResponse<StudentFeeList>, { classId?: string; show?: FeeShow; mark?: FeeMark; q?: string; page?: number }>({
-      query: ({ classId, show, mark, q, page }) => ({
+    getStudentFees: build.query<ApiResponse<StudentFeeList>, { classId?: string; show?: FeeShow; mark?: FeeMark; q?: string; page?: number; /** The whole list at once, for paper. */ all?: boolean }>({
+      query: ({ classId, show, mark, q, page, all }) => ({
         url: "/fees/students",
-        params: { ...(classId ? { classId } : {}), ...(show && show !== "all" ? { show } : {}), ...(mark ? { mark } : {}), ...(q ? { q } : {}), ...(page && page > 1 ? { page } : {}) },
+        params: { ...(classId ? { classId } : {}), ...(show && show !== "all" ? { show } : {}), ...(mark ? { mark } : {}), ...(q ? { q } : {}), ...(page && page > 1 ? { page } : {}), ...(all ? { all: 1 } : {}) },
       }),
       providesTags: ["StudentFees"],
     }),

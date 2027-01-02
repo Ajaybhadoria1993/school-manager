@@ -5,6 +5,8 @@ import { useAddRiderMutation, useGetRouteRidersQuery, useRemoveRiderMutation, us
 import type { StudentChoice, TransportRoute } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
+import { ridersSheet } from "../../utils/sheets/office";
+import { PrintButtons } from "../print/PrintButtons";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -133,6 +135,11 @@ export function RidersDialog({ route, onClose }: { route: TransportRoute; onClos
       )}
 
       <section aria-label="Students on this route" className="space-y-2">
+        {data && data.items.length > 0 && (
+          <div className="flex flex-wrap justify-end gap-2">
+            <PrintButtons make={() => [ridersSheet(route, data)]} disabled={busy || riders.isFetching} />
+          </div>
+        )}
         <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
           {data ? `${data.items.length} student${data.items.length === 1 ? "" : "s"}` : "Students"}
           {data?.seats != null && (

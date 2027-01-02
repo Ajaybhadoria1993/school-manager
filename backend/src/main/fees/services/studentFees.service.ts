@@ -556,7 +556,7 @@ export class StudentFeesService {
 
     let items = null;
     let count = 0;
-    if (query.classId || query.q || query.mark || query.show !== "all") {
+    if (query.classId || query.q || query.mark || query.show !== "all" || query.all) {
       const q = query.q?.toLowerCase() ?? "";
       const matches = rows.filter((r) => {
         if (q && !fullName(r.student).toLowerCase().includes(q) && !r.student.admissionNumber.toLowerCase().includes(q) && !r.mobiles.some((m) => m.includes(q))) return false;
@@ -569,7 +569,7 @@ export class StudentFeesService {
       });
       matches.sort((a, b) => (classOrder.get(a.classId) ?? 0) - (classOrder.get(b.classId) ?? 0) || fullName(a.student).localeCompare(fullName(b.student)) || a.student.admissionNumber.localeCompare(b.student.admissionNumber));
       count = matches.length;
-      const shown = matches.slice((page - 1) * STUDENTS_PER_PAGE, page * STUDENTS_PER_PAGE);
+      const shown = query.all ? matches : matches.slice((page - 1) * STUDENTS_PER_PAGE, page * STUDENTS_PER_PAGE);
       const labels = await classLabels(school, year._id, shown.map((r) => r.student._id));
       const className = new Map(classes.map((c) => [c._id.toString(), c.name]));
       items = shown.map((r) => ({

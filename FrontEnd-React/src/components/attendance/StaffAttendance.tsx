@@ -19,6 +19,8 @@ import { DateRangeControl } from "../ui/DateRangeControl";
 import { Input } from "../ui/Input";
 import { PickCards } from "../ui/PickCards";
 import { Skeleton } from "../ui/Skeleton";
+import { PrintButtons } from "../print/PrintButtons";
+import { peopleSheet } from "../../utils/sheets/attendance";
 import { PeopleSheetTable } from "./PeopleSheetTable";
 import { usePeopleMarking } from "./usePeopleMarking";
 import { TeacherDaysDialog } from "./TeacherDaysDialog";
@@ -116,6 +118,14 @@ export function StaffAttendance() {
             <StatTile label="On leave" value={data.summary.leave} icon={CalendarOff} tone="navy" />
           </section>
 
+          {data.staff.length > 0 && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <PrintButtons
+                make={() => [peopleSheet({ title: "Attendance of the staff", person: "Staff member", about: [data.departments.find((d) => d.key === department)?.label, search && `Search: ${search}`].filter((x): x is string => !!x), rows: data.staff, days: data.days, from: data.from, to: data.to, asked: range.to })]}
+                disabled={res.isFetching}
+              />
+            </div>
+          )}
           {data.staff.length > 0 ? (
             <PeopleSheetTable rows={data.staff} days={data.days} from={data.from} to={data.to} person="Staff member" label={oneDay ? "Attendance of the staff on the day" : "Attendance of the staff"} onOpen={setOpenId} marking={marking} />
           ) : search ? (

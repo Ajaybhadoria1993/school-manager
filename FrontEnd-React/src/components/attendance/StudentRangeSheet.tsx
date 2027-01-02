@@ -6,9 +6,11 @@ import { cameToSchool, dayCount, isLowPercent, isWeekRange, percentText, showsEv
 import { shortDay } from "../../utils/calendar";
 import { cn } from "../../utils/helpers";
 import { STUDENT_PAGE_SIZES } from "../../constants/students";
+import { studentRegisterSheet } from "../../utils/sheets/attendance";
 import { todayInIndia } from "../../utils/students";
 import type { AttendanceStatus, RegisterDay, StudentRangeDay, StudentRangeRow } from "../../types";
 import { StatTile } from "../dashboard/school/StatTile";
+import { PrintButtons } from "../print/PrintButtons";
 import { StudentPager } from "../students/StudentPager";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
@@ -84,6 +86,12 @@ export function StudentRangeSheet({ classId, sectionId, range }: { classId: stri
             <StatTile label="Absent" value={taken ? notThereDays : null} icon={CalendarX2} tone="danger" />
             <StatTile label="Attendance Rate" value={taken ? percentText(data.summary.percent) : null} icon={Percent} tone="info" />
           </section>
+
+          {taken && data.students.length > 0 && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <PrintButtons make={() => [studentRegisterSheet(data, range.to)]} disabled={res.isFetching} />
+            </div>
+          )}
 
           {data.students.length === 0 ? (
             <Card className="px-5 py-10 text-center text-sm text-foreground-muted">No student in this class yet</Card>

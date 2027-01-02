@@ -3,6 +3,7 @@ import { disabledFeaturesOf } from "../../features/services/featureAccess.servic
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import { fullName, placeTitle, placesOf } from "../../students/services/shared";
 import { CrewMember } from "../models/CrewMember";
@@ -86,7 +87,7 @@ export class RiderService {
     const riders = await RouteRider.find({ tenantId: school, routeId: { $in: routeIds } }).lean();
     if (riders.length === 0) return [];
     const students = await Student.find({ tenantId: school, status: "active", _id: { $in: riders.map((r) => r.studentId) } })
-      .select("firstName lastName admissionNumber")
+      .select("firstName lastName admissionNumber guardians emergencyMobile")
       .lean();
     const byId = new Map(students.map((s) => [s._id.toString(), s]));
     return riders.flatMap((r) => (byId.has(r.studentId.toString()) ? [{ rider: r, student: byId.get(r.studentId.toString())! }] : []));
@@ -108,7 +109,21 @@ export class RiderService {
       AcademicYearService.activeYearId(school),
       route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school }).select("seats").lean() : null,
     ]);
-    const places = await placesOf(school, yearId, rows.map((r) => r.student._id));
+    const [places, guardians] = await Promise.all([
+      placesOf(school, yearId, rows.map((r) => r.student._id)),
+      Guardian.find({ tenantId: school, _id: { $in: rows.flatMap((r) => r.student.guardians.map((g) => g.guardianId)) } }).select("name mobile").lean(),
+    ]);
+    const guardianOf = new Map(guardians.map((g) => [g._id.toString(), g]));
+    /** Whom to call about the child: the main parent, else another one with a number, else the number given for an emergency. */
+    const callOf = (student: (typeof rows)[number]["student"]) => {
+      const links = [...student.guardians].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+      const all = links.flatMap((l) => {
+        const g = guardianOf.get(l.guardianId.toString());
+        return g ? [{ name: l.name || g.name, mobile: g.mobile ?? null }] : [];
+      });
+      const found = all.find((g) => g.mobile) ?? all[0] ?? null;
+      return found?.mobile || !student.emergencyMobile ? found : { name: found?.name ?? null, mobile: student.emergencyMobile };
+    };
     const items = rows
       .map(({ rider, student }) => {
         const place = places.get(student._id.toString());
@@ -120,6 +135,8 @@ export class RiderService {
           stopName: rider.stopName,
           /** False when the stop was renamed or taken off the route since. */
           stopKnown: RiderService.stopOf(route, rider.stopName) !== null,
+          /** For the printed list of the route (2027-01-02). */
+          parent: callOf(student),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));

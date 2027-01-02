@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { ArrowDownLeft, ArrowUpRight, Clock, Scale } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, Scale } from "lucide-react";
+import { PrintButtons } from "../../components/print/PrintButtons";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -14,15 +15,20 @@ import { useGetStudentFeesQuery } from "../../redux/api/feesApi";
 import type { DateRange } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { dashboardPresets, rangeFor } from "../../utils/dashboardRange";
+import { classFeesSheet } from "../../utils/sheets/fees";
+import { duesTotal } from "../../utils/dues";
 import { rupees } from "../../utils/fees";
+import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 
 const TH = "whitespace-nowrap px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 const TD = "whitespace-nowrap px-4 py-2.5";
+/** Numbers stand under each other, at the right of their column. */
+const NUM = "text-right tabular-nums";
 
 /**
  * The school's money in one place: what came in and went out in the days chosen (with where it went: salary, electricity and the other
- * heads), and what parents still have to pay this session, class by class.
+ * heads), and what parents still have to pay this session, class by class, which can be printed or downloaded (2027-01-02).
  */
 export default function MoneyOverview() {
   const today = todayInIndia();
@@ -33,10 +39,11 @@ export default function MoneyOverview() {
   const dues = !feesOff && can("fees.collect", "fees.manage");
   return (
     <div className="space-y-5">
-      <StudentFormHeader title="Money overview" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
-      <div className="flex justify-end">
-        <DateRangeControl range={range} onChange={setRange} noFuture today={today} presets={dashboardPresets(today)} />
-      </div>
+      <StudentFormHeader
+        title="Money overview"
+        crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
+        actions={<DateRangeControl range={range} onChange={setRange} noFuture today={today} presets={dashboardPresets(today)} />}
+      />
       <Flow range={range} />
       {dues && <Dues />}
     </div>
@@ -111,13 +118,23 @@ function Dues() {
   if (res.isLoading) return <Skeleton className="h-48 rounded-2xl" />;
   if (!data) return <Failed error={res.error} retry={() => res.refetch()} what="fees still to come" />;
   const { summary, classes, year } = data;
+  const all = duesTotal(classes);
   return (
     <section aria-label="Fees still to come from parents" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold">{`Fees still to come from parents${year ? `, ${year.name}` : ""}`}</h2>
-        <Link to="/fees/students" className="text-sm font-semibold text-primary hover:underline">
-          See student by student
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {classes.length > 0 && (
+            <PrintButtons make={() => [classFeesSheet(data)]} />
+          )}
+          <Link
+            to="/fees/students"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/30 bg-surface px-3 text-sm font-semibold text-primary-deep transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+          >
+            See student by student
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Still to pay" value={rupees(summary.due)} icon={Clock} tone="warning" hint={`Paid so far ${rupees(summary.paid)} of ${rupees(summary.total)}`} />
@@ -129,8 +146,8 @@ function Dues() {
           <table aria-label="Fees by class" className="w-full min-w-[36rem] border-collapse text-sm">
             <thead className="border-b border-border bg-background">
               <tr>
-                {["Class", "Students", "Total fee", "Paid", "Still to pay", "Due now"].map((h) => (
-                  <th key={h} scope="col" className={TH}>
+                {["Class", "Students", "Total fee", "Paid", "Still to pay", "Due now"].map((h, i) => (
+                  <th key={h} scope="col" className={cn(TH, i > 0 && "text-right")}>
                     {h}
                   </th>
                 ))}
@@ -140,14 +157,26 @@ function Dues() {
               {classes.map((c) => (
                 <tr key={c.id} className="border-t border-surface-muted first:border-t-0">
                   <td className={`${TD} font-medium`}>{c.name}</td>
-                  <td className={TD}>{c.students}</td>
-                  <td className={TD}>{rupees(c.total)}</td>
-                  <td className={`${TD} text-success`}>{rupees(c.paid)}</td>
-                  <td className={`${TD} font-semibold`}>{rupees(c.due)}</td>
-                  <td className={`${TD} text-danger`}>{rupees(c.dueNow)}</td>
+                  <td className={cn(TD, NUM)}>{c.students}</td>
+                  <td className={cn(TD, NUM)}>{rupees(c.total)}</td>
+                  <td className={cn(TD, NUM, "text-success")}>{rupees(c.paid)}</td>
+                  <td className={cn(TD, NUM, "font-semibold")}>{rupees(c.due)}</td>
+                  <td className={cn(TD, NUM, "text-danger")}>{rupees(c.dueNow)}</td>
                 </tr>
               ))}
             </tbody>
+            <tfoot className="border-t border-border bg-background font-bold">
+              <tr>
+                <th scope="row" className={cn(TD, "text-left font-bold")}>
+                  Total
+                </th>
+                <td className={cn(TD, NUM)}>{all.students}</td>
+                <td className={cn(TD, NUM)}>{rupees(all.total)}</td>
+                <td className={cn(TD, NUM, "text-success")}>{rupees(all.paid)}</td>
+                <td className={cn(TD, NUM)}>{rupees(all.due)}</td>
+                <td className={cn(TD, NUM, "text-danger")}>{rupees(all.dueNow)}</td>
+              </tr>
+            </tfoot>
           </table>
         </Card>
       )}

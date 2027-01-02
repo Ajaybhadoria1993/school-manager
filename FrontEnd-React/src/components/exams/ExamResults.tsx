@@ -6,6 +6,9 @@ import { useGetClassResultQuery, useGetExamResultsQuery, useSearchExamResultsQue
 import type { ClassResult, ClassSummary } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { RESULT_TABLE, matchesStudent } from "../../utils/exams";
+import { PrintButtons } from "../print/PrintButtons";
+import { classResultSheet } from "../../utils/sheets/exams";
+import { todayInIndia } from "../../utils/students";
 import { ClassReportBar } from "./ClassReportBar";
 import { ClassTable, RESULT_HEAD as head } from "./ClassTable";
 import { Badge } from "../ui/Badge";
@@ -30,7 +33,7 @@ const standing = (report: ClassSummary["report"]) => (report.published ? { word:
  * in a class its table is narrowed. The marks are the teachers' (read only); the report cards are the school's to publish too (2026-12-17): a column says where
  * each class stands, and an opened class has the class teacher's bar (Preview, Publish, Take back).
  */
-export function ExamResults({ examId, examPicker }: { examId: string; examPicker: ReactNode }) {
+export function ExamResults({ examId, examName, examPicker }: { examId: string; examName: string; examPicker: ReactNode }) {
   const [params, setParams] = useSearchParams();
   const res = useGetExamResultsQuery(examId, { refetchOnMountOrArgChange: true });
   const classes = res.currentData?.data.classes;
@@ -88,7 +91,7 @@ export function ExamResults({ examId, examPicker }: { examId: string; examPicker
       ) : chosen ? (
         <div className="space-y-4">
           <ClassReportBar examId={examId} unit={chosen} />
-          <OfClass examId={examId} classId={chosen.classId} sectionId={chosen.sectionId} search={search} />
+          <OfClass examId={examId} exam={examName} classId={chosen.classId} sectionId={chosen.sectionId} search={search} />
         </div>
       ) : search.trim().length >= 2 ? (
         <Found examId={examId} search={search.trim()} typed={typed} onClass={(c) => choose(classes.find((x) => keyOf(x) === keyOf(c)) ?? null)} />
@@ -160,7 +163,7 @@ function Found({ examId, search, typed, onClass }: { examId: string; search: str
   );
 }
 
-function OfClass({ examId, classId, sectionId, search }: { examId: string; classId: string; sectionId: string | null; search: string }) {
+function OfClass({ examId, exam, classId, sectionId, search }: { examId: string; exam: string; classId: string; sectionId: string | null; search: string }) {
   const res = useGetClassResultQuery({ examId, classId, sectionId }, { refetchOnMountOrArgChange: true });
   const result = res.currentData?.data;
 
@@ -171,5 +174,13 @@ function OfClass({ examId, classId, sectionId, search }: { examId: string; class
   if (result.students.length === 0) return <Card className={note}>{`No children in ${result.label} yet`}</Card>;
   const students = result.students.filter((s) => matchesStudent(s, search));
   if (students.length === 0) return <Card className={note}>No student of this class matches that</Card>;
-  return <ClassTable result={{ ...result, students }} />;
+  return (
+    <>
+      {/* The paper is the whole class, whatever name is searched. */}
+      <div className="flex flex-wrap justify-end gap-2">
+        <PrintButtons make={() => [classResultSheet(result, exam, todayInIndia())]} disabled={res.isFetching} />
+      </div>
+      <ClassTable result={{ ...result, students }} />
+    </>
+  );
 }

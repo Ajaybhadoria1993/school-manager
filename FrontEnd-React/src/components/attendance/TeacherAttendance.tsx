@@ -19,6 +19,8 @@ import { DateRangeControl } from "../ui/DateRangeControl";
 import { Input } from "../ui/Input";
 import { PickCards } from "../ui/PickCards";
 import { Skeleton } from "../ui/Skeleton";
+import { PrintButtons } from "../print/PrintButtons";
+import { peopleSheet } from "../../utils/sheets/attendance";
 import { PeopleSheetTable } from "./PeopleSheetTable";
 import { usePeopleMarking } from "./usePeopleMarking";
 import { useCan } from "../../hooks/useCan";
@@ -115,6 +117,14 @@ export function TeacherAttendance() {
             <StatTile label="Not marked" value={data.summary.not_marked ?? 0} icon={CircleHelp} tone="warning" />
           </section>
 
+          {data.teachers.length > 0 && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <PrintButtons
+                make={() => [peopleSheet({ title: "Attendance of the teachers", person: "Teacher", about: [klass?.name, search && `Search: ${search}`].filter((x): x is string => !!x), rows: data.teachers, days: data.days, from: data.from, to: data.to, asked: range.to })]}
+                disabled={res.isFetching}
+              />
+            </div>
+          )}
           {data.teachers.length > 0 ? (
             <PeopleSheetTable rows={data.teachers} days={data.days} from={data.from} to={data.to} person="Teacher" label={oneDay ? "Attendance of the teachers on the day" : "Attendance of the teachers"} onOpen={setOpenId} marking={marking} />
           ) : search ? (

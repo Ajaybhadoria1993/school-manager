@@ -114,6 +114,8 @@ export interface Rider {
   stopName: string;
   /** False when the stop was renamed or taken off the route since. */
   stopKnown: boolean;
+  /** Whom to call about the child; missing from an older server. */
+  parent?: { name: string | null; mobile: string | null } | null;
 }
 
 export interface RouteRiders {

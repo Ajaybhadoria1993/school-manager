@@ -6,6 +6,7 @@ import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
   useAddExamRoomMutation,
   useDeleteExamRoomMutation,
+  examsApi,
   useGetExamDutyTeachersQuery,
   useGetExamRoomsQuery,
   useSaveExamDutyMutation,
@@ -16,6 +17,9 @@ import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
 import { classesOfExam } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
+import { seatingSheets } from "../../utils/sheets/exams";
+import { useAppDispatch } from "../../redux/hooks";
+import { PrintButtons } from "../print/PrintButtons";
 import { AppModal } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -108,6 +112,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
   const pastYear = useReadOnlyYear();
   const readOnly = pastYear || !!exam.closed;
   const toast = useToast();
+  const dispatch = useAppDispatch();
   const res = useGetExamRoomsQuery(exam.id);
   const data = res.currentData?.data;
   const [editing, setEditing] = useState<{ room: ExamRoom | null; was: string } | null>(null);
@@ -344,6 +349,8 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
     );
 
   const roomCount = new Set(data.items.map((r) => r.room.toLowerCase())).size;
+  /** The plan, then each room with its children by name: they are read only now. */
+  const paper = async () => seatingSheets(data, (await dispatch(examsApi.endpoints.getExamRoster.initiate(exam.id, { subscribe: false, forceRefetch: true })).unwrap()).data.items, exam.name);
 
   return (
     <div className="space-y-4">
@@ -356,12 +363,15 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
           {`${roomCount} ${roomCount === 1 ? "room" : "rooms"}`}
           <span className="font-normal text-foreground-muted">{`· ${data.items.reduce((n, r) => n + r.students, 0)} children seated`}</span>
         </p>
-        {!readOnly && (
-          <Button size="sm" className="mb-1 ml-auto" onClick={() => open(null)} disabled={anyEditor}>
-            <Plus className="size-4" aria-hidden />
-            Add room
-          </Button>
-        )}
+        <div className="mb-1 ml-auto flex flex-wrap gap-2">
+          {data.items.length > 0 && <PrintButtons make={paper} disabled={anyEditor || res.isFetching} />}
+          {!readOnly && (
+            <Button size="sm" onClick={() => open(null)} disabled={anyEditor}>
+              <Plus className="size-4" aria-hidden />
+              Add room
+            </Button>
+          )}
+        </div>
       </div>
 
       {data.left.length > 0 && <LeftOut left={data.left} />}

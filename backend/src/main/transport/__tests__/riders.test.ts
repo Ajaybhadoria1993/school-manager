@@ -38,7 +38,7 @@ describe("putting a student on a route", () => {
     const res = await add(s.token, s.route, s.asha.id, "arera  colony");
     expect(res.status).toBe(201);
     expect(res.body.data.seats).toBe(2);
-    expect(res.body.data.items).toEqual([{ studentId: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", stopName: "Arera Colony", stopKnown: true }]);
+    expect(res.body.data.items).toEqual([{ studentId: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", stopName: "Arera Colony", stopKnown: true, parent: expect.objectContaining({ mobile: expect.stringMatching(/^[6-9]\d{9}$/) }) }]);
     const routes = (await request(app).get(`${api}/routes`).set(auth(s.token))).body.data.items as { name: string; riders: number }[];
     expect(routes.map((r) => [r.name, r.riders])).toEqual([["Route 1", 1], ["Route 2", 0]]);
   });

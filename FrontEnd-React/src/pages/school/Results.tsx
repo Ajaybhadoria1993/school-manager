@@ -40,6 +40,7 @@ export default function ResultsPage() {
         <ExamResults
           key={chosen.id}
           examId={chosen.id}
+          examName={chosen.name}
           examPicker={
             <Field id="result-exam" label="Exam" quiet>
               <ChipPicker label="Exam" value={chosen.id} onChange={chooseExam} options={items.map((e) => ({ value: e.id, label: e.name }))} />

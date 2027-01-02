@@ -276,6 +276,9 @@ are still waiting for their result are asked about once it is in.
 - **The page** lists each student with what is special about their fees, what they pay and what the class pays. The choices are **Keep** and **Use class fees**,
   for one student, for the ticked ones, or **Keep for all**. If someone joined mid-session, it says so, because their own fees may have been for part of a year.
   Below is **Decided for 2027-2028**, with who decided and when. A student's own fees page shows the same in a line, with the same buttons.
+- **Special fees in 2026-2027** (2027-01-02, owner: "jis ki is saal chal rahi hai unko dikhao, next year ke liye yahin se puch lenge"): everyone given own fees, a
+  concession or payment days in the running session (`running`, no `review`), with what they pay and what the class asks of them. Only looked at, and changed on the
+  student's fees; the next session asks about them above. A bus fee alone is not special fees.
 - **Keep** changes no amounts. **Use class fees** ends their own fees, concession and payment days. The bus fee and anything already paid stay.
 - **Every decision can be changed later:** **Use class fees** for someone who was kept, **Bring back** for someone who wasn't (`ownFeesAgain` takes it from last
   session again). A student's own fees can't come back once money is paid on the class's fees that replaced them; a concession and payment days still can.
@@ -422,7 +425,7 @@ are not read; nothing deletes them. The sums are in `services/accountCalc.ts` (n
 | `POST /students/:id/payments/:paymentId/cancel { reason }` | cancel a receipt | `fees.manage` |
 | `POST /students/:id/settle`, `/refunds`, `/refunds/:refundId/cancel` | final fee, money back | `fees.manage` |
 | `GET /collection/template`, `POST /collection/read` (file), `POST /collection/import { rows }` | upload of paid fees | `fees.collect` |
-| `GET /confirm` | the students whose special fees need an OK, and those already decided this session | the school admin, and whoever they picked |
+| `GET /confirm` | the students whose special fees need an OK, those already decided this session, and those given special fees in it | the school admin, and whoever they picked |
 | `POST /confirm { studentIds, keep, was }` | keep them, or use the class fees (up to 500 students); answers `done` and `left[] { studentId, name, why }` | the same |
 | `GET /confirm/people`, `PUT /confirm/people { userIds }` | the teachers and staff who can sign in, and which of them can decide | the school admin |
 
