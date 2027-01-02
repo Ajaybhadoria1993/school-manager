@@ -56,7 +56,7 @@ Please pay the fee on time. If you have already paid, please ignore this message
 
 ### The newer design, with the school's own banner (2026-12-27)
 
-Approved on 2026-12-27 in the QuantraByte account the server sends from (they are in the AlphaTechnoIT account too). The same values in the same order as the older one; bold words, a few
+Approved on 2026-12-27, in the AlphaTechnoIT account the server sends from and in the older QuantraByte one. The same values in the same order as the older one; bold words, a few
 emojis, the footer "Sent with EduCentrex" and a button.
 
 | Newest | Header | Button | When Meta cannot use it |
@@ -79,8 +79,8 @@ sends the app notification only, so a parent is not charged a second WhatsApp me
 
 ### Admission inquiry and admission (2026-12-27)
 
-The owner: an inquiry should get a "thank you for visiting", an admission a confirmation with the student's details; the inquiry's only with a button ("save krte waqt mt bhejo, button do"), the admission's by itself. **Submitted to Meta's review on 2026-12-28** in the QuantraByte account; until they are
-approved Meta refuses them, nothing reaches the parent and the refusal is only logged. **Never Marketing** (the owner, 2026-12-28): the words only confirm what
+The owner: an inquiry should get a "thank you for visiting", an admission a confirmation with the student's details; the inquiry's only with a button ("save krte waqt mt bhejo, button do"), the admission's by itself. **Approved in the QuantraByte account** (submitted 2026-12-28); submitted in the AlphaTechnoIT
+account on 2026-12-31. While a template is not approved Meta refuses it, nothing reaches the parent and the refusal is only logged. **Never Marketing** (the owner, 2026-12-28): the words only confirm what
 was noted. If Meta calls one Marketing, change its words and submit again; do not use it as Marketing.
 Meta reads "sign in ... with this mobile number" as a login code (Authentication) and refuses it, so the admission message does not say it. All Utility, `en`, footer "Sent with EduCentrex". The banner ones have an Image header; the plain ones have the same words and no header.
 
@@ -132,8 +132,8 @@ Please give the admission number when you contact the school. You can see attend
 - The admission message goes to the **primary guardian's** mobile, the inquiry's to the number the desk wrote.
 - No class asked for: "Not decided yet". No roll number: "Not given yet". No phone on the branch or the school: "the school office".
 
-Attendance is **not** sent on WhatsApp (the owner, 2026-12-14): parents see it in the parent app. The `attendance_absent` template is approved on
-Meta and unused.
+Attendance is **not** sent on WhatsApp (the owner, 2026-12-14, and again 2027-01-02): parents see it in the parent app, which also rings their phone
+(docs/notifications.md). The `attendance_absent` template is approved in the QuantraByte account only, and unused.
 
 - The fee messages: one message per child, to the **primary guardian's** mobile. It does not need the parent to have used the app.
 - Reminders go only for active students; a **receipt** also goes for one who is no longer active (their family paid).
@@ -167,7 +167,7 @@ Every WhatsApp button (website and staff app) asks "Send on WhatsApp?" with the 
 A cancelled receipt or voucher is not sent. Each press is one more paid message.
 
 `school_document_pdf`, Utility, English (`en`), header type **Document**, footer "Sent with EduCentrex", button "EduCentrex Parent App" (the Play Store
-page). Approved on 2026-12-27; if Meta ever stops it, these papers answer `WHATSAPP_NOT_READY`:
+page). Approved on 2026-12-27 in the QuantraByte account, submitted in the AlphaTechnoIT account on 2026-12-31; if Meta ever stops it, these papers answer `WHATSAPP_NOT_READY`:
 
 ```
 Dear Parent,
@@ -192,3 +192,17 @@ school's switch on.
   within a few minutes. A name line is cut to 12 names ("and 3 more").
 
 Server settings: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (without both nothing is sent). Code: `backend/src/main/whatsapp/`.
+
+## The Meta account
+
+Since 2026-12-31 the live server sends from **AlphaTechnoIT's** EduCentrex account (phone number id `1473398982533591`); before that it was
+QuantraByte's (`1540007449195545`). The code does not name an account: only the two server settings above say which one is used. They are in
+Coolify's Environment Variables, and a change needs a new deployment.
+
+- **Change both together.** A token of one account with the number of the other sends nothing, and parents cannot sign in to their app,
+  because the sign-in code uses the same two settings.
+- The token belongs to the system user `educentrex-server` in AlphaTechnoIT. "Revoke tokens" there stops the live server's messages at once.
+  It never goes in the code, a document or a chat.
+- A new template, or a change to one, is made in the AlphaTechnoIT account. The code can use it only once it is Active there.
+- To go back to QuantraByte: a new token from that account and its number id, both together. Leave that account and its templates as they are
+  until the new one has worked for a while.

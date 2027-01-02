@@ -82,6 +82,8 @@ describe("the super admin's permission", () => {
     const calls = fakeApi({ "PUT /tenants/s1/whatsapp": () => ({ allowed: true, enabled: true }) });
     const user = open(<WhatsAppPermissionCard schoolId="s1" access={{ allowed: false, enabled: true }} />);
     await user.click(screen.getByRole("switch"));
+    expect(calls).toHaveLength(0);
+    await user.click(await screen.findByRole("button", { name: "Yes, turn on" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0].body).toEqual({ allowed: true });
   });
