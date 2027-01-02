@@ -188,6 +188,9 @@ teacher or a staff member applies from their own login; the school answers. Mode
   `POST /attendance/leaves/mine/:id/cancel`. From today or a day to come (never a day that is over), up to 60 days, a reason; 409 `LEAVE_OVERLAP` with their own
   waiting or approved leave (a declined or taken-back one does not stop a new one). They can take back a waiting leave any time and an approved one until
   it begins (409 `LEAVE_BEGUN` after: ask the school).
+* **Taken back** (2027-01-02, the owner: who, and the date with the time): `cancelledBy` (words) and `cancelledAt` on `StaffLeave` and on a child's `LeaveRequest`. Every website
+  list says "Taken back by Meena Singh on 2 Jan 27, 3:45 PM" (`utils/leaves.ts answerLine`); for a child's it is the parent who did it, or whoever of the school removed a leave it had
+  entered. One taken back before that day has neither field: its last change is the time, and a child's says "the parent" or "the school". The apps do not show it yet.
 * **The reason** says something: at least one word of three letters, in any script ("x", "." and "123" are refused).
 * **The school** (one page **Leave**, `/leaves`, since 2026-12-30; tabs **Students | Teachers | Staff**, by `leaves.view` and `staffleaves.view`; a class teacher has the same page as
   **Student leave**, no tabs). Lists: **New** (not answered, its last day not over), **Pending** (not answered and its days are over) and **All**. The number of new ones is on each tab and

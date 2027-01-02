@@ -23,7 +23,7 @@ import { LeaveStatusBadge, RequestBadge } from "./LeaveBits";
 import { StudentTags } from "../students/StudentTags";
 
 /** One leave as the list draws it, whether a child's, a teacher's or a staff member's. */
-export interface LeaveRow extends Pick<Leave, "id" | "fromDate" | "toDate" | "days" | "reason" | "status" | "note" | "decidedBy"> {
+export interface LeaveRow extends Pick<Leave, "id" | "fromDate" | "toDate" | "days" | "reason" | "status" | "note" | "decidedBy" | "cancelledBy" | "cancelledAt"> {
   name: string;
   /** What the colour of the round picture follows. */
   seed: string;

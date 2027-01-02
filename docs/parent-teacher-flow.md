@@ -15,7 +15,8 @@ the teacher's side everything in 1 or 2 clicks; show a proper modal with every a
 * **Calendar**: the school admin / principal adds a **Holiday** or an **Event** (a function, an activity) for a day or a few days, with a
   note. Everyone of the school sees it (teachers and parents too). A holiday is not a school day for attendance.
 * **Leave**: the parent applies for the child (from, to, reason; Today / Tomorrow in one click). The child's **class teacher** and the
-  admin see it and **Approve** or **Decline** it in one click; the parent sees the answer. A pending one can be taken back by the parent.
+  admin see it and **Approve** or **Decline** it (a window asks first); the parent sees the answer. A pending one can be taken back by the parent;
+  the school's list then says who took it back and when.
   An approved leave shows as *Leave* when attendance is taken.
 * **Attendance**: taken once a day for a section (or a class without sections) by its **class teacher** or the admin: everyone is
   Present to start with, a click makes a child Absent / Late (approved leave is already Leave); one Save. Not on a holiday, not in the

@@ -6133,6 +6133,14 @@
         "type": "Boolean",
         "default": false
       },
+      "cancelledAt": {
+        "type": "Date",
+        "default": null
+      },
+      "cancelledBy": {
+        "type": "String",
+        "default": null
+      },
       "classId": {
         "type": "ObjectId",
         "default": null
@@ -10398,6 +10406,14 @@
         "type": "ObjectId",
         "required": true,
         "ref": "AcademicYear"
+      },
+      "cancelledAt": {
+        "type": "Date",
+        "default": null
+      },
+      "cancelledBy": {
+        "type": "String",
+        "default": null
       },
       "createdAt": {
         "type": "Date",

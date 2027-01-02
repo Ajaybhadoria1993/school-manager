@@ -38,6 +38,9 @@ export interface IStaffLeave {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: Date | null;
+  /** Who took it back, as words, and when. Missing on one taken back before 2027-01-02. */
+  cancelledBy?: string | null;
+  cancelledAt?: Date | null;
   /** When whoever answers it was reminded that it is still waiting (once; LeaveReminderJob). */
   remindedAt?: Date | null;
   /** The same on every side's copy of a leave of a person who works on more than one side (sharedPerson.ts); missing for everyone else. */
@@ -62,6 +65,8 @@ const staffLeaveSchema = new Schema<IStaffLeave>(
     note: { type: String, default: null, maxlength: MAX_LEAVE_REASON },
     decidedBy: { type: new Schema({ name: String, role: String }, { _id: false }), default: null },
     decidedAt: { type: Date, default: null },
+    cancelledBy: { type: String, default: null },
+    cancelledAt: { type: Date, default: null },
     remindedAt: { type: Date, default: null },
     sharedId: { type: Schema.Types.ObjectId, default: null },
   },

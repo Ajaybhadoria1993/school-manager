@@ -29,6 +29,9 @@ export interface ILeaveRequest {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: Date | null;
+  /** Who took it back ("Ravi Verma (Father)", or the school's own person for one the school wrote down) and when. Missing on one taken back before 2027-01-02. */
+  cancelledBy?: string | null;
+  cancelledAt?: Date | null;
   /** When whoever answers it was reminded that it is still waiting (once; LeaveReminderJob). */
   remindedAt?: Date | null;
   createdAt: Date;
@@ -59,6 +62,8 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
     note: { type: String, default: null, maxlength: 300 },
     decidedBy: { type: new Schema({ name: String, role: String }, { _id: false }), default: null },
     decidedAt: { type: Date, default: null },
+    cancelledBy: { type: String, default: null },
+    cancelledAt: { type: Date, default: null },
     remindedAt: { type: Date, default: null },
   },
   { timestamps: true }

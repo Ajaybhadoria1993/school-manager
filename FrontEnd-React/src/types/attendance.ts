@@ -306,6 +306,9 @@ export interface StaffLeave {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: string | null;
+  /** Who took it back ("Meena Singh") and when; null while it stands. */
+  cancelledBy?: string | null;
+  cancelledAt?: string | null;
   createdAt: string;
   /** The person can take it back (their own list): waiting, or approved and not begun. */
   canCancel: boolean;

@@ -62,6 +62,9 @@ export interface Leave {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: string | null;
+  /** Who took it back ("Ravi Verma (Father)") and when; null while it stands. */
+  cancelledBy?: string | null;
+  cancelledAt?: string | null;
   createdAt: string;
   /** In the inbox: false when this person may only look (a helper teacher of that class). */
   canDecide?: boolean;

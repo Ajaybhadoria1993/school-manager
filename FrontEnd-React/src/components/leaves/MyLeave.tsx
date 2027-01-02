@@ -146,7 +146,7 @@ export function MyLeave() {
                 <LeaveStatusBadge status={l.status} />
               </div>
               <p className="text-sm text-foreground">{l.reason}</p>
-              {answerLine(l) && <p className="text-xs font-semibold text-foreground-muted">{answerLine(l)}</p>}
+              {answerLine(l) && <p className="break-words text-xs font-semibold text-foreground-muted">{answerLine(l)}</p>}
               {l.canCancel && (
                 <Button variant="outline" size="sm" onClick={() => setTaking(l)}>
                   <Undo2 className="size-4" aria-hidden />

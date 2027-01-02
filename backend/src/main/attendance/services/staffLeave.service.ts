@@ -40,6 +40,9 @@ export interface StaffLeaveDto {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: string | null;
+  /** Who took it back and when; null while it stands. */
+  cancelledBy: string | null;
+  cancelledAt: string | null;
   createdAt: string;
   /** The person can take it back (their own list): waiting, or approved and not begun. */
   canCancel: boolean;
@@ -66,6 +69,7 @@ const STAFF_ON_SHEET = { status: "active" } as const;
 const whenWords = (l: Pick<IStaffLeave, "fromDate" | "toDate">) => dayRange(l.fromDate, l.toDate);
 
 function toDto(l: IStaffLeave, today: string): StaffLeaveDto {
+  const takenBack = l.status === "cancelled";
   return {
     id: l._id.toString(),
     kind: l.kind,
@@ -80,6 +84,9 @@ function toDto(l: IStaffLeave, today: string): StaffLeaveDto {
     note: l.note ?? null,
     decidedBy: l.decidedBy ? { name: l.decidedBy.name, role: l.decidedBy.role } : null,
     decidedAt: l.decidedAt ? l.decidedAt.toISOString() : null,
+    // Only the person takes back their own leave, and nothing writes to it after: an older one without the two fields is still said right.
+    cancelledBy: takenBack ? l.cancelledBy ?? l.personName : null,
+    cancelledAt: takenBack ? (l.cancelledAt ?? l.updatedAt).toISOString() : null,
     createdAt: l.createdAt.toISOString(),
     canCancel: l.status === "pending" || (l.status === "approved" && l.fromDate > today),
   };
@@ -163,7 +170,8 @@ export class StaffLeaveService {
     const today = indiaNow().date;
     if (leave.status === "declined" || leave.status === "cancelled") throw ApiError.conflict(`This leave is already ${leave.status}.`, "LEAVE_ANSWERED");
     if (leave.status === "approved" && leave.fromDate <= today) throw ApiError.conflict("This leave has begun: ask the school to change it.", "LEAVE_BEGUN");
-    const after = await StaffLeave.findOneAndUpdate({ _id: leave._id, tenantId: asId(tenantId), status: leave.status }, { $set: { status: "cancelled" } }, { new: true }).lean();
+    const takenBack = { status: "cancelled" as const, cancelledBy: leave.personName, cancelledAt: new Date() };
+    const after = await StaffLeave.findOneAndUpdate({ _id: leave._id, tenantId: asId(tenantId), status: leave.status }, { $set: takenBack }, { new: true }).lean();
     if (!after) throw ApiError.conflict("This leave was just answered: look at it again.", "LEAVE_ANSWERED");
     if (leave.teacherId) Notify.teacherAway(tenantId, caller.userId, { teacherId: leave.teacherId.toString(), title: `${leave.personName} took back a leave`, when: whenWords(leave) });
     if (leave.status === "approved") {
@@ -171,7 +179,7 @@ export class StaffLeaveService {
       await StaffLeaveService.letGoOfSubstitutes(tenantId, caller.userId, leave as IStaffLeave);
     }
     for (const copy of await StaffLeaveService.copiesOf(tenantId, leave as IStaffLeave)) {
-      await StaffLeave.updateOne({ _id: copy._id, tenantId: copy.tenantId }, { $set: { status: "cancelled" } });
+      await StaffLeave.updateOne({ _id: copy._id, tenantId: copy.tenantId }, { $set: takenBack });
       if (leave.status === "approved") await StaffLeaveService.letGoOfSubstitutes(copy.tenantId.toString(), caller.userId, copy);
     }
     return toDto(after as IStaffLeave, today);

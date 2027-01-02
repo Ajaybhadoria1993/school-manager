@@ -28,6 +28,9 @@ export interface LeaveDto {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: string | null;
+  /** Who took it back and when; null while it stands. */
+  cancelledBy: string | null;
+  cancelledAt: string | null;
   createdAt: string;
   /** In the school's and a teacher's inbox: whether this person may approve or reject it (a helper teacher may only look). */
   canDecide?: boolean;
@@ -60,6 +63,7 @@ async function toDtos(tenantId: string, leaves: ILeaveRequest[]): Promise<LeaveD
   const nameOf = new Map(named.map((u) => [`${u.ref.classId}:${u.ref.sectionId ?? ""}`, u.ref.label]));
   return leaves.map((l) => {
     const s = byId.get(l.studentId.toString());
+    const takenBack = l.status === "cancelled";
     return {
       id: l._id.toString(),
       student: { id: l.studentId.toString(), name: s ? fullName(s) : "A student", admissionNumber: s?.admissionNumber ?? "" },
@@ -73,9 +77,17 @@ async function toDtos(tenantId: string, leaves: ILeaveRequest[]): Promise<LeaveD
       note: l.note ?? null,
       decidedBy: l.decidedBy ? { name: l.decidedBy.name, role: l.decidedBy.role } : null,
       decidedAt: l.decidedAt ? l.decidedAt.toISOString() : null,
+      // One taken back before the two were kept: nothing writes to it after, so its last change is when; which parent or teacher it was is not known.
+      cancelledBy: takenBack ? l.cancelledBy ?? (l.bySchool ? "the school" : "the parent") : null,
+      cancelledAt: takenBack ? (l.cancelledAt ?? l.updatedAt).toISOString() : null,
       createdAt: l.createdAt.toISOString(),
     };
   });
+}
+
+/** "Ravi Verma (Father)": the parent signed in, as the child's record names them. */
+function parentWords({ guardian, student }: Awaited<ReturnType<typeof ParentService.childOf>>): string {
+  return `${guardian.name} (${student.guardians.find((g) => g.guardianId.equals(guardian._id))?.relation ?? "Guardian"})`;
 }
 
 type YearDays = { startDate: Date; endDate: Date };
@@ -112,14 +124,14 @@ async function assertAnswers(tenantId: string, caller: Caller, unit: { classId: 
  */
 export class LeaveService {
   static async apply(tenantId: string, userId: string, studentId: string, input: ApplyLeaveInput): Promise<LeaveDto> {
-    const { guardian, student } = await ParentService.childOf(tenantId, userId, studentId);
+    const family = await ParentService.childOf(tenantId, userId, studentId);
+    const { guardian, student } = family;
     const school = new Types.ObjectId(tenantId);
     const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("_id startDate endDate").lean();
     const yearId = year?._id ?? null;
     // The app's own window only offers today and the days after.
     assertInYear(year, input.fromDate, input.toDate ?? input.fromDate);
     const place = (await placesOf(school, yearId, [student._id])).get(student._id.toString());
-    const relation = student.guardians.find((g) => g.guardianId.equals(guardian._id))?.relation ?? "Guardian";
     const made = await LeaveRequest.create({
       tenantId: school,
       studentId: student._id,
@@ -131,7 +143,7 @@ export class LeaveService {
       fromDate: fromDay(input.fromDate),
       toDate: fromDay(input.toDate ?? input.fromDate),
       reason: input.reason,
-      appliedBy: `${guardian.name} (${relation})`,
+      appliedBy: parentWords(family),
     });
     const dto = (await toDtos(tenantId, [made.toObject()]))[0];
     // The bell says the class as the leave kept it (bell messages keep their naming).
@@ -182,7 +194,9 @@ export class LeaveService {
     const seat = await seatOf(tenantId, current.studentId);
     await assertAnswers(tenantId, caller, seat ? { classId: seat.classId, sectionId: seat.sectionId ?? null } : current);
     if (!current.bySchool) throw ApiError.conflict("Only a leave the school entered can be taken away.", "LEAVE_NOT_REMOVABLE");
-    const updated = await LeaveRequest.findOneAndUpdate({ _id: current._id, tenantId: school, status: "approved" }, { $set: { status: "cancelled" } }, { new: true }).lean();
+    const user = await User.findById(caller.userId).select("name").lean();
+    const takenBack = { status: "cancelled" as const, cancelledBy: user?.name ?? "the school", cancelledAt: new Date() };
+    const updated = await LeaveRequest.findOneAndUpdate({ _id: current._id, tenantId: school, status: "approved" }, { $set: takenBack }, { new: true }).lean();
     if (!updated) throw ApiError.conflict("This leave is already taken away.", "LEAVE_DECIDED");
     return (await toDtos(tenantId, [updated]))[0];
   }
@@ -195,13 +209,14 @@ export class LeaveService {
   }
 
   static async cancel(tenantId: string, userId: string, studentId: string, leaveId: string): Promise<LeaveDto> {
-    const { student } = await ParentService.childOf(tenantId, userId, studentId);
+    const family = await ParentService.childOf(tenantId, userId, studentId);
     if (!Types.ObjectId.isValid(leaveId)) throw NOT_FOUND();
     const school = new Types.ObjectId(tenantId);
-    const current = await LeaveRequest.findOne({ _id: leaveId, tenantId: school, studentId: student._id }).lean();
+    const current = await LeaveRequest.findOne({ _id: leaveId, tenantId: school, studentId: family.student._id }).lean();
     if (!current) throw NOT_FOUND();
     if (current.status !== "pending") throw ApiError.conflict("This leave is already answered: it cannot be taken back.", "LEAVE_DECIDED");
-    const updated = await LeaveRequest.findOneAndUpdate({ _id: current._id, tenantId: school, status: "pending" }, { $set: { status: "cancelled" } }, { new: true }).lean();
+    const takenBack = { status: "cancelled" as const, cancelledBy: parentWords(family), cancelledAt: new Date() };
+    const updated = await LeaveRequest.findOneAndUpdate({ _id: current._id, tenantId: school, status: "pending" }, { $set: takenBack }, { new: true }).lean();
     if (!updated) throw ApiError.conflict("This leave is already answered: it cannot be taken back.", "LEAVE_DECIDED");
     const dto = (await toDtos(tenantId, [updated]))[0];
     Notify.leaveCancelled(tenantId, userId, { ...dto, label: updated.label }, unitOf(updated));
