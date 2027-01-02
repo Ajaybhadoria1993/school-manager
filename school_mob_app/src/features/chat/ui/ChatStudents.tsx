@@ -5,14 +5,13 @@ import { queryKeys } from '@/core/query/keys';
 import { colors } from '@/core/theme/theme';
 import { initialsOf } from '@/core/utils/dates';
 import { Avatar } from '@/features/students/ui/Avatar';
-import { useRootNavigation } from '@/navigation/routes';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { ListRow } from '@/shared/ui/kit';
 import { Skeleton } from '@/shared/ui/states';
-import { showToast } from '@/shared/ui/toast';
 import { chatApi } from '../api';
-import { studentLine, type ChatStudent } from '../model';
+import { studentLine } from '../model';
+import { useOpenParent } from '../parent';
 
 export const useChatStudents = (search: string) =>
   useInfiniteQuery({
@@ -29,19 +28,7 @@ export function ChatStudents({
 }: {
   list: ReturnType<typeof useChatStudents>;
 }) {
-  const navigation = useRootNavigation();
-  const open = (student: ChatStudent) =>
-    student.userId
-      ? navigation.navigate('ChatThread', {
-          userId: student.userId,
-          name: student.parentName ?? student.name,
-        })
-      : showToast(
-          student.parentName
-            ? `${student.parentName} is not on chat yet. They need to open the latest EduCentrex Parent app once.`
-            : `No parent is saved for ${student.name}.`,
-          true,
-        );
+  const open = useOpenParent();
 
   return (
     <>

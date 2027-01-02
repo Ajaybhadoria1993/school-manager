@@ -32,7 +32,7 @@ The rule is one file, `backend/src/main/chat/services/chatRule.ts`. The lists, t
 - **Search** finds a person by name or post. Under All and Students it also finds a child, by the child's name or the parent's.
 - A teacher or staff member with no open login is listed after the others, greyed, with "No login yet" (or "Login not active yet"), and cannot be written to. The admin and the principal get a link to where the login is given.
 
-**Staff app**: Chat in the bottom bar, with the unread count; the same lists and the same search.
+**Staff app**: Chat in the bottom bar, with the unread count; the same lists and the same search. In **My class**, the class teacher (or Mother teacher) also has a chat button beside the call button of each child, which opens the chat with that child's parent.
 
 **Parent app**: the chat button beside the bell on Home, with the unread count, and Chat in More. The lists are **All**, **Teachers** and **Staff** (with the admin or the principal, once they have written), and there is a search by name. Each name says who they are: "Asha's class teacher", "Receptionist". A class teacher with no open login is greyed, with "Not on chat yet".
 

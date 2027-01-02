@@ -1,6 +1,7 @@
 /** My class: the students of a class I hold or teach, and its attendance for the day. */
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   Pressable,
@@ -32,8 +33,10 @@ import {
 } from '@/features/attendance/model';
 import { GiveAttendance } from '@/features/attendance/ui/GiveAttendance';
 import { RegisterView } from '@/features/attendance/ui/RegisterView';
+import { useChatWithParent } from '@/features/chat/parent';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { FacePhoto } from '@/shared/ui/FacePhoto';
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import { AppButton } from '@/shared/ui/AppButton';
 import { askAbsent, askFirst } from '@/shared/ui/askFirst';
 import { AppText } from '@/shared/ui/AppText';
@@ -80,10 +83,14 @@ const MARK_TONE = {
   leave: 'sky',
 } as const satisfies Record<Mark, keyof typeof tones>;
 
+/** The two buttons stand side by side: a press between them must not be taken by the wrong one. */
+const REACH_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
+
 function Students({
   students,
   label,
   teacher,
+  mayChat,
 }: {
   students: {
     id: string;
@@ -95,7 +102,10 @@ function Students({
   }[];
   label: string;
   teacher: string | null;
+  /** I am this class's own teacher: its parents are the ones I may write to (docs/chat.md). */
+  mayChat: boolean;
 }) {
+  const { finding, chat } = useChatWithParent();
   if (students.length === 0) {
     return <EmptyCard icon="users" text="No child is in this class yet." />;
   }
@@ -112,7 +122,8 @@ function Students({
           .join(' · ')}
       </AppText>
       {students.map(s => {
-        const mobile = s.primaryGuardian?.mobile;
+        const parent = s.primaryGuardian;
+        const mobile = parent?.mobile;
         return (
           <ListRow
             key={s.id}
@@ -132,23 +143,42 @@ function Students({
               .filter(Boolean)
               .join(' · ')}
             right={
-              mobile ? (
-                <Pressable
-                  onPress={() =>
-                    Linking.openURL(`tel:${mobile}`).catch(() =>
-                      showToast('This phone cannot make the call.', true),
-                    )
-                  }
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Call ${s.primaryGuardian?.name}`}
-                  style={styles.call}
-                >
-                  <Icon name="phone" size={18} color={tones.green[0]} />
-                </Pressable>
-              ) : (
-                <></>
-              )
+              <View style={styles.reach}>
+                {mayChat && parent ? (
+                  <FeatureGate features={['chat']}>
+                    <Pressable
+                      onPress={() => chat(s)}
+                      disabled={finding !== null}
+                      hitSlop={REACH_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chat with ${parent.name}, parent of ${s.name}`}
+                      accessibilityState={{ busy: finding === s.id }}
+                      style={[styles.call, styles.chat]}
+                    >
+                      {finding === s.id ? (
+                        <ActivityIndicator size="small" color={tones.blue[0]} />
+                      ) : (
+                        <Icon name="chat" size={18} color={tones.blue[0]} />
+                      )}
+                    </Pressable>
+                  </FeatureGate>
+                ) : null}
+                {mobile ? (
+                  <Pressable
+                    onPress={() =>
+                      Linking.openURL(`tel:${mobile}`).catch(() =>
+                        showToast('This phone cannot make the call.', true),
+                      )
+                    }
+                    hitSlop={REACH_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Call ${parent?.name}`}
+                    style={styles.call}
+                  >
+                    <Icon name="phone" size={18} color={tones.green[0]} />
+                  </Pressable>
+                ) : null}
+              </View>
             }
           />
         );
@@ -883,6 +913,9 @@ export function MyClassScreen({
                     }`
                   : null
               }
+              mayChat={
+                open.post === 'class_teacher' || open.post === 'mother_teacher'
+              }
             />
           ) : view === 'timetable' && open.post && mayTimetable ? (
             <ClassTimeTable key={unitKey(open)} unit={open} />
@@ -911,6 +944,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   lead: { paddingHorizontal: 2 },
+  reach: { flexDirection: 'row', gap: 8 },
+  chat: { backgroundColor: tones.blue[1] },
   call: {
     width: 40,
     height: 40,
