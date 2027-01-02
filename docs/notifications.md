@@ -48,6 +48,8 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 A staff member whose role may answer leave (Permissions) hears it on the bell too (2026-12-05): `leaves.decide` for a parent's request, its being
 taken back and its answer; `staffleaves.decide` for a teacher's or staff member's request and its being taken back. Seeing only (`.view`) rings nothing.
 
+A parent of **two children** gets a line (and a ring) for each of them, unless the words are the same, such as the homework of a class both are in (2027-01-02; before, only the first child was told of).
+
 A child marked absent or late with a **reason** (2026-11-06) tells the parent the reason too. Saving the same thing again (attendance, diary, marks, an exam, a paper) tells nobody twice. Exams (2026-11-06): `Notify.exam*` in `events.ts`, the audiences `Audience.childrenOfClasses` and `Audience.teachersOfClasses`; a teacher's message names their classes and opens that class's Exams tab (`/class-work/:classId?section=&tab=exams`). Only open logins are told: a parent whose children have all left, or a teacher who left, hears nothing.
 
 ## Activity
@@ -91,8 +93,8 @@ Nobody has to reload: whatever anyone saves reaches every open screen of the sch
 - **Chat** (2027-01-01): a chat message rings the other person's phone too, though it is not in the bell (docs/chat.md). Its `data` has `kind: chat.message`, `fromId` and `fromName`; a tap opens that conversation, and a new message from the same person takes the place of their last one in the tray (`tag`). While the app is open the message comes as a card at the top of the screen (`shared/ui/banner.tsx` in both apps).
 - **Server key**: `FIREBASE_SERVICE_ACCOUNT_BASE64` (base64 of the Firebase Admin service-account JSON; in Coolify it is a runtime variable, `deploy/docker-compose.coolify.yml` passes it). **Empty = no phone push and nothing else changes.** A push that fails is logged and never fails the action.
 - **Firebase project**: the Firebase side of the Google Cloud project `edushiksha` (EduCentrex), Blaze plan (billing was already on; FCM itself is free), Analytics off. Two Android apps: `com.educentrex.parent` and `com.educentrex.school`. Each app's `android/app/google-services.json` (one file with both apps, from Firebase console > Project settings) is **not in git**; without it the app still builds but cannot receive push. The Gradle plugin is applied only when the file exists.
-- **Foreground**: while the app is open the phone itself shows nothing. The bell counts the new line, and a chat message shows its card, both from the live socket.
-- **Switched off on the phone**: when the phone blocks the app's notifications, Chat says so and a press opens the phone's settings (`pushIsOff` in `pushService.ts`, both apps). The phone is registered as soon as they are switched on.
+- **Foreground**: while the app is open the phone itself shows nothing. The bell counts the new line from the live socket. In the parent app every new line also shows as a card at the top of the screen (2027-01-02, `features/notifications/announce.ts`), and a press opens its page; in the staff app only a chat message does.
+- **Switched off on the phone**: when the phone blocks the app's notifications, Chat says so and a press opens the phone's settings (`pushIsOff` in `pushService.ts`, both apps). The parent app says it on Home and Notifications too (2027-01-02). The phone is registered as soon as they are switched on.
 - **Not built**: iPhone (APNs key and an iOS build), a switch to turn a kind off (the Android system setting for the "School updates" channel does it for now), a badge count on the icon.
 
 ## Not built yet

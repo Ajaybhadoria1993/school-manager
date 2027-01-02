@@ -40,6 +40,7 @@ import { useChatUnread } from '../chat/api';
 import { ChildChips, useChild, useRefreshAll } from '../child/ChildPage';
 import type { ChildSummary } from '../child/types';
 import { busState } from '../bus/model';
+import { NotificationsOff } from '../notifications/NotificationsOff';
 import { SwitchSchoolSheet, useMySchools } from '../school/SwitchSchool';
 
 /** The tests and exam papers from today on, the soonest first. */
@@ -284,6 +285,7 @@ export function HomeScreen() {
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
       ) : child ? (
         <>
+          <NotificationsOff />
           <ChildChips items={items} active={child.id} />
           <Card>
             <View style={styles.child}>

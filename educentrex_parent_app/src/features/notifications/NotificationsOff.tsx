@@ -1,4 +1,7 @@
-/** In Chat, while this phone shows none of the app's notifications: a message would come unheard. A press opens the app's page in the phone's settings. */
+/**
+ * On Home, Notifications and Chat, while this phone shows none of the app's notifications: an absence or a message would come unheard. A press
+ * opens the app's page in the phone's settings.
+ */
 import React, { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 import { pushIsOff, startPush } from '@/core/services/pushService';
@@ -26,7 +29,7 @@ export function NotificationsOff() {
     <ListRow
       lead={<IconTile icon="bell" tone="amber" />}
       title="Notifications are off on this phone"
-      sub="Turn them on, or you will not know when a message comes."
+      sub="Turn them on, or you will not know when your child is absent or a message comes."
       onPress={() => void Linking.openSettings()}
     />
   ) : null;

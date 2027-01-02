@@ -83,7 +83,8 @@ export class NotificationService {
 
   /**
    * One line per person: a person named by several messages gets the first (put the most particular message first, the one for the
-   * school last), only people of this school whose login is open are told, and never the one who did it.
+   * school last). A parent of several children gets one for each child, unless the words are the same (the homework of a class two of them
+   * are in). Only people of this school whose login is open are told, and never the one who did it.
    */
   static async send(tenantId: string, actorId: string | null, messages: Message[]): Promise<void> {
     if (messages.length === 0) return;
@@ -102,11 +103,17 @@ export class NotificationService {
     const isOpen = new Set([...adminIds, ...open.map((u) => u._id.toString())]);
 
     const told = new Set<string>(actorId ? [actorId] : []);
+    // For a parent: the children they were told of, and the words.
+    const ofChildren = new Map<string, Set<string>>();
     const docs: Omit<INotification, "_id" | "createdAt" | "readAt">[] = [];
     for (const m of messages) {
       for (const userId of m.to === "admins" ? adminIds : m.to) {
-        if (told.has(userId) || !isOpen.has(userId)) continue;
+        if (!isOpen.has(userId)) continue;
+        const words = `${m.title}\n${m.body ?? ""}`;
+        const said = ofChildren.get(userId);
+        if (told.has(userId) && (!m.childId || !said || said.has(m.childId) || said.has(words))) continue;
         told.add(userId);
+        if (m.childId) ofChildren.set(userId, (said ?? new Set()).add(m.childId).add(words));
         docs.push({
           tenantId: school,
           userId: new Types.ObjectId(userId),

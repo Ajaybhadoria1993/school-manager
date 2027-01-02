@@ -11,10 +11,11 @@ import { ApiEndpoints } from '@/core/network/endpoints';
 import { requestContext } from '@/core/network/requestContext';
 import { tokenStorage } from '@/core/session/tokenStorage';
 import type { ChatMessage } from '@/features/chat/model';
+import type { NotificationItem } from '@/features/child/types';
 
 export interface LiveHandlers {
-  /** A notification came, or the line is back after a break: read again what is on screen. */
-  onNews: () => void;
+  /** A notification came (`item`), or the line is back after a break: read again what is on screen. */
+  onNews: (item?: NotificationItem) => void;
   /** A chat message: one that came to me, or my own from another phone. */
   onChatMessage: (message: ChatMessage) => void;
   /** A conversation was read, somebody was blocked, or a message was taken away. */

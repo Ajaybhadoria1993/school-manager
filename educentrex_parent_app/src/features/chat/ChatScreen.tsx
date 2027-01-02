@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { colors } from '@/core/theme/theme';
 import { ago } from '@/core/utils/dates';
+import { NotificationsOff } from '@/features/notifications/NotificationsOff';
 import { useRootNavigation } from '@/navigation/routes';
 import { AppText } from '@/shared/ui/AppText';
 import { IconTile, ListRow } from '@/shared/ui/kit';
@@ -13,7 +14,6 @@ import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { useChatPeople } from './api';
 import { ChatTerms } from './ChatTerms';
-import { NotificationsOff } from './NotificationsOff';
 import {
   CHAT_GROUPS,
   inGroup,

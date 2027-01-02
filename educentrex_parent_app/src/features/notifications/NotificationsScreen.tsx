@@ -8,6 +8,7 @@ import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { useMarkRead, useNotifications } from '../child/api';
 import { useChosenChild } from '../child/store';
 import type { NotificationItem } from '../child/types';
+import { NotificationsOff } from './NotificationsOff';
 import { targetOf } from './open';
 
 export function NotificationsScreen() {
@@ -54,6 +55,7 @@ export function NotificationsScreen() {
         ) : undefined
       }
     >
+      <NotificationsOff />
       {query.isPending ? (
         <>
           <Skeleton />

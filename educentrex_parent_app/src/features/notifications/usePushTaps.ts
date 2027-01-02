@@ -32,7 +32,7 @@ function openChat(userId: string, name = 'Chat'): void {
 }
 
 /** The page may not be ready the instant the app starts from a tap; try for about two seconds. */
-function openPage(data: PushData, triesLeft = 8): void {
+export function openPage(data: PushData, triesLeft = 8): void {
   if (!navigationRef.isReady()) {
     if (triesLeft > 0) {
       setTimeout(() => openPage(data, triesLeft - 1), 250);

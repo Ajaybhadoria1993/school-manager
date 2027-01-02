@@ -22,6 +22,7 @@ import { ChatThreadScreen } from '@/features/chat/ChatThreadScreen';
 import { FeesScreen } from '@/features/fees/FeesScreen';
 import { LeaveScreen } from '@/features/leave/LeaveScreen';
 import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
+import { announceNews } from '@/features/notifications/announce';
 import { usePushTaps } from '@/features/notifications/usePushTaps';
 import { PerformanceScreen } from '@/features/performance/PerformanceScreen';
 import {
@@ -52,7 +53,12 @@ function useLive(on: boolean) {
     const chatAgain = () =>
       void client.invalidateQueries({ queryKey: CHAT_KEY });
     connectLive({
-      onNews: again,
+      onNews: item => {
+        again();
+        if (item) {
+          announceNews(item);
+        }
+      },
       onChatMessage: message => {
         chatAgain();
         announce(message, useSession.getState().user?.id);
