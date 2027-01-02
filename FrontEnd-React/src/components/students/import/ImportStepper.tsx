@@ -7,14 +7,15 @@ export const IMPORT_STEPS = ["Upload file", "Preview & fix", "Done"] as const;
  * Where the person is in the bulk upload: three numbered steps, the ones behind ticked. On a phone the names give way to one line under
  * the numbers. `compact`: one thin line (small numbers and names, no card around it) that the page puts on the row it shares with other
  * things, instead of a wide bar of its own, so the table below has the room. The lines between the steps stretch to the width it is given.
+ * `finished`: the upload went through, so the step the person is on (the last one) is ticked too.
  */
-export function ImportStepper({ current, compact = false }: { current: number; compact?: boolean }) {
+export function ImportStepper({ current, compact = false, finished = false }: { current: number; compact?: boolean; finished?: boolean }) {
   return (
     <div>
       <ol aria-label="Steps of the bulk upload" className={cn("flex items-center", compact ? "gap-2" : "gap-2 sm:gap-3")}>
         {IMPORT_STEPS.map((label, index) => {
-          const done = index < current;
           const here = index === current;
+          const done = index < current || (here && finished);
           return (
             <li
               key={label}
@@ -27,7 +28,7 @@ export function ImportStepper({ current, compact = false }: { current: number; c
                   "flex shrink-0 items-center justify-center rounded-full font-bold transition-colors",
                   compact ? "size-6 text-xs" : "size-8 text-sm",
                   done && "bg-success text-white",
-                  here && (compact ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground shadow-[0_4px_10px_-2px_rgb(37_99_235/0.5)]"),
+                  here && !done && (compact ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground shadow-[0_4px_10px_-2px_rgb(37_99_235/0.5)]"),
                   !done && !here && "border border-border bg-surface text-foreground-muted"
                 )}
               >

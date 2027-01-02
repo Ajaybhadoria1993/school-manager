@@ -899,7 +899,7 @@ export default function StudentImportPage() {
       <div className="space-y-5">
         {header}
         <div className="rounded-2xl border border-border bg-surface px-4 py-3.5 shadow-card sm:px-5">
-          <ImportStepper current={step} />
+          <ImportStepper current={step} finished={step === 2 && !!lastRun && lastRun.admitted.length > 0} />
         </div>
 
         {step === 0 && (

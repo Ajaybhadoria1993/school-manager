@@ -451,7 +451,7 @@ export default function TeacherImportPage() {
         {/* The steps in one thin line (the file is named at its right while the table is open): the table below gets the room. */}
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
           <div className="min-w-[18rem] flex-1">
-            <ImportStepper current={step} compact />
+            <ImportStepper current={step} compact finished={step === 2 && lastRun > 0} />
           </div>
           {step === 1 && sheet && file && <FileChip file={file} sheetName={sheet.sheetName} />}
         </div>
