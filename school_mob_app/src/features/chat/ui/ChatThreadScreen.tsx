@@ -10,7 +10,7 @@ import {
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { queryKeys } from '@/core/query/keys';
 import { useUser } from '@/core/session/sessionStore';
-import { colors, font, glass } from '@/core/theme/theme';
+import { colors, font, glass, layout } from '@/core/theme/theme';
 import { useAppInFront } from '@/core/utils/appInFront';
 import { chatDay, chatTime } from '@/core/utils/dates';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   },
   time: { alignSelf: 'flex-end' },
   day: { alignSelf: 'center', paddingVertical: 4 },
-  top: { height: 30 },
+  top: { height: layout.pageHeader - layout.contentTop },
   compose: {
     flexDirection: 'row',
     alignItems: 'flex-end',
