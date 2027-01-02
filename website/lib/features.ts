@@ -172,11 +172,12 @@ export const FEATURES: Feature[] = [
     shots: [],
     highlights: ["No password: mobile number and WhatsApp code", "Homework, attendance, results and fee receipts", "Live school bus and holiday calendar"],
     groups: [
-      { heading: "What a parent sees", points: ["Daily class work and homework", "Attendance with leave requests", "Timetable, exams, results and report card", "Fees paid and pending, with receipts", "School bus route, stop and live position", "ID card, admit card, calendar and notifications"] },
-      { heading: "What the school controls", points: ["Turn any section on or off from Permissions", "Only numbers the school has registered can sign in", "A parent sees only their own children"] },
+      { heading: "What a parent sees", points: ["Daily class work and homework", "Attendance with leave requests", "Timetable, exams, results and report card", "Fees paid and pending, with receipts", "Chat with the class teacher, the reception and the accounts", "School bus route, stop and live position", "ID card, admit card, calendar and notifications"] },
+      { heading: "What the school controls", points: ["Turn sections on or off from Permissions", "Only numbers the school has registered can sign in", "A parent sees only their own children"] },
     ],
     faqs: [
       { q: "How does a parent log in?", a: "With the mobile number the school registered for them. A 6-digit code is sent on WhatsApp." },
+      { q: "Can parents write to the teacher?", a: "Yes. In the parent app they can chat with their child's class teacher, the reception and the accounts. Both sides can report or block someone who writes badly." },
       { q: "Is there an iPhone app?", a: "Not yet. The parent app is for Android." },
     ],
   },
@@ -193,10 +194,10 @@ export const FEATURES: Feature[] = [
       shot("dashboard", "School dashboard with attendance, fees collected and items needing attention", "The principal's dashboard: what needs attention today"),
       shot("calendar", "School calendar with holidays and events", "Holidays and events on one calendar"),
     ],
-    highlights: ["Role-wise permissions with your own roles", "History of who changed what", "Staff chat and live notifications"],
+    highlights: ["Role-wise permissions with your own roles", "History of who changed what", "Chat with staff and parents, and live notifications"],
     groups: [
       { heading: "People", points: ["Teacher and staff profiles with documents", "Login by email invitation", "Joining and experience letters from your templates", "Change requests for locked documents and marks"] },
-      { heading: "Day to day", points: ["Class work, homework and photos of the board", "Teacher Daily Report for the principal", "One-to-one staff chat and notifications", "History of changes and login activity"] },
+      { heading: "Day to day", points: ["Class work, homework and photos of the board", "Teacher Daily Report for the principal", "One-to-one chat with staff and parents, and notifications", "History of changes and login activity"] },
     ],
     faqs: [{ q: "Can we create our own staff role?", a: "Yes. The school admin can create a role such as Sports coach and choose its permissions." }],
   },
