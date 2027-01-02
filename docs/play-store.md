@@ -25,7 +25,7 @@ What the two Android apps need to pass Google's review, and what to fill in on t
 2. **The demo school** (below), with both logins tried on the same day.
 3. **Both apps**: raise `versionCode` and `versionName` in `android/app/build.gradle`, build the bundle with the upload key, and try it on a real phone: a message in each direction with the other app closed, the tap on the notification, report, block, hide.
 4. **The Play Console** (below), then send both apps for review.
-5. **When both are live**: say on the public website that parents can chat with the school (`website/lib/features.ts` still says "staff chat").
+5. **When both are live**: say on the public website what is new (`website/lib/features.ts`). Not before, or the website promises something the app on the Play Store does not have yet.
 
 ## The demo school
 
